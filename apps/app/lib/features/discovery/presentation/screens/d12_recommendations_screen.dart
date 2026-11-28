@@ -210,10 +210,10 @@ class D12RecommendationsScreen extends ConsumerWidget {
                                   const SizedBox(width: 6),
                                   Text(
                                     profile.matchReasons.isNotEmpty
-                                        ? '95% Match · ${profile.matchReasons.first.label}'
+                                        ? profile.matchReasons.first.label
                                         : (profile.matchReason.isNotEmpty
-                                            ? '95% Match · ${profile.matchReason}'
-                                            : '92% Match · Niche & City Alignment'),
+                                            ? profile.matchReason
+                                            : 'Recommended · Niche & City Alignment'),
                                     style: const TextStyle(
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.w700,

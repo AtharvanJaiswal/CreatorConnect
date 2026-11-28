@@ -20,13 +20,15 @@ import 'e07_attachment_viewer_screen.dart';
 /// SOW §7.1: Features pinned collaboration brief context, yellow user bubbles,
 /// double read receipt ticks, secure Cloudflare R2 file transfers, and anti-circumvention gating.
 class E04ChatThreadScreen extends ConsumerStatefulWidget {
-  final String conversationId;
+  final String? conversationId;
+  final String? requestId;
   final PinnedBriefContext? initialBrief;
   final ConversationItem? initialPeer;
 
   const E04ChatThreadScreen({
     super.key,
-    required this.conversationId,
+    this.conversationId,
+    this.requestId,
     this.initialBrief,
     this.initialPeer,
   });
@@ -40,12 +42,27 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
   final _scrollCtrl = ScrollController();
   bool _isSending = false;
 
+  String get _providerKey =>
+      widget.requestId ??
+      widget.conversationId ??
+      widget.initialPeer?.id ??
+      '';
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (widget.initialPeer != null) {
-        ref.read(chatThreadProvider(widget.conversationId).notifier).setInitialConversation(widget.initialPeer);
+      final isRequest = widget.requestId != null ||
+          (widget.initialPeer != null && widget.initialPeer!.isRequest && !widget.initialPeer!.isAccepted);
+
+      final key = _providerKey;
+      if (isRequest) {
+        final reqId = widget.requestId ?? widget.conversationId ?? widget.initialPeer!.id;
+        ref.read(chatThreadProvider(key).notifier).initRequest(reqId, peer: widget.initialPeer);
+      } else {
+        if (widget.initialPeer != null) {
+          ref.read(chatThreadProvider(key).notifier).setInitialConversation(widget.initialPeer);
+        }
       }
     });
   }
@@ -57,14 +74,18 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
     super.dispose();
   }
 
-  void _scrollToBottom() {
+  void _scrollToBottom({bool force = false}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollCtrl.hasClients) {
-        _scrollCtrl.animateTo(
-          _scrollCtrl.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 250),
-          curve: Curves.easeOut,
-        );
+        final isNearBottom =
+            _scrollCtrl.position.maxScrollExtent - _scrollCtrl.offset <= 120;
+        if (force || isNearBottom) {
+          _scrollCtrl.animateTo(
+            _scrollCtrl.position.maxScrollExtent,
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOut,
+          );
+        }
       }
     });
   }
@@ -75,9 +96,9 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
 
     _textCtrl.clear();
     setState(() => _isSending = true);
-    await ref.read(chatThreadProvider(widget.conversationId).notifier).sendMessage(text);
+    await ref.read(chatThreadProvider(_providerKey).notifier).sendMessage(text);
     if (mounted) setState(() => _isSending = false);
-    _scrollToBottom();
+    _scrollToBottom(force: true);
   }
 
   Future<void> _handleAttachmentPicker() async {
@@ -128,22 +149,22 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
           originalName: fileName,
           fileSize: fileSize,
         );
-        await ref.read(chatThreadProvider(widget.conversationId).notifier).sendMessage(
+        await ref.read(chatThreadProvider(_providerKey).notifier).sendMessage(
           'Shared an attachment: ${att.fileName}',
           attachment: att,
         );
         _scrollToBottom();
       } else if (selectedType == AttachmentType.brief) {
-        final conv = ref.read(chatThreadProvider(widget.conversationId)).conversation ?? widget.initialPeer;
+        final conv = ref.read(chatThreadProvider(_providerKey)).conversation ?? widget.initialPeer;
         final briefTitle = conv?.pinnedBrief?.title ?? 'Collaboration Campaign Brief';
         final att = MessageAttachment(
-          id: 'brief-${widget.conversationId}',
+          id: 'brief-$_providerKey',
           type: AttachmentType.brief,
           fileName: briefTitle,
           fileSize: 'Link',
-          url: 'https://creatorconnect.app/briefs/${widget.conversationId}',
+          url: 'https://creatorconnect.app/briefs/$_providerKey',
         );
-        await ref.read(chatThreadProvider(widget.conversationId).notifier).sendMessage(
+        await ref.read(chatThreadProvider(_providerKey).notifier).sendMessage(
           'Attached collaboration brief reference: $briefTitle',
           attachment: att,
         );
@@ -161,16 +182,36 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
     }
   }
 
-  void _openAttachmentViewer(MessageAttachment att) {
-    final conv = ref.read(chatThreadProvider(widget.conversationId)).conversation ?? widget.initialPeer;
+  Future<void> _openAttachmentViewer(MessageAttachment att) async {
+    final state = ref.read(chatThreadProvider(_providerKey));
+    final conv = state.conversation ?? widget.initialPeer;
+    final convId = state.activeConversationId.isNotEmpty
+        ? state.activeConversationId
+        : (widget.conversationId ?? '');
+
+    var resolvedAtt = att;
+    if ((resolvedAtt.url.isEmpty || !resolvedAtt.url.startsWith('http')) && convId.isNotEmpty) {
+      try {
+        final repo = ref.read(chatRepositoryProvider);
+        final downloadUrl = await repo.getAttachmentDownloadUrl(
+          conversationId: convId,
+          attachmentId: att.id,
+        );
+        if (downloadUrl != null && downloadUrl.isNotEmpty) {
+          resolvedAtt = resolvedAtt.copyWith(url: downloadUrl);
+        }
+      } catch (_) {}
+    }
+
+    if (!mounted) return;
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => E07AttachmentViewerScreen(
-          attachment: att,
+          attachment: resolvedAtt,
           sentBy: conv?.peerName,
           timestamp: 'Today',
-          conversationId: widget.conversationId,
+          conversationId: convId.isNotEmpty ? convId : null,
         ),
       ),
     );
@@ -179,7 +220,7 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
   Future<void> _handleDeleteMessage(String messageId) async {
     final choice = await DlgE09DeleteMessageDialog.show(context);
     if (choice != null) {
-      await ref.read(chatThreadProvider(widget.conversationId).notifier).deleteMessage(
+      await ref.read(chatThreadProvider(_providerKey).notifier).deleteMessage(
         messageId,
         forEveryone: choice == DeleteMessageChoice.forEveryone,
       );
@@ -198,7 +239,7 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
   Future<void> _handleBlockUser(String peerName) async {
     final confirmed = await DlgE10BlockUserDialog.show(context, peerName: peerName);
     if (confirmed == true && mounted) {
-      await ref.read(chatThreadProvider(widget.conversationId).notifier).blockUser();
+      await ref.read(chatThreadProvider(_providerKey).notifier).blockUser();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('$peerName has been blocked.')),
@@ -211,7 +252,7 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
   Future<void> _handleReportUser(String peerName) async {
     final report = await DlgE11ReportUserSheet.show(context, peerName: peerName);
     if (report != null && mounted) {
-      await ref.read(chatThreadProvider(widget.conversationId).notifier).reportUser(
+      await ref.read(chatThreadProvider(_providerKey).notifier).reportUser(
         report.reason,
         details: report.details,
       );
@@ -274,9 +315,15 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(chatThreadProvider(widget.conversationId));
+    ref.listen<ChatThreadState>(chatThreadProvider(_providerKey), (previous, next) {
+      if (previous != null && next.messages.length > previous.messages.length) {
+        _scrollToBottom();
+      }
+    });
+
+    final state = ref.watch(chatThreadProvider(_providerKey));
     final conv = state.conversation ?? widget.initialPeer;
-    final isRequestPending = conv != null && conv.isRequest && !conv.isAccepted;
+    final isRequestPending = state.isPendingRequest || (conv != null && conv.isRequest && !conv.isAccepted);
     final brief = conv?.pinnedBrief ?? widget.initialBrief;
 
     return Scaffold(
@@ -492,7 +539,14 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
   }
 
   /// SCR-E05: Chat Thread - Message Request State (Locked input with caller summary)
-  Widget _buildLockedRequestPanel(BuildContext context, ConversationItem conv) {
+  Widget _buildLockedRequestPanel(BuildContext context, ConversationItem? conv) {
+    final peerName = conv?.peerName ?? 'User';
+    final peerRole = conv?.peerRole ?? 'Creator';
+    final peerAvatar = conv?.peerAvatar;
+    final isPeerVerified = conv?.isPeerVerified ?? false;
+    final location = conv?.location;
+    final followers = conv?.followers;
+
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
       decoration: const BoxDecoration(
@@ -517,10 +571,10 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
                 CircleAvatar(
                   radius: 22,
                   backgroundColor: Colors.white,
-                  backgroundImage: safeNetworkImage(conv.peerAvatar),
-                  child: safeNetworkImage(conv.peerAvatar) == null
+                  backgroundImage: safeNetworkImage(peerAvatar),
+                  child: safeNetworkImage(peerAvatar) == null
                       ? Text(
-                          conv.peerName.isNotEmpty ? conv.peerName[0].toUpperCase() : '?',
+                          peerName.isNotEmpty ? peerName[0].toUpperCase() : '?',
                           style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppColors.textPrimary),
                         )
                       : null,
@@ -534,7 +588,7 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
                         children: [
                           Flexible(
                             child: Text(
-                              conv.peerName,
+                              peerName,
                               style: const TextStyle(
                                 fontWeight: FontWeight.w800,
                                 fontSize: 14,
@@ -543,7 +597,7 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          if (conv.isPeerVerified) ...[
+                          if (isPeerVerified) ...[
                             const SizedBox(width: 4),
                             const Icon(Icons.verified_rounded, size: 14, color: AppColors.primaryDark),
                           ],
@@ -551,7 +605,7 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${conv.peerRole}${conv.location != null && conv.location!.isNotEmpty ? ' • ${conv.location}' : ''}${conv.followers != null && conv.followers!.isNotEmpty ? ' • ${conv.followers} followers' : ''}',
+                        '$peerRole${location != null && location.isNotEmpty ? ' • $location' : ''}${followers != null && followers.isNotEmpty ? ' • $followers followers' : ''}',
                         style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
                       ),
                     ],
@@ -594,11 +648,11 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
               Expanded(
                 child: OutlinedButton(
                   onPressed: () async {
-                    await ref.read(chatThreadProvider(widget.conversationId).notifier).declineRequest();
+                    await ref.read(chatThreadProvider(_providerKey).notifier).declineRequest();
                     if (context.mounted) {
                       Navigator.pop(context);
                       ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Request from ${conv.peerName} declined.')),
+                        SnackBar(content: Text('Request from $peerName declined.')),
                       );
                     }
                   },
@@ -618,11 +672,11 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
                 flex: 2,
                 child: ElevatedButton(
                   onPressed: () async {
-                    await ref.read(chatThreadProvider(widget.conversationId).notifier).acceptRequest();
+                    await ref.read(chatThreadProvider(_providerKey).notifier).acceptRequest();
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: Text('Chat with ${conv.peerName} accepted! Input unlocked.'),
+                          content: Text('Chat with $peerName accepted! Input unlocked.'),
                           backgroundColor: AppColors.success,
                         ),
                       );
@@ -643,7 +697,7 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
               ),
               const SizedBox(width: 8),
               IconButton(
-                onPressed: () => _handleBlockUser(conv.peerName),
+                onPressed: () => _handleBlockUser(peerName),
                 icon: const Icon(Icons.block_rounded, size: 20, color: AppColors.error),
                 tooltip: 'Block User',
               ),
@@ -692,7 +746,7 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
                 textCapitalization: TextCapitalization.sentences,
                 style: const TextStyle(fontSize: 14, color: AppColors.textPrimary),
                 onChanged: (val) {
-                  ref.read(chatThreadProvider(widget.conversationId).notifier).setTyping(val.trim().isNotEmpty);
+                  ref.read(chatThreadProvider(_providerKey).notifier).setTyping(val.trim().isNotEmpty);
                 },
                 decoration: const InputDecoration(
                   hintText: 'Type a message...',

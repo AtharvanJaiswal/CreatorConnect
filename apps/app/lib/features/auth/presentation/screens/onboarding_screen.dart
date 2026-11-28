@@ -131,25 +131,38 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          // Active Step Indicators (capsule + dots)
-                          StepIndicator(
-                            count: 3,
-                            currentIndex: _currentPage,
-                          ),
+                      if (_currentPage < 2) ...[
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            // Active Step Indicators (capsule + dots)
+                            StepIndicator(
+                              count: 3,
+                              currentIndex: _currentPage,
+                            ),
 
-                          // Next / Get Started Pill Button
-                          AppButton(
-                            text: _currentPage == 2 ? 'Get Started' : 'Next',
-                            onPressed: _onNext,
-                            variant: AppButtonVariant.primary,
-                          ),
-                        ],
-                      ),
-                      if (_currentPage == 2) ...[
+                            // Next Pill Button
+                            AppButton(
+                              text: 'Next',
+                              onPressed: _onNext,
+                              variant: AppButtonVariant.primary,
+                            ),
+                          ],
+                        ),
+                      ] else ...[
+                        // Slide 3 (SCR-04): Centered indicator + Full-width Get Started CTA
+                        StepIndicator(
+                          count: 3,
+                          currentIndex: _currentPage,
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        AppButton(
+                          width: double.infinity,
+                          text: 'Get Started',
+                          onPressed: _onNext,
+                          variant: AppButtonVariant.primary,
+                        ),
                         const SizedBox(height: AppSpacing.xs),
                         TextButton(
                           onPressed: () {

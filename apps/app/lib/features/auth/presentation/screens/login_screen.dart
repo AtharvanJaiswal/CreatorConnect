@@ -4,6 +4,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_text_field.dart';
+import '../../data/datasources/auth_local_datasource.dart';
 import '../../data/repositories/auth_repository_impl.dart';
 import '../../domain/repositories/auth_repository.dart';
 import 'account_type_screen.dart';
@@ -94,6 +95,27 @@ class _LoginScreenState extends State<LoginScreen>
       setState(() => _isLoading = false);
 
       if (response.session != null || _authRepository.isAuthenticated) {
+        final local = AuthLocalDataSource();
+        final userStatus = await local.getUserStatus();
+        if (userStatus == 'SUSPENDED') {
+          await _authRepository.signOut();
+          if (!mounted) return;
+          setState(() {
+            _isLoading = false;
+            _errorMessage = 'Your account has been suspended. Please contact support.';
+          });
+          return;
+        } else if (userStatus == 'DEACTIVATED') {
+          await _authRepository.signOut();
+          if (!mounted) return;
+          setState(() {
+            _isLoading = false;
+            _errorMessage = 'This account has been deactivated.';
+          });
+          return;
+        }
+
+        if (!mounted) return;
         Navigator.of(context).pushNamedAndRemoveUntil(
           '/home',
           (route) => false,
@@ -198,15 +220,25 @@ class _LoginScreenState extends State<LoginScreen>
                       const SizedBox(height: AppSpacing.sm),
 
                       // Screen Title & Subtitle (SCR-11 Spec)
-                      Text(
-                        'Welcome back',
-                        style: AppTypography.headingLarge(
-                          color: AppColors.textPrimary,
-                        ).copyWith(fontSize: 28),
+                      Text.rich(
+                        TextSpan(
+                          text: 'Welcome ',
+                          style: AppTypography.headingLarge(
+                            color: AppColors.textPrimary,
+                          ).copyWith(fontSize: 28),
+                          children: [
+                            TextSpan(
+                              text: 'back',
+                              style: AppTypography.displayAccent(
+                                color: AppColors.textPrimary,
+                              ).copyWith(fontSize: 32),
+                            ),
+                          ],
+                        ),
                       ),
                       const SizedBox(height: AppSpacing.sm),
                       Text(
-                        'Log in to continue to CreatorPeep.',
+                        'Log in to continue to CreatorConnect.',
                         style: AppTypography.bodyMedium(
                           color: AppColors.textSecondary,
                         ),

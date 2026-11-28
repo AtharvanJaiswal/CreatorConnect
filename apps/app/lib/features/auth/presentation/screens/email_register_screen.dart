@@ -13,11 +13,13 @@ import '../bottom_sheets/account_exists_sheet.dart';
 class EmailRegisterScreen extends StatefulWidget {
   final UserRole selectedRole;
   final AuthRepository? authRepository;
+  final String? initialEmail;
 
   const EmailRegisterScreen({
     super.key,
     required this.selectedRole,
     this.authRepository,
+    this.initialEmail,
   });
 
   @override
@@ -25,7 +27,7 @@ class EmailRegisterScreen extends StatefulWidget {
 }
 
 class _EmailRegisterScreenState extends State<EmailRegisterScreen> {
-  final TextEditingController _emailController = TextEditingController();
+  late final TextEditingController _emailController;
   final TextEditingController _passwordController = TextEditingController();
   final TextEditingController _confirmPasswordController = TextEditingController();
 
@@ -39,6 +41,7 @@ class _EmailRegisterScreenState extends State<EmailRegisterScreen> {
   @override
   void initState() {
     super.initState();
+    _emailController = TextEditingController(text: widget.initialEmail ?? '');
     _authRepository = widget.authRepository ?? AuthRepositoryImpl();
   }
 
@@ -107,7 +110,7 @@ class _EmailRegisterScreenState extends State<EmailRegisterScreen> {
     final password = _passwordController.text;
 
     try {
-      await _authRepository.signUpWithEmail(
+      final response = await _authRepository.signUpWithEmail(
         email: email,
         password: password,
         selectedRole: widget.selectedRole,
@@ -116,20 +119,27 @@ class _EmailRegisterScreenState extends State<EmailRegisterScreen> {
       if (!mounted) return;
       setState(() => _isLoading = false);
 
-      Navigator.of(context).pushReplacement(
-        PageRouteBuilder(
-          pageBuilder: (context, animation, secondaryAnimation) =>
-              EmailSentScreen(
-            email: email,
-            selectedRole: widget.selectedRole,
-            authRepository: _authRepository,
+      if (response.session != null) {
+        Navigator.of(context).pushNamedAndRemoveUntil(
+          '/home',
+          (route) => false,
+        );
+      } else {
+        Navigator.of(context).pushReplacement(
+          PageRouteBuilder(
+            pageBuilder: (context, animation, secondaryAnimation) =>
+                EmailSentScreen(
+              email: email,
+              selectedRole: widget.selectedRole,
+              authRepository: _authRepository,
+            ),
+            transitionsBuilder: (context, animation, secondaryAnimation, child) {
+              return FadeTransition(opacity: animation, child: child);
+            },
+            transitionDuration: const Duration(milliseconds: 300),
           ),
-          transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            return FadeTransition(opacity: animation, child: child);
-          },
-          transitionDuration: const Duration(milliseconds: 300),
-        ),
-      );
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       final errorStr = e.toString().toLowerCase();
@@ -179,12 +189,22 @@ class _EmailRegisterScreenState extends State<EmailRegisterScreen> {
                 children: [
                   const SizedBox(height: AppSpacing.sm),
 
-                  // Headline
-                  Text(
-                    'Sign up with\nemail',
-                    style: AppTypography.headingLarge(
-                      color: AppColors.textPrimary,
-                    ).copyWith(fontSize: 28, height: 1.15),
+                  // Headline (SCR-08 Spec)
+                  Text.rich(
+                    TextSpan(
+                      text: 'Sign up with\n',
+                      style: AppTypography.headingLarge(
+                        color: AppColors.textPrimary,
+                      ).copyWith(fontSize: 28, height: 1.15),
+                      children: [
+                        TextSpan(
+                          text: 'email',
+                          style: AppTypography.displayAccent(
+                            color: AppColors.textPrimary,
+                          ).copyWith(fontSize: 32),
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: AppSpacing.xl),
 

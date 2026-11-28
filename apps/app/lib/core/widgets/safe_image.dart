@@ -17,3 +17,48 @@ DecorationImage? safeDecorationImage(String? url, {BoxFit fit = BoxFit.cover}) {
   if (provider == null) return null;
   return DecorationImage(image: provider, fit: fit);
 }
+
+/// A safe network image widget that validates URL and handles load errors gracefully without crashing.
+class SafeImage extends StatelessWidget {
+  final String? url;
+  final double? width;
+  final double? height;
+  final BoxFit fit;
+  final Widget? errorWidget;
+
+  const SafeImage({
+    super.key,
+    required this.url,
+    this.width,
+    this.height,
+    this.fit = BoxFit.cover,
+    this.errorWidget,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = safeNetworkImage(url);
+    if (provider == null) {
+      return errorWidget ??
+          Container(
+            width: width,
+            height: height,
+            color: const Color(0xFFF0EAE1),
+          );
+    }
+    return Image(
+      image: provider,
+      width: width,
+      height: height,
+      fit: fit,
+      errorBuilder: (context, error, stackTrace) {
+        return errorWidget ??
+            Container(
+              width: width,
+              height: height,
+              color: const Color(0xFFF0EAE1),
+            );
+      },
+    );
+  }
+}

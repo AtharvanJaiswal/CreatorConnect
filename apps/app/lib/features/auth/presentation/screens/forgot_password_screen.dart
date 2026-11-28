@@ -139,12 +139,40 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen>
                   children: [
                     const SizedBox(height: AppSpacing.sm),
 
+                    // Top Lock Icon Badge (SCR-12 Spec)
+                    Container(
+                      width: 56,
+                      height: 56,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFFFD4B2),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Center(
+                        child: Icon(
+                          Icons.lock_outline_rounded,
+                          size: 26,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+
                     // Heading & Subtitle (SCR-12 Spec)
-                    Text(
-                      'Forgot your\npassword?',
-                      style: AppTypography.headingLarge(
-                        color: AppColors.textPrimary,
-                      ).copyWith(fontSize: 28, height: 1.15),
+                    Text.rich(
+                      TextSpan(
+                        text: 'Forgot your\n',
+                        style: AppTypography.headingLarge(
+                          color: AppColors.textPrimary,
+                        ).copyWith(fontSize: 28, height: 1.15),
+                        children: [
+                          TextSpan(
+                            text: 'password?',
+                            style: AppTypography.displayAccent(
+                              color: AppColors.textPrimary,
+                            ).copyWith(fontSize: 32),
+                          ),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     Text(
@@ -160,7 +188,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen>
                       // Email Input Field
                       AppTextField(
                         label: 'EMAIL',
-                        hintText: 'you@email.com',
+                        hintText: 'anjana@creatorconnect.in',
                         controller: _emailController,
                         keyboardType: TextInputType.emailAddress,
                         textInputAction: TextInputAction.done,

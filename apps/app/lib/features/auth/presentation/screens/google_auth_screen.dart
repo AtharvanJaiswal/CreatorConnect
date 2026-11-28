@@ -12,8 +12,13 @@ import '../../domain/repositories/auth_repository.dart';
 
 class GoogleAuthScreen extends StatefulWidget {
   final AuthRepository? authRepository;
+  final UserRole selectedRole;
 
-  const GoogleAuthScreen({super.key, this.authRepository});
+  const GoogleAuthScreen({
+    super.key,
+    this.authRepository,
+    this.selectedRole = UserRole.creator,
+  });
 
   @override
   State<GoogleAuthScreen> createState() => _GoogleAuthScreenState();
@@ -136,7 +141,7 @@ class _GoogleAuthScreenState extends State<GoogleAuthScreen> {
 
                   // Subtitle
                   Text(
-                    "You'll be returned to CreatorPeep\nonce you've signed in.",
+                    "You'll be returned to CreatorConnect\nonce you've signed in.",
                     style: AppTypography.bodyMedium(
                       color: AppColors.textSecondary,
                     ),
@@ -144,15 +149,8 @@ class _GoogleAuthScreenState extends State<GoogleAuthScreen> {
                   ),
                   const SizedBox(height: AppSpacing.xl),
 
-                  // Subtle Activity Indicator
-                  const SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.4,
-                      valueColor: AlwaysStoppedAnimation<Color>(AppColors.textPrimary),
-                    ),
-                  ),
+                  // 3-Dot Pulse Activity Indicator (SCR-10)
+                  const _PulsingDotsIndicator(),
 
                   const Spacer(),
 
@@ -170,6 +168,59 @@ class _GoogleAuthScreenState extends State<GoogleAuthScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _PulsingDotsIndicator extends StatefulWidget {
+  const _PulsingDotsIndicator();
+
+  @override
+  State<_PulsingDotsIndicator> createState() => _PulsingDotsIndicatorState();
+}
+
+class _PulsingDotsIndicatorState extends State<_PulsingDotsIndicator>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1000),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) {
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: List.generate(3, (index) {
+            final delay = index * 0.2;
+            final progress = (_controller.value - delay) % 1.0;
+            final opacity = (progress < 0.5 ? progress * 2 : (1.0 - progress) * 2).clamp(0.2, 1.0);
+            return Container(
+              margin: const EdgeInsets.symmetric(horizontal: 4),
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: AppColors.textPrimary.withValues(alpha: opacity),
+              ),
+            );
+          }),
+        );
+      },
     );
   }
 }

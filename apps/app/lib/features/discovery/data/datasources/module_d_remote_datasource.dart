@@ -67,14 +67,32 @@ class ModuleDRemoteDataSource {
   }) async {
     final queryParams = <String, dynamic>{
       'role': filter.role.keyName,
-      'verifiedOnly': filter.verifiedOnly,
-      'availableNow': filter.availableImmediately,
-      'hasPortfolio': filter.hasPortfolio,
-      'minRating': filter.minRating,
-      'minRate': filter.minBudget.toInt(),
-      'maxRate': filter.maxBudget.toInt(),
       'sort': filter.sortOption,
     };
+    if (filter.verifiedOnly) {
+      queryParams['verifiedOnly'] = true;
+    }
+    if (filter.availableImmediately) {
+      queryParams['availableNow'] = true;
+    }
+    if (filter.hasPortfolio) {
+      queryParams['hasPortfolio'] = true;
+    }
+    if (filter.isRatingFiltered) {
+      queryParams['minRating'] = filter.minRating;
+    }
+    if (filter.minBudget > 0) {
+      queryParams['minRate'] = filter.minBudget.toInt();
+    }
+    if (filter.maxBudget > 0 && filter.maxBudget < 100000) {
+      queryParams['maxRate'] = filter.maxBudget.toInt();
+    }
+    if (filter.minFollowers > 0) {
+      queryParams['minFollowers'] = filter.minFollowers.toInt();
+    }
+    if (filter.maxFollowers > 0 && filter.maxFollowers < 500000) {
+      queryParams['maxFollowers'] = filter.maxFollowers.toInt();
+    }
     if (query != null && query.trim().isNotEmpty) {
       queryParams['q'] = query.trim();
     }
@@ -93,8 +111,16 @@ class ModuleDRemoteDataSource {
 
     if (response.statusCode == 200 && response.data != null) {
       final data = response.data as Map<String, dynamic>;
-      final items = data['items'] as List<dynamic>? ?? [];
-      return items.map((e) => ProfileCardModel.fromJson(e as Map<String, dynamic>)).toList();
+      final rawItems = data['items'] as List<dynamic>? ?? [];
+      final targetRoleKey = filter.role.keyName.toUpperCase();
+
+      return rawItems
+          .map((e) => ProfileCardModel.fromJson(e as Map<String, dynamic>))
+          .where((p) {
+            // Strict role guard: Never mix profiles from wrong target role into the selected tab
+            return p.role.toUpperCase() == targetRoleKey;
+          })
+          .toList();
     }
     throw DioException(
       requestOptions: response.requestOptions,
@@ -181,7 +207,16 @@ class ModuleDRemoteDataSource {
 
   // 5. Public Profile
   Future<PublicProfileModel> getPublicProfile(String id) async {
-    final response = await _dio.get('/api/v1/profile/$id');
+    Response response;
+    try {
+      response = await _dio.get('/api/v1/profiles/public/creator/$id');
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) {
+        response = await _dio.get('/api/v1/profiles/public/brand/$id');
+      } else {
+        rethrow;
+      }
+    }
     if (response.statusCode == 200 && response.data != null) {
       return PublicProfileModel.fromJson(response.data as Map<String, dynamic>);
     }

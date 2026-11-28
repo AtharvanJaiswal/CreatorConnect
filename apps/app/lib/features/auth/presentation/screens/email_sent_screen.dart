@@ -4,8 +4,10 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_button.dart';
+import '../../data/repositories/auth_repository_impl.dart';
 import '../../domain/entities/user_role.dart';
 import '../../domain/repositories/auth_repository.dart';
+import 'email_register_screen.dart';
 
 class EmailSentScreen extends StatefulWidget {
   final String email;
@@ -64,11 +66,14 @@ class _EmailSentScreenState extends State<EmailSentScreen> {
     );
   }
 
-  void _onResendEmail() {
+  Future<void> _onResendEmail() async {
     if (_secondsRemaining > 0 || _isResending) return;
 
     setState(() => _isResending = true);
-    Future.delayed(const Duration(milliseconds: 600), () {
+    try {
+      final repo = widget.authRepository ?? AuthRepositoryImpl();
+      await repo.resendEmailVerification(widget.email);
+
       if (!mounted) return;
       setState(() => _isResending = false);
       _startCooldown();
@@ -82,7 +87,19 @@ class _EmailSentScreenState extends State<EmailSentScreen> {
           ),
         ),
       );
-    });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isResending = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppColors.error,
+          content: Text(
+            'Failed to resend: $e',
+            style: AppTypography.caption(color: AppColors.surface),
+          ),
+        ),
+      );
+    }
   }
 
   @override
@@ -220,7 +237,17 @@ class _EmailSentScreenState extends State<EmailSentScreen> {
                   // Wrong address? Change email
                   Center(
                     child: TextButton(
-                      onPressed: () => Navigator.of(context).maybePop(),
+                      onPressed: () {
+                        Navigator.of(context).pushReplacement(
+                          MaterialPageRoute(
+                            builder: (context) => EmailRegisterScreen(
+                              selectedRole: widget.selectedRole,
+                              authRepository: widget.authRepository,
+                              initialEmail: widget.email,
+                            ),
+                          ),
+                        );
+                      },
                       child: Text(
                         'Wrong address? Change email',
                         style: AppTypography.caption(color: AppColors.textSecondary).copyWith(

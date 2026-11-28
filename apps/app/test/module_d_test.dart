@@ -224,7 +224,7 @@ void main() {
       expect(find.text('COLLAB CALLS'), findsOneWidget);
     });
 
-    testWidgets('D05DiscoverHomeScreen displays search input, category grid, and Phase 1 role tabs', (tester) async {
+    testWidgets('D05DiscoverHomeScreen displays search input, category filter items, and Mode Switcher', (tester) async {
       await tester.pumpWidget(
         ProviderScope(
           child: MaterialApp(
@@ -238,14 +238,12 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('Search creators, niches, or cities...'), findsOneWidget);
-      expect(find.text('Creator'), findsOneWidget);
-      expect(find.text('Podcaster'), findsOneWidget);
-      expect(find.text('Brand'), findsNothing);
-      expect(find.text('Production Pro'), findsNothing);
-      expect(find.text('Explore Categories'), findsOneWidget);
-      expect(find.text('Fashion & Styling'), findsOneWidget);
-      expect(find.text('Tech & AI Gadgets'), findsOneWidget);
+      expect(find.text('Photographers, editors, creators…'), findsOneWidget);
+      expect(find.text('Collabs'), findsOneWidget);
+      expect(find.text('Radar'), findsOneWidget);
+      expect(find.text('All'), findsOneWidget);
+      expect(find.text('📸 Photo'), findsOneWidget);
+      expect(find.text('✂️ Editor'), findsOneWidget);
     });
 
     testWidgets('POP-D01 Location Primer renders Find Creators Near You and Enable Location', (tester) async {
@@ -704,6 +702,55 @@ void main() {
       await tester.tap(find.text('Submit Report'));
       await tester.pumpAndSettle();
       expect(reportSubmitted, isTrue);
+    });
+
+    test('FilterState defaults to non-filtering values and computes active filters correctly', () {
+      const defaultFilter = FilterState();
+      expect(defaultFilter.minBudget, 0.0);
+      expect(defaultFilter.minRating, 0.0);
+      expect(defaultFilter.minFollowers, 0.0);
+      expect(defaultFilter.isBudgetFiltered, isFalse);
+      expect(defaultFilter.isRatingFiltered, isFalse);
+      expect(defaultFilter.isFollowersFiltered, isFalse);
+      expect(defaultFilter.activeFilterCount, 0);
+
+      final customFilter = defaultFilter.copyWith(
+        minBudget: 10000.0,
+        minRating: 4.5,
+        categories: ['Fashion'],
+      );
+      expect(customFilter.isBudgetFiltered, isTrue);
+      expect(customFilter.isRatingFiltered, isTrue);
+      expect(customFilter.activeFilterCount, 3); // 1 category + 1 budget + 1 rating
+    });
+
+    testWidgets('ProfileDiscoveryCard shows New when review count is 0', (tester) async {
+      const unratedProfile = ProfileCardModel(
+        id: 'unrated-01',
+        name: 'Unrated Creator',
+        handle: '@unrated',
+        role: 'CREATOR',
+        avatarUrl: '',
+        niche: 'Tech',
+        reviewCount: 0,
+        rating: 5.0,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ProfileDiscoveryCard(
+              profile: unratedProfile,
+              onTap: () {},
+              onConnect: () {},
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+      expect(find.text('New'), findsOneWidget);
+      expect(find.text(' (0)'), findsNothing);
     });
   });
 }

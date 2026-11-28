@@ -153,11 +153,21 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen>
                     const SizedBox(height: AppSpacing.sm),
 
                     // Heading & Subtitle (SCR-13 Spec)
-                    Text(
-                      'Create new\npassword',
-                      style: AppTypography.headingLarge(
-                        color: AppColors.textPrimary,
-                      ).copyWith(fontSize: 28, height: 1.15),
+                    Text.rich(
+                      TextSpan(
+                        text: 'Create new\n',
+                        style: AppTypography.headingLarge(
+                          color: AppColors.textPrimary,
+                        ).copyWith(fontSize: 28, height: 1.15),
+                        children: [
+                          TextSpan(
+                            text: 'password',
+                            style: AppTypography.displayAccent(
+                              color: AppColors.textPrimary,
+                            ).copyWith(fontSize: 32),
+                          ),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     Text(

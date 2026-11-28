@@ -63,19 +63,26 @@ class AccountExistsSheet extends StatelessWidget {
 
             const SizedBox(height: AppSpacing.xl),
 
-            // Warning Icon Badge
+            // Warning Icon Badge (SCR-14 Spec)
             Container(
               width: 56,
               height: 56,
               decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.2),
+                color: const Color(0xFFFFF6D9),
                 shape: BoxShape.circle,
+                border: Border.all(
+                  color: const Color(0xFFFFD64A),
+                  width: 1.5,
+                ),
               ),
               child: const Center(
-                child: Icon(
-                  Icons.person_pin_rounded,
-                  size: 30,
-                  color: AppColors.textPrimary,
+                child: Text(
+                  '!',
+                  style: TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFF8C6B00),
+                  ),
                 ),
               ),
             ),

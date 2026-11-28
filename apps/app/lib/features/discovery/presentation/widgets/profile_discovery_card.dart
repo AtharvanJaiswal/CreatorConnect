@@ -139,25 +139,35 @@ class ProfileDiscoveryCard extends StatelessWidget {
                         spacing: 4,
                         runSpacing: 2,
                         children: [
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(Icons.star_rounded, size: 13, color: Color(0xFFFFB800)),
-                              const SizedBox(width: 2),
-                              Text(
-                                profile.rating.toStringAsFixed(1),
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.textPrimary,
+                          if (profile.reviewCount > 0)
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.star_rounded, size: 13, color: Color(0xFFFFB800)),
+                                const SizedBox(width: 2),
+                                Text(
+                                  profile.rating.toStringAsFixed(1),
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.textPrimary,
+                                  ),
                                 ),
+                                Text(
+                                  ' (${profile.reviewCount})',
+                                  style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
+                                ),
+                              ],
+                            )
+                          else
+                            const Text(
+                              'New',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textSecondary,
                               ),
-                              Text(
-                                ' (${profile.reviewCount})',
-                                style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
-                              ),
-                            ],
-                          ),
+                            ),
                           Text(
                             '• ${profile.currency}${profile.startingRate}',
                             style: const TextStyle(

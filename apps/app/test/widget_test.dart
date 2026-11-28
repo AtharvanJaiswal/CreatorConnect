@@ -67,6 +67,9 @@ class FakeSplashAuthRepository implements AuthRepository {
   Future<void> sendPasswordResetEmail(String email) async {}
 
   @override
+  Future<void> resendEmailVerification(String email) async {}
+
+  @override
   Future<UserResponse> updatePassword(String newPassword) async =>
       UserResponse.fromJson({'id': '123', 'aud': 'authenticated'});
 
@@ -90,7 +93,7 @@ void main() {
 
       // Verify Brand elements on Splash screen
       expect(find.byType(SplashScreen), findsOneWidget);
-      expect(find.text('CreatorPeep'), findsOneWidget);
+      expect(find.text('CreatorConnect'), findsOneWidget);
       expect(find.text('create together'), findsOneWidget);
 
       // Verify tap on splash screen navigates to OnboardingScreen for first-time user

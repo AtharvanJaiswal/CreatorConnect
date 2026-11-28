@@ -154,7 +154,7 @@ class _SplashScreenState extends State<SplashScreen>
 
                       // Brand Title: Archivo 800
                       Text(
-                        'CreatorPeep',
+                        'CreatorConnect',
                         style: AppTypography.displayLarge(
                           color: AppColors.textPrimary,
                         ).copyWith(

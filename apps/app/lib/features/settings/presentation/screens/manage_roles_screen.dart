@@ -19,8 +19,6 @@ class _ManageRolesScreenState extends ConsumerState<ManageRolesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final dashState = ref.watch(homeDashboardProvider);
-    final activeRole = dashState.role.toUpperCase();
 
     return Scaffold(
       backgroundColor: AppColors.backgroundPrimary,

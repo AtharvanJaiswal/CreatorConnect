@@ -31,6 +31,10 @@ class AuthRepositoryImpl implements AuthRepository {
       if (userObj != null && userObj['id'] != null) {
         await _localDataSource.saveCurrentUserId(userObj['id'].toString());
       }
+      final statusVal = userObj?['status'] as String?;
+      if (statusVal != null && statusVal.isNotEmpty) {
+        await _localDataSource.saveUserStatus(statusVal.toUpperCase());
+      }
       final rolesList = userObj?['roles'] as List<dynamic>?;
       if (rolesList != null && rolesList.isNotEmpty) {
         final dbRole = rolesList.first.toString().toUpperCase();
@@ -202,6 +206,11 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
+  Future<void> resendEmailVerification(String email) {
+    return _dataSource.resendEmailVerification(email);
+  }
+
+  @override
   Future<UserResponse> updatePassword(String newPassword) {
     return _dataSource.updatePassword(newPassword);
   }
@@ -209,7 +218,7 @@ class AuthRepositoryImpl implements AuthRepository {
   @override
   Future<void> signOut() async {
     await _dataSource.signOut();
-    await _localDataSource.clearOnboarding();
+    await _localDataSource.clearUserSession();
     await ProfileLocalDataSource().clearAll();
     ProfileRepositoryImpl.resetForTesting();
   }

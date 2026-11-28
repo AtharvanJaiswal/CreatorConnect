@@ -35,7 +35,8 @@ class NetworkConnectivityState {
   }
 }
 
-class NetworkConnectivityNotifier extends StateNotifier<NetworkConnectivityState> {
+class NetworkConnectivityNotifier
+    extends StateNotifier<NetworkConnectivityState> {
   final Ref _ref;
   final bool enablePeriodicMonitoring;
   Timer? _periodicTimer;
@@ -45,14 +46,15 @@ class NetworkConnectivityNotifier extends StateNotifier<NetworkConnectivityState
     this._ref, {
     this.enablePeriodicMonitoring = true,
     Dio? dio,
-  })  : _probeDio = dio ??
-            Dio(
-              BaseOptions(
-                connectTimeout: const Duration(milliseconds: 1800),
-                receiveTimeout: const Duration(milliseconds: 1800),
-              ),
-            ),
-        super(const NetworkConnectivityState()) {
+  }) : _probeDio =
+           dio ??
+           Dio(
+             BaseOptions(
+               connectTimeout: const Duration(milliseconds: 1800),
+               receiveTimeout: const Duration(milliseconds: 1800),
+             ),
+           ),
+       super(const NetworkConnectivityState()) {
     if (enablePeriodicMonitoring) {
       probeConnectivity();
       _startPeriodicMonitoring();
@@ -75,32 +77,36 @@ class NetworkConnectivityNotifier extends StateNotifier<NetworkConnectivityState
     String? resolvedHost;
 
     final candidateHosts = {
-      EnvironmentConfig.activeHost,
+      if (EnvironmentConfig.activeHost.isNotEmpty) EnvironmentConfig.activeHost,
       if (EnvironmentConfig.currentEnv == AppEnvironment.local) ...[
-        '192.168.1.104',
-        '192.168.1.103',
         '127.0.0.1',
+        '192.168.1.119',
+        '192.168.1.121',
         '10.0.2.2',
+        '192.168.1.104',
+        '192.168.16.134',
+        '192.168.1.103',
         '192.168.1.42',
         '192.168.1.108',
       ],
-    }.toList();
+    }.where((h) => h.trim().isNotEmpty).toList();
 
-    for (final host in candidateHosts) {
-      try {
-        final res = await _probeDio.get('http://$host:3000/health');
-        if (res.statusCode == 200) {
-          online = true;
-          resolvedHost = host;
-          if (host != EnvironmentConfig.activeHost) {
-            EnvironmentConfig.setActiveHost(host);
+    await Future.wait(
+      candidateHosts.map((host) async {
+        try {
+          final res = await _probeDio.get('http://$host:3000/health');
+          if (res.statusCode == 200 && !online) {
+            online = true;
+            resolvedHost = host;
+            if (host != EnvironmentConfig.activeHost) {
+              EnvironmentConfig.setActiveHost(host);
+            }
           }
-          break;
+        } catch (_) {
+          // Probe candidate unavailable
         }
-      } catch (_) {
-        // Probe next host
-      }
-    }
+      }),
+    );
 
     final wasOffline = !state.isOnline;
     state = state.copyWith(
@@ -113,7 +119,9 @@ class NetworkConnectivityNotifier extends StateNotifier<NetworkConnectivityState
     // Automatic recovery trigger: when connection transitions from offline -> online,
     // automatically refresh stale Riverpod providers without requiring manual app restart.
     if (wasOffline && online) {
-      debugPrint('NetworkConnectivityService: Connection restored! Auto-syncing dashboard, discovery, and chat...');
+      debugPrint(
+        'NetworkConnectivityService: Connection restored! Auto-syncing dashboard, discovery, and chat...',
+      );
       _triggerAutoRecovery();
     }
 
@@ -126,7 +134,9 @@ class NetworkConnectivityNotifier extends StateNotifier<NetworkConnectivityState
       _ref.read(discoveryFeedProvider.notifier).fetchFeed();
       _ref.read(conversationsProvider.notifier).loadInbox();
     } catch (e) {
-      debugPrint('NetworkConnectivityService: Auto-recovery provider sync notice: $e');
+      debugPrint(
+        'NetworkConnectivityService: Auto-recovery provider sync notice: $e',
+      );
     }
   }
 
@@ -138,6 +148,9 @@ class NetworkConnectivityNotifier extends StateNotifier<NetworkConnectivityState
 }
 
 final networkConnectivityProvider =
-    StateNotifierProvider<NetworkConnectivityNotifier, NetworkConnectivityState>((ref) {
-  return NetworkConnectivityNotifier(ref);
-});
+    StateNotifierProvider<
+      NetworkConnectivityNotifier,
+      NetworkConnectivityState
+    >((ref) {
+      return NetworkConnectivityNotifier(ref);
+    });

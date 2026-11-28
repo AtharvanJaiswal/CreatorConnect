@@ -79,7 +79,7 @@ class _AccountTypeScreenState extends State<AccountTypeScreen>
 
                   // Headline & Subtitle
                   Text(
-                    'How will you\nuse CreatorPeep?',
+                    'How will you\nuse CreatorConnect?',
                     style: AppTypography.headingLarge(
                       color: AppColors.textPrimary,
                     ).copyWith(

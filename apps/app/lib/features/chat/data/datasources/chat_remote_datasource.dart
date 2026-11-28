@@ -28,12 +28,32 @@ class ChatRemoteDataSource {
 
   Future<String> _resolveCurrentUserId() async {
     try {
+      final cachedBackendId = await AuthLocalDataSource().getAuthoritativeBackendUserId();
+      if (cachedBackendId != null && cachedBackendId.isNotEmpty) {
+        return cachedBackendId;
+      }
+      final token = await ApiClient.getValidAccessToken();
+      if (token != null && token.isNotEmpty) {
+        final res = await _dio.get('/api/v1/users/me');
+        if (res.statusCode == 200 && res.data != null) {
+          final data = res.data;
+          final id = (data is Map ? (data['id'] ?? data['user']?['id']) : null)?.toString();
+          if (id != null && id.isNotEmpty) {
+            await AuthLocalDataSource().saveCurrentUserId(id);
+            return id;
+          }
+        }
+      }
       final cachedId = await AuthLocalDataSource().getCurrentUserId();
       if (cachedId != null && cachedId.isNotEmpty) {
         return cachedId;
       }
     } catch (_) {}
-    return Supabase.instance.client.auth.currentUser?.id ?? '';
+    try {
+      return Supabase.instance.client.auth.currentUser?.id ?? '';
+    } catch (_) {
+      return '';
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -164,13 +184,17 @@ class ChatRemoteDataSource {
       final data = response.data;
       final list = (data is List ? data : (data is Map && data['items'] is List ? data['items'] : [])) as List<dynamic>;
       final effectiveUid = currentUserId ?? await _resolveCurrentUserId();
-      return list.map((e) => ChatMessage.fromJson(
+      final messages = list.map((e) => ChatMessage.fromJson(
         e as Map<String, dynamic>,
         currentUserId: effectiveUid,
         peerId: peerId ?? '',
         peerName: peerName ?? '',
         peerAvatar: peerAvatar ?? '',
       )).toList();
+
+      // Deterministic canonical sort: ascending sequence (34 before 35)
+      messages.sort(ChatMessage.compareMessages);
+      return messages;
     }
     return [];
   }
@@ -182,30 +206,20 @@ class ChatRemoteDataSource {
   Future<ChatMessage> sendMessage(
     String conversationId,
     String text, {
+    String? clientMessageId,
     MessageAttachment? attachment,
   }) async {
-    final clientMessageId = _generateUuidV4();
-    final currentUserId = await AuthLocalDataSource().getCurrentUserId() ?? Supabase.instance.client.auth.currentUser?.id ?? '';
+    final cId = clientMessageId ?? _generateUuidV4();
+    final currentUserId = await _resolveCurrentUserId();
 
     if (!_isUuid(conversationId)) {
-      return ChatMessage(
-        id: clientMessageId,
-        conversationId: conversationId,
-        senderId: currentUserId,
-        senderName: 'You',
-        isMe: true,
-        text: text,
-        timestamp: DateTime.now(),
-        status: MessageStatus.sent,
-        attachment: attachment,
-        isSecurityShielded: false,
-      );
+      throw ArgumentError('Invalid conversation UUID: $conversationId');
     }
 
     final response = await _dio.post(
       '/api/v1/conversations/$conversationId/messages',
       data: {
-        'clientMessageId': clientMessageId,
+        'clientMessageId': cId,
         'content': text.isNotEmpty ? text : (attachment?.fileName ?? 'Attachment'),
         if (attachment != null) 'mediaAssetIds': [attachment.id],
       },
@@ -220,27 +234,58 @@ class ChatRemoteDataSource {
       );
     }
 
-    return ChatMessage(
-      id: clientMessageId,
-      conversationId: conversationId,
-      senderId: currentUserId,
-      senderName: 'You',
-      isMe: true,
-      text: text,
-      timestamp: DateTime.now(),
-      status: MessageStatus.sent,
-      attachment: attachment,
-      isSecurityShielded: false,
+    throw DioException(
+      requestOptions: response.requestOptions,
+      response: response,
+      error: 'Failed to send message: ${response.statusCode}',
     );
   }
 
   // ---------------------------------------------------------------------------
-  // 5. Read Receipt (SCR-E04)
+  // 4b. Edit Message
   // ---------------------------------------------------------------------------
 
-  Future<void> markConversationRead(String conversationId, {String sequence = '1000000'}) async {
+  Future<ChatMessage> editMessage(
+    String conversationId,
+    String messageId,
+    String content,
+  ) async {
+    final currentUserId = await _resolveCurrentUserId();
+    final response = await _dio.patch(
+      '/api/v1/conversations/$conversationId/messages/$messageId',
+      data: {'content': content},
+    );
+
+    if (response.statusCode == 200 && response.data != null) {
+      final json = Map<String, dynamic>.from(response.data as Map);
+      json['isMe'] = true;
+      return ChatMessage.fromJson(
+        json,
+        currentUserId: currentUserId,
+      );
+    }
+
+    throw DioException(
+      requestOptions: response.requestOptions,
+      response: response,
+      error: 'Failed to edit message',
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // 5. Read & Delivery Receipts (SCR-E04)
+  // ---------------------------------------------------------------------------
+
+  Future<void> markConversationRead(String conversationId, {required String sequence}) async {
     await _dio.post(
       '/api/v1/conversations/$conversationId/read',
+      data: {'sequence': sequence},
+    );
+  }
+
+  Future<void> markConversationDelivered(String conversationId, {required String sequence}) async {
+    await _dio.post(
+      '/api/v1/conversations/$conversationId/delivered',
       data: {'sequence': sequence},
     );
   }
@@ -249,29 +294,72 @@ class ChatRemoteDataSource {
   // 6. Accept / Decline / Create Message Request (SCR-E02, SCR-E05)
   // ---------------------------------------------------------------------------
 
-  Future<void> acceptRequest(String requestIdOrConversationId) async {
-    if (_isUuid(requestIdOrConversationId)) {
-      try {
-        final response = await _dio.post('/api/v1/chat/requests/$requestIdOrConversationId/accept');
-        if (response.statusCode == 200) {
-          return;
-        }
-      } catch (_) {
-        // If not a request ID or already accepted, fallback to marking conversation read
+  Future<String> acceptRequest(String requestId) async {
+    final response = await _dio.post('/api/v1/chat/requests/$requestId/accept');
+    if (response.statusCode == 200 && response.data != null) {
+      final data = response.data as Map<String, dynamic>;
+      final conv = data['conversation'] as Map<String, dynamic>?;
+      if (conv != null && conv['id'] != null) {
+        return conv['id'].toString();
       }
     }
-    await markConversationRead(requestIdOrConversationId);
+    throw DioException(
+      requestOptions: response.requestOptions,
+      response: response,
+      error: 'Failed to accept message request',
+    );
   }
 
-  Future<void> declineRequest(String requestIdOrConversationId, {String? reason}) async {
-    if (_isUuid(requestIdOrConversationId)) {
-      try {
-        await _dio.post(
-          '/api/v1/chat/requests/$requestIdOrConversationId/decline',
-          data: {if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim()},
-        );
-      } catch (_) {}
+  Future<void> declineRequest(String requestId, {String? reason}) async {
+    final response = await _dio.post(
+      '/api/v1/chat/requests/$requestId/decline',
+      data: {if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim()},
+    );
+    if (response.statusCode != 200) {
+      throw DioException(
+        requestOptions: response.requestOptions,
+        response: response,
+        error: 'Failed to decline message request',
+      );
     }
+  }
+
+  Future<MessageRequestItem> getRequestDetails(String requestId) async {
+    final response = await _dio.get('/api/v1/chat/requests/$requestId');
+    if (response.statusCode == 200 && response.data != null) {
+      final currentUserId = await _resolveCurrentUserId();
+      return MessageRequestItem.fromJson(
+        response.data as Map<String, dynamic>,
+        currentUserId: currentUserId,
+      );
+    }
+    throw DioException(
+      requestOptions: response.requestOptions,
+      response: response,
+      error: 'Failed to fetch request details',
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> searchRecipients(String query) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return [];
+
+    final response = await _dio.get(
+      '/api/v1/conversations/recipients',
+      queryParameters: {'query': trimmed, 'limit': 20},
+    );
+
+    if (response.statusCode == 200 && response.data != null) {
+      final currentUserId = await _resolveCurrentUserId();
+      final data = response.data;
+      final list = (data is List ? data : (data is Map && data['items'] is List ? data['items'] : [])) as List<dynamic>;
+      return list
+          .whereType<Map<String, dynamic>>()
+          // Anti-Self-Messaging: strictly filter out current user
+          .where((item) => item['id'] != currentUserId)
+          .toList();
+    }
+    return [];
   }
 
   Future<MessageRequestItem> createMessageRequest({

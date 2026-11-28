@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/animations/app_animations.dart';
-import '../../../../core/config/feature_flags.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../domain/entities/discovery_entities.dart';
-import '../../domain/entities/dashboard_category_config.dart';
 import '../controllers/module_d_controllers.dart';
 import '../bottom_sheets/d15_profile_quick_view_sheet.dart';
 import '../dialogs/pop_dialogs.dart';

@@ -215,6 +215,23 @@ class AuthRemoteDataSource {
     }
   }
 
+  /// Resends signup confirmation email via Supabase GoTrue Auth
+  Future<void> resendEmailVerification(String email) async {
+    try {
+      await _supabase.auth
+          .resend(type: OtpType.signup, email: email.trim())
+          .timeout(_supabaseTimeout);
+    } on TimeoutException {
+      throw 'Resend timed out. Please check your internet connection.';
+    } on AuthException catch (e) {
+      debugPrint('Supabase Auth error resending email: ${e.message}');
+      throw e.message;
+    } catch (e) {
+      debugPrint('Unexpected error resending email: $e');
+      throw 'Unable to resend verification email. Please try again later.';
+    }
+  }
+
   /// Sends password recovery link to email
   Future<void> sendPasswordResetEmail(String email) async {
     try {

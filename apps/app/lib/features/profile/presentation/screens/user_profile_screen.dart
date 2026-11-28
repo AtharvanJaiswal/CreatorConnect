@@ -1236,6 +1236,23 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        ElevatedButton.icon(
+          onPressed: () => Navigator.pushNamed(context, '/portfolio'),
+          icon: const Icon(Icons.folder_special_outlined, size: 18),
+          label: const Text(
+            'My Portfolio & Showcase',
+            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13.5),
+          ),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.primary,
+            foregroundColor: AppColors.textPrimary,
+            elevation: 0,
+            side: const BorderSide(color: AppColors.textPrimary, width: 2),
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        ),
+        const SizedBox(height: 10),
         OutlinedButton.icon(
           onPressed: () =>
               Navigator.pushNamed(context, '/profile/completion').then((_) => _loadProfileData()),

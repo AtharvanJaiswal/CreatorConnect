@@ -14,6 +14,7 @@ import 'features/auth/presentation/screens/email_register_screen.dart';
 import 'features/auth/presentation/screens/login_screen.dart';
 import 'features/auth/presentation/screens/forgot_password_screen.dart';
 import 'features/auth/presentation/screens/reset_password_screen.dart';
+import 'features/auth/presentation/dialogs/session_expired_dialog.dart';
 import 'features/auth/data/repositories/auth_repository_impl.dart';
 
 // Profile Setup & Verification (Module C)
@@ -57,6 +58,15 @@ import 'features/chat/presentation/screens/e01_conversations_list_screen.dart';
 import 'features/chat/presentation/screens/e04_chat_thread_screen.dart';
 import 'features/campaigns/domain/entities/campaign_entities.dart';
 
+// Module F: Creator Portfolio & Showcase
+import 'features/portfolio/presentation/screens/f01_portfolio_grid_screen.dart';
+import 'features/portfolio/presentation/screens/f03_add_cloud_link_screen.dart';
+import 'features/portfolio/presentation/screens/f04_direct_media_upload_screen.dart';
+import 'features/portfolio/presentation/screens/f06_portfolio_item_detail_screen.dart';
+import 'features/portfolio/presentation/screens/f07_edit_project_screen.dart';
+import 'features/portfolio/presentation/screens/f08_public_portfolio_showcase_screen.dart';
+import 'features/portfolio/presentation/screens/f09_portfolio_banner_screen.dart';
+
 // Module H: Applications & Direct Invites (Screens H01-H07 & Dialogs DLG-48-DLG-55)
 import 'features/applications_invites/presentation/screens/h01_apply_assignment_screen.dart';
 import 'features/applications_invites/presentation/screens/h02_my_applications_screen.dart';
@@ -80,6 +90,20 @@ import 'features/settings/presentation/screens/legal_policies_screen.dart';
 import 'features/settings/presentation/screens/about_creatorconnect_screen.dart';
 import 'features/settings/presentation/screens/deactivate_account_screen.dart';
 import 'features/settings/presentation/screens/delete_account_screen.dart';
+
+// Module J: City Community, Collabs & Radar
+import 'features/community/domain/entities/community_entities.dart';
+import 'features/community/presentation/screens/j01_community_home_screen.dart';
+import 'features/community/presentation/screens/j02_opportunities_screen.dart';
+import 'features/community/presentation/screens/j03_events_screen.dart';
+import 'features/community/presentation/screens/j04_member_directory_screen.dart';
+import 'features/community/presentation/screens/j05_post_detail_screen.dart';
+import 'features/community/presentation/screens/j06_create_post_screen.dart';
+import 'features/community/presentation/screens/j07_event_detail_screen.dart';
+import 'features/community/presentation/screens/j08_hubs_screen.dart';
+import 'features/community/presentation/screens/j10_moderator_queue_screen.dart';
+import 'features/discovery/presentation/screens/d05_discover_home_screen.dart';
+import 'features/discovery/presentation/screens/j13_connection_requests_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -105,12 +129,49 @@ Future<void> main() async {
 class CreatorConnectApp extends StatefulWidget {
   const CreatorConnectApp({super.key});
 
+  static final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+
   @override
   State<CreatorConnectApp> createState() => _CreatorConnectAppState();
 }
 
 class _CreatorConnectAppState extends State<CreatorConnectApp> {
   AppEnvironment _currentEnv = EnvironmentConfig.currentEnv;
+
+  @override
+  void initState() {
+    super.initState();
+    _setupAuthListeners();
+  }
+
+  void _setupAuthListeners() {
+    // 1. Session expiry listener from ApiClient interceptor
+    ApiClient.onSessionExpired = () {
+      final ctx = CreatorConnectApp.navigatorKey.currentContext;
+      if (ctx != null) {
+        SessionExpiredDialog.show(
+          ctx,
+          onLogin: () {
+            CreatorConnectApp.navigatorKey.currentState?.pushNamedAndRemoveUntil(
+              '/login',
+              (route) => false,
+            );
+          },
+        );
+      }
+    };
+
+    // 2. Global deep-link auth listener for password recovery
+    try {
+      Supabase.instance.client.auth.onAuthStateChange.listen((data) {
+        if (data.event == AuthChangeEvent.passwordRecovery) {
+          CreatorConnectApp.navigatorKey.currentState?.pushNamed('/reset-password');
+        }
+      });
+    } catch (_) {
+      // Supabase may not be initialized in headless unit tests
+    }
+  }
 
   void _onEnvironmentChanged(AppEnvironment newEnv) {
     setState(() {
@@ -122,7 +183,8 @@ class _CreatorConnectAppState extends State<CreatorConnectApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'CreatorPeep',
+      navigatorKey: CreatorConnectApp.navigatorKey,
+      title: 'CreatorConnect',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       home: const SplashScreen(),
@@ -156,6 +218,12 @@ class _CreatorConnectAppState extends State<CreatorConnectApp> {
         '/profile/company-details': (context) => const C07CompanyDetailsScreen(),
         '/profile/social-accounts': (context) => const C08SocialAccountsScreen(),
         '/profile': (context) => const UserProfileScreen(),
+
+        // Module F: Creator Portfolio & Showcase
+        '/portfolio': (context) => const F01PortfolioGridScreen(),
+        '/portfolio/add-link': (context) => const F03AddCloudLinkScreen(),
+        '/portfolio/upload': (context) => const F04DirectMediaUploadScreen(),
+        '/portfolio/banner': (context) => const F09PortfolioBannerScreen(),
 
         // Module E / G / H: Briefs & Campaigns (Gated to Phase 3 unless enabled)
         '/campaigns/brand-dashboard': (context) => FeatureFlags.enableBrandDashboard
@@ -197,6 +265,13 @@ class _CreatorConnectAppState extends State<CreatorConnectApp> {
         '/settings/about': (context) => const AboutCreatorConnectScreen(),
         '/settings/deactivate': (context) => const DeactivateAccountScreen(),
         '/settings/delete-account': (context) => const DeleteAccountScreen(),
+
+        // Module J: City Community, Collabs & Radar
+        '/community': (context) => const J01CommunityHomeScreen(),
+        '/community/hubs': (context) => const J08HubsScreen(),
+        '/community/moderator': (context) => const J10ModeratorQueueScreen(),
+        '/radar': (context) => const D05DiscoverHomeScreen(initialMode: DiscoverMode.radar),
+        '/requests': (context) => const J13ConnectionRequestsScreen(),
       },
       onGenerateRoute: (settings) {
         UserRole? extractRole(Object? rawArgs) {
@@ -254,6 +329,38 @@ class _CreatorConnectAppState extends State<CreatorConnectApp> {
           }
           return MaterialPageRoute(builder: (_) => D09CreatorPublicProfileScreen(profileId: id));
         }
+        if (settings.name == '/portfolio/detail') {
+          final itemId = settings.arguments as String? ?? '';
+          return MaterialPageRoute(
+            builder: (_) => F06PortfolioItemDetailScreen(itemId: itemId),
+          );
+        }
+        if (settings.name == '/portfolio/edit') {
+          final itemId = settings.arguments as String? ?? '';
+          return MaterialPageRoute(
+            builder: (_) => F07EditProjectScreen(itemId: itemId),
+          );
+        }
+        if (settings.name == '/portfolio/public') {
+          final args = settings.arguments;
+          if (args is Map) {
+            return MaterialPageRoute(
+              builder: (_) => F08PublicPortfolioShowcaseScreen(
+                creatorIdOrUserId: args['creatorId']?.toString() ?? '',
+                creatorName: args['creatorName']?.toString() ?? 'Creator',
+                creatorAvatarUrl: args['avatarUrl']?.toString(),
+                creatorRole: args['role']?.toString(),
+                isVerified: args['isVerified'] == true,
+              ),
+            );
+          }
+          return MaterialPageRoute(
+            builder: (_) => F08PublicPortfolioShowcaseScreen(
+              creatorIdOrUserId: args?.toString() ?? '',
+              creatorName: 'Creator',
+            ),
+          );
+        }
         if (settings.name == '/requests/detail' || settings.name == '/invitations/detail') {
           final args = settings.arguments;
           String reqId = '';
@@ -277,6 +384,71 @@ class _CreatorConnectAppState extends State<CreatorConnectApp> {
             ),
           );
         }
+        // Module J: Community onGenerateRoute handlers
+        if (settings.name == '/community/opportunities') {
+          final city = (settings.arguments is String) ? settings.arguments as String : 'Noida';
+          return MaterialPageRoute(
+            settings: settings,
+            builder: (_) => J02OpportunitiesScreen(city: city),
+          );
+        }
+        if (settings.name == '/community/events') {
+          final city = (settings.arguments is String) ? settings.arguments as String : 'Noida';
+          return MaterialPageRoute(
+            settings: settings,
+            builder: (_) => J03EventsScreen(city: city),
+          );
+        }
+        if (settings.name == '/community/directory') {
+          final city = (settings.arguments is String) ? settings.arguments as String : 'Noida';
+          return MaterialPageRoute(
+            settings: settings,
+            builder: (_) => J04MemberDirectoryScreen(city: city),
+          );
+        }
+        if (settings.name == '/community/create-post') {
+          final args = settings.arguments;
+          String city = 'Noida';
+          CommunityPostType? type;
+          if (args is String) {
+            city = args;
+          } else if (args is Map) {
+            city = (args['city'] as String?) ?? 'Noida';
+            type = args['type'] as CommunityPostType?;
+          }
+          return MaterialPageRoute(
+            settings: settings,
+            builder: (_) => J06CreatePostScreen(city: city, initialType: type),
+          );
+        }
+        if (settings.name == '/community/post') {
+          final args = settings.arguments;
+          String postId = '';
+          CommunityPostItem? initialPost;
+          if (args is String) {
+            postId = args;
+          } else if (args is CommunityPostItem) {
+            postId = args.id;
+            initialPost = args;
+          } else if (args is Map) {
+            postId = (args['id'] as String?) ?? '';
+            initialPost = args['post'] as CommunityPostItem?;
+          }
+          return MaterialPageRoute(
+            settings: settings,
+            builder: (_) => J05PostDetailScreen(postId: postId, initialPost: initialPost),
+          );
+        }
+        if (settings.name == '/community/event') {
+          final event = settings.arguments as CommunityEventItem?;
+          if (event != null) {
+            return MaterialPageRoute(
+              settings: settings,
+              builder: (_) => J07EventDetailScreen(event: event),
+            );
+          }
+        }
+
         if (settings.name == '/search') {
           final query = settings.arguments as String?;
           return MaterialPageRoute(

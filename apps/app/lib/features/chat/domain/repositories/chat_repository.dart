@@ -2,7 +2,10 @@ import '../entities/chat_entities.dart';
 
 abstract class ChatRepository {
   /// Fetches conversations for either the Primary or Requests tab
-  Future<List<ConversationItem>> getConversations({ChatTab tab = ChatTab.primary, String? query});
+  Future<List<ConversationItem>> getConversations({
+    ChatTab tab = ChatTab.primary,
+    String? query,
+  });
 
   /// Creates a new direct conversation or retrieves the existing one between peers
   Future<ConversationItem> createOrGetDirectConversation(String recipientId);
@@ -23,17 +26,40 @@ abstract class ChatRepository {
   Future<ChatMessage> sendMessage(
     String conversationId,
     String text, {
+    String? clientMessageId,
     MessageAttachment? attachment,
   });
 
-  /// Marks a conversation as read by the user
-  Future<void> markConversationRead(String conversationId);
+  /// Edits an existing message within the 15-minute edit window
+  Future<ChatMessage> editMessage(
+    String conversationId,
+    String messageId,
+    String content,
+  );
 
-  /// Accepts an unverified / inbound message request (SCR-E02, SCR-E05)
-  Future<void> acceptRequest(String conversationId);
+  /// Marks a conversation as read by the user up to sequence
+  Future<void> markConversationRead(
+    String conversationId, {
+    required String sequence,
+  });
+
+  /// Marks a conversation as delivered up to sequence
+  Future<void> markConversationDelivered(
+    String conversationId, {
+    required String sequence,
+  });
+
+  /// Accepts an unverified / inbound message request (SCR-E02, SCR-E05) and returns conversation ID
+  Future<String> acceptRequest(String requestId);
 
   /// Declines and discards an inbound message request (SCR-E02, SCR-E05)
-  Future<void> declineRequest(String conversationId, {String? reason});
+  Future<void> declineRequest(String requestId, {String? reason});
+
+  /// Retrieves details for a specific message request
+  Future<MessageRequestItem> getRequestDetails(String requestId);
+
+  /// Searches eligible recipients while preventing self-targeting
+  Future<List<Map<String, dynamic>>> searchRecipients(String query);
 
   /// Submits an introductory message request (max 500 characters)
   Future<MessageRequestItem> createMessageRequest({

@@ -1,26 +1,13 @@
 import 'package:flutter/foundation.dart';
 
 /// Enum representing the primary tabs on SCR-E01 / SCR-E02
-enum ChatTab {
-  primary,
-  requests,
-}
+enum ChatTab { primary, requests }
 
 /// Message delivery and read state per SOW §7.1 & SCR-E04 / SCR-E06
-enum MessageStatus {
-  pending,
-  sent,
-  delivered,
-  read,
-}
+enum MessageStatus { pending, sent, delivered, read, edited, deleted }
 
 /// Supported attachment types per SCR-E06 & SCR-E07
-enum AttachmentType {
-  image,
-  video,
-  document,
-  brief,
-}
+enum AttachmentType { image, video, document, brief }
 
 /// Pinned collaboration brief context pinned to top of thread (SCR-E04)
 @immutable
@@ -58,37 +45,145 @@ class PinnedBriefContext {
   };
 }
 
+/// Strongly-typed identifier wrappers to prevent accidental interchange between request ID and conversation ID
+@immutable
+class ConversationId {
+  final String value;
+  const ConversationId(this.value);
+  @override
+  String toString() => value;
+  @override
+  bool operator ==(Object other) => identical(this, other) || other is ConversationId && other.value == value;
+  @override
+  int get hashCode => value.hashCode;
+}
+
+@immutable
+class MessageRequestId {
+  final String value;
+  const MessageRequestId(this.value);
+  @override
+  String toString() => value;
+  @override
+  bool operator ==(Object other) => identical(this, other) || other is MessageRequestId && other.value == value;
+  @override
+  int get hashCode => value.hashCode;
+}
+
 /// Attachment metadata for Cloudflare R2 / S3 file transfers (SCR-E06, SCR-E07)
 @immutable
 class MessageAttachment {
   final String id;
+  final String? mediaAssetId;
   final AttachmentType type;
   final String fileName;
   final String fileSize;
   final String url;
+  final String? mimeType;
   final String? thumbnailUrl;
   final int? pageCount;
 
   const MessageAttachment({
     required this.id,
+    this.mediaAssetId,
     required this.type,
     required this.fileName,
     required this.fileSize,
     required this.url,
+    this.mimeType,
     this.thumbnailUrl,
     this.pageCount,
   });
 
-  factory MessageAttachment.fromJson(Map<String, dynamic> json) {
+  MessageAttachment copyWith({
+    String? id,
+    String? mediaAssetId,
+    AttachmentType? type,
+    String? fileName,
+    String? fileSize,
+    String? url,
+    String? mimeType,
+    String? thumbnailUrl,
+    int? pageCount,
+  }) {
     return MessageAttachment(
-      id: json['id'] as String? ?? '',
-      type: AttachmentType.values.firstWhere(
-        (e) => e.name.toLowerCase() == (json['type'] as String? ?? '').toLowerCase(),
+      id: id ?? this.id,
+      mediaAssetId: mediaAssetId ?? this.mediaAssetId,
+      type: type ?? this.type,
+      fileName: fileName ?? this.fileName,
+      fileSize: fileSize ?? this.fileSize,
+      url: url ?? this.url,
+      mimeType: mimeType ?? this.mimeType,
+      thumbnailUrl: thumbnailUrl ?? this.thumbnailUrl,
+      pageCount: pageCount ?? this.pageCount,
+    );
+  }
+
+  factory MessageAttachment.fromJson(Map<String, dynamic> json) {
+    final id = json['attachmentId'] as String? ?? json['id'] as String? ?? '';
+    final mediaAssetId = json['mediaAssetId'] as String?;
+    final fileName = json['fileName'] as String? ?? json['originalName'] as String? ?? 'Attachment';
+    final mimeType = json['mimeType'] as String?;
+
+    String fileSizeStr;
+    final rawSize = json['fileSize'] ?? json['byteSize'];
+    if (rawSize is int) {
+      if (rawSize >= 1024 * 1024) {
+        fileSizeStr = '${(rawSize / (1024 * 1024)).toStringAsFixed(1)} MB';
+      } else if (rawSize >= 1024) {
+        fileSizeStr = '${(rawSize / 1024).toStringAsFixed(1)} KB';
+      } else {
+        fileSizeStr = '$rawSize B';
+      }
+    } else if (rawSize is String && rawSize.isNotEmpty) {
+      fileSizeStr = rawSize;
+    } else {
+      fileSizeStr = 'Attachment';
+    }
+
+    final url = json['downloadUrl'] as String? ?? json['url'] as String? ?? '';
+
+    AttachmentType attType;
+    final typeStr = json['type'] as String?;
+    if (typeStr != null && typeStr.isNotEmpty) {
+      attType = AttachmentType.values.firstWhere(
+        (e) => e.name.toLowerCase() == typeStr.toLowerCase(),
         orElse: () => AttachmentType.document,
-      ),
-      fileName: json['fileName'] as String? ?? 'attachment',
-      fileSize: json['fileSize'] as String? ?? '1.2 MB',
-      url: json['url'] as String? ?? '',
+      );
+    } else if (mimeType != null && mimeType.isNotEmpty) {
+      if (mimeType.startsWith('image/')) {
+        attType = AttachmentType.image;
+      } else if (mimeType.startsWith('video/')) {
+        attType = AttachmentType.video;
+      } else {
+        attType = AttachmentType.document;
+      }
+    } else {
+      final lowerName = fileName.toLowerCase();
+      if (lowerName.endsWith('.png') ||
+          lowerName.endsWith('.jpg') ||
+          lowerName.endsWith('.jpeg') ||
+          lowerName.endsWith('.webp') ||
+          lowerName.endsWith('.gif')) {
+        attType = AttachmentType.image;
+      } else if (lowerName.endsWith('.mp4') ||
+          lowerName.endsWith('.mov') ||
+          lowerName.endsWith('.avi') ||
+          lowerName.endsWith('.mkv')) {
+        attType = AttachmentType.video;
+      } else {
+        attType = AttachmentType.document;
+      }
+    }
+
+    return MessageAttachment(
+      id: id,
+      mediaAssetId: mediaAssetId,
+      type: attType,
+      fileName: fileName,
+      fileSize: fileSizeStr,
+      url: url,
+      mimeType: mimeType,
       thumbnailUrl: json['thumbnailUrl'] as String?,
       pageCount: json['pageCount'] as int?,
     );
@@ -96,10 +191,12 @@ class MessageAttachment {
 
   Map<String, dynamic> toJson() => {
     'id': id,
+    if (mediaAssetId != null) 'mediaAssetId': mediaAssetId,
     'type': type.name,
     'fileName': fileName,
     'fileSize': fileSize,
     'url': url,
+    if (mimeType != null) 'mimeType': mimeType,
     'thumbnailUrl': thumbnailUrl,
     'pageCount': pageCount,
   };
@@ -111,33 +208,76 @@ class ChatMessage {
   final String id;
   final String conversationId;
   final String senderId;
+  final String sequence;
+  final String clientMessageId;
   final String senderName;
   final String? senderAvatar;
   final bool isMe;
   final String text;
   final DateTime timestamp;
   final MessageStatus status;
-  final MessageAttachment? attachment;
+  final List<MessageAttachment> attachments;
+  final List<String> mediaAssetIds;
+  final DateTime? deletedAt;
+  final DateTime? updatedAt;
   final bool isSecurityShielded;
+  final MessageAttachment? _legacyAttachment;
+
+  MessageAttachment? get attachment => attachments.isNotEmpty ? attachments.first : _legacyAttachment;
 
   const ChatMessage({
     required this.id,
     required this.conversationId,
     required this.senderId,
+    this.sequence = '',
+    this.clientMessageId = '',
     required this.senderName,
     this.senderAvatar,
     required this.isMe,
     required this.text,
     required this.timestamp,
     this.status = MessageStatus.sent,
-    this.attachment,
+    MessageAttachment? attachment,
+    this.attachments = const [],
+    this.mediaAssetIds = const [],
+    this.deletedAt,
+    this.updatedAt,
     this.isSecurityShielded = false,
-  });
+  })  : _legacyAttachment = attachment;
+
+  /// Monotonic sequence parsed as BigInt for strict numeric ordering (not lexicographical).
+  BigInt get sequenceNumber => BigInt.tryParse(sequence) ?? BigInt.zero;
+
+  /// Whether this message has been soft-deleted by sender or moderator.
+  bool get isDeleted => deletedAt != null || status == MessageStatus.deleted;
+
+  /// Deterministic message sorting:
+  /// Ascending by numeric sequence (34 before 35).
+  /// Confirmed messages come before unsequenced optimistic messages.
+  /// Unsequenced messages fall back to timestamp.
+  static int compareMessages(ChatMessage a, ChatMessage b) {
+    final aSeq = a.sequenceNumber;
+    final bSeq = b.sequenceNumber;
+    if (aSeq > BigInt.zero && bSeq > BigInt.zero) {
+      final seqComp = aSeq.compareTo(bSeq);
+      if (seqComp != 0) return seqComp;
+    } else if (aSeq > BigInt.zero && bSeq == BigInt.zero) {
+      return -1; // a is confirmed, b is optimistic -> a before b
+    } else if (aSeq == BigInt.zero && bSeq > BigInt.zero) {
+      return 1; // a is optimistic, b is confirmed -> b before a
+    }
+
+    final timeComp = a.timestamp.compareTo(b.timestamp);
+    if (timeComp != 0) return timeComp;
+    return a.id.compareTo(b.id);
+  }
 
   ChatMessage copyWith({
     String? id,
     String? conversationId,
     String? senderId,
+    String? sequence,
+    String? clientMessageId,
     String? senderName,
     String? senderAvatar,
     bool? isMe,
@@ -145,19 +285,29 @@ class ChatMessage {
     DateTime? timestamp,
     MessageStatus? status,
     MessageAttachment? attachment,
+    List<MessageAttachment>? attachments,
+    List<String>? mediaAssetIds,
+    DateTime? deletedAt,
+    DateTime? updatedAt,
     bool? isSecurityShielded,
   }) {
+    final effectiveAttachments = attachments ?? (attachment != null ? [attachment] : this.attachments);
     return ChatMessage(
       id: id ?? this.id,
       conversationId: conversationId ?? this.conversationId,
       senderId: senderId ?? this.senderId,
+      sequence: sequence ?? this.sequence,
+      clientMessageId: clientMessageId ?? this.clientMessageId,
       senderName: senderName ?? this.senderName,
       senderAvatar: senderAvatar ?? this.senderAvatar,
       isMe: isMe ?? this.isMe,
       text: text ?? this.text,
       timestamp: timestamp ?? this.timestamp,
       status: status ?? this.status,
-      attachment: attachment ?? this.attachment,
+      attachments: effectiveAttachments,
+      mediaAssetIds: mediaAssetIds ?? this.mediaAssetIds,
+      deletedAt: deletedAt ?? this.deletedAt,
+      updatedAt: updatedAt ?? this.updatedAt,
       isSecurityShielded: isSecurityShielded ?? this.isSecurityShielded,
     );
   }
@@ -165,15 +315,21 @@ class ChatMessage {
   /// Shields contact details (phone numbers, email addresses, external URLs)
   /// under the anti-circumvention rules for unaccepted message requests.
   String get displayText {
+    if (isDeleted) return 'This message was deleted';
     if (!isSecurityShielded) return text;
-    // Mask phone numbers (10 digits), emails, and hyperlinks
     var masked = text;
-    // Regex for phone numbers: 10 digits with optional spaces or dashes
-    masked = masked.replaceAll(RegExp(r'\b(?:\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b'), '[Contact Shielded]');
-    // Regex for emails
-    masked = masked.replaceAll(RegExp(r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,7}\b'), '[Email Shielded]');
-    // Regex for URLs
-    masked = masked.replaceAll(RegExp(r'https?:\/\/[^\s]+|www\.[^\s]+'), '[Link Shielded]');
+    masked = masked.replaceAll(
+      RegExp(r'\b(?:\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b'),
+      '[Contact Shielded]',
+    );
+    masked = masked.replaceAll(
+      RegExp(r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,7}\b'),
+      '[Email Shielded]',
+    );
+    masked = masked.replaceAll(
+      RegExp(r'https?:\/\/[^\s]+|www\.[^\s]+'),
+      '[Link Shielded]',
+    );
     return masked;
   }
 
@@ -189,33 +345,75 @@ class ChatMessage {
     // Explicit isMe if provided in JSON or optimistic message
     bool isMe = json['isMe'] as bool? ?? false;
 
-    // Sender-based identification per SOW §7.1:
-    // 1. Matches authenticated user ID
-    if (!isMe && currentUserId.isNotEmpty && senderId.isNotEmpty && senderId == currentUserId) {
-      isMe = true;
-    }
-    // 2. In 1-to-1 conversations: if peerId is known, check against peerId
-    if (!isMe && peerId.isNotEmpty && senderId.isNotEmpty) {
-      if (senderId != peerId) {
-        isMe = true;
-      }
+    // Sender-based identification: strictly compare senderId against authenticated user ID
+    if (!isMe && currentUserId.isNotEmpty && senderId.isNotEmpty) {
+      isMe = (senderId == currentUserId);
     }
 
     final rawName = json['senderName'] as String?;
     final resolvedSenderName = isMe
         ? 'You'
         : (rawName != null && rawName.isNotEmpty && rawName != 'User'
-            ? rawName
-            : (peerName.isNotEmpty ? peerName : 'User'));
+              ? rawName
+              : (peerName.isNotEmpty ? peerName : 'User'));
 
     final resolvedAvatar = isMe
         ? null
-        : (json['senderAvatar'] as String? ?? (peerAvatar.isNotEmpty ? peerAvatar : null));
+        : (json['senderAvatar'] as String? ??
+              (peerAvatar.isNotEmpty ? peerAvatar : null));
+
+    final rawDeletedAt = json['deletedAt'];
+    final deletedAt = rawDeletedAt != null
+        ? DateTime.tryParse(rawDeletedAt.toString())
+        : null;
+
+    final rawUpdatedAt = json['updatedAt'];
+    final updatedAt = rawUpdatedAt != null
+        ? DateTime.tryParse(rawUpdatedAt.toString())
+        : null;
+
+    final rawStatus =
+        (json['status'] as String? ?? json['deliveryStatus'] as String? ?? '')
+            .toLowerCase();
+    MessageStatus status;
+    if (deletedAt != null || rawStatus == 'deleted') {
+      status = MessageStatus.deleted;
+    } else if (rawStatus == 'edited') {
+      status = MessageStatus.edited;
+    } else {
+      status = MessageStatus.values.firstWhere(
+        (e) => e.name.toLowerCase() == rawStatus,
+        orElse: () => MessageStatus.delivered,
+      );
+    }
+
+    // Parse attachments (supports both single attachment and attachments list)
+    List<MessageAttachment> parsedAttachments = [];
+    final rawAttachments = json['attachments'];
+    if (rawAttachments is List && rawAttachments.isNotEmpty) {
+      parsedAttachments = rawAttachments
+          .whereType<Map>()
+          .map((a) => MessageAttachment.fromJson(Map<String, dynamic>.from(a)))
+          .toList();
+    } else if (json['attachment'] is Map) {
+      parsedAttachments = [
+        MessageAttachment.fromJson(Map<String, dynamic>.from(json['attachment'] as Map))
+      ];
+    }
+
+    final rawMediaIds = json['mediaAssetIds'] as List?;
+    final mediaAssetIds = rawMediaIds != null
+        ? rawMediaIds.map((e) => e.toString()).toList()
+        : (parsedAttachments.isNotEmpty
+            ? parsedAttachments.map((a) => a.mediaAssetId ?? a.id).where((id) => id.isNotEmpty).toList()
+            : <String>[]);
 
     return ChatMessage(
       id: json['id'] as String? ?? '',
       conversationId: json['conversationId'] as String? ?? '',
       senderId: senderId,
+      sequence: json['sequence']?.toString() ?? '',
+      clientMessageId: json['clientMessageId'] as String? ?? '',
       senderName: resolvedSenderName,
       senderAvatar: resolvedAvatar,
       isMe: isMe,
@@ -223,15 +421,14 @@ class ChatMessage {
       timestamp: json['timestamp'] != null
           ? DateTime.tryParse(json['timestamp'].toString()) ?? DateTime.now()
           : (json['createdAt'] != null
-              ? DateTime.tryParse(json['createdAt'].toString()) ?? DateTime.now()
-              : DateTime.now()),
-      status: MessageStatus.values.firstWhere(
-        (e) => e.name.toLowerCase() == (json['status'] as String? ?? json['deliveryStatus'] as String? ?? '').toLowerCase(),
-        orElse: () => MessageStatus.delivered,
-      ),
-      attachment: json['attachment'] != null
-          ? MessageAttachment.fromJson(json['attachment'] as Map<String, dynamic>)
-          : null,
+                ? DateTime.tryParse(json['createdAt'].toString()) ??
+                      DateTime.now()
+                : DateTime.now()),
+      status: status,
+      attachments: parsedAttachments,
+      mediaAssetIds: mediaAssetIds,
+      deletedAt: deletedAt,
+      updatedAt: updatedAt,
       isSecurityShielded: json['isSecurityShielded'] as bool? ?? false,
     );
   }
@@ -240,6 +437,8 @@ class ChatMessage {
     'id': id,
     'conversationId': conversationId,
     'senderId': senderId,
+    'sequence': sequence,
+    'clientMessageId': clientMessageId,
     'senderName': senderName,
     'senderAvatar': senderAvatar,
     'isMe': isMe,
@@ -247,10 +446,12 @@ class ChatMessage {
     'timestamp': timestamp.toIso8601String(),
     'status': status.name,
     'attachment': attachment?.toJson(),
+    'mediaAssetIds': mediaAssetIds,
+    'deletedAt': deletedAt?.toIso8601String(),
+    'updatedAt': updatedAt?.toIso8601String(),
     'isSecurityShielded': isSecurityShielded,
   };
 }
-
 
 /// Inbox conversation item representing peer thread in SCR-E01 / SCR-E02
 @immutable
@@ -337,7 +538,10 @@ class ConversationItem {
     );
   }
 
-  factory ConversationItem.fromJson(Map<String, dynamic> json, {String currentUserId = ''}) {
+  factory ConversationItem.fromJson(
+    Map<String, dynamic> json, {
+    String currentUserId = '',
+  }) {
     String peerId = json['peerId'] as String? ?? '';
     String peerName = json['peerName'] as String? ?? '';
     String peerHandle = json['peerHandle'] as String? ?? '';
@@ -351,10 +555,12 @@ class ConversationItem {
       final participants = json['participants'] as List;
       dynamic peer;
       if (currentUserId.isNotEmpty) {
-        peer = participants.firstWhere(
-          (p) => p is Map && p['userId'] != currentUserId,
-          orElse: () => null,
-        );
+        for (final p in participants) {
+          if (p is Map && p['userId'] != currentUserId) {
+            peer = p;
+            break;
+          }
+        }
       }
       peer ??= participants.isNotEmpty ? participants.first : null;
 
@@ -362,7 +568,8 @@ class ConversationItem {
         if (peerId.isEmpty) peerId = peer['userId'] as String? ?? '';
         final profile = peer['profile'] as Map<String, dynamic>?;
         if (profile != null) {
-          final profileName = profile['displayName'] as String? ??
+          final profileName =
+              profile['displayName'] as String? ??
               profile['name'] as String? ??
               profile['fullName'] as String?;
           if (profileName != null && profileName.trim().isNotEmpty) {
@@ -385,7 +592,8 @@ class ConversationItem {
         }
 
         if (peerName.isEmpty) {
-          peerName = peer['userName'] as String? ??
+          peerName =
+              peer['userName'] as String? ??
               peer['name'] as String? ??
               peer['fullName'] as String? ??
               json['title'] as String? ??
@@ -393,13 +601,11 @@ class ConversationItem {
         }
         if (peerHandle.isEmpty) peerHandle = peer['handle'] as String? ?? '';
         if (peerAvatar.isEmpty) peerAvatar = peer['avatarUrl'] as String? ?? '';
-        if (peer['role'] != null && (peerRole == 'CREATOR' || peerRole == 'MEMBER')) {
-          final roleStr = peer['role'].toString().toUpperCase();
-          if (roleStr != 'MEMBER' && roleStr != 'OWNER' && roleStr != 'ADMIN') {
-            peerRole = roleStr;
-          }
-        }
       }
+    }
+
+    if (peerRole == 'MEMBER' || peerRole == 'ADMIN' || peerRole == 'OWNER') {
+      peerRole = 'CREATOR';
     }
 
     if (peerName.isEmpty) {
@@ -416,14 +622,17 @@ class ConversationItem {
       isPeerVerified: isPeerVerified,
       isOnline: json['isOnline'] as bool? ?? false,
       lastSeen: json['lastSeen'] as String?,
-      lastMessage: json['lastMessage'] as String? ?? (json['title'] as String? ?? ''),
+      lastMessage:
+          json['lastMessage'] as String? ?? (json['title'] as String? ?? ''),
       lastMessageTime: json['lastMessageTime'] as String? ?? 'Recently',
       unreadCount: json['unreadCount'] as int? ?? 0,
       isRequest: json['isRequest'] as bool? ?? false,
       followers: followers ?? json['followers'] as String?,
       location: location ?? json['location'] as String?,
       pinnedBrief: json['pinnedBrief'] != null
-          ? PinnedBriefContext.fromJson(json['pinnedBrief'] as Map<String, dynamic>)
+          ? PinnedBriefContext.fromJson(
+              json['pinnedBrief'] as Map<String, dynamic>,
+            )
           : null,
       isAccepted: json['isAccepted'] as bool? ?? true,
       isBlocked: json['isBlocked'] as bool? ?? false,
@@ -457,7 +666,8 @@ class ConversationItem {
       id: request.id,
       peerId: request.senderId,
       peerName: request.senderName,
-      peerHandle: '@${request.senderName.toLowerCase().replaceAll(RegExp(r'\s+'), '_')}',
+      peerHandle:
+          '@${request.senderName.toLowerCase().replaceAll(RegExp(r'\s+'), '_')}',
       peerRole: request.senderRole ?? 'CREATOR',
       peerAvatar: request.senderAvatar ?? '',
       isPeerVerified: request.isVerified,
@@ -528,11 +738,20 @@ class MessageRequestItem {
     this.followers,
   });
 
-  factory MessageRequestItem.fromJson(Map<String, dynamic> json) {
-    final profile = json['senderProfile'] as Map<String, dynamic>?;
+  factory MessageRequestItem.fromJson(
+    Map<String, dynamic> json, {
+    String currentUserId = '',
+  }) {
+    final senderProfile = json['senderProfile'] as Map<String, dynamic>?;
+    final recipientProfile = json['recipientProfile'] as Map<String, dynamic>?;
+    final senderId = json['senderId'] as String? ?? '';
+    final isOutgoing = currentUserId.isNotEmpty && senderId == currentUserId;
+    final profile = (isOutgoing && recipientProfile != null)
+        ? recipientProfile
+        : senderProfile;
     return MessageRequestItem(
       id: json['id'] as String? ?? '',
-      senderId: json['senderId'] as String? ?? '',
+      senderId: senderId,
       recipientId: json['recipientId'] as String? ?? '',
       conversationId: json['conversationId'] as String?,
       initialMessage: json['initialMessage'] as String? ?? '',
@@ -547,21 +766,31 @@ class MessageRequestItem {
       respondedAt: json['respondedAt'] != null
           ? DateTime.tryParse(json['respondedAt'].toString())
           : null,
-      senderName: profile?['displayName'] as String? ??
-          json['senderName'] as String? ??
+      senderName:
+          profile?['displayName'] as String? ??
+          (isOutgoing
+              ? json['recipientName'] as String?
+              : json['senderName'] as String?) ??
           'Creator',
-      senderAvatar: profile?['avatarUrl'] as String? ??
-          json['senderAvatar'] as String?,
-      senderRole: (profile?['role'] as String? ??
-              json['senderRole'] as String? ??
-              'CREATOR')
-          .toUpperCase(),
+      senderAvatar:
+          profile?['avatarUrl'] as String? ??
+          (isOutgoing
+              ? json['recipientAvatar'] as String?
+              : json['senderAvatar'] as String?),
+      senderRole:
+          (profile?['role'] as String? ??
+                  (isOutgoing
+                      ? json['recipientRole'] as String?
+                      : json['senderRole'] as String?) ??
+                  'CREATOR')
+              .toUpperCase(),
       location: profile?['location'] as String? ?? json['location'] as String?,
-      isVerified: profile?['isVerified'] as bool? ??
+      isVerified:
+          profile?['isVerified'] as bool? ??
           json['isVerified'] as bool? ??
           false,
-      followers: profile?['followers'] as String? ??
-          json['followers'] as String?,
+      followers:
+          profile?['followers'] as String? ?? json['followers'] as String?,
     );
   }
 

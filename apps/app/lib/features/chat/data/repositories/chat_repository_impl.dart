@@ -47,28 +47,54 @@ class ChatRepositoryImpl implements ChatRepository {
   Future<ChatMessage> sendMessage(
     String conversationId,
     String text, {
+    String? clientMessageId,
     MessageAttachment? attachment,
   }) async {
     return _remoteDataSource.sendMessage(
       conversationId,
       text,
+      clientMessageId: clientMessageId,
       attachment: attachment,
     );
   }
 
   @override
-  Future<void> markConversationRead(String conversationId) async {
-    return _remoteDataSource.markConversationRead(conversationId);
+  Future<ChatMessage> editMessage(
+    String conversationId,
+    String messageId,
+    String content,
+  ) async {
+    return _remoteDataSource.editMessage(conversationId, messageId, content);
   }
 
   @override
-  Future<void> acceptRequest(String conversationId) async {
-    return _remoteDataSource.acceptRequest(conversationId);
+  Future<void> markConversationRead(String conversationId, {required String sequence}) async {
+    return _remoteDataSource.markConversationRead(conversationId, sequence: sequence);
   }
 
   @override
-  Future<void> declineRequest(String conversationId, {String? reason}) async {
-    return _remoteDataSource.declineRequest(conversationId, reason: reason);
+  Future<void> markConversationDelivered(String conversationId, {required String sequence}) async {
+    return _remoteDataSource.markConversationDelivered(conversationId, sequence: sequence);
+  }
+
+  @override
+  Future<String> acceptRequest(String requestId) async {
+    return _remoteDataSource.acceptRequest(requestId);
+  }
+
+  @override
+  Future<void> declineRequest(String requestId, {String? reason}) async {
+    return _remoteDataSource.declineRequest(requestId, reason: reason);
+  }
+
+  @override
+  Future<MessageRequestItem> getRequestDetails(String requestId) async {
+    return _remoteDataSource.getRequestDetails(requestId);
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> searchRecipients(String query) async {
+    return _remoteDataSource.searchRecipients(query);
   }
 
   @override

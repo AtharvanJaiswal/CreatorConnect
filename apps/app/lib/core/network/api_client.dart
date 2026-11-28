@@ -9,6 +9,9 @@ import '../config/env_config.dart';
 class ApiClient {
   ApiClient._();
 
+  /// Global callback invoked when an authenticated session has expired (e.g. unresolvable 401).
+  static VoidCallback? onSessionExpired;
+
   /// Retrieves an active valid Supabase token, refreshing it if expired.
   static Future<String?> getValidAccessToken() async {
     try {
@@ -38,7 +41,17 @@ class ApiClient {
   /// Fast probe across local candidate hosts (192.168.1.104 Wi-Fi LAN, 127.0.0.1 adb reverse, 10.0.2.2 emulator).
   static Future<void> probeBestLocalHost() async {
     if (kIsWeb || EnvironmentConfig.currentEnv != AppEnvironment.local) return;
-    const candidates = ['192.168.1.104', '192.168.1.103', '127.0.0.1', '10.0.2.2', '192.168.1.42', '192.168.1.108'];
+    const candidates = [
+      '127.0.0.1',
+      '192.168.1.119',
+      '192.168.1.121',
+      '10.0.2.2',
+      '192.168.1.104',
+      '192.168.16.134',
+      '192.168.1.103',
+      '192.168.1.42',
+      '192.168.1.108',
+    ];
     final tempDio = Dio(
       BaseOptions(
         connectTimeout: const Duration(milliseconds: 1500),
@@ -152,6 +165,9 @@ class ApiClient {
                 final anonResponse = await dio.fetch(req);
                 return handler.resolve(anonResponse);
               } catch (_) {}
+            } else if (isInvalidToken) {
+              debugPrint('ApiClient: Token invalid/expired -> Triggering session expired callback');
+              onSessionExpired?.call();
             }
           }
 
@@ -165,7 +181,16 @@ class ApiClient {
           if (isConnError && !isAlreadyRetried && EnvironmentConfig.currentEnv == AppEnvironment.local) {
             final uri = Uri.tryParse(req.path);
             if (uri != null) {
-              const candidates = ['192.168.1.42', '127.0.0.1', '10.0.2.2', '192.168.1.108'];
+              const candidates = [
+                '127.0.0.1',
+                '192.168.1.119',
+                '192.168.1.121',
+                '10.0.2.2',
+                '192.168.1.104',
+                '192.168.16.134',
+                '192.168.1.42',
+                '192.168.1.108',
+              ];
               for (final candidate in candidates) {
                 if (candidate == uri.host) continue;
                 try {
@@ -175,6 +200,8 @@ class ApiClient {
                     headers: req.headers,
                     responseType: req.responseType,
                     contentType: req.contentType,
+                    sendTimeout: const Duration(seconds: 2),
+                    receiveTimeout: const Duration(seconds: 2),
                     extra: {...req.extra, 'retried_fallback': true},
                   );
                   final response = await dio.request(

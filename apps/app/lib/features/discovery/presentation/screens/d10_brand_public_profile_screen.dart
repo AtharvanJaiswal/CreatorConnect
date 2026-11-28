@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../domain/entities/discovery_entities.dart';
@@ -89,7 +90,19 @@ class D10BrandPublicProfileScreen extends ConsumerWidget {
                   background: Stack(
                     fit: StackFit.expand,
                     children: [
-                      Image.network(profile.coverUrl, fit: BoxFit.cover),
+                      SafeImage(
+                        url: profile.coverUrl,
+                        fit: BoxFit.cover,
+                        errorWidget: Container(
+                          decoration: const BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [Color(0xFF231F20), Color(0xFF14110F)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                          ),
+                        ),
+                      ),
                       Container(color: Colors.black.withOpacity(0.55)),
                       Positioned(
                         bottom: 20,
@@ -304,46 +317,73 @@ class D10BrandPublicProfileScreen extends ConsumerWidget {
         ),
 
         // Sticky Bottom Bar: Message & Follow Brand
-        Container(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            border: Border(top: BorderSide(color: AppColors.border, width: 1)),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () => _handleMessage(context, ref, profile),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.textPrimary,
-                    side: const BorderSide(color: AppColors.textPrimary, width: 1.5),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                  ),
-                  child: const Text('Message Brand', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
-                ),
+        Builder(
+          builder: (context) {
+            final authUserId = Supabase.instance.client.auth.currentUser?.id ?? '';
+            final isOwnProfile = brandId == 'self' ||
+                (authUserId.isNotEmpty && (profile.userId == authUserId || profile.id == authUserId));
+
+            return Container(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                border: Border(top: BorderSide(color: AppColors.border, width: 1)),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: ElevatedButton(
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Now following ${profile.name}! You will receive alerts on new briefs.')),
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.textPrimary,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                  ),
-                  child: const Text('Follow Brand', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
-                ),
-              ),
-            ],
-          ),
+              child: isOwnProfile
+                  ? SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: () => Navigator.pushNamed(context, '/profile/completion'),
+                        icon: const Icon(Icons.edit_outlined, size: 18),
+                        label: const Text('Edit Brand Profile', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: AppColors.textPrimary,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
+                      ),
+                    )
+                  : Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => _handleMessage(context, ref, profile),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.textPrimary,
+                              side: const BorderSide(color: AppColors.textPrimary, width: 1.5),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                            ),
+                            child: const Text('Message Brand', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: ElevatedButton(
+                            onPressed: () {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Brand following is scheduled for Phase 3. Connect or message to reach out directly.'),
+                                  duration: Duration(seconds: 3),
+                                ),
+                              );
+                            },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.textPrimary,
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                            ),
+                            child: const Text('Follow Brand', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+                          ),
+                        ),
+                      ],
+                    ),
+            );
+          },
         ),
       ],
     );
@@ -355,6 +395,16 @@ class D10BrandPublicProfileScreen extends ConsumerWidget {
     PublicProfileModel profile,
   ) async {
     final targetUserId = profile.userId.isNotEmpty ? profile.userId : profile.id;
+    final authUserId = Supabase.instance.client.auth.currentUser?.id ?? '';
+    if (authUserId.isNotEmpty && (targetUserId == authUserId || profile.id == authUserId)) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Self-messaging is strictly prohibited.')),
+        );
+      }
+      return;
+    }
+
     try {
       final chatRepo = ref.read(chatRepositoryProvider);
       final conv = await chatRepo.createOrGetDirectConversation(targetUserId);

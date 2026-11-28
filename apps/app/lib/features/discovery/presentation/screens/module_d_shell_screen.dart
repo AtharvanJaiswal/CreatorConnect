@@ -175,6 +175,13 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
         }
         break;
       case 'portfolio':
+        await Navigator.pushNamed(context, '/portfolio');
+        if (mounted) {
+          await ref
+              .read(homeDashboardProvider.notifier)
+              .loadDashboard(dashboardState.role);
+        }
+        break;
       case 'profile_hub':
         await Navigator.pushNamed(context, '/profile');
         if (mounted) {
@@ -245,12 +252,47 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
   }
 
   Widget _buildHomeTab(HomeDashboardState dashboardState) {
-    if (dashboardState.role == 'EMPTY') {
+    if (dashboardState.role == 'EMPTY' || !dashboardState.isProfileComplete) {
       return D03EmptyHomeScreen(
         completionPercentage: dashboardState.completionPercentage,
         roleKey: dashboardState.role,
         selectedCategories: dashboardState.selectedCategories,
-        onContinueProfileSetup: () => _handleQuickAction('profile_hub', dashboardState),
+        onContinueProfileSetup: () async {
+          final nextKey = dashboardState.nextActionKey;
+          String route = '/profile';
+          switch (nextKey) {
+            case 'basicInfo':
+              route = '/profile/basic-info';
+              break;
+            case 'categories':
+              route = '/profile/category-skills';
+              break;
+            case 'creatorDetails':
+              route = '/profile/creator-details';
+              break;
+            case 'professionalDetails':
+              route = '/profile/professional-details';
+              break;
+            case 'podcastDetails':
+              route = '/profile/podcast-details';
+              break;
+            case 'companyDetails':
+              route = '/profile/company-details';
+              break;
+            case 'socialAccounts':
+              route = '/profile/social-accounts';
+              break;
+            case 'verification':
+              route = '/profile/verification-centre';
+              break;
+            default:
+              route = '/profile';
+          }
+          await Navigator.pushNamed(context, route);
+          if (mounted) {
+            ref.read(homeDashboardProvider.notifier).loadDashboard(dashboardState.role);
+          }
+        },
         onPickCategories: () => _handleQuickAction('edit_categories', dashboardState),
         onExploreDiscovery: () {
           setState(() => _currentIndex = 1);
@@ -258,7 +300,7 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
       );
     }
 
-    if (dashboardState.role == 'BRAND' && FeatureFlags.enableBrandDashboard) {
+    if (dashboardState.role == 'BRAND') {
       return D02BrandHomeScreen(
         onNavigateToNotifications: () => setState(() => _currentIndex = 3),
         onNavigateToChat: () => Navigator.pushNamed(context, '/conversations'),
@@ -416,6 +458,21 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
       return [
         ListTile(
           leading: const CircleAvatar(
+            backgroundColor: AppColors.primary,
+            child: Icon(Icons.hub_outlined, color: AppColors.textPrimary),
+          ),
+          title: const Text(
+            'City Community & Regional Hubs',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+          ),
+          subtitle: const Text('Local feeds, calls & gigs, meetups, and member directory'),
+          onTap: () {
+            Navigator.pop(ctx);
+            Navigator.pushNamed(context, '/community');
+          },
+        ),
+        ListTile(
+          leading: const CircleAvatar(
             backgroundColor: AppColors.secondary,
             child: Icon(Icons.category_rounded, color: AppColors.textPrimary),
           ),
@@ -550,6 +607,21 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
     }
 
     return [
+      ListTile(
+        leading: const CircleAvatar(
+          backgroundColor: AppColors.primary,
+          child: Icon(Icons.hub_outlined, color: AppColors.textPrimary),
+        ),
+        title: const Text(
+          'City Community & Regional Hubs',
+          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+        ),
+        subtitle: const Text('Local feeds, calls & gigs, meetups, and member directory'),
+        onTap: () {
+          Navigator.pop(ctx);
+          Navigator.pushNamed(context, '/community');
+        },
+      ),
       ListTile(
         leading: const CircleAvatar(
           backgroundColor: AppColors.secondary,

@@ -97,6 +97,9 @@ class MockAuthRepository implements AuthRepository {
   Future<void> sendPasswordResetEmail(String email) async {}
 
   @override
+  Future<void> resendEmailVerification(String email) async {}
+
+  @override
   Future<UserResponse> updatePassword(String newPassword) async {
     return UserResponse.fromJson({
       'id': 'user_123',

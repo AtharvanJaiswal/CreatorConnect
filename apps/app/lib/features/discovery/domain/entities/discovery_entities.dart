@@ -95,6 +95,7 @@ class ProfileCardModel {
   final int completionScore;
   final String bio;
   final List<String> portfolioThumbnails;
+  final bool isAvailable;
 
   const ProfileCardModel({
     required this.id,
@@ -115,8 +116,17 @@ class ProfileCardModel {
     this.completionScore = 100,
     this.bio = '',
     this.portfolioThumbnails = const [],
+    this.isAvailable = false,
   });
 
+  bool get availableForCollab => isAvailable;
+
+  String get initials {
+    final parts = name.trim().split(RegExp(r'\s+'));
+    if (parts.isEmpty || parts.first.isEmpty) return 'CR';
+    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
+    return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+  }
   String get matchReason => matchReasons.isNotEmpty ? matchReasons.first.label : '';
 
   factory ProfileCardModel.fromJson(Map<String, dynamic> json) {
@@ -152,6 +162,10 @@ class ProfileCardModel {
       completionScore: json['completionScore'] as int? ?? 100,
       bio: json['bio'] as String? ?? json['bioSnippet'] as String? ?? '',
       portfolioThumbnails: thumbsRaw.map((e) => e.toString()).toList(),
+      isAvailable: (json['isAvailable'] as bool?) ??
+          (json['available_for_collab'] as bool?) ??
+          (json['availableNow'] as bool?) ??
+          false,
     );
   }
 }
@@ -286,17 +300,21 @@ class FilterState {
     this.categories = const [],
     this.city,
     this.includeNearby = true,
-    this.minFollowers = 10000,
-    this.maxFollowers = 500000,
-    this.minBudget = 5000,
-    this.maxBudget = 100000,
+    this.minFollowers = 0.0,
+    this.maxFollowers = 500000.0,
+    this.minBudget = 0.0,
+    this.maxBudget = 100000.0,
     this.verifiedOnly = false,
     this.availableImmediately = false,
     this.hasPortfolio = false,
-    this.minRating = 4.0,
+    this.minRating = 0.0,
     this.languages = const ['English', 'Hindi'],
     this.sortOption = 'relevance',
   });
+
+  bool get isBudgetFiltered => minBudget > 0.0 || maxBudget < 100000.0;
+  bool get isRatingFiltered => minRating > 0.0;
+  bool get isFollowersFiltered => minFollowers > 0.0 || maxFollowers < 500000.0;
 
   int get activeFilterCount {
     int count = 0;
@@ -305,9 +323,9 @@ class FilterState {
     if (verifiedOnly) count++;
     if (availableImmediately) count++;
     if (hasPortfolio) count++;
-    if (minRating > 4.0) count++;
-    if (minBudget > 5000 || maxBudget < 100000) count++;
-    if (minFollowers > 10000 || maxFollowers < 500000) count++;
+    if (isRatingFiltered) count++;
+    if (isBudgetFiltered) count++;
+    if (isFollowersFiltered) count++;
     return count;
   }
 
@@ -480,10 +498,19 @@ class PublicProfileModel {
     final rawTags = json['deliverableTags'] ?? json['skills'] ?? [];
     final tagsList = (rawTags is List ? rawTags : []).map((e) => e.toString()).toList();
     final socialRaw = (json['socialLinks'] as List<dynamic>? ?? []).cast<Map<String, dynamic>>();
-    final portfolioRaw = (json['portfolioItems'] as List<dynamic>? ?? []).cast<Map<String, dynamic>>();
+
+    final rawPortfolio = json['portfolio'] ?? json['portfolioItems'] ?? [];
+    List<Map<String, dynamic>> portfolioRaw = [];
+    if (rawPortfolio is List) {
+      portfolioRaw = rawPortfolio
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+
     final briefsRaw = json['activeBriefs'] as List<dynamic>? ?? [];
 
-    String parsedFollowers = '52.4K';
+    String parsedFollowers = '0';
     if (json['followersFormatted'] is String) {
       parsedFollowers = json['followersFormatted'] as String;
     } else if (json['followersCount'] is int) {
@@ -493,23 +520,35 @@ class PublicProfileModel {
       parsedFollowers = json['followersCount'] as String;
     }
 
+    final parsedRating = (json['rating'] as num?)?.toDouble() ??
+        (json['averageRating'] as num?)?.toDouble() ??
+        0.0;
+    final parsedReviews = (json['reviewCount'] as num?)?.toInt() ??
+        (json['reviewsCount'] as num?)?.toInt() ??
+        0;
+    final parsedCollabs = (json['collabsCompleted'] as num?)?.toInt() ??
+        (json['completedCollaborations'] as num?)?.toInt() ??
+        0;
+    final parsedRate = json['ratePerDeliverable'] as String? ??
+        (json['startingRate'] != null ? '₹${json['startingRate']}' : '');
+
     return PublicProfileModel(
       id: json['id'] as String? ?? '',
       userId: json['userId'] as String? ?? json['id'] as String? ?? '',
       name: json['name'] as String? ?? json['displayName'] as String? ?? 'Creator',
       handle: json['handle'] as String? ?? '@creator',
       role: (json['role'] as String?)?.toUpperCase() ?? 'CREATOR',
-      avatarUrl: json['avatarUrl'] as String? ?? 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400',
-      coverUrl: json['coverUrl'] as String? ?? 'https://images.unsplash.com/photo-1509631179647-0177331693ae?w=1200',
+      avatarUrl: json['avatarUrl'] as String? ?? '',
+      coverUrl: json['coverUrl'] as String? ?? '',
       isVerified: (json['isVerified'] as bool?) ?? (json['verified'] as bool?) ?? false,
-      city: json['city'] as String? ?? json['locationCity'] as String? ?? 'Mumbai',
-      state: json['state'] as String? ?? 'MH',
+      city: json['city'] as String? ?? json['locationCity'] as String? ?? '',
+      state: json['state'] as String? ?? '',
       bio: json['bio'] as String? ?? '',
       followersCount: parsedFollowers,
-      rating: (json['rating'] as num?)?.toDouble() ?? 4.9,
-      reviewCount: json['reviewCount'] as int? ?? json['reviewsCount'] as int? ?? 32,
-      collabsCompleted: json['collabsCompleted'] as int? ?? 24,
-      ratePerDeliverable: json['ratePerDeliverable'] as String? ?? '₹18,000',
+      rating: parsedRating,
+      reviewCount: parsedReviews,
+      collabsCompleted: parsedCollabs,
+      ratePerDeliverable: parsedRate,
       deliverableTags: tagsList,
       socialLinks: socialRaw,
       portfolioItems: portfolioRaw,

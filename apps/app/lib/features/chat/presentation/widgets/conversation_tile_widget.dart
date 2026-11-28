@@ -159,7 +159,7 @@ class ConversationTileWidget extends StatelessWidget {
                             padding: const EdgeInsets.symmetric(vertical: 8),
                             minimumSize: const Size(0, 36),
                           ),
-                          child: const Text('Accept Chat', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                          child: const Text('Accept & Chat', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
                         ),
                       ),
                     ],

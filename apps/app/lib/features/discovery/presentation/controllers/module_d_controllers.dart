@@ -35,6 +35,8 @@ class HomeDashboardState {
   final String? activeCategoryFilter;
   final bool isOfflineFallback;
   final int completionPercentage;
+  final bool isProfileComplete;
+  final String? nextActionKey;
   final Map<String, dynamic> stats;
   final List<ProfileCardModel> recommendedProfiles;
   final List<OpportunityBrief> nearbyOpportunities;
@@ -52,6 +54,8 @@ class HomeDashboardState {
     this.activeCategoryFilter,
     this.isOfflineFallback = false,
     this.completionPercentage = 85,
+    this.isProfileComplete = true,
+    this.nextActionKey,
     this.stats = const {},
     this.recommendedProfiles = const [],
     this.nearbyOpportunities = const [],
@@ -137,6 +141,8 @@ class HomeDashboardState {
     bool clearActiveCategoryFilter = false,
     bool? isOfflineFallback,
     int? completionPercentage,
+    bool? isProfileComplete,
+    String? nextActionKey,
     Map<String, dynamic>? stats,
     List<ProfileCardModel>? recommendedProfiles,
     List<OpportunityBrief>? nearbyOpportunities,
@@ -156,6 +162,8 @@ class HomeDashboardState {
           : (activeCategoryFilter ?? this.activeCategoryFilter),
       isOfflineFallback: isOfflineFallback ?? this.isOfflineFallback,
       completionPercentage: completionPercentage ?? this.completionPercentage,
+      isProfileComplete: isProfileComplete ?? this.isProfileComplete,
+      nextActionKey: nextActionKey ?? this.nextActionKey,
       stats: stats ?? this.stats,
       recommendedProfiles: recommendedProfiles ?? this.recommendedProfiles,
       nearbyOpportunities: nearbyOpportunities ?? this.nearbyOpportunities,
@@ -173,6 +181,8 @@ class _UserDashboardProfileContext {
   final String roleSpecialty;
   final List<String> selectedCategories;
   final int completionPercentage;
+  final bool isLevel1;
+  final String? nextActionKey;
 
   const _UserDashboardProfileContext({
     required this.displayName,
@@ -180,6 +190,8 @@ class _UserDashboardProfileContext {
     required this.roleSpecialty,
     required this.selectedCategories,
     required this.completionPercentage,
+    this.isLevel1 = true,
+    this.nextActionKey,
   });
 }
 
@@ -239,6 +251,8 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
     var city = 'Mumbai MMR';
     var specialty = '';
     var completion = 85;
+    var isLevel1 = true;
+    String? nextActionKey;
     CreatorDetailsData? creatorDetails;
     ProfessionalDetailsData? proDetails;
     PodcastDetailsData? podcastDetails;
@@ -252,6 +266,8 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
           role: UserRole.fromString(roleKey),
         );
         completion = overview.completionPercentage;
+        isLevel1 = overview.isLevel1;
+        nextActionKey = overview.nextActionKey;
         final basic = await repo.getBasicInfo();
         displayName = basic.displayName.trim();
         if (basic.city.trim().isNotEmpty) {
@@ -325,6 +341,8 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
       roleSpecialty: specialty,
       selectedCategories: resolvedCats,
       completionPercentage: completion,
+      isLevel1: isLevel1,
+      nextActionKey: nextActionKey,
     );
   }
 
@@ -403,6 +421,8 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
         isOfflineFallback: false,
         completionPercentage:
             data['completionPercentage'] as int? ?? profileCtx.completionPercentage,
+        isProfileComplete: profileCtx.isLevel1,
+        nextActionKey: profileCtx.nextActionKey,
         stats: (data['stats'] as Map<String, dynamic>?) ??
             (data['metrics'] as Map<String, dynamic>?) ??
             {},
@@ -444,6 +464,8 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
         selectedCategories: profileCtx.selectedCategories,
         isOfflineFallback: true,
         completionPercentage: profileCtx.completionPercentage,
+        isProfileComplete: profileCtx.isLevel1,
+        nextActionKey: profileCtx.nextActionKey,
         stats: requestedRole == 'BRAND'
             ? {
                 'totalApplicants': 0,

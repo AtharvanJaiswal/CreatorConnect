@@ -96,16 +96,22 @@ class D15ProfileQuickViewSheet extends StatelessWidget {
                       style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
                     ),
                     const SizedBox(height: 2),
-                    Row(
-                      children: [
-                        const Icon(Icons.star_rounded, size: 14, color: Color(0xFFFFB800)),
-                        const SizedBox(width: 2),
-                        Text(
-                          '${profile.rating.toStringAsFixed(1)} (${profile.reviewCount} reviews)',
-                          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
-                        ),
-                      ],
-                    ),
+                    if (profile.reviewCount > 0)
+                      Row(
+                        children: [
+                          const Icon(Icons.star_rounded, size: 14, color: Color(0xFFFFB800)),
+                          const SizedBox(width: 2),
+                          Text(
+                            '${profile.rating.toStringAsFixed(1)} (${profile.reviewCount} reviews)',
+                            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                          ),
+                        ],
+                      )
+                    else
+                      const Text(
+                        'New · No reviews yet',
+                        style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary, fontWeight: FontWeight.w600),
+                      ),
                   ],
                 ),
               ),
@@ -137,11 +143,17 @@ class D15ProfileQuickViewSheet extends StatelessWidget {
                 itemBuilder: (context, idx) {
                   return ClipRRect(
                     borderRadius: BorderRadius.circular(12),
-                    child: Image.network(
-                      profile.portfolioThumbnails[idx],
+                    child: SafeImage(
+                      url: profile.portfolioThumbnails[idx],
                       width: 88,
                       height: 88,
                       fit: BoxFit.cover,
+                      errorWidget: Container(
+                        width: 88,
+                        height: 88,
+                        color: AppColors.backgroundSecondary,
+                        child: const Icon(Icons.image_outlined, color: AppColors.textMuted, size: 24),
+                      ),
                     ),
                   );
                 },

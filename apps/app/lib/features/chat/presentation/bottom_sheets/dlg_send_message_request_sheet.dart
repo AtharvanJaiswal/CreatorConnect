@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/safe_image.dart';
+import '../../../auth/data/datasources/auth_local_datasource.dart';
 import '../controllers/chat_controllers.dart';
 
 /// DLG-SEND-REQ: Introductory Message Request Composer Bottom Sheet
@@ -89,6 +91,25 @@ class _DlgSendMessageRequestSheetState
       _isSubmitting = true;
       _errorMessage = null;
     });
+
+    String currentUserId = '';
+    try {
+      currentUserId = await AuthLocalDataSource().getCurrentUserId() ?? '';
+    } catch (_) {}
+    if (currentUserId.isEmpty) {
+      try {
+        currentUserId = Supabase.instance.client.auth.currentUser?.id ?? '';
+      } catch (_) {}
+    }
+    if (currentUserId.isNotEmpty && widget.recipientId == currentUserId) {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+          _errorMessage = 'You cannot send a message request to yourself.';
+        });
+      }
+      return;
+    }
 
     try {
       final repo = ref.read(chatRepositoryProvider);

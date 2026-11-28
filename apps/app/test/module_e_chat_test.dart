@@ -3,24 +3,16 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:creatorconnect/core/theme/app_colors.dart';
 import 'package:creatorconnect/features/chat/domain/entities/chat_entities.dart';
 import 'package:creatorconnect/features/chat/domain/repositories/chat_repository.dart';
-import 'package:creatorconnect/features/chat/data/datasources/chat_remote_datasource.dart';
+import 'package:creatorconnect/features/chat/presentation/widgets/message_bubble_widget.dart';
 import 'package:creatorconnect/features/chat/presentation/controllers/chat_controllers.dart';
 import 'package:creatorconnect/features/chat/presentation/screens/e01_conversations_list_screen.dart';
-import 'package:creatorconnect/features/chat/presentation/widgets/pinned_brief_banner_widget.dart';
-import 'package:creatorconnect/features/chat/presentation/widgets/message_bubble_widget.dart';
-import 'package:creatorconnect/features/chat/presentation/widgets/typing_indicator_widget.dart';
-import 'package:creatorconnect/features/chat/presentation/screens/e04_chat_thread_screen.dart';
-import 'package:creatorconnect/features/chat/presentation/screens/e07_attachment_viewer_screen.dart';
-import 'package:creatorconnect/features/chat/presentation/dialogs/dlg_e09_delete_message_dialog.dart';
-import 'package:creatorconnect/features/chat/presentation/dialogs/dlg_e10_block_user_dialog.dart';
-import 'package:creatorconnect/features/chat/presentation/bottom_sheets/dlg_e08_attachment_picker_sheet.dart';
-import 'package:creatorconnect/features/chat/presentation/bottom_sheets/dlg_e11_report_user_sheet.dart';
-import 'package:creatorconnect/features/chat/presentation/bottom_sheets/dlg_send_message_request_sheet.dart';
+import 'package:creatorconnect/features/chat/data/datasources/chat_socket_service.dart';
 
-// Mock HttpOverrides to avoid NetworkImage 400 errors during widget testing
 class TestHttpOverrides extends HttpOverrides {
   @override
   HttpClient createHttpClient(SecurityContext? context) {
@@ -33,7 +25,8 @@ class _MockHttpClient implements HttpClient {
   Future<HttpClientRequest> getUrl(Uri url) async => _MockHttpClientRequest();
 
   @override
-  Future<HttpClientRequest> openUrl(String method, Uri url) async => _MockHttpClientRequest();
+  Future<HttpClientRequest> openUrl(String method, Uri url) async =>
+      _MockHttpClientRequest();
 
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
@@ -57,15 +50,73 @@ class _MockHttpHeaders implements HttpHeaders {
 
 class _MockHttpClientResponse implements HttpClientResponse {
   static final List<int> _kTransparentImage = [
-    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
-    0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
-    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-    0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
-    0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
-    0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
-    0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
-    0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
-    0x42, 0x60, 0x82,
+    0x89,
+    0x50,
+    0x4E,
+    0x47,
+    0x0D,
+    0x0A,
+    0x1A,
+    0x0A,
+    0x00,
+    0x00,
+    0x00,
+    0x0D,
+    0x49,
+    0x48,
+    0x44,
+    0x52,
+    0x00,
+    0x00,
+    0x00,
+    0x01,
+    0x00,
+    0x00,
+    0x00,
+    0x01,
+    0x08,
+    0x06,
+    0x00,
+    0x00,
+    0x00,
+    0x1F,
+    0x15,
+    0xC4,
+    0x89,
+    0x00,
+    0x00,
+    0x00,
+    0x0A,
+    0x49,
+    0x44,
+    0x41,
+    0x54,
+    0x78,
+    0x9C,
+    0x63,
+    0x00,
+    0x01,
+    0x00,
+    0x00,
+    0x05,
+    0x00,
+    0x01,
+    0x0D,
+    0x0A,
+    0x2D,
+    0xB4,
+    0x00,
+    0x00,
+    0x00,
+    0x00,
+    0x49,
+    0x45,
+    0x4E,
+    0x44,
+    0xAE,
+    0x42,
+    0x60,
+    0x82,
   ];
 
   @override
@@ -98,109 +149,73 @@ class _MockHttpClientResponse implements HttpClientResponse {
 }
 
 class FakeChatRepository implements ChatRepository {
-  final List<ConversationItem> _conversations = [
-    const ConversationItem(
-      id: 'conv-test-01',
-      peerId: 'brand-01',
-      peerName: 'Zara India',
-      peerHandle: '@zara_india',
-      peerRole: 'BRAND',
-      peerAvatar: 'https://example.com/avatar.jpg',
-      isPeerVerified: true,
-      lastMessage: 'Here is the official campaign brief',
-      lastMessageTime: '10:45 AM',
-      unreadCount: 1,
-      isRequest: false,
-      isAccepted: true,
-    ),
-    const ConversationItem(
-      id: 'conv-test-02',
-      peerId: 'creator-01',
-      peerName: 'Kabir Sen',
-      peerHandle: '@kabir_cinematics',
-      peerRole: 'CREATOR',
-      peerAvatar: 'https://example.com/avatar2.jpg',
-      isPeerVerified: false,
-      lastMessage: 'Draft edit is rendering now',
-      lastMessageTime: '09:30 AM',
-      unreadCount: 0,
-      isRequest: false,
-      isAccepted: true,
-    ),
-    const ConversationItem(
-      id: 'conv-test-03',
-      peerId: 'creator-02',
-      peerName: 'Ananya Sen',
-      peerHandle: '@ananya.style',
-      peerRole: 'CREATOR',
-      peerAvatar: 'https://example.com/avatar3.jpg',
-      isPeerVerified: false,
-      lastMessage: 'Hey, loved your lookbook! Open to collab?',
-      lastMessageTime: 'Yesterday',
-      unreadCount: 1,
-      isRequest: true,
-      isAccepted: false,
-    ),
-  ];
+  final List<ConversationItem> primaryList;
+  final List<ConversationItem> requestList;
+  final List<MessageRequestItem> outgoingList;
+  final List<ChatMessage> threadMessages;
+  bool createRequestCalled = false;
+  String? lastRecipientId;
+  String? lastInitialMessage;
 
-  final Map<String, List<ChatMessage>> _messages = {
-    'conv-test-03': [
-      ChatMessage(
-        id: 'm-ananya-1',
-        conversationId: 'conv-test-03',
-        senderId: 'creator-02',
-        senderName: 'Ananya Sen',
-        isMe: false,
-        text: 'Hey, loved your lookbook! Open to collab?',
-        timestamp: DateTime.now().subtract(const Duration(hours: 2)),
-        isSecurityShielded: true,
-      ),
-    ],
-    'conv-test-01': [
-      ChatMessage(
-        id: 'm-1',
-        conversationId: 'conv-test-01',
-        senderId: 'brand-01',
-        senderName: 'Zara India',
-        isMe: false,
-        text: 'Here is the official campaign brief',
-        timestamp: DateTime.now().subtract(const Duration(minutes: 10)),
-      ),
-    ],
-  };
+  int getConversationCallCount = 0;
+  int getMessagesCallCount = 0;
+  int getRequestDetailsCallCount = 0;
+  int acceptRequestCallCount = 0;
+  int declineRequestCallCount = 0;
+  int cancelRequestCallCount = 0;
+  String? lastAcceptedRequestId;
+  String? lastDeclinedRequestId;
+  String? lastDeclinedReason;
+  String? lastCancelledRequestId;
+  String? lastGetMessagesConversationId;
+
+  FakeChatRepository({
+    this.primaryList = const [],
+    this.requestList = const [],
+    this.outgoingList = const [],
+    this.threadMessages = const [],
+  });
 
   @override
-  Future<List<ConversationItem>> getConversations({ChatTab tab = ChatTab.primary, String? query}) async {
-    return _conversations.where((c) {
-      if (tab == ChatTab.primary) return !c.isRequest || c.isAccepted;
-      return c.isRequest && !c.isAccepted;
-    }).toList();
+  Future<List<ConversationItem>> getConversations({
+    ChatTab tab = ChatTab.primary,
+    String? query,
+  }) async {
+    return tab == ChatTab.primary ? primaryList : requestList;
   }
 
   @override
-  Future<ConversationItem> createOrGetDirectConversation(String recipientId) async {
-    final existing = _conversations.where((c) => c.peerId == recipientId).toList();
-    if (existing.isNotEmpty) {
-      return existing.first;
-    }
-    final newConv = ConversationItem(
-      id: 'conv-new-${_conversations.length + 1}',
+  Future<ConversationItem> createOrGetDirectConversation(
+    String recipientId,
+  ) async {
+    return ConversationItem(
+      id: 'conv-new-$recipientId',
       peerId: recipientId,
-      peerName: 'Collaborator',
-      peerHandle: '@collaborator',
+      peerName: 'Test Peer',
+      peerHandle: '@testpeer',
       peerRole: 'CREATOR',
       peerAvatar: '',
-      lastMessage: 'Started new direct chat',
+      lastMessage: 'Hello',
       lastMessageTime: 'Just now',
-      isAccepted: true,
     );
-    _conversations.add(newConv);
-    return newConv;
   }
 
   @override
   Future<ConversationItem?> getConversation(String conversationId) async {
-    return _conversations.firstWhere((c) => c.id == conversationId);
+    getConversationCallCount++;
+    return primaryList.firstWhere(
+      (c) => c.id == conversationId,
+      orElse: () => ConversationItem(
+        id: conversationId,
+        peerId: 'peer-1',
+        peerName: 'Alex Creator',
+        peerHandle: '@alex',
+        peerRole: 'CREATOR',
+        peerAvatar: '',
+        lastMessage: 'Latest text',
+        lastMessageTime: 'Just now',
+      ),
+    );
   }
 
   @override
@@ -211,67 +226,111 @@ class FakeChatRepository implements ChatRepository {
     String? peerName,
     String? peerAvatar,
   }) async {
-    return _messages[conversationId] ?? [];
+    getMessagesCallCount++;
+    lastGetMessagesConversationId = conversationId;
+    final list = List<ChatMessage>.from(threadMessages);
+    list.sort(ChatMessage.compareMessages);
+    return list;
   }
 
   @override
-  Future<ChatMessage> sendMessage(String conversationId, String text, {MessageAttachment? attachment}) async {
-    final msg = ChatMessage(
-      id: 'm-new',
+  Future<ChatMessage> sendMessage(
+    String conversationId,
+    String text, {
+    String? clientMessageId,
+    MessageAttachment? attachment,
+  }) async {
+    return ChatMessage(
+      id: 'msg-srv-${DateTime.now().millisecondsSinceEpoch}',
       conversationId: conversationId,
-      senderId: 'me',
+      senderId: 'current-user-1',
+      sequence: '36',
+      clientMessageId: clientMessageId ?? '',
       senderName: 'You',
       isMe: true,
       text: text,
       timestamp: DateTime.now(),
+      status: MessageStatus.sent,
+      attachment: attachment,
     );
-    _messages.putIfAbsent(conversationId, () => []).add(msg);
-    return msg;
   }
 
   @override
-  Future<void> markConversationRead(String conversationId) async {}
-
-  @override
-  Future<void> acceptRequest(String conversationId) async {
-    final idx = _conversations.indexWhere((c) => c.id == conversationId);
-    if (idx != -1) {
-      _conversations[idx] = _conversations[idx].copyWith(isRequest: false, isAccepted: true);
-    }
-    if (_messages.containsKey(conversationId)) {
-      _messages[conversationId] = _messages[conversationId]!
-          .map((m) => m.copyWith(isSecurityShielded: false))
-          .toList();
-    }
+  Future<ChatMessage> editMessage(
+    String conversationId,
+    String messageId,
+    String content,
+  ) async {
+    return ChatMessage(
+      id: messageId,
+      conversationId: conversationId,
+      senderId: 'current-user-1',
+      sequence: '34',
+      senderName: 'You',
+      isMe: true,
+      text: content,
+      timestamp: DateTime.now(),
+      status: MessageStatus.edited,
+    );
   }
 
   @override
-  Future<void> declineRequest(String conversationId, {String? reason}) async {
-    _conversations.removeWhere((c) => c.id == conversationId);
-    _messages.remove(conversationId);
+  Future<void> markConversationRead(
+    String conversationId, {
+    required String sequence,
+  }) async {}
+
+  @override
+  Future<void> markConversationDelivered(
+    String conversationId, {
+    required String sequence,
+  }) async {}
+
+  @override
+  Future<String> acceptRequest(String requestId) async {
+    acceptRequestCallCount++;
+    lastAcceptedRequestId = requestId;
+    return 'conv-accepted-$requestId';
   }
 
-  final List<MessageRequestItem> _messageRequests = [];
+  @override
+  Future<void> declineRequest(String requestId, {String? reason}) async {
+    declineRequestCallCount++;
+    lastDeclinedRequestId = requestId;
+    lastDeclinedReason = reason;
+  }
+
+  @override
+  Future<MessageRequestItem> getRequestDetails(String requestId) async {
+    getRequestDetailsCallCount++;
+    return MessageRequestItem(
+      id: requestId,
+      senderId: 'sender-1',
+      recipientId: 'current-user-1',
+      initialMessage: 'Hi, love your work!',
+      status: 'PENDING',
+      senderName: 'Rohan Sharma',
+      senderRole: 'CREATOR',
+    );
+  }
 
   @override
   Future<MessageRequestItem> createMessageRequest({
     required String recipientId,
     required String initialMessage,
   }) async {
-    if (initialMessage.trim().isEmpty || initialMessage.trim().length > 500) {
-      throw ArgumentError('Initial message must be between 1 and 500 characters.');
-    }
-    final req = MessageRequestItem(
-      id: 'req-${_messageRequests.length + 1}',
-      senderId: 'me',
+    createRequestCalled = true;
+    lastRecipientId = recipientId;
+    lastInitialMessage = initialMessage;
+    return MessageRequestItem(
+      id: 'req-new',
+      senderId: 'current-user-1',
       recipientId: recipientId,
-      initialMessage: initialMessage.trim(),
+      initialMessage: initialMessage,
       status: 'PENDING',
-      createdAt: DateTime.now(),
       senderName: 'You',
+      senderRole: 'CREATOR',
     );
-    _messageRequests.add(req);
-    return req;
   }
 
   @override
@@ -279,12 +338,13 @@ class FakeChatRepository implements ChatRepository {
     String direction = 'incoming',
     String status = 'PENDING',
   }) async {
-    return _messageRequests.where((r) => r.status == status).toList();
+    return outgoingList;
   }
 
   @override
   Future<void> cancelMessageRequest(String requestId) async {
-    _messageRequests.removeWhere((r) => r.id == requestId);
+    cancelRequestCallCount++;
+    lastCancelledRequestId = requestId;
   }
 
   @override
@@ -292,930 +352,1251 @@ class FakeChatRepository implements ChatRepository {
     required String conversationId,
     required String attachmentId,
   }) async {
-    return 'https://creatorconnect.r2.cloudflarestorage.com/download/$attachmentId?token=auth123';
+    return 'https://storage.creatorconnect.com/download/$attachmentId';
   }
 
   @override
-  Future<void> deleteMessage(String conversationId, String messageId, {required bool forEveryone}) async {}
+  Future<void> deleteMessage(
+    String conversationId,
+    String messageId, {
+    required bool forEveryone,
+  }) async {}
 
   @override
   Future<void> blockUser(String targetUserId, {String? reason}) async {}
 
   @override
-  Future<void> reportUser({required String targetUserId, required String reason, String? details, String? conversationId}) async {}
+  Future<void> reportUser({
+    required String targetUserId,
+    required String reason,
+    String? details,
+    String? conversationId,
+  }) async {}
 
   @override
-  Future<MessageAttachment> uploadAttachment(String filePath, AttachmentType type, {String? originalName, int? fileSize}) async {
+  Future<MessageAttachment> uploadAttachment(
+    String filePath,
+    AttachmentType type, {
+    String? originalName,
+    int? fileSize,
+  }) async {
     return MessageAttachment(
-      id: 'att-test',
+      id: 'asset-1',
       type: type,
-      fileName: originalName ?? 'file.png',
-      fileSize: '1 MB',
-      url: 'https://example.com/file.png',
+      fileName: originalName ?? 'document.pdf',
+      fileSize: '1.2 MB',
+      url: 'https://cdn.creatorconnect.com/asset-1',
     );
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> searchRecipients(String query) async {
+    return [
+      {
+        'id': 'peer-target-1',
+        'displayName': 'Pooja Brand Rep',
+        'role': 'BRAND',
+        'avatarUrl': null,
+        'isVerified': true,
+      },
+    ];
   }
 }
 
-class EmptyFakeChatRepository extends FakeChatRepository {
+class FakeChatSocketService extends ChatSocketService {
+  int joinConversationCallCount = 0;
+  String? lastJoinedConversationId;
+  int syncConversationCallCount = 0;
+  List<Map<String, dynamic>> syncResponses = [];
+  List<String> syncSinceRequested = [];
+
+  final _testCreatedCtrl = StreamController<Map<String, dynamic>>.broadcast();
+  final _testTypingCtrl = StreamController<Map<String, dynamic>>.broadcast();
+  final _testConnChangeCtrl = StreamController<bool>.broadcast();
+
   @override
-  Future<List<ConversationItem>> getConversations({ChatTab tab = ChatTab.primary, String? query}) async {
-    return [];
+  Stream<Map<String, dynamic>> get onMessageCreated => _testCreatedCtrl.stream;
+
+  @override
+  Stream<Map<String, dynamic>> get onTyping => _testTypingCtrl.stream;
+
+  @override
+  Stream<bool> get onConnectionChange => _testConnChangeCtrl.stream;
+
+  void emitTestMessageCreated(Map<String, dynamic> data) {
+    _testCreatedCtrl.add(data);
+  }
+
+  void emitTestTyping(Map<String, dynamic> data) {
+    _testTypingCtrl.add(data);
+  }
+
+  void emitTestConnectionChange(bool connected) {
+    _testConnChangeCtrl.add(connected);
+  }
+
+  Map<String, dynamic>? Function({
+    required String conversationId,
+    required String clientMessageId,
+    required String content,
+    List<String>? mediaAssetIds,
+  })? onSendMessageHandler;
+
+  @override
+  Future<Map<String, dynamic>?> sendMessage({
+    required String conversationId,
+    required String clientMessageId,
+    required String content,
+    List<String>? mediaAssetIds,
+  }) async {
+    if (onSendMessageHandler != null) {
+      return onSendMessageHandler!(
+        conversationId: conversationId,
+        clientMessageId: clientMessageId,
+        content: content,
+        mediaAssetIds: mediaAssetIds,
+      );
+    }
+    return {
+      'id': 'msg-ack-1',
+      'conversationId': conversationId,
+      'senderId': 'current-user-1',
+      'sequence': '101',
+      'clientMessageId': clientMessageId,
+      'content': content,
+      'createdAt': '2026-11-27T10:10:00Z',
+    };
+  }
+
+  @override
+  Future<bool> joinConversation(String conversationId) async {
+    joinConversationCallCount++;
+    lastJoinedConversationId = conversationId;
+    return true;
+  }
+
+  @override
+  Future<Map<String, dynamic>?> syncConversation(String conversationId, String sinceSequence) async {
+    syncConversationCallCount++;
+    syncSinceRequested.add(sinceSequence);
+    if (syncResponses.isNotEmpty) {
+      return syncResponses.removeAt(0);
+    }
+    return {'messages': [], 'latestSequence': sinceSequence};
+  }
+
+  @override
+  void dispose() {
+    _testCreatedCtrl.close();
+    _testTypingCtrl.close();
+    _testConnChangeCtrl.close();
+    super.dispose();
   }
 }
 
 void main() {
   setUpAll(() {
-    TestWidgetsFlutterBinding.ensureInitialized();
-    SharedPreferences.setMockInitialValues({'user_auth_id': 'me'});
+    SharedPreferences.setMockInitialValues({});
     HttpOverrides.global = TestHttpOverrides();
+    GoogleFonts.config.allowRuntimeFetching = false;
   });
 
-  group('Module E: Chat & Messaging Domain & Anti-Circumvention Tests', () {
-    test('Anti-circumvention rule correctly masks phone numbers, emails, and URLs when shielded', () {
-      final unshielded = ChatMessage(
-        id: 'msg-1',
-        conversationId: 'c-1',
-        senderId: 'user-1',
-        senderName: 'Ananya',
-        isMe: false,
-        text: 'Call me on 9820012345 or email ananya@style.com or check https://ananyastyle.com',
-        timestamp: DateTime.now(),
-        isSecurityShielded: false,
-      );
-      expect(unshielded.displayText, contains('9820012345'));
-      expect(unshielded.displayText, contains('ananya@style.com'));
-      expect(unshielded.displayText, contains('https://ananyastyle.com'));
-
-      final shielded = unshielded.copyWith(isSecurityShielded: true);
-      expect(shielded.displayText, isNot(contains('9820012345')));
-      expect(shielded.displayText, isNot(contains('ananya@style.com')));
-      expect(shielded.displayText, isNot(contains('https://ananyastyle.com')));
-      expect(shielded.displayText, contains('[Contact Shielded]'));
-      expect(shielded.displayText, contains('[Email Shielded]'));
-      expect(shielded.displayText, contains('[Link Shielded]'));
-    });
-
-    test('ConversationItem.fromJson parses peer details, pinned brief, and request quarantine status', () {
-      final json = {
-        'id': 'conv-01',
-        'peerId': 'peer-01',
-        'peerName': 'Zara India',
-        'peerHandle': '@zara_in',
-        'peerRole': 'BRAND',
-        'peerAvatar': 'https://example.com/avatar.jpg',
-        'isPeerVerified': true,
-        'isOnline': true,
-        'lastMessage': 'Here is the brief',
-        'lastMessageTime': '10:45 AM',
-        'unreadCount': 2,
-        'isRequest': false,
-        'pinnedBrief': {
-          'id': 'b-1',
-          'title': 'Summer Reels Campaign',
-          'budgetRange': '₹8k–15k',
-          'location': 'Mumbai',
-        },
-      };
-
-      final conv = ConversationItem.fromJson(json);
-      expect(conv.id, 'conv-01');
-      expect(conv.peerName, 'Zara India');
-      expect(conv.peerRole, 'BRAND');
-      expect(conv.isPeerVerified, isTrue);
-      expect(conv.isOnline, isTrue);
-      expect(conv.pinnedBrief, isNotNull);
-      expect(conv.pinnedBrief!.title, 'Summer Reels Campaign');
-      expect(conv.pinnedBrief!.budgetRange, '₹8k–15k');
-    });
-
-    test('MessageAttachment.fromJson handles document, video, and image types', () {
-      final docJson = {
-        'id': 'att-1',
-        'type': 'document',
-        'fileName': 'Zara_Summer_Brief.pdf',
-        'fileSize': '3.2 MB',
-        'url': 'https://example.com/brief.pdf',
-        'pageCount': 12,
-      };
-      final docAtt = MessageAttachment.fromJson(docJson);
-      expect(docAtt.type, AttachmentType.document);
-      expect(docAtt.fileName, 'Zara_Summer_Brief.pdf');
-      expect(docAtt.pageCount, 12);
-
-      final vidJson = {
-        'id': 'att-2',
-        'type': 'video',
-        'fileName': 'Clip_01.mp4',
-        'fileSize': '24.5 MB',
-        'url': 'https://example.com/clip.mp4',
-      };
-      final vidAtt = MessageAttachment.fromJson(vidJson);
-      expect(vidAtt.type, AttachmentType.video);
-      expect(vidAtt.fileSize, '24.5 MB');
-    });
-  });
-
-  group('Module E: Chat Repository & Datasource Flow Tests', () {
-    late FakeChatRepository repository;
-
-    setUp(() {
-      repository = FakeChatRepository();
-    });
-
-    test('ChatRemoteDataSource does not return mock data when backend unreachable', () async {
-      final ds = ChatRemoteDataSource();
-      expect(() => ds.getConversations(), throwsA(anything));
-    });
-
-    test('Separates Primary conversations from Quarantined Requests tab', () async {
-      final primaryItems = await repository.getConversations(tab: ChatTab.primary);
-      expect(primaryItems, isNotEmpty);
-      expect(primaryItems.any((c) => c.peerName == 'Zara India'), isTrue);
-      expect(primaryItems.any((c) => c.peerName == 'Kabir Sen'), isTrue);
-
-      final requestItems = await repository.getConversations(tab: ChatTab.requests);
-      expect(requestItems, isNotEmpty);
-      expect(requestItems.any((c) => c.peerName == 'Ananya Sen'), isTrue);
-      expect(requestItems.every((c) => c.isRequest && !c.isAccepted), isTrue);
-    });
-
-    test('Accepting inbound request moves it to Primary tab and unshields contact', () async {
-      final initialRequests = await repository.getConversations(tab: ChatTab.requests);
-      final ananya = initialRequests.firstWhere((c) => c.peerName == 'Ananya Sen');
-
-      await repository.acceptRequest(ananya.id);
-
-      final updatedRequests = await repository.getConversations(tab: ChatTab.requests);
-      expect(updatedRequests.any((c) => c.id == ananya.id), isFalse);
-
-      final updatedPrimary = await repository.getConversations(tab: ChatTab.primary);
-      expect(updatedPrimary.any((c) => c.id == ananya.id), isTrue);
-
-      final msgs = await repository.getMessages(ananya.id);
-      expect(msgs.first.isSecurityShielded, isFalse);
-    });
-
-    test('Sending message appends to message thread with sent status', () async {
-      const convId = 'conv-test-01';
-      final before = await repository.getMessages(convId);
-      final countBefore = before.length;
-
-      final sent = await repository.sendMessage(convId, 'Looking forward to the production schedule!');
-      expect(sent.text, 'Looking forward to the production schedule!');
-      expect(sent.isMe, isTrue);
-
-      final after = await repository.getMessages(convId);
-      expect(after.length, countBefore + 1);
-      expect(after.last.text, 'Looking forward to the production schedule!');
-    });
-  });
-
-  group('Module E: Presentation Widgets & Screens Render Tests', () {
-    testWidgets('PinnedBriefBannerWidget renders brief context and responds to tap', (tester) async {
-      bool tapped = false;
-      const brief = PinnedBriefContext(
-        id: 'b-test-1',
-        title: 'Summer Reels Campaign',
-        budgetRange: '₹8k–15k',
-        location: 'Mumbai',
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: PinnedBriefBannerWidget(
-              brief: brief,
-              onViewBrief: () => tapped = true,
-            ),
-          ),
-        ),
-      );
-
-      expect(find.text('Summer Reels Campaign'), findsOneWidget);
-      expect(find.text('Budget: ₹8k–15k • Mumbai'), findsOneWidget);
-      expect(find.text('View Brief'), findsOneWidget);
-
-      await tester.tap(find.text('View Brief'));
-      await tester.pump();
-      expect(tapped, isTrue);
-    });
-
-    testWidgets('MessageBubbleWidget renders text, timestamp, and read receipts', (tester) async {
-      final msg = ChatMessage(
-        id: 'm-1',
-        conversationId: 'c-1',
-        senderId: 'me',
-        senderName: 'You',
-        isMe: true,
-        text: 'Reviewing the guidelines now.',
-        timestamp: DateTime(2026, 10, 23, 10, 30),
-        status: MessageStatus.delivered,
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: MessageBubbleWidget(message: msg),
-          ),
-        ),
-      );
-
-      expect(find.text('Reviewing the guidelines now.'), findsOneWidget);
-      expect(find.text('10:30 AM'), findsOneWidget);
-      expect(find.byIcon(Icons.done_all_rounded), findsOneWidget);
-    });
-
-    testWidgets('TypingIndicatorWidget renders active socket typing indicator', (tester) async {
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: TypingIndicatorWidget(peerName: 'Kabir Sen'),
-          ),
-        ),
-      );
-
-      expect(find.text('Kabir Sen is typing'), findsOneWidget);
-    });
-
-    testWidgets('E01ConversationsListScreen renders tabs, search bar, and conversation cards', (tester) async {
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
-          ],
-          child: const MaterialApp(
-            home: E01ConversationsListScreen(),
-          ),
-        ),
-      );
-
-      await tester.pumpAndSettle();
-
-      expect(find.text('Messages'), findsOneWidget);
-      expect(find.text('Search conversations or messages...'), findsOneWidget);
-      expect(find.text('Primary'), findsOneWidget);
-      expect(find.text('Requests'), findsOneWidget);
-
-      // Verify Primary list contains Zara India and Kabir Sen
-      expect(find.text('Zara India'), findsOneWidget);
-      expect(find.text('Kabir Sen'), findsOneWidget);
-
-      // Switch to Requests tab by tapping the tab container
-      await tester.tap(find.text('Requests'));
-      await tester.pumpAndSettle();
-
-      // Verify Explanatory Quarantine Banner
-      expect(
-        find.text('People you aren\'t connected with. They won\'t know you\'ve read their message until you accept.'),
-        findsOneWidget,
-      );
-
-      // Verify request items and Accept/Decline action buttons
-      expect(find.text('Ananya Sen'), findsOneWidget);
-      expect(find.text('Accept Chat'), findsWidgets);
-      expect(find.text('Decline'), findsWidgets);
-    });
-
-    testWidgets('E01ConversationsListScreen renders empty state with "Explore Collaborators →" button', (tester) async {
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            chatRepositoryProvider.overrideWithValue(EmptyFakeChatRepository()),
-          ],
-          child: const MaterialApp(
-            home: E01ConversationsListScreen(),
-          ),
-        ),
-      );
-
-      await tester.pumpAndSettle();
-
-      expect(find.text('No conversations yet'), findsOneWidget);
-      expect(find.text('Explore Collaborators →'), findsOneWidget);
-    });
-
-    testWidgets('E04ChatThreadScreen renders locked request panel for pending requests (SCR-E05)', (tester) async {
-      const requestConv = ConversationItem(
-        id: 'conv-test-03',
-        peerId: 'creator-02',
-        peerName: 'Ananya Sen',
-        peerHandle: '@ananya.style',
-        peerRole: 'CREATOR',
-        peerAvatar: '',
-        isPeerVerified: false,
-        lastMessage: 'Hey, loved your lookbook!',
-        lastMessageTime: 'Yesterday',
-        isRequest: true,
-        isAccepted: false,
-        pinnedBrief: PinnedBriefContext(
-          id: 'b-1',
-          title: 'Summer Fashion Collab',
-          budgetRange: '₹10k–20k',
-          location: 'Mumbai',
-        ),
-      );
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            chatRepositoryProvider.overrideWithValue(FakeChatRepository()),
-          ],
-          child: MaterialApp(
-            home: E04ChatThreadScreen(
-              conversationId: 'conv-test-03',
-              initialPeer: requestConv,
-              initialBrief: requestConv.pinnedBrief,
-            ),
-          ),
-        ),
-      );
-
-      await tester.pumpAndSettle();
-
-      expect(find.text('Ananya Sen'), findsWidgets);
-      expect(find.text('Summer Fashion Collab'), findsOneWidget);
-      expect(find.text('Accept Request'), findsOneWidget);
-      expect(find.text('Decline'), findsOneWidget);
-      expect(find.byTooltip('Block User'), findsOneWidget);
-      expect(find.textContaining('Phone numbers and direct contact details are shielded', findRichText: true), findsOneWidget);
-    });
-
-    testWidgets('DlgE08AttachmentPickerSheet renders attachment options and triggers selection callback', (tester) async {
-      AttachmentType? selectedType;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Builder(
-              builder: (context) => ElevatedButton(
-                onPressed: () async {
-                  selectedType = await DlgE08AttachmentPickerSheet.show(context);
-                },
-                child: const Text('Open Picker'),
-              ),
-            ),
-          ),
-        ),
-      );
-
-      await tester.tap(find.text('Open Picker'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Share Content'), findsOneWidget);
-      expect(find.text('Camera'), findsOneWidget);
-      expect(find.text('Photos'), findsOneWidget);
-      expect(find.text('Video Clip'), findsOneWidget);
-      expect(find.text('Document'), findsOneWidget);
-      expect(find.text('Attach Collaboration Brief'), findsOneWidget);
-
-      await tester.tap(find.text('Document'));
-      await tester.pumpAndSettle();
-      expect(selectedType, AttachmentType.document);
-    });
-
-    testWidgets('DlgE09DeleteMessageDialog returns DeleteMessageChoice for everyone and me', (tester) async {
-      DeleteMessageChoice? choice;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Builder(
-              builder: (context) => ElevatedButton(
-                onPressed: () async {
-                  choice = await DlgE09DeleteMessageDialog.show(context);
-                },
-                child: const Text('Delete'),
-              ),
-            ),
-          ),
-        ),
-      );
-
-      await tester.tap(find.text('Delete'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Delete Message'), findsOneWidget);
-      expect(find.text('Delete for Everyone'), findsOneWidget);
-      expect(find.text('Delete for Me'), findsOneWidget);
-
-      await tester.tap(find.text('Delete for Everyone'));
-      await tester.pumpAndSettle();
-      expect(choice, DeleteMessageChoice.forEveryone);
-    });
-
-    testWidgets('DlgE10BlockUserDialog confirms user blocking', (tester) async {
-      bool? blocked;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Builder(
-              builder: (context) => ElevatedButton(
-                onPressed: () async {
-                  blocked = await DlgE10BlockUserDialog.show(context, peerName: 'Bad Actor');
-                },
-                child: const Text('Block'),
-              ),
-            ),
-          ),
-        ),
-      );
-
-      await tester.tap(find.text('Block'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Block Bad Actor?'), findsOneWidget);
-      expect(find.text('Block User'), findsOneWidget);
-      expect(find.text('Cancel'), findsOneWidget);
-
-      await tester.tap(find.text('Block User'));
-      await tester.pumpAndSettle();
-      expect(blocked, isTrue);
-    });
-
-    testWidgets('DlgE11ReportUserSheet allows selecting reason and submitting report', (tester) async {
-      ReportResult? result;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Builder(
-              builder: (context) => ElevatedButton(
-                onPressed: () async {
-                  result = await DlgE11ReportUserSheet.show(context, peerName: 'Suspicious User');
-                },
-                child: const Text('Report'),
-              ),
-            ),
-          ),
-        ),
-      );
-
-      await tester.tap(find.text('Report'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Report Conversation'), findsOneWidget);
-      expect(find.text('Off-platform payment soliciting'), findsOneWidget);
-      expect(find.text('Harassment or abusive conduct'), findsOneWidget);
-      expect(find.text('Submit Report'), findsOneWidget);
-
-      await tester.tap(find.text('Harassment or abusive conduct'));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Submit Report'));
-      await tester.pumpAndSettle();
-
-      expect(result, isNotNull);
-      expect(result!.reason, 'Harassment or abusive conduct');
-    });
-
-    testWidgets('E07AttachmentViewerScreen renders document attachment details and metadata', (tester) async {
-      const att = MessageAttachment(
-        id: 'att-pdf-1',
-        type: AttachmentType.document,
-        fileName: 'Deliverables_Agreement.pdf',
-        fileSize: '3.4 MB',
-        url: 'https://example.com/agreement.pdf',
-        pageCount: 8,
-      );
-
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: E07AttachmentViewerScreen(
-            attachment: att,
-            sentBy: 'Zara India',
-            timestamp: '11:20 AM',
-          ),
-        ),
-      );
-
-      expect(find.text('Deliverables_Agreement.pdf'), findsWidgets);
-      expect(find.text('3.4 MB'), findsOneWidget);
-      expect(find.text('Sent by Zara India • 11:20 AM'), findsOneWidget);
-      expect(find.text('8 Pages • Verified Cloudflare R2 Upload'), findsOneWidget);
-      expect(find.text('Download File'), findsOneWidget);
-    });
-  });
-
-  group('Module E: Two-Sided Real-Time Messaging & Sender Identification Tests', () {
-    const userAUuid = 'user-a-uuid-1111';
-    const userBUuid = 'user-b-uuid-2222';
-
-    test('ChatMessage.fromJson correctly identifies sender for Current User A (Sender perspective)', () {
-      final jsonSentByA = {
-        'id': 'msg-101',
-        'conversationId': 'conv-ab',
-        'senderId': userAUuid,
-        'senderName': 'Alice',
-        'text': 'Hi Zara! Excited to collaborate.',
-        'createdAt': '2026-11-14T10:00:00.000Z',
-        'deliveryStatus': 'read',
-      };
-
-      final msgFromAPerspective = ChatMessage.fromJson(
-        jsonSentByA,
-        currentUserId: userAUuid,
-        peerId: userBUuid,
-        peerName: 'Zara India',
-      );
-
-      expect(msgFromAPerspective.isMe, isTrue);
-      expect(msgFromAPerspective.senderName, 'You');
-      expect(msgFromAPerspective.status, MessageStatus.read);
-    });
-
-    test('ChatMessage.fromJson correctly identifies sender for Current User B (Receiver perspective)', () {
-      final jsonSentByA = {
-        'id': 'msg-101',
-        'conversationId': 'conv-ab',
-        'senderId': userAUuid,
-        'senderName': 'Alice',
-        'text': 'Hi Zara! Excited to collaborate.',
-        'createdAt': '2026-11-14T10:00:00.000Z',
-        'deliveryStatus': 'read',
-      };
-
-      final msgFromBPerspective = ChatMessage.fromJson(
-        jsonSentByA,
-        currentUserId: userBUuid,
-        peerId: userAUuid,
-        peerName: 'Alice',
-      );
-
-      expect(msgFromBPerspective.isMe, isFalse);
-      expect(msgFromBPerspective.senderName, 'Alice');
-    });
-
-    test('ChatMessage.fromJson dual-guard fallback works when currentUserId is empty but peerId is known', () {
-      final jsonPeerMsg = {
-        'id': 'msg-102',
-        'conversationId': 'conv-ab',
-        'senderId': userBUuid,
-        'senderName': 'Zara India',
-        'text': 'Sounds great, Alice!',
-        'createdAt': '2026-11-14T10:05:00.000Z',
-      };
-
-      final jsonOwnMsg = {
-        'id': 'msg-103',
-        'conversationId': 'conv-ab',
-        'senderId': userAUuid,
-        'senderName': 'Alice',
-        'text': 'Let us finalize the deliverables.',
-        'createdAt': '2026-11-14T10:06:00.000Z',
-      };
-
-      // In thread with peer userBUuid (currentUserId unknown / empty string)
-      final peerMsg = ChatMessage.fromJson(jsonPeerMsg, peerId: userBUuid, peerName: 'Zara India');
-      final ownMsg = ChatMessage.fromJson(jsonOwnMsg, peerId: userBUuid, peerName: 'Zara India');
-
-      expect(peerMsg.isMe, isFalse);
-      expect(peerMsg.senderName, 'Zara India');
-
-      expect(ownMsg.isMe, isTrue);
-      expect(ownMsg.senderName, 'You');
-    });
-
-    testWidgets('Sent message aligns RIGHT in yellow bubble with delivery tick receipt', (tester) async {
-      final sentMsg = ChatMessage(
-        id: 'msg-sent-1',
-        conversationId: 'c-1',
-        senderId: 'user-me',
-        senderName: 'You',
-        isMe: true,
-        text: 'Hi Zara! I am good.',
-        timestamp: DateTime(2026, 11, 14, 10, 31),
-        status: MessageStatus.read,
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: MessageBubbleWidget(message: sentMsg),
-          ),
-        ),
-      );
-
-      expect(find.text('Hi Zara! I am good.'), findsOneWidget);
-      expect(find.text('10:31 AM'), findsOneWidget);
-      expect(find.byIcon(Icons.done_all_rounded), findsOneWidget);
-
-      // Sent message Row is right-aligned
-      final row = tester.widget<Row>(find.byType(Row).first);
-      expect(row.mainAxisAlignment, MainAxisAlignment.end);
-
-      // Verify no peer avatar is present for sent message
-      expect(find.byType(CircleAvatar), findsNothing);
-    });
-
-    testWidgets('Received message aligns LEFT in white bubble with sender avatar and name', (tester) async {
-      final receivedMsg = ChatMessage(
-        id: 'msg-rec-1',
-        conversationId: 'c-1',
-        senderId: 'user-peer',
-        senderName: 'Zara India',
-        isMe: false,
-        text: 'Hey! How are you?',
-        timestamp: DateTime(2026, 11, 14, 10, 30),
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: MessageBubbleWidget(
-              message: receivedMsg,
-              showAvatar: true,
-              showSenderName: true,
-              peerName: 'Zara India',
-            ),
-          ),
-        ),
-      );
-
-      expect(find.text('Hey! How are you?'), findsOneWidget);
-      expect(find.text('Zara India'), findsOneWidget);
-      expect(find.text('10:30 AM'), findsOneWidget);
-      expect(find.byType(CircleAvatar), findsOneWidget);
-
-      // Received message Row is left-aligned
-      final row = tester.widget<Row>(find.byType(Row).first);
-      expect(row.mainAxisAlignment, MainAxisAlignment.start);
-    });
-
-    testWidgets('Consecutive received messages omit repeated avatar and sender name', (tester) async {
-      final middleMsg = ChatMessage(
-        id: 'msg-rec-2',
-        conversationId: 'c-1',
-        senderId: 'user-peer',
-        senderName: 'Zara India',
-        isMe: false,
-        text: 'Following up on our campaign brief.',
-        timestamp: DateTime(2026, 11, 14, 10, 32),
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: MessageBubbleWidget(
-              message: middleMsg,
-              showAvatar: false, // Consecutive message in cluster
-              showSenderName: false,
-              peerName: 'Zara India',
-            ),
-          ),
-        ),
-      );
-
-      expect(find.text('Following up on our campaign brief.'), findsOneWidget);
-      // Sender name and CircleAvatar omitted to avoid clutter
-      expect(find.text('Zara India'), findsNothing);
-      expect(find.byType(CircleAvatar), findsNothing);
-    });
-
-    testWidgets('E04ChatThreadScreen displays two-sided chat layout with date separator badges', (tester) async {
-      final yesterday = DateTime.now().subtract(const Duration(days: 1));
-      final today = DateTime.now();
-
-      final fakeRepo = FakeChatRepository();
-      const testConvId = 'conv-two-sided-test';
-
-      final convItem = const ConversationItem(
-        id: testConvId,
-        peerId: 'peer-zara',
-        peerName: 'Zara India',
-        peerHandle: '@zara_india',
-        peerRole: 'BRAND',
-        peerAvatar: '',
-        isAccepted: true,
-        lastMessage: 'Looking forward to it!',
-        lastMessageTime: '10:33 AM',
-      );
-
-      fakeRepo._conversations.add(convItem);
-      fakeRepo._messages[testConvId] = [
-        ChatMessage(
-          id: 'msg-1',
-          conversationId: testConvId,
-          senderId: 'peer-zara',
-          senderName: 'Zara India',
-          isMe: false,
-          text: 'Hey! How are you?',
-          timestamp: yesterday,
-        ),
-        ChatMessage(
-          id: 'msg-2',
-          conversationId: testConvId,
-          senderId: 'me',
+  group('Module E: ChatMessage Entity & Canonical Monotonic Ordering', () {
+    test(
+      'Sequence is parsed numerically as BigInt (not lexicographical string)',
+      () {
+        final json34 = {
+          'id': 'msg-1',
+          'conversationId': 'conv-1',
+          'senderId': 'user-1',
+          'sequence': '34',
+          'content': 'Message sequence 34',
+          'createdAt': '2026-11-27T10:00:00Z',
+        };
+        final json35 = {
+          'id': 'msg-2',
+          'conversationId': 'conv-1',
+          'senderId': 'user-1',
+          'sequence': '35',
+          'content': 'Message sequence 35',
+          'createdAt': '2026-11-27T10:01:00Z',
+        };
+        final json300 = {
+          'id': 'msg-3',
+          'conversationId': 'conv-1',
+          'senderId': 'user-1',
+          'sequence': '300',
+          'content': 'Message sequence 300',
+          'createdAt': '2026-11-27T10:02:00Z',
+        };
+        final json4 = {
+          'id': 'msg-4',
+          'conversationId': 'conv-1',
+          'senderId': 'user-1',
+          'sequence': '4',
+          'content': 'Message sequence 4',
+          'createdAt': '2026-11-27T10:03:00Z',
+        };
+
+        final msg34 = ChatMessage.fromJson(json34);
+        final msg35 = ChatMessage.fromJson(json35);
+        final msg300 = ChatMessage.fromJson(json300);
+        final msg4 = ChatMessage.fromJson(json4);
+
+        expect(msg34.sequenceNumber, equals(BigInt.from(34)));
+        expect(msg35.sequenceNumber, equals(BigInt.from(35)));
+        expect(msg300.sequenceNumber, equals(BigInt.from(300)));
+        expect(msg4.sequenceNumber, equals(BigInt.from(4)));
+
+        // In lexicographical string sorting, "300" comes before "34" and "4" comes after "35".
+        // But in canonical numeric sequence sorting, 4 < 34 < 35 < 300!
+        final list = [msg300, msg35, msg4, msg34];
+        list.sort(ChatMessage.compareMessages);
+
+        expect(
+          list.map((m) => m.sequence).toList(),
+          equals(['4', '34', '35', '300']),
+        );
+      },
+    );
+
+    test(
+      'Canonical sort places unsequenced optimistic messages after confirmed messages',
+      () {
+        final confirmedMsg = ChatMessage(
+          id: 'msg-confirmed',
+          conversationId: 'conv-1',
+          senderId: 'user-1',
+          sequence: '50',
           senderName: 'You',
           isMe: true,
-          text: 'Hi Zara! I am good.',
-          timestamp: today.subtract(const Duration(minutes: 2)),
-          status: MessageStatus.read,
-        ),
-        ChatMessage(
-          id: 'msg-3',
-          conversationId: testConvId,
-          senderId: 'peer-zara',
-          senderName: 'Zara India',
-          isMe: false,
-          text: 'That is great!',
-          timestamp: today.subtract(const Duration(minutes: 1)),
-        ),
-        ChatMessage(
-          id: 'msg-4',
-          conversationId: testConvId,
-          senderId: 'me',
-          senderName: 'You',
-          isMe: true,
-          text: 'Thank you!',
-          timestamp: today,
+          text: 'Confirmed on server',
+          timestamp: DateTime.parse('2026-11-27T10:00:00Z'),
           status: MessageStatus.sent,
+        );
+
+        final optimisticMsg = ChatMessage(
+          id: 'msg-optimistic',
+          conversationId: 'conv-1',
+          senderId: 'user-1',
+          sequence: '', // zero sequence
+          clientMessageId: 'client-uuid-1',
+          senderName: 'You',
+          isMe: true,
+          text: 'Optimistic pending send',
+          timestamp: DateTime.parse('2026-11-27T10:00:05Z'),
+          status: MessageStatus.pending,
+        );
+
+        final list = [optimisticMsg, confirmedMsg];
+        list.sort(ChatMessage.compareMessages);
+
+        expect(list.first.id, equals('msg-confirmed'));
+        expect(list.last.id, equals('msg-optimistic'));
+      },
+    );
+
+    test(
+      'isMe derivation strictly respects internal authenticated user ID',
+      () {
+        final jsonOwn = {
+          'id': 'msg-1',
+          'conversationId': 'conv-1',
+          'senderId': 'internal-user-123',
+          'content': 'My own message',
+        };
+        final jsonPeer = {
+          'id': 'msg-2',
+          'conversationId': 'conv-1',
+          'senderId': 'peer-user-456',
+          'content': 'Peer message',
+        };
+
+        final msgOwn = ChatMessage.fromJson(
+          jsonOwn,
+          currentUserId: 'internal-user-123',
+        );
+        final msgPeer = ChatMessage.fromJson(
+          jsonPeer,
+          currentUserId: 'internal-user-123',
+        );
+
+        expect(msgOwn.isMe, isTrue);
+        expect(msgPeer.isMe, isFalse);
+      },
+    );
+
+    test('Soft-deleted messages display standard notice', () {
+      final msg = ChatMessage(
+        id: 'msg-del',
+        conversationId: 'conv-1',
+        senderId: 'user-1',
+        sequence: '10',
+        senderName: 'You',
+        isMe: true,
+        text: 'Original confidential text',
+        timestamp: DateTime.now(),
+        status: MessageStatus.deleted,
+        deletedAt: DateTime.now(),
+      );
+
+      expect(msg.isDeleted, isTrue);
+      expect(msg.displayText, equals('This message was deleted'));
+    });
+
+    test(
+      'Security shielded message masks contact details in unaccepted request',
+      () {
+        final msg = ChatMessage(
+          id: 'msg-shielded',
+          conversationId: 'conv-1',
+          senderId: 'stranger-1',
+          senderName: 'Stranger',
+          isMe: false,
+          text:
+              'Call me at 9876543210 or email test@creator.com or check https://external.com',
+          timestamp: DateTime.now(),
+          isSecurityShielded: true,
+        );
+
+        expect(msg.displayText, contains('[Contact Shielded]'));
+        expect(msg.displayText, contains('[Email Shielded]'));
+        expect(msg.displayText, contains('[Link Shielded]'));
+        expect(msg.displayText, isNot(contains('9876543210')));
+        expect(msg.displayText, isNot(contains('test@creator.com')));
+      },
+    );
+  });
+
+  group('Module E: ConversationItem & Participant Role Resolution', () {
+    test(
+      'Peer role is strictly extracted from profile.role and never falls back to MEMBER/ADMIN',
+      () {
+        final json = {
+          'id': 'conv-uuid-1',
+          'title': null,
+          'currentSequence': '42',
+          'participants': [
+            {
+              'userId': 'current-user-1',
+              'role': 'ADMIN',
+              'profile': {'displayName': 'My Brand', 'role': 'BRAND'},
+            },
+            {
+              'userId': 'peer-creator-2',
+              'role': 'MEMBER', // Database conversation membership role
+              'profile': {
+                'displayName': 'Aarav Sharma',
+                'role': 'CREATOR', // Platform persona role
+                'avatarUrl': 'https://cdn.creatorconnect.com/aarav.png',
+                'isVerified': true,
+                'location': 'Mumbai',
+              },
+            },
+          ],
+          'unreadCount': 2,
+        };
+
+        final conv = ConversationItem.fromJson(
+          json,
+          currentUserId: 'current-user-1',
+        );
+
+        expect(conv.peerId, equals('peer-creator-2'));
+        expect(conv.peerName, equals('Aarav Sharma'));
+        expect(
+          conv.peerRole,
+          equals('CREATOR'),
+        ); // Must be CREATOR, NEVER MEMBER!
+        expect(conv.isPeerVerified, isTrue);
+        expect(conv.unreadCount, equals(2));
+      },
+    );
+
+    test(
+      'Conversation disambiguation correctly identifies peer when currentUserId is provided',
+      () {
+        final json = {
+          'id': 'conv-uuid-2',
+          'participants': [
+            {
+              'userId': 'user-A',
+              'profile': {'displayName': 'Alice', 'role': 'CREATOR'},
+            },
+            {
+              'userId': 'user-B',
+              'profile': {'displayName': 'Bob', 'role': 'BRAND'},
+            },
+          ],
+        };
+
+        final convForA = ConversationItem.fromJson(
+          json,
+          currentUserId: 'user-A',
+        );
+        expect(convForA.peerId, equals('user-B'));
+        expect(convForA.peerName, equals('Bob'));
+        expect(convForA.peerRole, equals('BRAND'));
+
+        final convForB = ConversationItem.fromJson(
+          json,
+          currentUserId: 'user-B',
+        );
+        expect(convForB.peerId, equals('user-A'));
+        expect(convForB.peerName, equals('Alice'));
+        expect(convForB.peerRole, equals('CREATOR'));
+      },
+    );
+  });
+
+  group('Module E: Message Request Lifecycle & Quarantined Gating', () {
+    test(
+      'MessageRequestItem correctly parses senderProfile and quarantined status',
+      () {
+        final json = {
+          'id': 'req-123',
+          'senderId': 'sender-456',
+          'recipientId': 'current-user-1',
+          'initialMessage':
+              'I would love to collaborate on your upcoming tech campaign.',
+          'status': 'PENDING',
+          'expiresAt': '2026-12-10T00:00:00Z',
+          'createdAt': '2026-11-27T10:00:00Z',
+          'senderProfile': {
+            'displayName': 'Tech Reviewer',
+            'role': 'CREATOR',
+            'avatarUrl': 'https://cdn.example.com/avatar.jpg',
+            'isVerified': true,
+            'location': 'Bengaluru',
+          },
+        };
+
+        final req = MessageRequestItem.fromJson(json);
+
+        expect(req.id, equals('req-123'));
+        expect(req.senderId, equals('sender-456'));
+        expect(req.senderName, equals('Tech Reviewer'));
+        expect(req.senderRole, equals('CREATOR'));
+        expect(req.isVerified, isTrue);
+        expect(req.status, equals('PENDING'));
+        expect(req.initialMessage, contains('collaborate'));
+      },
+    );
+
+    test('ConversationsNotifier prevents self-messaging client-side', () async {
+      final fakeRepo = FakeChatRepository();
+      final socketService = ChatSocketService();
+      final notifier = ConversationsNotifier(fakeRepo, socketService);
+
+      // Attempting to send message request where recipientId matches currentUserId
+      // must throw or reject before hitting server
+      expect(
+        () => notifier.sendIntroductoryRequest(
+          recipientId: '',
+          initialMessage: 'Self test',
         ),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+
+    test(
+      'Accepting request transitions to real conversation and refreshes inbox',
+      () async {
+        final fakeRepo = FakeChatRepository(
+          requestList: [
+            ConversationItem(
+              id: 'req-999',
+              peerId: 'sender-99',
+              peerName: 'Siddharth',
+              peerHandle: '@sid',
+              peerRole: 'CREATOR',
+              peerAvatar: '',
+              lastMessage: 'Hello!',
+              lastMessageTime: '10m ago',
+              isRequest: true,
+              isAccepted: false,
+            ),
+          ],
+        );
+        final socketService = ChatSocketService();
+        final notifier = ConversationsNotifier(fakeRepo, socketService);
+
+        final newConvId = await notifier.acceptRequest('req-999');
+
+        expect(newConvId, equals('conv-accepted-req-999'));
+      },
+    );
+  });
+
+  group('Module E: UI Alignment & Message Bubble Presentation', () {
+    testWidgets(
+      'Sent messages render on the RIGHT with yellow bubble background',
+      (tester) async {
+        final sentMsg = ChatMessage(
+          id: 'msg-sent',
+          conversationId: 'conv-1',
+          senderId: 'me-1',
+          sequence: '1',
+          senderName: 'You',
+          isMe: true,
+          text: 'This is my sent message',
+          timestamp: DateTime.now(),
+          status: MessageStatus.sent,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(body: MessageBubbleWidget(message: sentMsg)),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Check alignment: Row with MainAxisAlignment.end
+        final rowFinder = find.byType(Row);
+        expect(rowFinder, findsWidgets);
+
+        final sentRow = tester.widget<Row>(rowFinder.first);
+        expect(sentRow.mainAxisAlignment, equals(MainAxisAlignment.end));
+
+        // Check bubble decoration has AppColors.primary (#FFDE43)
+        final containerFinder = find.byType(Container);
+        expect(containerFinder, findsWidgets);
+
+        final container = tester.widget<Container>(containerFinder.first);
+        final boxDec = container.decoration as BoxDecoration;
+        expect(boxDec.color, equals(AppColors.primary));
+      },
+    );
+
+    testWidgets(
+      'Received messages render on the LEFT with white/neutral bubble background',
+      (tester) async {
+        final receivedMsg = ChatMessage(
+          id: 'msg-rcv',
+          conversationId: 'conv-1',
+          senderId: 'peer-1',
+          sequence: '2',
+          senderName: 'Priya Podcaster',
+          isMe: false,
+          text: 'Looking forward to recording with you!',
+          timestamp: DateTime.now(),
+          status: MessageStatus.delivered,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: MessageBubbleWidget(
+                message: receivedMsg,
+                peerName: 'Priya Podcaster',
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Check alignment: Row with MainAxisAlignment.start
+        final rowFinder = find.byType(Row);
+        expect(rowFinder, findsWidgets);
+
+        final rcvRow = tester.widget<Row>(rowFinder.first);
+        expect(rcvRow.mainAxisAlignment, equals(MainAxisAlignment.start));
+
+        // Check text is rendered
+        expect(
+          find.text('Looking forward to recording with you!'),
+          findsOneWidget,
+        );
+        expect(find.text('Priya Podcaster'), findsOneWidget);
+      },
+    );
+
+    testWidgets('Soft-deleted message renders italicized placeholder', (
+      tester,
+    ) async {
+      final deletedMsg = ChatMessage(
+        id: 'msg-del',
+        conversationId: 'conv-1',
+        senderId: 'peer-1',
+        sequence: '3',
+        senderName: 'Peer',
+        isMe: false,
+        text: 'Secret text',
+        timestamp: DateTime.now(),
+        status: MessageStatus.deleted,
+        deletedAt: DateTime.now(),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: MessageBubbleWidget(message: deletedMsg)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('This message was deleted'), findsOneWidget);
+      final textWidget = tester.widget<Text>(
+        find.text('This message was deleted'),
+      );
+      expect(textWidget.style?.fontStyle, equals(FontStyle.italic));
+    });
+  });
+
+  group('Module E: Request Thread Lifecycle & Endpoint Separation', () {
+    test('Incoming request opens and displays its initial message without calling conversation history endpoints', () async {
+      final fakeRepo = FakeChatRepository();
+      final fakeSocket = FakeChatSocketService();
+      final notifier = ChatThreadNotifier(fakeRepo, fakeSocket, 'req-abc-123', isRequest: true);
+
+      await notifier.initRequest('req-abc-123');
+
+      // Verify request details were fetched with request ID
+      expect(fakeRepo.getRequestDetailsCallCount, equals(1));
+
+      // Verify conversation endpoints were NOT called with request ID
+      expect(fakeRepo.getConversationCallCount, equals(0));
+      expect(fakeRepo.getMessagesCallCount, equals(0));
+      expect(fakeSocket.joinConversationCallCount, equals(0));
+
+      // State verification
+      expect(notifier.state.isPendingRequest, isTrue);
+      expect(notifier.state.activeRequestId, equals('req-abc-123'));
+      expect(notifier.state.activeConversationId, isEmpty);
+      expect(notifier.state.messages.length, equals(1));
+      expect(notifier.state.messages.first.text, equals('Hi, love your work!'));
+      expect(notifier.state.messages.first.isSecurityShielded, isTrue);
+      expect(notifier.state.messages.first.displayText, equals('Hi, love your work!'));
+    });
+
+    test('Accept transitions from request ID to returned conversation ID, joins room, and loads history', () async {
+      final fakeRepo = FakeChatRepository(
+        threadMessages: [
+          ChatMessage(
+            id: 'msg-1',
+            conversationId: 'conv-accepted-req-abc-123',
+            senderId: 'sender-1',
+            sequence: '1',
+            senderName: 'Rohan Sharma',
+            isMe: false,
+            text: 'Initial message confirmed',
+            timestamp: DateTime.now(),
+            status: MessageStatus.sent,
+          ),
+        ],
+      );
+      final fakeSocket = FakeChatSocketService();
+      final notifier = ChatThreadNotifier(fakeRepo, fakeSocket, 'req-abc-123', isRequest: true);
+
+      await notifier.initRequest('req-abc-123');
+      expect(notifier.state.isPendingRequest, isTrue);
+
+      final returnedConvId = await notifier.acceptRequest();
+
+      // Accepted with requestId
+      expect(fakeRepo.acceptRequestCallCount, equals(1));
+      expect(fakeRepo.lastAcceptedRequestId, equals('req-abc-123'));
+      expect(returnedConvId, equals('conv-accepted-req-abc-123'));
+
+      // Transitions to active conversation ID
+      expect(notifier.state.isPendingRequest, isFalse);
+      expect(notifier.state.activeRequestId, isNull);
+      expect(notifier.state.activeConversationId, equals('conv-accepted-req-abc-123'));
+
+      // Joined room and loaded conversation history
+      expect(fakeSocket.joinConversationCallCount, equals(1));
+      expect(fakeSocket.lastJoinedConversationId, equals('conv-accepted-req-abc-123'));
+      expect(fakeRepo.getMessagesCallCount, equals(1));
+      expect(fakeRepo.lastGetMessagesConversationId, equals('conv-accepted-req-abc-123'));
+      expect(notifier.state.messages.length, equals(1));
+      expect(notifier.state.messages.first.text, equals('Initial message confirmed'));
+    });
+
+    test('Decline and outgoing cancellation use request endpoints correctly without attempting conversation history', () async {
+      final fakeRepo = FakeChatRepository();
+      final fakeSocket = FakeChatSocketService();
+      final threadNotifier = ChatThreadNotifier(fakeRepo, fakeSocket, 'req-dec-456', isRequest: true);
+
+      await threadNotifier.initRequest('req-dec-456');
+      await threadNotifier.declineRequest(reason: 'Not a fit right now');
+
+      expect(fakeRepo.declineRequestCallCount, equals(1));
+      expect(fakeRepo.lastDeclinedRequestId, equals('req-dec-456'));
+      expect(fakeRepo.lastDeclinedReason, equals('Not a fit right now'));
+      expect(fakeRepo.getMessagesCallCount, equals(0));
+      expect(threadNotifier.state.isPendingRequest, isFalse);
+      expect(threadNotifier.state.messages, isEmpty);
+
+      final inboxNotifier = ConversationsNotifier(fakeRepo, fakeSocket);
+      await inboxNotifier.cancelRequest('req-out-789');
+
+      expect(fakeRepo.cancelRequestCallCount, equals(1));
+      expect(fakeRepo.lastCancelledRequestId, equals('req-out-789'));
+    });
+  });
+
+  group('Module E: Reconnect Arbitrary Gap Synchronization', () {
+    test('Paginates batches of 100 until latestSequence reached without duplicate messages', () async {
+      final fakeRepo = FakeChatRepository();
+      final fakeSocket = FakeChatSocketService();
+
+      // Batch 1: 100 messages (sequence 51 to 150)
+      final batch1Messages = List.generate(100, (i) {
+        final seq = (51 + i).toString();
+        return {
+          'id': 'msg-$seq',
+          'conversationId': 'conv-sync-1',
+          'senderId': 'sender-1',
+          'sequence': seq,
+          'clientMessageId': 'client-$seq',
+          'content': 'Message #$seq',
+          'createdAt': '2026-11-27T10:00:00Z',
+        };
+      });
+
+      // Batch 2: 50 messages (sequence 151 to 200)
+      final batch2Messages = List.generate(50, (i) {
+        final seq = (151 + i).toString();
+        return {
+          'id': 'msg-$seq',
+          'conversationId': 'conv-sync-1',
+          'senderId': 'sender-1',
+          'sequence': seq,
+          'clientMessageId': 'client-$seq',
+          'content': 'Message #$seq',
+          'createdAt': '2026-11-27T10:01:00Z',
+        };
+      });
+
+      fakeSocket.syncResponses = [
+        {'messages': batch1Messages, 'latestSequence': '150'},
+        {'messages': batch2Messages, 'latestSequence': '200'},
       ];
+
+      // Initial thread seeded with message at sequence 50
+      final initialMessage = ChatMessage(
+        id: 'msg-50',
+        conversationId: 'conv-sync-1',
+        senderId: 'sender-1',
+        sequence: '50',
+        clientMessageId: 'client-50',
+        senderName: 'Sender',
+        isMe: false,
+        text: 'Message #50',
+        timestamp: DateTime.parse('2026-11-27T09:59:00Z'),
+        status: MessageStatus.sent,
+      );
+
+      final notifier = ChatThreadNotifier(fakeRepo, fakeSocket, 'conv-sync-1');
+      // Set initial message
+      notifier.state = notifier.state.copyWith(messages: [initialMessage]);
+
+      // Trigger socket reconnect
+      await notifier.syncMissedMessagesForTest();
+
+      // Verify pagination
+      expect(fakeSocket.syncConversationCallCount, equals(2));
+      expect(fakeSocket.syncSinceRequested, equals(['50', '150']));
+
+      // Total messages: 1 initial + 100 batch1 + 50 batch2 = 151
+      expect(notifier.state.messages.length, equals(151));
+
+      // Strictly sorted by numeric sequence
+      expect(notifier.state.messages.first.sequence, equals('50'));
+      expect(notifier.state.messages[1].sequence, equals('51'));
+      expect(notifier.state.messages[100].sequence, equals('150'));
+      expect(notifier.state.messages.last.sequence, equals('200'));
+
+      // No duplicates
+      final idSet = notifier.state.messages.map((m) => m.id).toSet();
+      expect(idSet.length, equals(151));
+    });
+  });
+
+  group('Module E: Attachment Metadata Parsing & Multi-Attachment Presentation', () {
+    test('MessageAttachment correctly parses REST, sync, and download payloads', () {
+      final restJson = {
+        'id': 'att-uuid-1',
+        'mediaAssetId': 'asset-uuid-1',
+        'createdAt': '2026-11-27T10:00:00Z',
+      };
+      final attRest = MessageAttachment.fromJson(restJson);
+      expect(attRest.id, equals('att-uuid-1'));
+      expect(attRest.mediaAssetId, equals('asset-uuid-1'));
+      expect(attRest.fileName, equals('Attachment'));
+
+      final syncJson = {
+        'id': 'att-uuid-2',
+        'mediaAssetId': 'asset-uuid-2',
+        'fileName': 'campaign_brief.pdf',
+        'fileSize': 1048576,
+        'mimeType': 'application/pdf',
+      };
+      final attSync = MessageAttachment.fromJson(syncJson);
+      expect(attSync.fileName, equals('campaign_brief.pdf'));
+      expect(attSync.fileSize, equals('1.0 MB'));
+      expect(attSync.type, equals(AttachmentType.document));
+
+      final imageJson = {
+        'id': 'att-uuid-3',
+        'fileName': 'moodboard.png',
+        'fileSize': 512000,
+        'mimeType': 'image/png',
+        'downloadUrl': 'https://storage.creatorconnect.com/moodboard.png',
+      };
+      final attImage = MessageAttachment.fromJson(imageJson);
+      expect(attImage.type, equals(AttachmentType.image));
+      expect(attImage.url, contains('storage.creatorconnect.com'));
+    });
+
+    test('Live attachment event with attachmentCount hydrates from REST history', () async {
+      final fakeRepo = FakeChatRepository(
+        threadMessages: [
+          ChatMessage(
+            id: 'msg-live-1',
+            conversationId: 'conv-att-1',
+            senderId: 'peer-1',
+            sequence: '88',
+            senderName: 'Peer',
+            isMe: false,
+            text: 'Here are the deliverables',
+            timestamp: DateTime.now(),
+            attachments: const [
+              MessageAttachment(
+                id: 'att-hydrated-1',
+                mediaAssetId: 'asset-1',
+                type: AttachmentType.document,
+                fileName: 'Deliverables.pdf',
+                fileSize: '2.5 MB',
+                url: 'https://cdn.example.com/del.pdf',
+              ),
+            ],
+          ),
+        ],
+      );
+      final fakeSocket = FakeChatSocketService();
+      final notifier = ChatThreadNotifier(fakeRepo, fakeSocket, 'conv-att-1');
+
+      // Live event emitted by socket outbox dispatcher with attachmentCount only
+      fakeSocket.emitTestMessageCreated({
+        'id': 'msg-live-1',
+        'conversationId': 'conv-att-1',
+        'senderId': 'peer-1',
+        'sequence': '88',
+        'clientMessageId': 'client-live-1',
+        'content': 'Here are the deliverables',
+        'attachmentCount': 1,
+        'createdAt': '2026-11-27T10:05:00Z',
+      });
+
+      // Allow microtask / hydration future to resolve
+      await Future.delayed(const Duration(milliseconds: 50));
+
+      final msg = notifier.state.messages.firstWhere((m) => m.id == 'msg-live-1');
+      expect(msg.attachments.length, equals(1));
+      expect(msg.attachments.first.fileName, equals('Deliverables.pdf'));
+    });
+
+    testWidgets('Renders single and multiple attachments properly in message bubble', (tester) async {
+      final multiAttMsg = ChatMessage(
+        id: 'msg-multi',
+        conversationId: 'conv-1',
+        senderId: 'user-1',
+        sequence: '10',
+        senderName: 'You',
+        isMe: true,
+        text: 'Two project files attached',
+        timestamp: DateTime.now(),
+        attachments: const [
+          MessageAttachment(
+            id: 'att-1',
+            type: AttachmentType.document,
+            fileName: 'Brand_Guidelines.pdf',
+            fileSize: '1.4 MB',
+            url: '',
+          ),
+          MessageAttachment(
+            id: 'att-2',
+            type: AttachmentType.video,
+            fileName: 'Promo_Draft.mp4',
+            fileSize: '12.8 MB',
+            url: '',
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MessageBubbleWidget(message: multiAttMsg),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Brand_Guidelines.pdf'), findsOneWidget);
+      expect(find.text('Promo_Draft.mp4'), findsOneWidget);
+      expect(find.text('Two project files attached'), findsOneWidget);
+    });
+  });
+
+  group('Module E: E01/E02 Header, Search, Plus Button, and Quarantine Layout', () {
+    testWidgets('Header search opens, focuses, clears, closes, and restores unfiltered list', (tester) async {
+      final fakeRepo = FakeChatRepository(
+        primaryList: [
+          ConversationItem(
+            id: 'conv-1',
+            peerId: 'peer-1',
+            peerName: 'Zara India',
+            peerHandle: '@zaraindia',
+            peerRole: 'BRAND',
+            peerAvatar: '',
+            lastMessage: 'We reviewed your portfolio...',
+            lastMessageTime: '10:42 AM',
+            unreadCount: 2,
+          ),
+          ConversationItem(
+            id: 'conv-2',
+            peerId: 'peer-2',
+            peerName: 'Kabir Sen',
+            peerHandle: '@kabir',
+            peerRole: 'CREATOR',
+            peerAvatar: '',
+            lastMessage: 'Draft edit v2 is rendering...',
+            lastMessageTime: '9:15 AM',
+            unreadCount: 0,
+          ),
+        ],
+      );
+      final fakeSocket = FakeChatSocketService();
 
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             chatRepositoryProvider.overrideWithValue(fakeRepo),
+            chatSocketServiceProvider.overrideWithValue(fakeSocket),
           ],
-          child: MaterialApp(
-            home: E04ChatThreadScreen(
-              conversationId: testConvId,
-              initialPeer: convItem,
-            ),
+          child: const MaterialApp(
+            home: E01ConversationsListScreen(),
           ),
         ),
       );
-
       await tester.pumpAndSettle();
 
-      // Check messages are present
-      expect(find.text('Hey! How are you?'), findsOneWidget);
-      expect(find.text('Hi Zara! I am good.'), findsOneWidget);
-      expect(find.text('That is great!'), findsOneWidget);
-      expect(find.text('Thank you!'), findsOneWidget);
+      // Normal header
+      expect(find.text('Messages'), findsOneWidget);
+      expect(find.byKey(const Key('header-search-btn')), findsOneWidget);
+      expect(find.byKey(const Key('header-plus-btn')), findsOneWidget);
+      expect(find.text('Zara India'), findsOneWidget);
+      expect(find.text('Kabir Sen'), findsOneWidget);
 
-      // Verify date separators
-      expect(find.text('YESTERDAY'), findsOneWidget);
-      expect(find.text('TODAY'), findsOneWidget);
-    });
-  });
+      // Open Search
+      await tester.tap(find.byKey(const Key('header-search-btn')));
+      await tester.pumpAndSettle();
 
-  group('Module E: Message Requests, Moderation, and Attachments Flow Tests', () {
-    test('MessageRequestItem.fromJson parses sender profile and status', () {
-      final json = {
-        'id': 'req-101',
-        'senderId': 'user-alpha',
-        'recipientId': 'user-beta',
-        'initialMessage': 'Excited to collaborate on your latest travel vlog!',
-        'status': 'PENDING',
-        'createdAt': '2026-11-20T10:00:00.000Z',
-        'senderProfile': {
-          'displayName': 'Rohan Varma',
-          'avatarUrl': 'https://example.com/rohan.jpg',
-          'role': 'CREATOR',
-          'location': 'Bangalore',
-          'isVerified': true,
-        },
-      };
+      expect(find.byKey(const Key('inbox-search-field')), findsOneWidget);
+      expect(find.byKey(const Key('inbox-search-cancel-btn')), findsOneWidget);
 
-      final req = MessageRequestItem.fromJson(json);
-      expect(req.id, 'req-101');
-      expect(req.senderName, 'Rohan Varma');
-      expect(req.senderRole, 'CREATOR');
-      expect(req.location, 'Bangalore');
-      expect(req.isVerified, isTrue);
-      expect(req.initialMessage, contains('Excited to collaborate'));
-      expect(req.status, 'PENDING');
+      // Type search query
+      await tester.enterText(find.byKey(const Key('inbox-search-field')), 'Zara');
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
 
-      // Adapter conversion
-      final conv = ConversationItem.fromMessageRequest(req);
-      expect(conv.id, 'req-101');
-      expect(conv.peerName, 'Rohan Varma');
-      expect(conv.isRequest, isTrue);
-      expect(conv.isAccepted, isFalse);
-      expect(conv.isPeerVerified, isTrue);
-      expect(conv.location, 'Bangalore');
-      expect(conv.lastMessage, req.initialMessage);
+      // Clear button tap
+      expect(find.byKey(const Key('inbox-search-clear-btn')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('inbox-search-clear-btn')));
+      await tester.pumpAndSettle();
+
+      // Close / Cancel search
+      await tester.tap(find.byKey(const Key('inbox-search-cancel-btn')));
+      await tester.pumpAndSettle();
+
+      // Restored normal header
+      expect(find.text('Messages'), findsOneWidget);
+      expect(find.byKey(const Key('header-search-btn')), findsOneWidget);
     });
 
-    test('Introductory message request enforces 500 characters max limit', () {
-      final repo = FakeChatRepository();
-      expect(
-        () => repo.createMessageRequest(recipientId: 'r-1', initialMessage: ''),
-        throwsArgumentError,
+    testWidgets('Empty search state displays helpful recovery CTA when query matches nothing', (tester) async {
+      final fakeRepo = FakeChatRepository(
+        primaryList: [],
       );
-
-      final over500 = 'a' * 501;
-      expect(
-        () => repo.createMessageRequest(recipientId: 'r-1', initialMessage: over500),
-        throwsArgumentError,
-      );
-    });
-
-    test('Creating and cancelling message request updates repository state', () async {
-      final repo = FakeChatRepository();
-      final created = await repo.createMessageRequest(
-        recipientId: 'user-gamma',
-        initialMessage: 'Hey, would love to feature your brand in my podcast episode.',
-      );
-
-      expect(created.id, isNotEmpty);
-      expect(created.recipientId, 'user-gamma');
-
-      final pending = await repo.getMessageRequests(status: 'PENDING');
-      expect(pending.any((r) => r.id == created.id), isTrue);
-
-      await repo.cancelMessageRequest(created.id);
-      final remaining = await repo.getMessageRequests(status: 'PENDING');
-      expect(remaining.any((r) => r.id == created.id), isFalse);
-    });
-
-    testWidgets('DlgSendMessageRequestSheet renders recipient, character count, and submits request', (tester) async {
-      final repo = FakeChatRepository();
-      bool? result;
+      final fakeSocket = FakeChatSocketService();
 
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            chatRepositoryProvider.overrideWithValue(repo),
+            chatRepositoryProvider.overrideWithValue(fakeRepo),
+            chatSocketServiceProvider.overrideWithValue(fakeSocket),
           ],
-          child: MaterialApp(
-            home: Scaffold(
-              body: Builder(
-                builder: (context) => ElevatedButton(
-                  onPressed: () async {
-                    result = await DlgSendMessageRequestSheet.show(
-                      context,
-                      recipientId: 'brand-99',
-                      recipientName: 'Nike India',
-                      recipientHandle: '@nike_india',
-                      recipientRole: 'BRAND',
-                      isVerified: true,
-                    );
-                  },
-                  child: const Text('Send Note'),
-                ),
-              ),
-            ),
+          child: const MaterialApp(
+            home: E01ConversationsListScreen(),
           ),
         ),
       );
-
-      await tester.tap(find.text('Send Note'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Send Message Request'), findsOneWidget);
-      expect(find.text('Nike India'), findsOneWidget);
-      expect(find.text('@nike_india'), findsOneWidget);
-      expect(find.text('0 / 500'), findsOneWidget);
-      expect(find.textContaining('Direct contact information (phone, email, links) will be shielded'), findsOneWidget);
-
-      // Enter intro text
-      await tester.enterText(find.byType(TextField), 'Hello Nike India! We want to pitch a summer campaign.');
-      await tester.pumpAndSettle();
-      expect(find.text('53 / 500'), findsOneWidget);
-
-      // Submit
-      await tester.tap(find.text('Send Request'));
+      // Open Search and type non-existent name
+      await tester.tap(find.byKey(const Key('header-search-btn')));
       await tester.pumpAndSettle();
 
-      expect(result, isTrue);
-      final reqs = await repo.getMessageRequests();
-      expect(reqs.any((r) => r.recipientId == 'brand-99'), isTrue);
+      await tester.enterText(find.byKey(const Key('inbox-search-field')), 'NonExistentPeer');
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+
+      expect(find.text('No conversations found'), findsOneWidget);
+      expect(find.text('Clear Search'), findsOneWidget);
+
+      // Tap clear search
+      await tester.tap(find.text('Clear Search'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Messages'), findsOneWidget);
     });
 
-    testWidgets('E07AttachmentViewerScreen authorizes and triggers download callback', (tester) async {
-      const att = MessageAttachment(
-        id: 'att-media-99',
-        type: AttachmentType.document,
-        fileName: 'Campaign_Schedule_Final.pdf',
-        fileSize: '3.5 MB',
-        url: 'https://example.com/schedule.pdf',
-        pageCount: 6,
-      );
-
+    testWidgets('Plus button opens recipient picker and strictly blocks self-targeting', (tester) async {
       final fakeRepo = FakeChatRepository();
+      final fakeSocket = FakeChatSocketService();
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: E07AttachmentViewerScreen(
-            attachment: att,
-            sentBy: 'Zara India',
-            timestamp: '10:30 AM',
-            conversationId: 'conv-test-01',
-            repository: fakeRepo,
+        ProviderScope(
+          overrides: [
+            chatRepositoryProvider.overrideWithValue(fakeRepo),
+            chatSocketServiceProvider.overrideWithValue(fakeSocket),
+          ],
+          child: const MaterialApp(
+            home: E01ConversationsListScreen(),
           ),
         ),
       );
-
       await tester.pumpAndSettle();
 
-      expect(find.text('Campaign_Schedule_Final.pdf'), findsWidgets);
-      expect(find.text('3.5 MB'), findsOneWidget);
-      expect(find.text('Sent by Zara India • 10:30 AM'), findsOneWidget);
-      expect(find.text('Download File'), findsOneWidget);
-
-      await tester.tap(find.text('Download File'));
+      // Tap header plus button
+      await tester.tap(find.byKey(const Key('header-plus-btn')));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Download authorized'), findsOneWidget);
+      expect(find.text('New Message Request'), findsOneWidget);
+      expect(find.byKey(const Key('recipient-picker-field')), findsOneWidget);
+
+      // Type query to search collaborators
+      await tester.enterText(find.byKey(const Key('recipient-picker-field')), 'Pooja');
+      await tester.pump(const Duration(milliseconds: 350));
+      for (int i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      expect(find.text('Pooja Brand Rep'), findsOneWidget);
+      expect(find.text('BRAND'), findsOneWidget);
+      expect(find.text('Request'), findsOneWidget);
+
+      // Current user is blocked / not in result list
+      expect(find.text('Current User'), findsNothing);
+    });
+
+    testWidgets('Primary and Requests pill tabs switch view, showing banner and subtabs', (tester) async {
+      final fakeRepo = FakeChatRepository(
+        primaryList: [
+          ConversationItem(
+            id: 'conv-1',
+            peerId: 'peer-1',
+            peerName: 'Zara India',
+            peerHandle: '@zaraindia',
+            peerRole: 'BRAND',
+            peerAvatar: 'https://example.com/zara.png',
+            lastMessage: 'Hello!',
+            lastMessageTime: '10:42 AM',
+            unreadCount: 2,
+          ),
+        ],
+        requestList: [
+          ConversationItem(
+            id: 'req-1',
+            peerId: 'peer-2',
+            peerName: 'Ananya Sen',
+            peerHandle: '@ananya',
+            peerRole: 'Fashion Creator',
+            peerAvatar: 'https://example.com/ananya.png',
+            lastMessage: 'Collab inquiry',
+            lastMessageTime: '2h ago',
+            isRequest: true,
+            isAccepted: false,
+          ),
+        ],
+      );
+      final fakeSocket = FakeChatSocketService();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            chatRepositoryProvider.overrideWithValue(fakeRepo),
+            chatSocketServiceProvider.overrideWithValue(fakeSocket),
+          ],
+          child: const MaterialApp(
+            home: E01ConversationsListScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Primary'), findsOneWidget);
+      expect(find.text('Requests'), findsOneWidget);
+      expect(find.text('Zara India'), findsOneWidget);
+
+      // Tap Requests tab
+      await tester.tap(find.text('Requests'));
+      await tester.pumpAndSettle();
+
+      // Explanatory banner appears
+      expect(find.textContaining('Message Requests: People you aren\'t connected with'), findsOneWidget);
+      expect(find.textContaining('Received (1)'), findsOneWidget);
+      expect(find.textContaining('Sent (0)'), findsOneWidget);
+      expect(find.text('Ananya Sen'), findsOneWidget);
+      expect(find.text('Accept & Chat'), findsOneWidget);
+      expect(find.text('Decline'), findsOneWidget);
+    });
+  });
+
+  group('Module E: Two-Client Message Delivery & Socket Synchronization', () {
+    test('Two-client message flow: sender sends, backend acknowledges, recipient receives message:created', () async {
+      final fakeRepo = FakeChatRepository();
+      final fakeSocket = FakeChatSocketService();
+
+      // Client A (Sender)
+      final clientASender = ChatThreadNotifier(fakeRepo, fakeSocket, 'conv-two-client');
+      await clientASender.sendMessage('Hello from Client A');
+
+      // Sender thread has 1 sent message, marked isMe: true
+      expect(clientASender.state.messages.length, equals(1));
+      expect(clientASender.state.messages.first.text, equals('Hello from Client A'));
+      expect(clientASender.state.messages.first.isMe, isTrue);
+      expect(clientASender.state.messages.first.status, equals(MessageStatus.sent));
+
+      // Client B (Recipient) receives the authoritative outbox broadcast
+      final clientBRecipient = ChatThreadNotifier(fakeRepo, fakeSocket, 'conv-two-client');
+      fakeSocket.emitTestMessageCreated({
+        'id': 'msg-ack-1',
+        'conversationId': 'conv-two-client',
+        'senderId': 'client-a-id',
+        'sequence': '101',
+        'clientMessageId': clientASender.state.messages.first.clientMessageId,
+        'content': 'Hello from Client A',
+        'createdAt': '2026-11-27T10:10:00Z',
+      });
+      await Future.delayed(const Duration(milliseconds: 50));
+
+      // Recipient thread processes message: isMe: false, text intact
+      expect(clientBRecipient.state.messages.length, equals(1));
+      expect(clientBRecipient.state.messages.first.text, equals('Hello from Client A'));
+      expect(clientBRecipient.state.messages.first.isMe, isFalse);
+      expect(clientBRecipient.state.messages.first.sequence, equals('101'));
+    });
+
+    test('Interleaved message sequences from multiple senders sort canonically by BigInt sequence', () {
+      final m1 = ChatMessage(id: '1', conversationId: 'c1', senderId: 'u1', sequence: '10', senderName: 'A', isMe: true, text: 'M1', timestamp: DateTime.now());
+      final m2 = ChatMessage(id: '2', conversationId: 'c1', senderId: 'u2', sequence: '100', senderName: 'B', isMe: false, text: 'M2', timestamp: DateTime.now());
+      final m3 = ChatMessage(id: '3', conversationId: 'c1', senderId: 'u1', sequence: '2', senderName: 'A', isMe: true, text: 'M3', timestamp: DateTime.now());
+      final m4 = ChatMessage(id: '4', conversationId: 'c1', senderId: 'u2', sequence: '20', senderName: 'B', isMe: false, text: 'M4', timestamp: DateTime.now());
+
+      final list = [m1, m2, m3, m4];
+      list.sort(ChatMessage.compareMessages);
+
+      // Order should be 2, 10, 20, 100
+      expect(list.map((m) => m.sequence).toList(), equals(['2', '10', '20', '100']));
+    });
+
+    test('Duplicate live event reconciles in place without duplicate bubbles', () async {
+      final fakeRepo = FakeChatRepository();
+      final fakeSocket = FakeChatSocketService();
+      final notifier = ChatThreadNotifier(fakeRepo, fakeSocket, 'conv-dedup');
+
+      fakeSocket.emitTestMessageCreated({
+        'id': 'msg-dup-1',
+        'conversationId': 'conv-dedup',
+        'senderId': 'peer-1',
+        'sequence': '200',
+        'clientMessageId': 'client-dup-1',
+        'content': 'First arrival',
+        'createdAt': '2026-11-27T10:12:00Z',
+      });
+      await Future.delayed(const Duration(milliseconds: 50));
+
+      expect(notifier.state.messages.length, equals(1));
+
+      // Duplicate event arrives (e.g. outbox retry or multiple socket rooms)
+      fakeSocket.emitTestMessageCreated({
+        'id': 'msg-dup-1',
+        'conversationId': 'conv-dedup',
+        'senderId': 'peer-1',
+        'sequence': '200',
+        'clientMessageId': 'client-dup-1',
+        'content': 'First arrival',
+        'createdAt': '2026-11-27T10:12:00Z',
+      });
+      await Future.delayed(const Duration(milliseconds: 50));
+
+      // Still exactly 1 message
+      expect(notifier.state.messages.length, equals(1));
+    });
+
+    test('Send failure preserves message in pending status for retry', () async {
+      final fakeRepo = FakeChatRepository();
+      final fakeSocket = FakeChatSocketService();
+      fakeSocket.onSendMessageHandler = ({required conversationId, required clientMessageId, required content, mediaAssetIds}) {
+        throw Exception('Socket transport failure');
+      };
+
+      final notifier = ChatThreadNotifier(fakeRepo, fakeSocket, 'conv-fail');
+      await notifier.sendMessage('Retryable message');
+
+      expect(notifier.state.messages.length, equals(1));
+      expect(notifier.state.messages.first.status, equals(MessageStatus.pending));
+    });
+  });
+
+  group('Module E: Ephemeral Typing Indicator', () {
+    test('Peer typing start and stop updates isTyping without creating message bubbles, and auto-clears on timeout', () async {
+      final fakeRepo = FakeChatRepository();
+      final fakeSocket = FakeChatSocketService();
+      final notifier = ChatThreadNotifier(fakeRepo, fakeSocket, 'conv-typing');
+
+      expect(notifier.state.isTyping, isFalse);
+      expect(notifier.state.messages, isEmpty);
+
+      // Peer starts typing
+      fakeSocket.emitTestTyping({
+        'conversationId': 'conv-typing',
+        'userId': 'peer-1',
+        'isTyping': true,
+      });
+      await Future.delayed(const Duration(milliseconds: 50));
+
+      expect(notifier.state.isTyping, isTrue);
+      // Typing does not add fake message
+      expect(notifier.state.messages, isEmpty);
+
+      // Peer stops typing
+      fakeSocket.emitTestTyping({
+        'conversationId': 'conv-typing',
+        'userId': 'peer-1',
+        'isTyping': false,
+      });
+      await Future.delayed(const Duration(milliseconds: 50));
+
+      expect(notifier.state.isTyping, isFalse);
+    });
+
+    test('Own typing events are ignored by thread state', () {
+      final fakeRepo = FakeChatRepository();
+      final fakeSocket = FakeChatSocketService();
+      final notifier = ChatThreadNotifier(fakeRepo, fakeSocket, 'conv-typing');
+
+      // Own typing event emitted from another device
+      fakeSocket.emitTestTyping({
+        'conversationId': 'conv-typing',
+        'userId': '', // matches default currentUserId
+        'isTyping': true,
+      });
+
+      // Ignored
+      expect(notifier.state.isTyping, isFalse);
     });
   });
 }

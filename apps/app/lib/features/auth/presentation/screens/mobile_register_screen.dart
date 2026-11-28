@@ -112,42 +112,9 @@ class _MobileRegisterScreenState extends State<MobileRegisterScreen> {
 
       setState(() {
         _isLoading = false;
-        // In local/dev without live SMS gateway, provide seamless development flow
-        _errorMessage = e.toString();
+        _errorMessage = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
       });
-
-      // If in dev/sandbox and SMS provider is not active, allow testing OTP screen directly
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: AppColors.textPrimary,
-          content: Text(
-            'Notice: $e',
-            style: AppTypography.caption(color: AppColors.surface),
-          ),
-          action: SnackBarAction(
-            label: 'Test OTP UI',
-            textColor: AppColors.primary,
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (context) => OtpVerificationScreen(
-                    fullPhoneNumber: fullNumber,
-                    displayPhone: '+91 ${_formatPhone(digits)}',
-                    selectedRole: widget.selectedRole,
-                    authRepository: _authRepository,
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-      );
     }
-  }
-
-  String _formatPhone(String digits) {
-    if (digits.length <= 5) return digits;
-    return '${digits.substring(0, 5)} ${digits.substring(5)}';
   }
 
   @override
@@ -209,6 +176,11 @@ class _MobileRegisterScreenState extends State<MobileRegisterScreen> {
                     prefix: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        const Text(
+                          '🇮🇳',
+                          style: TextStyle(fontSize: 16),
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
                         Text(
                           '+91',
                           style: AppTypography.bodyMedium(
@@ -265,6 +237,7 @@ class _MobileRegisterScreenState extends State<MobileRegisterScreen> {
                         MaterialPageRoute(
                           builder: (context) => GoogleAuthScreen(
                             authRepository: _authRepository,
+                            selectedRole: widget.selectedRole,
                           ),
                         ),
                       );

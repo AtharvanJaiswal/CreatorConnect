@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../../core/config/feature_flags.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../domain/entities/discovery_entities.dart';
@@ -210,9 +209,7 @@ class _D07FilterBottomSheetState extends ConsumerState<D07FilterBottomSheet> {
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
-          children: DiscoveryRole.values
-              .where((role) => FeatureFlags.isRoleEnabled(role.keyName))
-              .map((role) {
+          children: DiscoveryRole.values.map((role) {
             final isSelected = _tempFilter.role == role;
             return ChoiceChip(
               label: Text(role.displayName),
@@ -308,16 +305,18 @@ class _D07FilterBottomSheetState extends ConsumerState<D07FilterBottomSheet> {
           children: [
             const Text('Audience Size (Followers)', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
             Text(
-              '${(_tempFilter.minFollowers / 1000).toInt()}K – ${(_tempFilter.maxFollowers / 1000).toInt()}K+',
+              _tempFilter.minFollowers == 0 && _tempFilter.maxFollowers >= 500000
+                  ? 'Any (0 – 500K+)'
+                  : '${(_tempFilter.minFollowers / 1000).toInt()}K – ${(_tempFilter.maxFollowers / 1000).toInt()}K+',
               style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFFC98A16)),
             ),
           ],
         ),
         RangeSlider(
           values: RangeValues(_tempFilter.minFollowers, _tempFilter.maxFollowers),
-          min: 10000,
+          min: 0,
           max: 500000,
-          divisions: 49,
+          divisions: 50,
           activeColor: AppColors.textPrimary,
           inactiveColor: AppColors.border,
           onChanged: (vals) {
@@ -338,16 +337,18 @@ class _D07FilterBottomSheetState extends ConsumerState<D07FilterBottomSheet> {
           children: [
             const Text('Deliverable Budget', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
             Text(
-              '₹${(_tempFilter.minBudget).toInt()} – ₹${(_tempFilter.maxBudget).toInt()}+',
+              _tempFilter.minBudget == 0 && _tempFilter.maxBudget >= 100000
+                  ? 'Any budget (₹0 – ₹1,00,000+)'
+                  : '₹${(_tempFilter.minBudget).toInt()} – ₹${(_tempFilter.maxBudget).toInt()}+',
               style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFFC98A16)),
             ),
           ],
         ),
         RangeSlider(
           values: RangeValues(_tempFilter.minBudget, _tempFilter.maxBudget),
-          min: 5000,
+          min: 0,
           max: 100000,
-          divisions: 19,
+          divisions: 20,
           activeColor: AppColors.primary,
           inactiveColor: AppColors.border,
           onChanged: (vals) {
@@ -383,33 +384,50 @@ class _D07FilterBottomSheetState extends ConsumerState<D07FilterBottomSheet> {
         const Text('Minimum Rating', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
         const SizedBox(height: 8),
         Row(
-          children: [4.0, 4.5, 4.8].map((r) {
-            final isSelected = _tempFilter.minRating == r;
-            return Padding(
-              padding: const EdgeInsets.only(right: 10),
-              child: ChoiceChip(
-                label: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.star_rounded, size: 14, color: Color(0xFFFFB800)),
-                    const SizedBox(width: 4),
-                    Text('$r & up'),
-                  ],
-                ),
-                selected: isSelected,
-                onSelected: (sel) {
-                  if (sel) setState(() => _tempFilter = _tempFilter.copyWith(minRating: r));
-                },
-                selectedColor: AppColors.primary,
-                backgroundColor: AppColors.surface,
-                labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(999),
-                  side: BorderSide(color: isSelected ? AppColors.textPrimary : AppColors.border),
-                ),
+          children: [
+            ChoiceChip(
+              label: const Text('Any'),
+              selected: _tempFilter.minRating == 0.0,
+              onSelected: (sel) {
+                if (sel) setState(() => _tempFilter = _tempFilter.copyWith(minRating: 0.0));
+              },
+              selectedColor: AppColors.primary,
+              backgroundColor: AppColors.surface,
+              labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(999),
+                side: BorderSide(color: _tempFilter.minRating == 0.0 ? AppColors.textPrimary : AppColors.border),
               ),
-            );
-          }).toList(),
+            ),
+            const SizedBox(width: 8),
+            ...[4.0, 4.5, 4.8].map((r) {
+              final isSelected = _tempFilter.minRating == r;
+              return Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.star_rounded, size: 14, color: Color(0xFFFFB800)),
+                      const SizedBox(width: 4),
+                      Text('$r & up'),
+                    ],
+                  ),
+                  selected: isSelected,
+                  onSelected: (sel) {
+                    setState(() => _tempFilter = _tempFilter.copyWith(minRating: sel ? r : 0.0));
+                  },
+                  selectedColor: AppColors.primary,
+                  backgroundColor: AppColors.surface,
+                  labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(999),
+                    side: BorderSide(color: isSelected ? AppColors.textPrimary : AppColors.border),
+                  ),
+                ),
+              );
+            }),
+          ],
         ),
         const SizedBox(height: 20),
 

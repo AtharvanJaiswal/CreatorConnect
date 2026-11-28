@@ -21,7 +21,11 @@ class D04NotificationCenterScreen extends ConsumerWidget {
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textPrimary),
-          onPressed: () => Navigator.pop(context),
+          onPressed: () {
+            if (Navigator.canPop(context)) {
+              Navigator.pop(context);
+            }
+          },
         ),
         title: Text('Notifications', style: AppTypography.headingLarge().copyWith(fontSize: 18)),
         actions: [

@@ -7,12 +7,14 @@ import '../../features/auth/domain/entities/user_role.dart';
 class RoleCard extends StatefulWidget {
   final UserRole role;
   final bool isSelected;
+  final bool isDisabled;
   final VoidCallback onSelected;
 
   const RoleCard({
     super.key,
     required this.role,
     required this.isSelected,
+    this.isDisabled = false,
     required this.onSelected,
   });
 
@@ -46,6 +48,7 @@ class _RoleCardState extends State<RoleCard> with SingleTickerProviderStateMixin
   Widget build(BuildContext context) {
     final role = widget.role;
     final isSelected = widget.isSelected;
+    final isDisabled = widget.isDisabled;
 
     return AnimatedBuilder(
       animation: _scaleAnimation,
@@ -57,24 +60,28 @@ class _RoleCardState extends State<RoleCard> with SingleTickerProviderStateMixin
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(20),
-          onTapDown: (_) => _animController.forward(),
-          onTapUp: (_) => _animController.reverse(),
-          onTapCancel: () => _animController.reverse(),
-          onTap: widget.onSelected,
+          onTapDown: isDisabled ? null : (_) => _animController.forward(),
+          onTapUp: isDisabled ? null : (_) => _animController.reverse(),
+          onTapCancel: isDisabled ? null : () => _animController.reverse(),
+          onTap: isDisabled ? null : widget.onSelected,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOutCubic,
             padding: const EdgeInsets.all(AppSpacing.md),
             decoration: BoxDecoration(
-              color: isSelected
-                  ? role.accentColor.withValues(alpha: 0.12)
-                  : AppColors.surface,
+              color: isDisabled
+                  ? AppColors.disabled.withValues(alpha: 0.12)
+                  : (isSelected
+                      ? role.accentColor.withValues(alpha: 0.12)
+                      : AppColors.surface),
               borderRadius: BorderRadius.circular(20),
               border: Border.all(
-                color: isSelected ? role.accentColor : AppColors.border,
+                color: isDisabled
+                    ? AppColors.disabled
+                    : (isSelected ? role.accentColor : AppColors.border),
                 width: isSelected ? 2.0 : 1.2,
               ),
-              boxShadow: isSelected
+              boxShadow: isSelected && !isDisabled
                   ? [
                       BoxShadow(
                         color: role.accentColor.withValues(alpha: 0.25),
@@ -117,14 +124,14 @@ class _RoleCardState extends State<RoleCard> with SingleTickerProviderStateMixin
                       Text(
                         role.title,
                         style: AppTypography.headingMedium(
-                          color: AppColors.textPrimary,
+                          color: isDisabled ? AppColors.textMuted : AppColors.textPrimary,
                         ).copyWith(fontSize: 16, fontWeight: FontWeight.w700),
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        role.description,
+                        isDisabled ? '${role.description} (Coming Soon)' : role.description,
                         style: AppTypography.bodyMedium(
-                          color: AppColors.textSecondary,
+                          color: isDisabled ? AppColors.disabled : AppColors.textSecondary,
                         ).copyWith(fontSize: 13, height: 1.3),
                       ),
                     ],
@@ -132,20 +139,24 @@ class _RoleCardState extends State<RoleCard> with SingleTickerProviderStateMixin
                 ),
                 const SizedBox(width: AppSpacing.sm),
 
-                // Radio Checkmark
+                // Radio Checkmark or Disabled Indicator
                 AnimatedContainer(
                   duration: const Duration(milliseconds: 200),
                   width: 24,
                   height: 24,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: isSelected ? AppColors.textPrimary : Colors.transparent,
+                    color: isDisabled
+                        ? AppColors.disabled.withValues(alpha: 0.3)
+                        : (isSelected ? AppColors.textPrimary : Colors.transparent),
                     border: Border.all(
-                      color: isSelected ? AppColors.textPrimary : AppColors.disabled,
+                      color: isDisabled
+                          ? AppColors.disabled
+                          : (isSelected ? AppColors.textPrimary : AppColors.disabled),
                       width: 2.0,
                     ),
                   ),
-                  child: isSelected
+                  child: isSelected && !isDisabled
                       ? const Center(
                           child: Icon(
                             Icons.check,

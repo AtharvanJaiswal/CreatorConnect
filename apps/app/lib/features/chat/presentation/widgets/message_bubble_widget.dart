@@ -95,21 +95,27 @@ class MessageBubbleWidget extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // Attachment Preview (if any)
-                    if (message.attachment != null) ...[
+                    // Attachment Preview (single or multiple)
+                    if (message.attachments.isNotEmpty) ...[
+                      for (final att in message.attachments) ...[
+                        _buildAttachmentPreview(context, att),
+                        const SizedBox(height: 6),
+                      ],
+                    ] else if (message.attachment != null) ...[
                       _buildAttachmentPreview(context, message.attachment!),
                       const SizedBox(height: 6),
                     ],
 
                     // Text Content
-                    if (message.text.isNotEmpty)
+                    if (message.text.isNotEmpty || message.isDeleted)
                       Text(
                         message.displayText,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14,
                           height: 1.4,
-                          fontWeight: FontWeight.w500,
-                          color: AppColors.textPrimary,
+                          fontStyle: message.isDeleted ? FontStyle.italic : FontStyle.normal,
+                          fontWeight: message.isDeleted ? FontWeight.w400 : FontWeight.w500,
+                          color: message.isDeleted ? AppColors.textPrimary.withOpacity(0.6) : AppColors.textPrimary,
                         ),
                       ),
 
@@ -223,21 +229,27 @@ class MessageBubbleWidget extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        // Attachment Preview (if any)
-                        if (message.attachment != null) ...[
+                        // Attachment Preview (single or multiple)
+                        if (message.attachments.isNotEmpty) ...[
+                          for (final att in message.attachments) ...[
+                            _buildAttachmentPreview(context, att),
+                            const SizedBox(height: 6),
+                          ],
+                        ] else if (message.attachment != null) ...[
                           _buildAttachmentPreview(context, message.attachment!),
                           const SizedBox(height: 6),
                         ],
 
                         // Text Content
-                        if (message.text.isNotEmpty)
+                        if (message.text.isNotEmpty || message.isDeleted)
                           Text(
                             message.displayText,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 14,
                               height: 1.4,
-                              fontWeight: FontWeight.w500,
-                              color: AppColors.textPrimary,
+                              fontStyle: message.isDeleted ? FontStyle.italic : FontStyle.normal,
+                              fontWeight: message.isDeleted ? FontWeight.w400 : FontWeight.w500,
+                              color: message.isDeleted ? AppColors.textSecondary : AppColors.textPrimary,
                             ),
                           ),
 
@@ -464,6 +476,16 @@ class MessageBubbleWidget extends StatelessWidget {
             Icon(Icons.done_all_rounded, size: 14, color: AppColors.textPrimary),
           ],
         );
+      case MessageStatus.edited:
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('edited • ', style: TextStyle(fontSize: 9, color: AppColors.textPrimary.withOpacity(0.6))),
+            const Icon(Icons.done_all_rounded, size: 14, color: AppColors.textPrimary),
+          ],
+        );
+      case MessageStatus.deleted:
+        return const SizedBox.shrink();
     }
   }
 

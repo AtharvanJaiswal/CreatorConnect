@@ -78,6 +78,9 @@ class MockLoginAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<void> resendEmailVerification(String email) async {}
+
+  @override
   Future<UserResponse> updatePassword(String newPassword) async {
     updatePasswordCalled = true;
     return UserResponse.fromJson({
@@ -112,6 +115,10 @@ void main() {
     GoogleFonts.config.allowRuntimeFetching = false;
   });
 
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   group('SCR-11: Login Screen Tests', () {
     testWidgets('Renders Login Screen elements and handles inline credentials error', (
       WidgetTester tester,
@@ -129,8 +136,8 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.text('Welcome back'), findsOneWidget);
-      expect(find.text('Log in to continue to CreatorPeep.'), findsOneWidget);
+      expect(find.textContaining('Welcome'), findsOneWidget);
+      expect(find.text('Log in to continue to CreatorConnect.'), findsOneWidget);
       expect(find.text('EMAIL OR MOBILE'), findsOneWidget);
       expect(find.text('PASSWORD'), findsOneWidget);
       expect(find.text('Forgot password?'), findsOneWidget);
