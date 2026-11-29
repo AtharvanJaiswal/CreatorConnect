@@ -38,6 +38,7 @@ export interface IUserRepository {
     ipAddress?: string,
     userAgent?: string,
   ): Promise<UserIdentity>;
+  assignRole(userId: string, roleName: RoleType): Promise<void>;
 }
 
 export class PrismaUserRepository implements IUserRepository {
@@ -338,6 +339,28 @@ export class PrismaUserRepository implements IUserRepository {
       await redisCache.invalidateUser(updated.id, updated.supabaseAuthId);
 
       return this.mapToUserIdentity(updated);
+    });
+  }
+
+  public async assignRole(userId: string, roleName: RoleType): Promise<void> {
+    const role = await this.prisma.role.findUnique({
+      where: { name: roleName },
+    });
+    if (!role) return;
+
+    await this.prisma.userRole.upsert({
+      where: {
+        userId_roleId: {
+          userId,
+          roleId: role.id,
+        },
+      },
+      update: {},
+      create: {
+        id: generateUuidV7(),
+        userId,
+        roleId: role.id,
+      },
     });
   }
 }

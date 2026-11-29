@@ -1,0 +1,1060 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CreatorConnect — Module F: Portfolio &amp; Showcase UI (Annotated)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   CREATORCONNECT — DESIGN TOKENS
+   From approved Onboarding & Auth UI reference
+   ============================================================ */
+:root{
+  color-scheme:light;
+  --bg-primary:#FAF6EF;
+  --bg-secondary:#F2ECE1;
+  --surface:#FFFFFF;
+  --surface-elevated:#FFFFFF;
+  --primary:#FFD64A;
+  --primary-press:#F0C52F;
+  --secondary:#C9B6F7;
+  --accent:#FFB6C8;
+  --c-yellow:#FFD64A;
+  --c-pink:#FFB6C8;
+  --c-lavender:#C9B6F7;
+  --c-mint:#B6E09B;
+  --c-sky:#A6CCF7;
+  --c-peach:#FFC9A3;
+  --c-gold:#E6A100;
+  --text-primary:#14110F;
+  --text-secondary:#6F675E;
+  --text-muted:#A39A8F;
+  --text-on-primary:#14110F;
+  --border:#E7E0D5;
+  --divider:#EFE9DF;
+  --disabled:#D8D1C6;
+  --success:#2E9E6B;
+  --success-bg:#E6F4EC;
+  --warning:#C98A16;
+  --warning-bg:#FBF1DC;
+  --error:#D8483C;
+  --error-bg:#FBE9E7;
+  --sh-sm:0 1px 2px rgba(20,17,15,.05);
+  --sh-md:0 4px 16px rgba(20,17,15,.07);
+  --sh-lg:0 12px 32px rgba(20,17,15,.10);
+}
+
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;background:#EDE7DC;color:var(--text-primary);font-family:'Archivo',system-ui,-apple-system,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1300px;margin:0 auto;padding:40px 20px 80px}
+
+/* ---- Doc chrome ---- */
+.doc-head{margin-bottom:40px}
+.eyebrow{font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--text-muted);margin-bottom:10px}
+.doc-title{font-size:clamp(32px,5vw,52px);font-weight:800;letter-spacing:-.025em;line-height:1.02;margin:0 0 12px}
+.doc-title em{font-family:'Instrument Serif',Georgia,serif;font-style:italic;font-weight:400;letter-spacing:-.01em}
+.doc-sub{font-size:15px;color:var(--text-secondary);max-width:720px;line-height:1.55;margin:0}
+.sec{margin:64px 0 0}
+.sec-head{display:flex;align-items:baseline;gap:12px;border-bottom:2px solid var(--text-primary);padding-bottom:10px;margin-bottom:24px;flex-wrap:wrap}
+.sec-n{font-size:12px;font-weight:800;letter-spacing:.1em;color:var(--text-muted)}
+.sec-t{font-size:22px;font-weight:800;letter-spacing:-.01em;margin:0}
+.sec-note{font-size:13px;color:var(--text-secondary);margin-left:auto}
+
+/* ---- Phone frames ---- */
+.screens{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:36px 26px}
+.sc-item{display:flex;flex-direction:column;gap:12px}
+.sc-cap{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.sc-id{font-size:10px;font-weight:800;letter-spacing:.1em;color:#fff;background:var(--text-primary);padding:3px 8px;border-radius:999px}
+.sc-name{font-size:14px;font-weight:800}
+.sc-desc{font-size:12px;color:var(--text-secondary);line-height:1.45}
+.meta-box{background:var(--surface);border:1.5px solid var(--border);border-radius:16px;padding:12px 14px;margin-top:4px;font-size:11.5px;line-height:1.5;box-shadow:var(--sh-sm)}
+.meta-box b{color:var(--text-primary)}
+.meta-box code{font-family:'JetBrains Mono',monospace;font-size:10px;background:var(--bg-secondary);padding:1px 5px;border-radius:4px;color:var(--text-secondary)}
+
+.phone{
+  width:100%;max-width:335px;aspect-ratio:375/812;margin:0 auto;
+  background:var(--bg-primary);border-radius:38px;
+  border:9px solid #14110F;overflow:hidden;position:relative;
+  box-shadow:var(--sh-lg);display:flex;flex-direction:column;
+}
+.screen{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;background:var(--bg-primary)}
+.notch{position:absolute;top:0;left:50%;transform:translateX(-50%);width:34%;height:22px;background:#14110F;border-radius:0 0 14px 14px;z-index:40;pointer-events:none}
+.statusbar{height:38px;flex-shrink:0;display:flex;align-items:flex-end;justify-content:space-between;padding:0 18px 4px;font-size:10px;font-weight:800;position:relative;z-index:30;background:var(--bg-primary)}
+.app-header{height:48px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid var(--border);background:var(--bg-primary);position:relative;z-index:25}
+.app-header .title{font-size:14px;font-weight:800;letter-spacing:-.01em}
+.grow{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;position:relative;z-index:10}
+.pad{padding:0 16px}
+
+/* ---- Bottom Nav — Module D canonical ---- */
+.bottomnav{
+  height:54px;background:#FFFFFF;border-top:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-around;
+  padding:0 8px;flex-shrink:0;position:relative;z-index:10;
+}
+.nav-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--text-muted);cursor:pointer;position:relative}
+.nav-item.on{color:var(--text-primary)}
+.nav-dot{width:4px;height:4px;border-radius:999px;background:var(--text-primary);position:absolute;bottom:-6px}
+.nav-fab{width:38px;height:38px;border-radius:999px;background:var(--primary);border:2px solid #14110F;display:flex;align-items:center;justify-content:center;color:#14110F;font-weight:900;font-size:18px;margin-top:-14px;box-shadow:0 3px 8px rgba(0,0,0,0.12)}
+
+/* ---- Typography ---- */
+.h-lg{font-size:24px;font-weight:800;letter-spacing:-.025em;line-height:1.1;margin:0}
+.h-lg em{font-family:'Instrument Serif',Georgia,serif;font-style:italic;font-weight:400}
+.h-md{font-size:17px;font-weight:800;letter-spacing:-.01em;margin:0}
+.lbl{font-size:10px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--text-muted);margin-bottom:4px}
+
+/* ---- Buttons ---- */
+.btn{display:flex;align-items:center;justify-content:center;gap:7px;border-radius:999px;font-family:inherit;font-weight:700;cursor:pointer;border:none;text-decoration:none}
+.btn-primary{background:var(--primary);color:var(--text-on-primary)}
+.btn-dark{background:var(--text-primary);color:#fff}
+.btn-outline{background:transparent;border:1.5px solid var(--text-primary);color:var(--text-primary)}
+.btn-ghost{background:transparent;color:var(--text-secondary)}
+.btn-err{background:var(--error);color:#fff}
+.btn-sm{height:34px;font-size:11.5px;padding:0 14px}
+.btn-xs{height:26px;font-size:10.5px;padding:0 10px}
+.btn-full{width:100%}
+
+/* ---- Chip filters ---- */
+.filterchip{display:inline-flex;align-items:center;gap:5px;background:var(--text-primary);color:#fff;border-radius:999px;padding:5px 11px;font-size:10.5px;font-weight:700;white-space:nowrap}
+.filterchip.outline{background:var(--surface);color:var(--text-primary);border:1.5px solid var(--border)}
+
+/* ---- Tag pills ---- */
+.tagpill{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:10px;font-weight:800;letter-spacing:.02em;white-space:nowrap}
+.tag-gold{background:#FFF4D0;color:#7A5B00;border:1.5px solid #FFD64A}
+.tag-mint{background:var(--success-bg);color:var(--success);border:1.5px solid rgba(46,158,107,.25)}
+.tag-gray{background:var(--bg-secondary);color:var(--text-secondary);border:1.5px solid var(--border)}
+.tag-sky{background:#EAF4FF;color:#2060A0;border:1.5px solid #A6CCF7}
+.tag-lav{background:#F3EFFF;color:#5B35B4;border:1.5px solid #D8C7FF}
+.tag-warn{background:var(--warning-bg);color:var(--warning);border:1.5px solid #F2D8A7}
+.tag-err{background:var(--error-bg);color:var(--error);border:1.5px solid rgba(216,72,60,.25)}
+
+/* ---- Portfolio cards ---- */
+.port-card{background:var(--surface);border:1.5px solid var(--border);border-radius:18px;overflow:hidden;position:relative;display:flex;flex-direction:column;box-shadow:var(--sh-sm);cursor:pointer}
+.port-card.pinned{border-color:#14110F;background:#FFFDF7}
+.port-thumb{width:100%;aspect-ratio:4/3;background:var(--bg-secondary);position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.port-thumb.video{aspect-ratio:16/9}
+.port-thumb.banner{aspect-ratio:3/1}
+.port-badge{position:absolute;top:8px;left:8px;padding:3px 8px;border-radius:999px;font-size:9px;font-weight:800;background:rgba(20,17,15,0.75);color:#fff;display:inline-flex;align-items:center;gap:3px}
+.port-body{padding:10px 12px;display:flex;flex-direction:column;gap:3px}
+.port-title{font-size:12.5px;font-weight:800;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.port-meta{font-size:10px;color:var(--text-muted);display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+
+.brand-badge{display:inline-flex;align-items:center;gap:4px;background:#FFF9E6;border:1px solid #FFE486;color:#8C6A0A;font-size:9.5px;font-weight:800;padding:2px 7px;border-radius:999px}
+
+/* ---- Two-column port grid ---- */
+.port-grid-2{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 14px 10px}
+
+/* ---- Form fields ---- */
+.field{background:var(--surface);border:1.5px solid var(--border);border-radius:14px;height:40px;padding:0 12px;display:flex;align-items:center;font-size:12px;font-weight:600;color:var(--text-primary)}
+.field.focus{border-color:#14110F;border-width:2px}
+.field.err{border-color:var(--error)}
+.field-area{background:var(--surface);border:1.5px solid var(--border);border-radius:14px;padding:10px 12px;font-size:12px;font-weight:600;min-height:60px;line-height:1.4}
+
+/* ---- Upload progress ---- */
+.prog-bar{width:100%;height:6px;background:var(--bg-secondary);border-radius:999px;overflow:hidden;margin-top:4px}
+.prog-fill{height:100%;background:var(--primary);border-radius:999px}
+.prog-err{background:var(--error)}
+.prog-suc{background:var(--success)}
+
+/* ---- Quota bar ---- */
+.quota-bar{width:100%;height:5px;background:var(--bg-secondary);border-radius:999px;overflow:hidden}
+.quota-fill{height:100%;border-radius:999px;background:var(--success)}
+.quota-warn{background:var(--warning)}
+
+/* ---- Dialog card (phone + overlay) ---- */
+.dlgcard{position:relative;width:100%;max-width:335px;aspect-ratio:375/812;margin:0 auto;border-radius:38px;overflow:hidden;background:var(--bg-primary);border:9px solid #14110F;box-shadow:var(--sh-lg);display:flex;flex-direction:column}
+.dc-dim{position:absolute;inset:0;background:rgba(20,17,15,.60);backdrop-filter:blur(2px);z-index:20}
+.dc-sheet{position:absolute;left:0;right:0;bottom:0;background:#FFFFFF;border-radius:32px 32px 0 0;padding:12px 18px 24px;z-index:30;box-shadow:0 -8px 24px rgba(20,17,15,.16);max-height:88%;overflow-y:auto}
+.dc-center{position:absolute;left:18px;right:18px;top:50%;transform:translateY(-50%);background:#FFFFFF;border-radius:28px;padding:22px 18px;z-index:30;box-shadow:var(--sh-lg);border:1.5px solid var(--border)}
+.sh-h{width:38px;height:4px;border-radius:999px;background:var(--disabled);margin:6px auto 14px}
+.dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:48px 28px}
+
+/* ---- Utility ---- */
+.inner-sec{font-size:10px;font-weight:900;letter-spacing:.10em;text-transform:uppercase;color:var(--text-muted);padding:10px 14px 4px;background:var(--bg-primary)}
+.note{background:var(--surface);border:1.5px solid var(--border);border-left:5px solid var(--primary);border-radius:20px;padding:16px 20px;font-size:13.5px;line-height:1.6;color:var(--text-secondary);box-shadow:var(--sh-sm)}
+.note b{color:var(--text-primary)}
+.note code{font-family:'JetBrains Mono',monospace;font-size:10.5px;background:var(--bg-secondary);padding:1px 5px;border-radius:5px}
+.lrow{display:flex;align-items:center;gap:10px;padding:9px 14px;border-bottom:1px solid var(--divider);font-size:12px}
+.lrow:last-child{border-bottom:none}
+
+/* ---- Data Table ---- */
+.mapping-table{width:100%;border-collapse:collapse;background:var(--surface);border:1.5px solid var(--border);border-radius:22px;overflow:hidden;font-size:12px;box-shadow:var(--sh-sm)}
+.mapping-table th{background:var(--bg-secondary);padding:12px 14px;text-align:left;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;border-bottom:1.5px solid var(--border)}
+.mapping-table td{padding:11px 14px;border-bottom:1px solid var(--divider);color:var(--text-secondary);vertical-align:top}
+.mapping-table tr:last-child td{border-bottom:none}
+.mapping-table b{color:var(--text-primary)}
+.mapping-table code{font-family:'JetBrains Mono',monospace;font-size:10px;background:var(--bg-secondary);padding:1px 5px;border-radius:4px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<!-- DOC HEADER -->
+<div class="doc-head">
+  <div class="eyebrow">CreatorConnect · Codly360 · Module F (Enhanced Production UI)</div>
+  <h1 class="doc-title">Portfolio, Showcase &amp; <em>Cloud Drives</em></h1>
+  <p class="doc-sub">Complete production-grade UI/UX specification for Module F — portfolio management, direct media upload, cloud drive linking, banner setup, public showcase, and all action dialogs. Strictly follows the <b>Onboarding &amp; Auth design system</b>, Archivo/Instrument Serif typography, 28–32 px radii, warm cream surfaces, and the Module D canonical SVG bottom navigation.</p>
+</div>
+
+<!-- ============ 00 SCOPE ============ -->
+<div class="sec">
+  <div class="sec-head"><span class="sec-n">00</span><h2 class="sec-t">Scope &amp; Architecture</h2></div>
+  <div class="note">
+    <b>SOW §10 — Portfolio Showcase + SOW §17 — Monetization Gateway.</b><br><br>
+    <b>Screens covered:</b> F01 (Portfolio Grid — Owner), F02 (Empty State), F03 (Add Cloud Link — Step 1), F04 (Direct Media Upload — Picker), F05 (Upload Progress &amp; Processing), F06 (Item Detail / Drive Viewer), F07 (Edit Project Form), F08 (Public Showcase — Visitor), F09 (Portfolio Banner Setup).<br><br>
+    <b>Dialogs:</b> DLG-F01 (Delete Confirm), DLG-F02 (Drive Permission Guidance), DLG-F03 (Quota Paywall), DLG-F04 (Brand Tag Selector), DLG-F05 (Unsaved Changes), DLG-F06 (External Link Launch Failure).<br><br>
+    <b>Contract note:</b> Every action maps to an authoritative API endpoint. Features whose backend contracts are unverified — banner persistence, Drive permission verification, real quota values — show a truthful "not yet supported" state rather than a simulated success. No mock data is used for sensitive values (quota counts, prices, analytics).
+  </div>
+</div>
+
+<!-- ============ 01 CORE PORTFOLIO SCREENS ============ -->
+<div class="sec">
+  <div class="sec-head"><span class="sec-n">01</span><h2 class="sec-t">Core Portfolio Screens</h2><span class="sec-note">F01–F03 · creation &amp; management</span></div>
+  <div class="screens">
+
+    <!-- F01 -->
+    <div class="sc-item">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="screen">
+          <div class="statusbar"><span>9:41</span><span>●●● ▮</span></div>
+          <div class="app-header">
+            <span class="title">My Portfolio</span>
+            <div style="display:flex;gap:8px;align-items:center">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M4.93 4.93a10 10 0 0 0 0 14.14"/></svg>
+              <div style="width:28px;height:28px;border-radius:999px;background:var(--primary);border:1.5px solid #14110F;display:flex;align-items:center;justify-content:center">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#14110F" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
+              </div>
+            </div>
+          </div>
+          <!-- quota bar -->
+          <div style="padding:8px 14px 0;background:var(--bg-primary)">
+            <div style="display:flex;justify-content:space-between;margin-bottom:3px">
+              <span style="font-size:9.5px;font-weight:700;color:var(--text-muted)">Portfolio items</span>
+              <span style="font-size:9.5px;font-weight:800;color:var(--text-secondary)">7 / 10 free</span>
+            </div>
+            <div class="quota-bar"><div class="quota-fill quota-warn" style="width:70%"></div></div>
+          </div>
+          <!-- filter chips -->
+          <div style="display:flex;gap:6px;padding:8px 14px;overflow-x:auto">
+            <span class="filterchip" style="font-size:10px">All (7)</span>
+            <span class="filterchip outline" style="font-size:10px">📁 Drive (3)</span>
+            <span class="filterchip outline" style="font-size:10px">🎞 Reels (2)</span>
+            <span class="filterchip outline" style="font-size:10px">📸 Images (2)</span>
+          </div>
+          <div class="grow" style="padding-bottom:14px">
+            <!-- pinned hero -->
+            <div style="padding:0 14px 10px">
+              <div class="port-card pinned">
+                <div class="port-thumb video" style="background:linear-gradient(135deg,#14110F 0%,#333 100%)">
+                  <span class="port-badge" style="background:var(--primary);color:#14110F;border:1px solid #14110F">★ Pinned</span>
+                  <span class="port-badge" style="top:auto;bottom:8px;left:8px;background:#4285F4">📁 Drive</span>
+                  <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.4)" stroke-width="1.5" style="position:absolute;right:10px;top:50%;transform:translateY(-50%)"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                </div>
+                <div class="port-body">
+                  <div style="display:flex;justify-content:space-between;align-items:center">
+                    <span class="brand-badge">Netflix India ✓</span>
+                    <span class="tagpill tag-mint" style="font-size:9px">Public</span>
+                  </div>
+                  <div class="port-title" style="margin-top:2px">Full Campaign Master Archive</div>
+                  <div class="port-meta">1.4 GB · 14 items · Updated Nov 24</div>
+                </div>
+              </div>
+            </div>
+            <!-- 2-col grid -->
+            <div class="port-grid-2">
+              <div class="port-card">
+                <div class="port-thumb" style="background:var(--c-sky)">
+                  <span class="port-badge">🎞 Reel</span>
+                </div>
+                <div class="port-body">
+                  <div class="port-title">Holi Campaign 2026</div>
+                  <div class="port-meta">Video · Public</div>
+                </div>
+              </div>
+              <div class="port-card">
+                <div class="port-thumb" style="background:var(--c-mint)">
+                  <span class="port-badge">📸 Photo</span>
+                </div>
+                <div class="port-body">
+                  <div class="port-title">Zara Lookbook</div>
+                  <div class="port-meta">Image · Public</div>
+                </div>
+              </div>
+              <div class="port-card">
+                <div class="port-thumb" style="background:var(--c-peach)">
+                  <span class="port-badge" style="background:#4285F4">📁 Drive</span>
+                </div>
+                <div class="port-body">
+                  <div class="port-title">BTS Shorts Pack</div>
+                  <div class="port-meta">Drive · Public</div>
+                </div>
+              </div>
+              <div class="port-card">
+                <div class="port-thumb" style="background:var(--c-lavender)">
+                  <span class="port-badge">🎞 Reel</span>
+                  <span style="position:absolute;bottom:5px;right:5px;background:rgba(20,17,15,.6);border-radius:999px;padding:2px 6px;font-size:8.5px;color:#fff;font-weight:800">Unlisted</span>
+                </div>
+                <div class="port-body">
+                  <div class="port-title">Test Ad Cut v3</div>
+                  <div class="port-meta">Video · Unlisted</div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="bottomnav">
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></div>
+            <div class="nav-fab">+</div>
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></div>
+            <div class="nav-item on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v1"/></svg><span class="nav-dot"></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id">F01</span><span class="sc-name">Portfolio Grid — Owner View (SCR-024)</span></div>
+      <div class="meta-box">
+        <b>Who sees this:</b> Creator / Production Professional (authenticated owner).<br>
+        <b>Purpose:</b> Central dashboard for managing work samples, cloud drive archives, media reels, and portfolio quota. Pinned hero item displayed as full-width card; remaining items in a 2-column grid.<br>
+        <b>Quota bar:</b> Filled from server-returned <code>count / limit</code> — never hardcoded. Warn colour (&gt;70 %) triggers upgrade nudge.<br>
+        <b>Add button:</b> Opens media-type bottom sheet → routes to F03 (Drive link) or F04 (Direct upload).<br>
+        <b>Filter chips:</b> Rendered only when at least one item of that type exists in the loaded data.
+      </div>
+    </div>
+
+    <!-- F02 -->
+    <div class="sc-item">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="screen">
+          <div class="statusbar"><span>9:41</span><span>●●● ▮</span></div>
+          <div class="app-header"><span class="title">My Portfolio</span></div>
+          <div class="grow" style="display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 24px 24px">
+            <div style="width:76px;height:76px;border-radius:28px;background:var(--c-mint);border:2.5px solid #14110F;display:flex;align-items:center;justify-content:center;margin-bottom:16px;box-shadow:var(--sh-md)">
+              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#14110F" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+            </div>
+            <h3 class="h-md" style="font-size:19px">Showcase your best craft</h3>
+            <p style="font-size:12px;color:var(--text-secondary);line-height:1.5;margin:8px 0 20px;max-width:240px">Upload a reel, photo series, or link a public cloud folder to start building your portfolio.</p>
+            <div style="width:100%;display:flex;flex-direction:column;gap:8px">
+              <div class="btn btn-primary btn-sm btn-full">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                Link Public Cloud Folder
+              </div>
+              <div class="btn btn-outline btn-sm btn-full">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                Upload Media Directly
+              </div>
+            </div>
+          </div>
+          <div class="bottomnav">
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></div>
+            <div class="nav-fab">+</div>
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></div>
+            <div class="nav-item on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v1"/></svg><span class="nav-dot"></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id">F02</span><span class="sc-name">Portfolio — Empty Starter State</span></div>
+      <div class="meta-box">
+        <b>Who sees this:</b> Creators &amp; Production Professionals with 0 portfolio items.<br>
+        <b>Purpose:</b> Communicates the two entry flows (cloud link vs. direct upload) without claiming any profile-unlock benefit unless it is confirmed by a backend response field.<br>
+        <b>Illustration:</b> Brand-matched mint icon block; no faked analytics or tier badges.
+      </div>
+    </div>
+
+    <!-- F03 -->
+    <div class="sc-item">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="screen">
+          <div class="statusbar"><span>9:41</span><span>●●● ▮</span></div>
+          <div style="display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--border)">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#14110F" stroke-width="2.2"><path d="m15 18-6-6 6-6"/></svg>
+            <div style="font-size:14px;font-weight:900;flex:1;text-align:center">Link Cloud Folder</div>
+            <span style="font-size:10.5px;font-weight:800;color:var(--text-muted)">1 of 2</span>
+          </div>
+          <!-- step indicator -->
+          <div style="display:flex;gap:4px;padding:8px 16px 0">
+            <div style="flex:1;height:3px;border-radius:999px;background:#14110F"></div>
+            <div style="flex:1;height:3px;border-radius:999px;background:var(--border)"></div>
+          </div>
+          <div class="grow pad" style="padding-top:12px;padding-bottom:14px">
+            <span class="lbl" style="display:block">Cloud Provider</span>
+            <div style="display:flex;gap:6px;margin-bottom:12px">
+              <span class="filterchip" style="font-size:10px">Google Drive</span>
+              <span class="filterchip outline" style="font-size:10px">Dropbox</span>
+              <span class="filterchip outline" style="font-size:10px">OneDrive</span>
+            </div>
+            <span class="lbl" style="display:block">Public Folder / File URL <span style="color:var(--error)">*</span></span>
+            <div class="field focus" style="margin-bottom:4px;border-radius:14px;gap:8px">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6F675E" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+              <span style="font-size:10.5px;color:var(--text-secondary);flex:1">https://drive.google.com/drive/folders/…</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:5px;margin-bottom:14px">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="var(--warning)" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+              <span style="font-size:9.5px;color:var(--warning);font-weight:700">Verification unavailable — confirm sharing is set to "Anyone with the link"</span>
+            </div>
+            <span class="lbl" style="display:block">Project Title <span style="color:var(--error)">*</span></span>
+            <div class="field" style="margin-bottom:12px">Full Campaign Master Archive</div>
+            <span class="lbl" style="display:block">Description (optional)</span>
+            <div class="field-area" style="margin-bottom:12px;font-size:11px;color:var(--text-muted)">Raw footage, colour profiles, and final master renders…</div>
+            <span class="lbl" style="display:block">Visibility</span>
+            <div style="display:flex;gap:6px">
+              <span class="filterchip" style="font-size:10px">Public</span>
+              <span class="filterchip outline" style="font-size:10px">Unlisted</span>
+              <span class="filterchip outline" style="font-size:10px">Private</span>
+            </div>
+          </div>
+          <div style="padding:10px 16px 16px;background:#fff;border-top:1px solid var(--border);flex-shrink:0">
+            <div class="btn btn-primary btn-sm btn-full">Continue to Tags &amp; Attribution →</div>
+          </div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id">F03</span><span class="sc-name">Add Cloud Drive Link — Step 1 (SCR-025)</span></div>
+      <div class="meta-box">
+        <b>Who sees this:</b> Creators adding large production archives via public cloud link.<br>
+        <b>Verification warning:</b> Shown when no backend permission-check endpoint exists. Never claims a 403 test succeeded. Instructs user to open the link to confirm access manually.<br>
+        <b>Fields sent:</b> <code>url</code>, <code>title</code>, <code>description</code>, <code>visibility</code> → <code>POST /portfolio/items</code>.<br>
+        <b>Step 2</b> (not shown here): tags, brand attribution, cover thumbnail selection.
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ============ 02 DIRECT MEDIA UPLOAD FLOW ============ -->
+<div class="sec">
+  <div class="sec-head"><span class="sec-n">02</span><h2 class="sec-t">Direct Media Upload Flow</h2><span class="sec-note">F04–F05 · upload wizard &amp; processing</span></div>
+  <div class="screens">
+
+    <!-- F04 -->
+    <div class="sc-item">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="screen">
+          <div class="statusbar"><span>9:41</span><span>●●● ▮</span></div>
+          <div style="display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--border)">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#14110F" stroke-width="2.2"><path d="m15 18-6-6 6-6"/></svg>
+            <div style="font-size:14px;font-weight:900;flex:1;text-align:center">Upload Media</div>
+            <div style="width:20px"></div>
+          </div>
+          <div class="grow pad" style="padding-top:12px;padding-bottom:14px">
+            <!-- Drop zone -->
+            <div style="border:2px dashed var(--border);border-radius:22px;padding:20px 16px;text-align:center;background:var(--surface);margin-bottom:12px">
+              <div style="width:48px;height:48px;border-radius:16px;background:var(--bg-secondary);display:flex;align-items:center;justify-content:center;margin:0 auto 10px">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#6F675E" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              </div>
+              <div style="font-size:12.5px;font-weight:800;margin-bottom:4px">Tap to pick from gallery</div>
+              <div style="font-size:10px;color:var(--text-muted)">MP4 / MOV (max 500 MB) · JPG / PNG (max 20 MB)</div>
+            </div>
+            <!-- selected file preview -->
+            <div style="background:var(--surface);border:1.5px solid var(--border);border-radius:16px;padding:10px 12px;display:flex;gap:10px;align-items:center;margin-bottom:12px">
+              <div style="width:48px;height:48px;border-radius:12px;background:#14110F;flex-shrink:0;display:flex;align-items:center;justify-content:center">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.7)" stroke-width="1.5"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+              </div>
+              <div style="flex:1;min-width:0">
+                <div style="font-size:11.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">holi_campaign_v2_final.mp4</div>
+                <div style="font-size:10px;color:var(--text-muted);margin-top:2px">348 MB · MP4 · 4K</div>
+              </div>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </div>
+            <!-- metadata -->
+            <span class="lbl" style="display:block">Project Title <span style="color:var(--error)">*</span></span>
+            <div class="field focus" style="margin-bottom:10px">Holi Campaign Reel 2026</div>
+            <span class="lbl" style="display:block">Media Category</span>
+            <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">
+              <span class="filterchip" style="font-size:10px">🎞 Reel / Video</span>
+              <span class="filterchip outline" style="font-size:10px">📸 Photo Series</span>
+              <span class="filterchip outline" style="font-size:10px">🎙 Audio</span>
+            </div>
+            <span class="lbl" style="display:block">Visibility</span>
+            <div style="display:flex;gap:6px">
+              <span class="filterchip" style="font-size:10px">Public</span>
+              <span class="filterchip outline" style="font-size:10px">Unlisted</span>
+            </div>
+          </div>
+          <div style="padding:10px 16px 16px;background:#fff;border-top:1px solid var(--border);flex-shrink:0">
+            <div class="btn btn-dark btn-sm btn-full">Start Upload</div>
+          </div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id">F04</span><span class="sc-name">Direct Media Upload — Picker &amp; Metadata</span></div>
+      <div class="meta-box">
+        <b>Who sees this:</b> Creator selecting and annotating a media file from device storage.<br>
+        <b>File types accepted:</b> Determined by backend contract (<code>GET /portfolio/upload-config</code>). Limits displayed match server-side values — never hardcoded.<br>
+        <b>Flow:</b> Pick file → preview + metadata → tap "Start Upload" → system requests presigned URL (<code>POST /media/upload-url</code>) → byte upload → confirm (<code>POST /media/confirm</code>) → poll status → attach to portfolio item once backend returns <code>status: "usable"</code>.<br>
+        <b>Error states:</b> Oversized file, unsupported type, duplicate tap guard, expired upload URL, rejected content scan.
+      </div>
+    </div>
+
+    <!-- F05 -->
+    <div class="sc-item">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="screen">
+          <div class="statusbar"><span>9:41</span><span>●●● ▮</span></div>
+          <div style="display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--border)">
+            <div style="font-size:14px;font-weight:900;flex:1;text-align:center">Uploading…</div>
+          </div>
+          <div class="grow pad" style="padding-top:14px;padding-bottom:14px">
+            <!-- active upload -->
+            <div style="background:var(--surface);border:1.5px solid var(--border);border-radius:18px;padding:14px 14px 12px;margin-bottom:12px">
+              <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+                <div style="width:40px;height:40px;border-radius:12px;background:#14110F;flex-shrink:0;display:flex;align-items:center;justify-content:center">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.7)" stroke-width="1.5"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                </div>
+                <div style="flex:1;min-width:0">
+                  <div style="font-size:11.5px;font-weight:800">holi_campaign_v2_final.mp4</div>
+                  <div style="font-size:10px;color:var(--text-muted);margin-top:1px">348 MB · 68% uploaded</div>
+                </div>
+                <div class="btn btn-outline btn-xs">Pause</div>
+              </div>
+              <div class="prog-bar"><div class="prog-fill" style="width:68%"></div></div>
+              <div style="display:flex;justify-content:space-between;margin-top:4px">
+                <span style="font-size:9.5px;color:var(--text-muted)">237 MB / 348 MB</span>
+                <span style="font-size:9.5px;color:var(--text-muted)">~40 s left</span>
+              </div>
+            </div>
+            <!-- completed item -->
+            <div style="background:var(--success-bg);border:1.5px solid rgba(46,158,107,.3);border-radius:18px;padding:14px 14px 12px;margin-bottom:12px">
+              <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
+                <div style="width:40px;height:40px;border-radius:12px;background:var(--c-mint);flex-shrink:0;display:flex;align-items:center;justify-content:center">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--success)" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                </div>
+                <div style="flex:1;min-width:0">
+                  <div style="font-size:11.5px;font-weight:800">zara_lookbook_cover.jpg</div>
+                  <div style="font-size:10px;color:var(--success);margin-top:1px;font-weight:700">Upload complete — processing</div>
+                </div>
+              </div>
+              <div class="prog-bar"><div class="prog-fill prog-suc" style="width:100%"></div></div>
+              <div style="font-size:9.5px;color:var(--text-muted);margin-top:4px">Scan &amp; thumbnail generation in progress…</div>
+            </div>
+            <!-- failed item -->
+            <div style="background:var(--error-bg);border:1.5px solid rgba(216,72,60,.25);border-radius:18px;padding:14px 14px 12px">
+              <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
+                <div style="width:40px;height:40px;border-radius:12px;background:rgba(216,72,60,.12);flex-shrink:0;display:flex;align-items:center;justify-content:center">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--error)" stroke-width="2.5"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                </div>
+                <div style="flex:1;min-width:0">
+                  <div style="font-size:11.5px;font-weight:800">raw_bts_4k.mov</div>
+                  <div style="font-size:10px;color:var(--error);margin-top:1px;font-weight:700">Upload URL expired — tap retry</div>
+                </div>
+                <div class="btn btn-outline btn-xs" style="border-color:var(--error);color:var(--error)">Retry</div>
+              </div>
+              <div class="prog-bar"><div class="prog-fill prog-err" style="width:34%"></div></div>
+            </div>
+          </div>
+          <div style="padding:10px 16px 16px;background:#fff;border-top:1px solid var(--border);flex-shrink:0;display:flex;gap:8px">
+            <div class="btn btn-outline btn-sm" style="flex:1">Add Another</div>
+            <div class="btn btn-dark btn-sm" style="flex:1">Done</div>
+          </div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id">F05</span><span class="sc-name">Upload Progress &amp; Processing States</span></div>
+      <div class="meta-box">
+        <b>Tracks three parallel states simultaneously:</b><br>
+        — <b>In-progress:</b> % bar, bytes transferred, estimated time, Pause/Cancel.<br>
+        — <b>Scan &amp; processing:</b> Backend scan status polled via <code>GET /media/{id}/status</code>; item is not attached to portfolio until <code>"usable"</code>.<br>
+        — <b>Failed / expired:</b> Shows exact server error code; Retry requests a new presigned URL and resumes from byte 0.<br>
+        <b>Guards:</b> Duplicate-tap protection; interrupted upload on background/kill cleans up partially uploaded bytes server-side.
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ============ 03 DETAIL, EDIT & PUBLIC VIEW ============ -->
+<div class="sec">
+  <div class="sec-head"><span class="sec-n">03</span><h2 class="sec-t">Detail, Edit &amp; Public Showcase</h2><span class="sec-note">F06–F08 · viewing, editing, visitor view</span></div>
+  <div class="screens">
+
+    <!-- F06 -->
+    <div class="sc-item">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="screen">
+          <div class="statusbar" style="color:#fff;background:#14110F;z-index:30"><span>9:41</span><span>●●● ▮</span></div>
+          <div class="grow" style="overflow-y:auto">
+            <!-- hero -->
+            <div style="height:200px;background:linear-gradient(135deg,#14110F 0%,#2a2a2a 100%);position:relative;display:flex;align-items:center;justify-content:center;flex-shrink:0">
+              <div style="position:absolute;top:10px;left:12px;z-index:30">
+                <div style="width:30px;height:30px;border-radius:999px;background:rgba(20,17,15,0.6);display:flex;align-items:center;justify-content:center">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5"><path d="m15 18-6-6 6-6"/></svg>
+                </div>
+              </div>
+              <div style="position:absolute;top:10px;right:12px;z-index:30;display:flex;gap:6px">
+                <div style="width:30px;height:30px;border-radius:999px;background:rgba(20,17,15,0.6);display:flex;align-items:center;justify-content:center">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/></svg>
+                </div>
+              </div>
+              <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.4)" stroke-width="1.5"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+              <span class="port-badge" style="bottom:10px;right:10px;left:auto;top:auto;background:#4285F4">📁 Google Drive</span>
+              <span class="port-badge" style="bottom:10px;left:10px;top:auto;background:rgba(20,17,15,.7)">14 items · 1.4 GB</span>
+            </div>
+            <div class="pad" style="padding-top:14px;padding-bottom:20px">
+              <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px">
+                <span class="brand-badge">Netflix India ✓</span>
+                <span class="tagpill tag-mint" style="font-size:9px">Public</span>
+                <span class="tagpill tag-gold" style="font-size:9px">★ Pinned</span>
+              </div>
+              <h2 class="h-md" style="font-size:17px;margin-bottom:6px">Full Campaign Master Archive</h2>
+              <p style="font-size:11.5px;color:var(--text-secondary);line-height:1.5;margin-bottom:12px">Complete raw camera footage, colour profiles, and final master renders for the Netflix India promotional campaign. Contains 4K LOG and sRGB deliverables.</p>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px">
+                <span class="tagpill tag-gray">Commercials</span>
+                <span class="tagpill tag-gray">OTT</span>
+                <span class="tagpill tag-sky">4K</span>
+              </div>
+              <div class="btn btn-outline btn-sm btn-full" style="margin-bottom:8px">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                Open Folder in Browser
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;padding:8px 16px 12px;background:#fff;border-top:1px solid var(--border);flex-shrink:0">
+            <div class="btn btn-outline btn-sm" style="flex:1">Message Creator</div>
+            <div class="btn btn-primary btn-sm" style="flex:1">Hire for Work</div>
+          </div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id">F06</span><span class="sc-name">Item Detail — Drive Viewer (SCR-027)</span></div>
+      <div class="meta-box">
+        <b>Who sees this:</b> Brands and collaborators inspecting a creator's portfolio item.<br>
+        <b>Visibility enforcement:</b> Route guarded server-side; private/unlisted items return 404 for non-owner viewers. Never relies on client-side visibility filtering alone.<br>
+        <b>External link:</b> Opens in system browser; "Open in Browser" shows a failure dialog (DLG-F06) if the system call fails.<br>
+        <b>CTAs:</b> "Message Creator" and "Hire for Work" navigate to existing messaging/assignment flows — no duplicate business logic.
+      </div>
+    </div>
+
+    <!-- F07 -->
+    <div class="sc-item">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="screen">
+          <div class="statusbar"><span>9:41</span><span>●●● ▮</span></div>
+          <div style="display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--border)">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#14110F" stroke-width="2.2"><path d="m15 18-6-6 6-6"/></svg>
+            <div style="font-size:14px;font-weight:900;flex:1;text-align:center">Edit Project</div>
+            <span style="font-size:11px;font-weight:700;color:var(--error)">Delete</span>
+          </div>
+          <div class="grow pad" style="padding-top:10px;padding-bottom:14px">
+            <span class="lbl" style="display:block">Project Title</span>
+            <div class="field focus" style="margin-bottom:10px">Full Campaign Master Archive</div>
+            <span class="lbl" style="display:block">Description</span>
+            <div class="field-area" style="margin-bottom:10px;font-size:11px">Complete raw footage and final master renders for the Netflix India campaign…</div>
+            <span class="lbl" style="display:block">URL / Drive Link</span>
+            <div class="field" style="margin-bottom:4px;font-size:10.5px;color:var(--text-secondary)">https://drive.google.com/drive/folders/1xyz…</div>
+            <div style="font-size:9.5px;color:var(--text-muted);margin-bottom:10px">Link updated — remind collaborators to verify they can open it.</div>
+            <span class="lbl" style="display:block">Verified Brand Partnership</span>
+            <div style="background:#FFF9E6;border:1.5px solid #FFE486;border-radius:14px;padding:8px 12px;display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+              <span style="font-size:11.5px;font-weight:800">Netflix India ✓</span>
+              <span style="font-size:10px;color:var(--text-muted);font-weight:700">Change →</span>
+            </div>
+            <span class="lbl" style="display:block">Visibility</span>
+            <div style="display:flex;gap:6px">
+              <span class="filterchip" style="font-size:10px">Public</span>
+              <span class="filterchip outline" style="font-size:10px">Unlisted</span>
+              <span class="filterchip outline" style="font-size:10px">Private</span>
+            </div>
+          </div>
+          <div style="padding:10px 16px 16px;background:#fff;border-top:1px solid var(--border);flex-shrink:0">
+            <div class="btn btn-primary btn-sm btn-full">Save Changes</div>
+          </div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id">F07</span><span class="sc-name">Edit Project Form (SCR-026)</span></div>
+      <div class="meta-box">
+        <b>Who sees this:</b> Creator (owner editing their own portfolio item).<br>
+        <b>Load:</b> Values pre-filled from <code>GET /portfolio/items/{id}</code>. All edits go to <code>PATCH /portfolio/items/{id}</code>; server response is used as source of truth after save.<br>
+        <b>Unsaved-change guard:</b> Back-navigation while dirty triggers DLG-F05.<br>
+        <b>Delete:</b> Tapping "Delete" (top-right) opens DLG-F01; it is a separate destructive action, not part of this form submit.
+      </div>
+    </div>
+
+    <!-- F08 -->
+    <div class="sc-item">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="screen">
+          <div class="statusbar"><span>9:41</span><span>●●● ▮</span></div>
+          <div style="display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--border)">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#14110F" stroke-width="2.2"><path d="m15 18-6-6 6-6"/></svg>
+            <div style="font-size:14px;font-weight:900;flex:1;text-align:center">Portfolio</div>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#14110F" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/></svg>
+          </div>
+          <!-- creator mini header -->
+          <div style="padding:10px 16px 8px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--divider)">
+            <div style="width:38px;height:38px;border-radius:999px;background:var(--primary);border:2px solid #14110F;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:14px">R</div>
+            <div>
+              <div style="font-size:13px;font-weight:800">Riya Sharma <span style="font-size:10px;color:var(--success);font-weight:700">✓ Verified</span></div>
+              <div style="font-size:10px;color:var(--text-muted)">Video Creator · Mumbai</div>
+            </div>
+          </div>
+          <!-- filter row -->
+          <div style="display:flex;gap:6px;padding:8px 14px;overflow-x:auto">
+            <span class="filterchip" style="font-size:10px">All (5)</span>
+            <span class="filterchip outline" style="font-size:10px">📁 Drive (2)</span>
+            <span class="filterchip outline" style="font-size:10px">🎞 Video (2)</span>
+          </div>
+          <div class="grow" style="padding:0 14px 14px">
+            <div class="port-grid-2" style="padding:0;padding-top:4px">
+              <div class="port-card">
+                <div class="port-thumb" style="background:linear-gradient(135deg,#14110F,#333)">
+                  <span class="port-badge" style="background:#4285F4">📁 Drive</span>
+                </div>
+                <div class="port-body">
+                  <div class="port-title">Commercial Archive</div>
+                  <div class="port-meta"><span class="brand-badge" style="font-size:8.5px">Netflix India ✓</span></div>
+                </div>
+              </div>
+              <div class="port-card">
+                <div class="port-thumb" style="background:var(--c-sky)">
+                  <span class="port-badge">🎞 Reel</span>
+                </div>
+                <div class="port-body">
+                  <div class="port-title">Holi Campaign</div>
+                  <div class="port-meta">Video · 2026</div>
+                </div>
+              </div>
+              <div class="port-card">
+                <div class="port-thumb" style="background:var(--c-mint)">
+                  <span class="port-badge">📸 Photo</span>
+                </div>
+                <div class="port-body">
+                  <div class="port-title">Zara Lookbook</div>
+                  <div class="port-meta">Images</div>
+                </div>
+              </div>
+              <div class="port-card">
+                <div class="port-thumb" style="background:var(--c-peach)">
+                  <span class="port-badge" style="background:#4285F4">📁 Drive</span>
+                </div>
+                <div class="port-body">
+                  <div class="port-title">BTS Shorts</div>
+                  <div class="port-meta">Drive folder</div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div style="padding:8px 16px 12px;background:#fff;border-top:1px solid var(--border);flex-shrink:0">
+            <div class="btn btn-primary btn-sm btn-full">Hire Riya for Work</div>
+          </div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id">F08</span><span class="sc-name">Public Portfolio — Visitor View (SCR-024)</span></div>
+      <div class="meta-box">
+        <b>Who sees this:</b> Brands and external visitors browsing a creator's public profile.<br>
+        <b>Data source:</b> <code>GET /profiles/{id}/portfolio</code> — returns only PUBLIC items as filtered server-side. No owner edit controls rendered for visitors.<br>
+        <b>Private / unlisted items:</b> Never returned in this endpoint — entirely absent from the response, not hidden client-side.<br>
+        <b>Empty public portfolio:</b> Shows a tasteful "No public work yet" state — no prompt to add items (owner-only action).
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ============ 04 PORTFOLIO BANNER SETUP ============ -->
+<div class="sec">
+  <div class="sec-head"><span class="sec-n">04</span><h2 class="sec-t">Portfolio Banner Setup</h2><span class="sec-note">F09 · owner banner editor</span></div>
+  <div class="screens">
+
+    <!-- F09 -->
+    <div class="sc-item">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="screen">
+          <div class="statusbar"><span>9:41</span><span>●●● ▮</span></div>
+          <div style="display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--border)">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#14110F" stroke-width="2.2"><path d="m15 18-6-6 6-6"/></svg>
+            <div style="font-size:14px;font-weight:900;flex:1;text-align:center">Portfolio Banner</div>
+            <span style="font-size:11px;font-weight:700;color:var(--text-muted)">Preview</span>
+          </div>
+          <div class="grow pad" style="padding-top:12px;padding-bottom:14px">
+            <!-- banner preview -->
+            <div class="port-thumb banner" style="border-radius:18px;background:linear-gradient(135deg,#C9B6F7 0%,#A6CCF7 50%,#B6E09B 100%);margin-bottom:12px;overflow:hidden;position:relative">
+              <span style="position:absolute;bottom:8px;right:8px;background:rgba(20,17,15,.5);color:#fff;font-size:9px;font-weight:800;padding:3px 8px;border-radius:999px">Current Banner</span>
+            </div>
+            <!-- banner not supported notice -->
+            <div style="background:var(--warning-bg);border:1.5px solid #F2D8A7;border-radius:18px;padding:12px 14px;margin-bottom:14px">
+              <div style="display:flex;gap:8px;align-items:flex-start">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--warning)" stroke-width="2.2" style="flex-shrink:0;margin-top:1px"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                <div>
+                  <div style="font-size:11.5px;font-weight:800;color:var(--warning);margin-bottom:2px">Banner saving not yet supported</div>
+                  <div style="font-size:10px;color:var(--text-secondary);line-height:1.4">The profile service does not yet expose a <code>cover_image</code> update endpoint. Banner changes cannot be persisted until <code>PATCH /profiles/me</code> includes a <code>cover_url</code> field. This screen is preview-only.</div>
+                </div>
+              </div>
+            </div>
+            <span class="lbl" style="display:block">Choose New Banner</span>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">
+              <div class="btn btn-outline btn-sm" style="gap:6px">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                Photo Gallery
+              </div>
+              <div class="btn btn-outline btn-sm" style="gap:6px">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                Camera
+              </div>
+            </div>
+            <!-- crop hint -->
+            <div style="background:var(--surface);border:1.5px solid var(--border);border-radius:14px;padding:10px 12px;display:flex;align-items:center;gap:8px">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              <span style="font-size:10.5px;color:var(--text-muted)">Recommended: 1500 × 500 px · Crop &amp; reposition after pick</span>
+            </div>
+          </div>
+          <div style="padding:10px 16px 16px;background:#fff;border-top:1px solid var(--border);flex-shrink:0;display:flex;gap:8px">
+            <div class="btn btn-outline btn-sm" style="flex:1">Remove Banner</div>
+            <div class="btn btn-dark btn-sm" style="flex:1;opacity:.45">Save Banner</div>
+          </div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id">F09</span><span class="sc-name">Portfolio Banner Setup (Owner Only)</span></div>
+      <div class="meta-box">
+        <b>Who sees this:</b> Creator or Production Professional editing their own portfolio header.<br>
+        <b>Contract gap state:</b> When <code>PATCH /profiles/me</code> does not include a <code>cover_url</code> field, the "Save Banner" button is visually disabled and an amber notice explains the missing backend capability — no simulated save.<br>
+        <b>When contract is available:</b> Flow is: pick → crop/reposition preview → upload via <code>POST /media/upload-url</code> (type: banner) → confirm → <code>PATCH /profiles/me {cover_url}</code> → reload public profile to verify save.<br>
+        <b>Remove:</b> Sets <code>cover_url: null</code> and reverts to default gradient — only when endpoint supports it.
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ============ 05 DIALOGS CATALOGUE ============ -->
+<div class="sec">
+  <div class="sec-head"><span class="sec-n">05</span><h2 class="sec-t">Dialogs &amp; Action Sheets (Annotated)</h2><span class="sec-note">DLG-F01 to DLG-F06</span></div>
+  <div class="dgrid">
+
+    <!-- DLG-F01 -->
+    <div class="sc-item">
+      <div class="dlgcard">
+        <div class="notch"></div>
+        <div class="screen" style="opacity:.35;pointer-events:none">
+          <div class="statusbar"><span>9:41</span><span>●●● ▮</span></div>
+          <div class="app-header"><span class="title">Edit Project</span></div>
+          <div class="grow pad" style="padding-top:10px">
+            <div class="field">Full Campaign Master Archive</div>
+          </div>
+        </div>
+        <div class="dc-dim"></div>
+        <div class="dc-center">
+          <div style="width:44px;height:44px;border-radius:999px;background:var(--error-bg);border:1.5px solid rgba(216,72,60,.2);display:flex;align-items:center;justify-content:center;margin:0 auto 10px">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--error)" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          </div>
+          <div style="font-size:15px;font-weight:800;text-align:center;margin-bottom:4px">Delete this project?</div>
+          <div style="font-size:11.5px;text-align:center;color:var(--text-secondary);line-height:1.4;margin-bottom:14px">The link and metadata will be removed from your profile. This cannot be undone.</div>
+          <div class="btn btn-err btn-sm btn-full" style="margin-bottom:6px">Delete Project</div>
+          <div class="btn btn-ghost btn-sm btn-full" style="color:var(--text-secondary)">Cancel</div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id" style="background:#8C2020">DLG-F01</span><span class="sc-name">Delete Confirmation Modal</span></div>
+      <div class="meta-box">
+        <b>Trigger:</b> Creator taps "Delete" on the Edit Project screen.<br>
+        <b>Guards:</b> Double-submit prevention (button disabled after first tap). On server success → <code>DELETE /portfolio/items/{id}</code> → item removed → list refreshed. Cancel returns to edit form with no change.
+      </div>
+    </div>
+
+    <!-- DLG-F02 -->
+    <div class="sc-item">
+      <div class="dlgcard">
+        <div class="notch"></div>
+        <div class="screen" style="opacity:.35;pointer-events:none">
+          <div class="statusbar"><span>9:41</span><span>●●● ▮</span></div>
+          <div class="app-header"><span class="title">Link Cloud Folder</span></div>
+        </div>
+        <div class="dc-dim"></div>
+        <div class="dc-sheet">
+          <div class="sh-h"></div>
+          <div style="display:flex;gap:10px;align-items:flex-start;margin-bottom:10px">
+            <div style="width:38px;height:38px;border-radius:999px;background:var(--warning-bg);border:1.5px solid #F2D8A7;flex-shrink:0;display:flex;align-items:center;justify-content:center">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--warning)" stroke-width="2.2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            </div>
+            <div>
+              <div style="font-size:14px;font-weight:800;margin-bottom:3px">Check folder access</div>
+              <div style="font-size:11px;color:var(--text-secondary);line-height:1.4">We can't verify this link automatically. Open the folder yourself to confirm it's accessible to anyone with the link, then try again.</div>
+            </div>
+          </div>
+          <div class="btn btn-primary btn-sm btn-full" style="margin-bottom:6px">Open Link to Check</div>
+          <div class="btn btn-outline btn-sm btn-full" style="margin-bottom:6px">Change URL</div>
+          <div class="btn btn-ghost btn-sm btn-full" style="color:var(--text-muted)">Save Anyway</div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id" style="background:#8C6A0A">DLG-F02</span><span class="sc-name">Drive Access Guidance Sheet</span></div>
+      <div class="meta-box">
+        <b>Trigger:</b> No backend permission-check endpoint exists (or returns 503). Never claims a 403 test succeeded.<br>
+        <b>"Open Link"</b> launches the URL in the system browser so the creator can verify access manually.<br>
+        <b>"Save Anyway"</b> proceeds with saving but records <code>access_verified: false</code> in the item metadata.
+      </div>
+    </div>
+
+    <!-- DLG-F03 -->
+    <div class="sc-item">
+      <div class="dlgcard">
+        <div class="notch"></div>
+        <div class="screen" style="opacity:.35;pointer-events:none">
+          <div class="statusbar"><span>9:41</span><span>●●● ▮</span></div>
+          <div class="app-header"><span class="title">My Portfolio</span></div>
+        </div>
+        <div class="dc-dim"></div>
+        <div class="dc-sheet">
+          <div class="sh-h"></div>
+          <div style="text-align:center;margin-bottom:10px">
+            <div style="font-size:28px;margin-bottom:4px">🚀</div>
+            <div style="font-size:15px;font-weight:800;margin-bottom:4px">Portfolio Limit Reached</div>
+            <div style="font-size:11.5px;color:var(--text-secondary);line-height:1.4">You've used all <b id="quota-used">—</b> available slots on your current plan. Upgrade to add more items.</div>
+          </div>
+          <!-- quota display -->
+          <div style="background:var(--bg-secondary);border-radius:14px;padding:10px 12px;margin-bottom:12px">
+            <div style="display:flex;justify-content:space-between;margin-bottom:4px">
+              <span style="font-size:10px;font-weight:700;color:var(--text-muted)">Items used</span>
+              <span style="font-size:10px;font-weight:800">— / — (from server)</span>
+            </div>
+            <div class="quota-bar" style="height:6px"><div class="quota-fill" style="width:100%;background:var(--warning)"></div></div>
+          </div>
+          <div class="btn btn-primary btn-sm btn-full" style="margin-bottom:6px">View Upgrade Options</div>
+          <div class="btn btn-ghost btn-sm btn-full" style="color:var(--text-muted)">Not Now</div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id" style="background:#8C6A0A">DLG-F03</span><span class="sc-name">Quota Paywall Sheet</span></div>
+      <div class="meta-box">
+        <b>Trigger:</b> Creator attempts to add an item when <code>count &gt;= limit</code> (values from server <code>GET /portfolio/quota</code>).<br>
+        <b>Quota values:</b> Always pulled from the backend response — never hardcoded (no "10 items" or "₹499/mo" unless returned by an authoritative endpoint).<br>
+        <b>"View Upgrade Options"</b> navigates to the subscription/plan screen.
+      </div>
+    </div>
+
+    <!-- DLG-F04 -->
+    <div class="sc-item">
+      <div class="dlgcard">
+        <div class="notch"></div>
+        <div class="screen" style="opacity:.35;pointer-events:none">
+          <div class="statusbar"><span>9:41</span><span>●●● ▮</span></div>
+          <div class="app-header"><span class="title">Edit Project</span></div>
+        </div>
+        <div class="dc-dim"></div>
+        <div class="dc-sheet">
+          <div class="sh-h"></div>
+          <div style="font-size:14px;font-weight:800;margin-bottom:8px">Tag Verified Brand</div>
+          <div style="background:var(--bg-secondary);border:1.5px solid var(--border);border-radius:12px;height:36px;padding:0 10px;display:flex;align-items:center;gap:7px;margin-bottom:10px">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#A39A8F" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+            <span style="font-size:11px;font-weight:700;color:var(--text-muted)">Search verified brands…</span>
+          </div>
+          <div class="lrow">
+            <div style="width:26px;height:26px;border-radius:6px;background:#E50914;color:#fff;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:900;flex-shrink:0">N</div>
+            <div style="flex:1">
+              <div style="font-size:12px;font-weight:800">Netflix India</div>
+              <div style="font-size:9.5px;color:var(--success);font-weight:700">✓ Platform verified</div>
+            </div>
+            <div class="btn btn-outline btn-xs">Select</div>
+          </div>
+          <div class="lrow">
+            <div style="width:26px;height:26px;border-radius:6px;background:#FF6600;color:#fff;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:900;flex-shrink:0">Z</div>
+            <div style="flex:1">
+              <div style="font-size:12px;font-weight:800">Zomato India</div>
+              <div style="font-size:9.5px;color:var(--success);font-weight:700">✓ Platform verified</div>
+            </div>
+            <div class="btn btn-outline btn-xs">Select</div>
+          </div>
+          <div style="font-size:10px;color:var(--text-muted);text-align:center;margin-top:8px">Only brands verified by CreatorConnect are shown.</div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id" style="background:#8C6A0A">DLG-F04</span><span class="sc-name">Brand Tag Selector Sheet</span></div>
+      <div class="meta-box">
+        <b>Trigger:</b> Creator taps "Tag Brand" in the edit form.<br>
+        <b>Data:</b> Loaded from <code>GET /brands?verified=true&q={search}</code>. Only platform-verified brands are listed — no self-service brand creation.<br>
+        <b>Attribution persistence:</b> Saved via <code>PATCH /portfolio/items/{id}</code> with <code>brand_id</code> field — only when that field exists in the backend contract.
+      </div>
+    </div>
+
+    <!-- DLG-F05 -->
+    <div class="sc-item">
+      <div class="dlgcard">
+        <div class="notch"></div>
+        <div class="screen" style="opacity:.35;pointer-events:none">
+          <div class="statusbar"><span>9:41</span><span>●●● ▮</span></div>
+          <div class="app-header"><span class="title">Edit Project</span></div>
+        </div>
+        <div class="dc-dim"></div>
+        <div class="dc-center">
+          <div style="font-size:15px;font-weight:800;text-align:center;margin-bottom:6px">Discard changes?</div>
+          <div style="font-size:11.5px;text-align:center;color:var(--text-secondary);line-height:1.4;margin-bottom:14px">You have unsaved edits. If you go back now, your changes will be lost.</div>
+          <div class="btn btn-err btn-sm btn-full" style="margin-bottom:6px">Discard Changes</div>
+          <div class="btn btn-outline btn-sm btn-full">Keep Editing</div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id" style="background:#8C6A0A">DLG-F05</span><span class="sc-name">Unsaved Changes Guard</span></div>
+      <div class="meta-box">
+        <b>Trigger:</b> User navigates back or closes the form while there are unsaved edits (dirty-state detection).<br>
+        <b>"Keep Editing"</b> returns to the form with all values intact. <b>"Discard"</b> resets the form and navigates back without making a network request.
+      </div>
+    </div>
+
+    <!-- DLG-F06 -->
+    <div class="sc-item">
+      <div class="dlgcard">
+        <div class="notch"></div>
+        <div class="screen" style="opacity:.35;pointer-events:none">
+          <div class="statusbar"><span>9:41</span><span>●●● ▮</span></div>
+          <div class="app-header"><span class="title">Campaign Archive</span></div>
+        </div>
+        <div class="dc-dim"></div>
+        <div class="dc-center">
+          <div style="width:44px;height:44px;border-radius:999px;background:var(--error-bg);border:1.5px solid rgba(216,72,60,.2);display:flex;align-items:center;justify-content:center;margin:0 auto 10px">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--error)" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          </div>
+          <div style="font-size:15px;font-weight:800;text-align:center;margin-bottom:4px">Could not open link</div>
+          <div style="font-size:11.5px;text-align:center;color:var(--text-secondary);line-height:1.4;margin-bottom:14px">The system browser couldn't launch this URL. The file may have been moved or access revoked.</div>
+          <div class="btn btn-outline btn-sm btn-full" style="margin-bottom:6px">Copy Link</div>
+          <div class="btn btn-ghost btn-sm btn-full" style="color:var(--text-muted)">Dismiss</div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id" style="background:#8C2020">DLG-F06</span><span class="sc-name">External Link Launch Failure</span></div>
+      <div class="meta-box">
+        <b>Trigger:</b> System <code>url_launcher</code> returns an error or the URL is null/empty.<br>
+        <b>"Copy Link"</b> copies the raw URL to clipboard so the user can open it manually. <b>"Dismiss"</b> returns to the item detail screen.
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ============ 06 DATA MAPPING TABLE ============ -->
+<div class="sec">
+  <div class="sec-head"><span class="sec-n">06</span><h2 class="sec-t">Backend Contract Mapping</h2><span class="sec-note">Every screen action → endpoint</span></div>
+  <div class="note" style="margin-bottom:24px">
+    <b>Implementation instruction:</b> Map every UI action below to its exact backend endpoint before writing any client code. Where a contract is marked <b>Gap</b>, implement only a truthful unavailable state — never simulate a successful response.
+  </div>
+  <div style="overflow-x:auto">
+  <table class="mapping-table">
+    <thead>
+      <tr>
+        <th>Screen / Action</th>
+        <th>HTTP Method &amp; Endpoint</th>
+        <th>Key Fields</th>
+        <th>Notes</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td><b>F01</b> Load portfolio</td><td><code>GET /portfolio/items</code></td><td><code>owner_id</code>, <code>page</code>, <code>limit</code></td><td>Paginated; sorted by <code>pinned DESC, updated_at DESC</code></td></tr>
+      <tr><td><b>F01</b> Load quota</td><td><code>GET /portfolio/quota</code></td><td><code>count</code>, <code>limit</code></td><td>Values rendered verbatim — not hardcoded</td></tr>
+      <tr><td><b>F03</b> Add cloud link</td><td><code>POST /portfolio/items</code></td><td><code>type: "link"</code>, <code>url</code>, <code>title</code>, <code>description</code>, <code>visibility</code></td><td>Server returns created item; refresh list from response</td></tr>
+      <tr><td><b>F03</b> Drive permission check</td><td>—</td><td>—</td><td><b>Gap</b> — no endpoint. Show warning (DLG-F02) instead</td></tr>
+      <tr><td><b>F04</b> Request upload URL</td><td><code>POST /media/upload-url</code></td><td><code>filename</code>, <code>mime_type</code>, <code>size_bytes</code></td><td>Returns presigned S3/R2 URL + <code>media_id</code></td></tr>
+      <tr><td><b>F04</b> Confirm upload</td><td><code>POST /media/confirm</code></td><td><code>media_id</code></td><td>Triggers backend scan + thumbnail generation</td></tr>
+      <tr><td><b>F05</b> Poll processing status</td><td><code>GET /media/{id}/status</code></td><td><code>status</code>: <code>pending | processing | usable | rejected</code></td><td>Attach to portfolio item only on <code>"usable"</code></td></tr>
+      <tr><td><b>F05</b> Attach media to item</td><td><code>POST /portfolio/items</code></td><td><code>type: "media"</code>, <code>media_id</code>, <code>title</code>, <code>visibility</code></td><td>Only after <code>status === "usable"</code></td></tr>
+      <tr><td><b>F06</b> Load item detail</td><td><code>GET /portfolio/items/{id}</code></td><td>—</td><td>Returns 404 for private items viewed by non-owner</td></tr>
+      <tr><td><b>F07</b> Save edits</td><td><code>PATCH /portfolio/items/{id}</code></td><td><code>title</code>, <code>description</code>, <code>url</code>, <code>visibility</code>, <code>brand_id</code></td><td>Server response is source of truth; refresh item from response</td></tr>
+      <tr><td><b>DLG-F01</b> Delete item</td><td><code>DELETE /portfolio/items/{id}</code></td><td>—</td><td>Soft-delete preferred; list refreshed after success</td></tr>
+      <tr><td><b>F08</b> Public portfolio</td><td><code>GET /profiles/{id}/portfolio</code></td><td><code>viewer_role</code></td><td>Server returns PUBLIC items only; no client-side filtering</td></tr>
+      <tr><td><b>F09</b> Save banner</td><td><code>PATCH /profiles/me</code></td><td><code>cover_url</code></td><td><b>Gap</b> — field may not exist. Show unavailable state; disable save button</td></tr>
+      <tr><td><b>DLG-F04</b> Brand search</td><td><code>GET /brands?verified=true&amp;q={query}</code></td><td><code>brand_id</code>, <code>name</code>, <code>verified</code></td><td>Paginated search; selection stores <code>brand_id</code> on item</td></tr>
+      <tr><td><b>All screens</b> Upload config</td><td><code>GET /portfolio/upload-config</code></td><td><code>max_size_bytes</code>, <code>accepted_types</code></td><td>File type/size limits from server — never hardcoded</td></tr>
+    </tbody>
+  </table>
+  </div>
+</div>
+
+</div>
+</body>
+</html>

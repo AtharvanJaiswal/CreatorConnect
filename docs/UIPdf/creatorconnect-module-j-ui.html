@@ -1,0 +1,1089 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CreatorConnect — Module J: City Community &amp; Collaboration Discovery UI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   CREATORCONNECT — DESIGN TOKENS
+   Identical to Module C, D, E, F, G, O, M approved design system
+   ============================================================ */
+:root{
+  color-scheme:light;
+  --bg-primary:#FAF6EF;
+  --bg-secondary:#F2ECE1;
+  --surface:#FFFFFF;
+  --primary:#FFD64A;
+  --primary-press:#F0C52F;
+  --secondary:#C9B6F7;
+  --accent:#FFB6C8;
+  --c-yellow:#FFD64A;
+  --c-pink:#FFB6C8;
+  --c-lavender:#C9B6F7;
+  --c-mint:#B6E09B;
+  --c-sky:#A6CCF7;
+  --c-peach:#FFC9A3;
+  --c-gold:#E6A100;
+  --text-primary:#14110F;
+  --text-secondary:#6F675E;
+  --text-muted:#A39A8F;
+  --text-on-primary:#14110F;
+  --border:#E7E0D5;
+  --divider:#EFE9DF;
+  --disabled:#D8D1C6;
+  --success:#2E9E6B;
+  --success-bg:#E6F4EC;
+  --warning:#C98A16;
+  --warning-bg:#FBF1DC;
+  --error:#D8483C;
+  --error-bg:#FBE9E7;
+  --sh-sm:0 1px 2px rgba(20,17,15,.05);
+  --sh-md:0 4px 16px rgba(20,17,15,.07);
+  --sh-lg:0 12px 32px rgba(20,17,15,.10);
+}
+
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;background:#EDE7DC;color:var(--text-primary);font-family:'Archivo',system-ui,-apple-system,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1300px;margin:0 auto;padding:40px 20px 80px}
+
+/* ---- Doc chrome ---- */
+.doc-head{margin-bottom:40px}
+.eyebrow{font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--text-muted);margin-bottom:10px}
+.doc-title{font-size:clamp(32px,5vw,52px);font-weight:800;letter-spacing:-.025em;line-height:1.02;margin:0 0 12px}
+.doc-title em{font-family:'Instrument Serif',Georgia,serif;font-style:italic;font-weight:400;letter-spacing:-.01em}
+.doc-sub{font-size:15px;color:var(--text-secondary);max-width:750px;line-height:1.55;margin:0}
+.sec{margin:64px 0 0}
+.sec-head{display:flex;align-items:baseline;gap:12px;border-bottom:2px solid var(--text-primary);padding-bottom:10px;margin-bottom:24px;flex-wrap:wrap}
+.sec-n{font-size:12px;font-weight:800;letter-spacing:.1em;color:var(--text-muted)}
+.sec-t{font-size:22px;font-weight:800;letter-spacing:-.01em;margin:0}
+.sec-note{font-size:13px;color:var(--text-secondary);margin-left:auto}
+
+/* ---- Phone frames ---- */
+.screens{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:36px 26px}
+.sc-item{display:flex;flex-direction:column;gap:12px}
+.sc-cap{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.sc-id{font-size:10px;font-weight:800;letter-spacing:.1em;color:#fff;background:var(--text-primary);padding:3px 8px;border-radius:999px}
+.sc-name{font-size:14px;font-weight:800}
+.sc-desc{font-size:12px;color:var(--text-secondary);line-height:1.45}
+.meta-box{background:var(--surface);border:1.5px solid var(--border);border-radius:16px;padding:12px 14px;margin-top:4px;font-size:11.5px;line-height:1.5;box-shadow:var(--sh-sm)}
+.meta-box b{color:var(--text-primary)}
+.meta-box code{font-family:'JetBrains Mono',monospace;font-size:10px;background:var(--bg-secondary);padding:1px 5px;border-radius:4px;color:var(--text-secondary)}
+
+.phone{width:100%;max-width:335px;aspect-ratio:375/812;margin:0 auto;background:var(--bg-primary);border-radius:38px;border:9px solid #14110F;overflow:hidden;position:relative;box-shadow:var(--sh-lg);display:flex;flex-direction:column}
+.screen{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;background:var(--bg-primary)}
+.notch{position:absolute;top:0;left:50%;transform:translateX(-50%);width:34%;height:22px;background:#14110F;border-radius:0 0 14px 14px;z-index:40;pointer-events:none}
+.statusbar{height:38px;flex-shrink:0;display:flex;align-items:flex-end;justify-content:space-between;padding:0 18px 4px;font-size:10px;font-weight:800;position:relative;z-index:30;background:var(--bg-primary)}
+.grow{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;position:relative;z-index:10}
+.pad{padding:0 16px}
+
+/* ---- Bottom Nav — Module D canonical ---- */
+.bottomnav{height:54px;background:#FFFFFF;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-around;padding:0 8px;flex-shrink:0;position:relative;z-index:10}
+.nav-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--text-muted);cursor:pointer;position:relative}
+.nav-item.on{color:var(--text-primary)}
+.nav-dot{width:4px;height:4px;border-radius:999px;background:var(--text-primary);position:absolute;bottom:-6px}
+.nav-fab{width:38px;height:38px;border-radius:999px;background:var(--primary);border:2px solid #14110F;display:flex;align-items:center;justify-content:center;color:#14110F;font-weight:900;font-size:18px;margin-top:-14px;box-shadow:0 3px 8px rgba(0,0,0,0.12)}
+
+/* ---- Typography ---- */
+.h-lg{font-size:24px;font-weight:800;letter-spacing:-.025em;line-height:1.1;margin:0}
+.h-lg em{font-family:'Instrument Serif',Georgia,serif;font-style:italic;font-weight:400}
+.h-md{font-size:17px;font-weight:800;letter-spacing:-.01em;margin:0}
+.lbl{font-size:10px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--text-muted)}
+
+/* ---- Buttons ---- */
+.btn{display:flex;align-items:center;justify-content:center;gap:7px;border-radius:999px;font-family:inherit;font-weight:700;cursor:pointer;border:none}
+.btn-primary{background:var(--primary);color:var(--text-on-primary)}
+.btn-dark{background:var(--text-primary);color:#fff}
+.btn-outline{background:transparent;border:1.5px solid var(--text-primary);color:var(--text-primary)}
+.btn-ghost{background:transparent;color:var(--text-secondary)}
+.btn-err{background:var(--error);color:#fff}
+.btn-sm{height:34px;font-size:11.5px;padding:0 14px}
+.btn-xs{height:26px;font-size:10px;padding:0 10px}
+.btn-full{width:100%}
+
+/* ---- Chips ---- */
+.chip{display:inline-flex;align-items:center;gap:4px;padding:4px 11px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap;background:var(--surface);border:1.5px solid var(--border);color:var(--text-secondary);cursor:pointer}
+.chip.on{background:#14110F;border-color:#14110F;color:#fff}
+.chip.yellow{background:var(--primary);border-color:#14110F;color:#14110F}
+
+/* ---- Tag pills ---- */
+.tagpill{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;font-size:10px;font-weight:800;letter-spacing:.02em}
+.tag-cr{background:#FFF9E6;color:#8C6A0A;border:1px solid #FFE486}
+.tag-pr{background:var(--c-mint);color:#1B5E20;border:1px solid rgba(46,158,107,.3)}
+.tag-po{background:var(--c-lavender);color:#311B92;border:1px solid #D8C7FF}
+.tag-br{background:#14110F;color:#fff}
+.tag-gray{background:var(--bg-secondary);color:var(--text-secondary);border:1px solid var(--border)}
+.tag-sky{background:#EAF4FF;color:#1E65B8;border:1px solid #A6CCF7}
+.tag-mint{background:var(--success-bg);color:var(--success);border:1px solid rgba(46,158,107,.25)}
+
+/* ---- Community post box ---- */
+.post-box{background:var(--surface);border:1.5px solid var(--border);border-radius:20px;padding:13px;margin-bottom:10px;box-shadow:var(--sh-sm)}
+.post-box.pinned{background:#FFFDF5;border-color:var(--primary);box-shadow:0 2px 10px rgba(255,214,74,.15)}
+.user-avatar{width:36px;height:36px;border-radius:999px;background:var(--primary);border:1.5px solid #14110F;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:12px;flex-shrink:0;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.feed-filter-bar{display:flex;gap:6px;overflow-x:auto;padding:8px 16px 10px;scrollbar-width:none}
+
+/* ---- Collab discovery card ---- */
+.collab-card{background:var(--surface);border:1.5px solid var(--border);border-radius:22px;padding:14px;box-shadow:var(--sh-sm);margin-bottom:10px}
+
+/* ---- Radar SVG container ---- */
+.radar-wrap{position:relative;width:100%;aspect-ratio:1;background:var(--bg-primary)}
+
+/* ---- Dialog ---- */
+.dlgcard{position:relative;width:100%;max-width:335px;aspect-ratio:375/812;margin:0 auto;border-radius:38px;overflow:hidden;background:var(--bg-primary);border:9px solid #14110F;box-shadow:var(--sh-lg);display:flex;flex-direction:column}
+.dc-dim{position:absolute;inset:0;background:rgba(20,17,15,.60);backdrop-filter:blur(2px);z-index:20}
+.dc-sheet{position:absolute;left:0;right:0;bottom:0;background:#FFFFFF;border-radius:32px 32px 0 0;padding:12px 18px 24px;z-index:30;box-shadow:0 -8px 24px rgba(20,17,15,.16);max-height:88%;overflow-y:auto}
+.dc-center{position:absolute;left:18px;right:18px;top:50%;transform:translateY(-50%);background:#FFFFFF;border-radius:28px;padding:22px 18px;z-index:30;box-shadow:var(--sh-lg);border:1.5px solid var(--border);text-align:center}
+.sh-h{width:38px;height:4px;border-radius:999px;background:var(--disabled);margin:6px auto 14px}
+.dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:48px 28px}
+.lrow{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--divider);font-size:12px}
+.lrow:last-child{border-bottom:none}
+
+/* ---- Utility ---- */
+.note{background:var(--surface);border:1.5px solid var(--border);border-left:5px solid var(--primary);border-radius:20px;padding:16px 20px;font-size:13.5px;line-height:1.6;color:var(--text-secondary);box-shadow:var(--sh-sm)}
+.note b{color:var(--text-primary)}
+.note code{font-family:'JetBrains Mono',monospace;font-size:10.5px;background:var(--bg-secondary);padding:1px 5px;border-radius:5px}
+.gap-box{background:var(--warning-bg);border:1.5px solid #F2D8A7;border-radius:16px;padding:11px 14px;font-size:11px;color:var(--text-secondary);line-height:1.45;margin-bottom:12px}
+.gap-box b{color:var(--warning)}
+
+/* ---- Data table ---- */
+.mapping-table{width:100%;border-collapse:collapse;background:var(--surface);border:1.5px solid var(--border);border-radius:22px;overflow:hidden;font-size:12px;box-shadow:var(--sh-sm)}
+.mapping-table th{background:var(--bg-secondary);padding:12px 14px;text-align:left;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;border-bottom:1.5px solid var(--border)}
+.mapping-table td{padding:11px 14px;border-bottom:1px solid var(--divider);color:var(--text-secondary);vertical-align:top}
+.mapping-table tr:last-child td{border-bottom:none}
+.mapping-table b{color:var(--text-primary)}
+.mapping-table code{font-family:'JetBrains Mono',monospace;font-size:10px;background:var(--bg-secondary);padding:1px 5px;border-radius:4px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<!-- DOC HEADER -->
+<div class="doc-head">
+  <div class="eyebrow">CreatorConnect · Codly360 · Module J (Enhanced)</div>
+  <h1 class="doc-title">City Community, <em>Collaboration Discovery</em> &amp; Radar</h1>
+  <p class="doc-sub">Complete production-grade UI/UX specification for Module J — city community hub feeds, collaboration-focused discovery with Radar, CollabCircle-inspired creator cards, connection requests, event RSVP, member directory, hub management, moderation governance, and all action dialogs. India-first (INR, Noida/Mumbai/Delhi hubs). Built on the approved Onboarding &amp; Auth design system and the Module D canonical SVG bottom navigation.</p>
+</div>
+
+<!-- ============ 00 SCOPE ============ -->
+<div class="sec">
+  <div class="sec-head"><span class="sec-n">00</span><h2 class="sec-t">Scope &amp; Architecture</h2></div>
+  <div class="note">
+    <b>SOW §3 (Community &amp; Local Hubs) · §8 (Local Calls &amp; Opportunities) · §9 (Events &amp; RSVPs) · §12 (Member Directory) · §23 (Safety &amp; Moderation).</b><br><br>
+    <b>Screens:</b> J01 City Community Home · J02 Opportunities · J03 Events · J04 Member Directory · J05 Post Detail · J06 Create Post · J07 Event Detail · J08 Hubs &amp; Following · J09 Hub Rules &amp; About · J10 Moderator Queue (admin-only/planned) · J11 Discover — Collabs Mode · J12 Radar — Nearby Creators · J13 Connection Requests.<br><br>
+    <b>Dialogs:</b> DLG-56 (Say Hi/Message Request) · DLG-67 (Post Type Picker) · DLG-68 (Discard Draft) · DLG-69 (Delete Post) · DLG-70 (Content Hidden Notice) · DLG-71 (Hub Follow Limit) · DLG-72 (RSVP &amp; Guest) · DLG-73 (Creator Role Conversion) · DLG-74 (Brand Promo Quota) · DLG-75 (Community Guidelines) · DLG-95 (Safety Report) · DLG-A7 (Moderator Action) · DLG-J01 (Location Permission Primer) · DLG-J02 (Radar Unavailable / GPS Gap).<br><br>
+    <b>Truthful contract notes:</b> Hub-follow API is city-string-based, not a managed membership system. No group-chat, exact GPS distance, "Looking for" profile field, or collaboration-request lifecycle API was confirmed in the backend audit — these surfaces show honest unavailable states rather than simulated behaviour.
+  </div>
+</div>
+
+<!-- ============ 01 DISCOVER — COLLABS MODE ============ -->
+<div class="sec">
+  <div class="sec-head"><span class="sec-n">01</span><h2 class="sec-t">Discovery — Collabs Mode</h2><span class="sec-note">J11 · refined Discover experience</span></div>
+  <div class="screens">
+
+    <!-- J11 -->
+    <div class="sc-item">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="screen">
+          <div class="statusbar"><span>9:41</span><span>●●● ▮</span></div>
+          <!-- header -->
+          <div style="padding:8px 16px 0;display:flex;align-items:center;gap:8px">
+            <div style="flex:1;height:38px;background:var(--surface);border:1.5px solid var(--border);border-radius:999px;display:flex;align-items:center;gap:8px;padding:0 12px">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#A39A8F" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+              <span style="font-size:11.5px;color:var(--text-muted)">Photographers, editors, creators…</span>
+            </div>
+            <div style="width:38px;height:38px;border-radius:12px;background:var(--surface);border:1.5px solid var(--border);display:flex;align-items:center;justify-content:center;flex-shrink:0">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#14110F" stroke-width="2.2"><line x1="4" y1="6" x2="20" y2="6"/><line x1="8" y1="12" x2="20" y2="12"/><line x1="12" y1="18" x2="20" y2="18"/></svg>
+            </div>
+          </div>
+          <!-- mode switcher -->
+          <div style="display:flex;gap:6px;padding:8px 16px 0">
+            <div style="flex:1;height:34px;border-radius:999px;background:var(--text-primary);display:flex;align-items:center;justify-content:center;gap:5px">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v1"/></svg>
+              <span style="font-size:11px;font-weight:800;color:#fff">Collabs</span>
+            </div>
+            <div style="flex:1;height:34px;border-radius:999px;background:var(--surface);border:1.5px solid var(--border);display:flex;align-items:center;justify-content:center;gap:5px">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2.2"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
+              <span style="font-size:11px;font-weight:700;color:var(--text-muted)">Radar</span>
+            </div>
+          </div>
+          <!-- role chips -->
+          <div class="feed-filter-bar" style="padding-top:6px">
+            <span class="chip on">All</span>
+            <span class="chip">📸 Photo</span>
+            <span class="chip">✂️ Editor</span>
+            <span class="chip">🎬 Director</span>
+            <span class="chip">🎙 Audio</span>
+            <span class="chip">🎨 Design</span>
+          </div>
+          <div class="grow pad" style="padding-top:4px;padding-bottom:14px">
+            <!-- collab card 1 -->
+            <div class="collab-card">
+              <div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:8px">
+                <div class="user-avatar" style="background:var(--c-pink);width:42px;height:42px;font-size:14px;flex-shrink:0">AS</div>
+                <div style="flex:1;min-width:0">
+                  <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
+                    <span style="font-size:12.5px;font-weight:800">Ananya Sharma</span>
+                    <span class="tagpill tag-cr" style="font-size:8.5px">✓ PRO</span>
+                    <span class="tagpill tag-mint" style="font-size:8.5px;margin-left:auto">Open to Collab</span>
+                  </div>
+                  <div style="font-size:10px;color:var(--text-muted);margin-top:1px">📸 Portrait &amp; Editorial · Noida</div>
+                </div>
+              </div>
+              <p style="font-size:11px;color:var(--text-secondary);line-height:1.45;margin:0 0 8px">Commercial and editorial photographer. 3+ years for fashion and lifestyle brands.</p>
+              <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px">
+                <span class="tagpill tag-gray" style="font-size:9px">#fashion</span>
+                <span class="tagpill tag-gray" style="font-size:9px">#editorial</span>
+                <span class="tagpill tag-gray" style="font-size:9px">#Lightroom</span>
+              </div>
+              <div style="display:flex;gap:7px">
+                <div class="btn btn-outline btn-xs" style="flex:1;font-size:10px">View Profile</div>
+                <div class="btn btn-primary btn-xs" style="flex:1;font-size:10px">👋 Say Hi</div>
+              </div>
+            </div>
+            <!-- collab card 2 -->
+            <div class="collab-card">
+              <div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:8px">
+                <div class="user-avatar" style="background:var(--c-sky);width:42px;height:42px;font-size:14px;flex-shrink:0">RK</div>
+                <div style="flex:1;min-width:0">
+                  <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
+                    <span style="font-size:12.5px;font-weight:800">Rahul Kapoor</span>
+                    <span class="tagpill tag-pr" style="font-size:8.5px">Editor</span>
+                  </div>
+                  <div style="font-size:10px;color:var(--text-muted);margin-top:1px">✂️ Video Editor · Delhi</div>
+                </div>
+              </div>
+              <p style="font-size:11px;color:var(--text-secondary);line-height:1.45;margin:0 0 8px">Colour grading and motion graphics for branded content and OTT reels. DaVinci &amp; Premiere.</p>
+              <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px">
+                <span class="tagpill tag-gray" style="font-size:9px">#grading</span>
+                <span class="tagpill tag-gray" style="font-size:9px">#motion</span>
+                <span class="tagpill tag-gray" style="font-size:9px">#reels</span>
+              </div>
+              <div style="display:flex;gap:7px">
+                <div class="btn btn-outline btn-xs" style="flex:1;font-size:10px">View Profile</div>
+                <div class="btn btn-primary btn-xs" style="flex:1;font-size:10px">👋 Say Hi</div>
+              </div>
+            </div>
+          </div>
+          <div class="bottomnav">
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>
+            <div class="nav-item on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><span class="nav-dot"></span></div>
+            <div class="nav-fab">+</div>
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></div>
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v1"/></svg></div>
+          </div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id">J11</span><span class="sc-name">Discover — Collabs Mode</span></div>
+      <div class="meta-box">
+        <b>Changes from previous Discover:</b> "Explore Categories" grid removed. Search bar + filter button retained at top. Mode switcher (Collabs / Radar) replaces category tiles. Role chips built from real backend taxonomy — chip only shown when it maps to a valid <code>GET /discover?role=</code> filter.<br>
+        <b>"Open to Collab" badge:</b> Shown only when server returns <code>available_for_collab: true</code>. No "Looking for" text — field not confirmed in backend contract; gap noted in Section 08.<br>
+        <b>"Say Hi"</b> routes to DLG-56 (message-request flow), not a parallel collaboration-request system.
+      </div>
+    </div>
+
+    <!-- J12 Radar -->
+    <div class="sc-item">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="screen">
+          <div class="statusbar"><span>9:41</span><span>●●● ▮</span></div>
+          <div style="padding:8px 16px 0;display:flex;align-items:center;gap:8px">
+            <div style="flex:1;height:38px;background:var(--surface);border:1.5px solid var(--border);border-radius:999px;display:flex;align-items:center;gap:8px;padding:0 12px">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#A39A8F" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+              <span style="font-size:11.5px;color:var(--text-muted)">Noida, Delhi NCR</span>
+            </div>
+            <div style="width:38px;height:38px;border-radius:12px;background:var(--surface);border:1.5px solid var(--border);display:flex;align-items:center;justify-content:center;flex-shrink:0">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#14110F" stroke-width="2.2"><line x1="4" y1="6" x2="20" y2="6"/><line x1="8" y1="12" x2="20" y2="12"/><line x1="12" y1="18" x2="20" y2="18"/></svg>
+            </div>
+          </div>
+          <!-- mode switcher -->
+          <div style="display:flex;gap:6px;padding:8px 16px 0">
+            <div style="flex:1;height:34px;border-radius:999px;background:var(--surface);border:1.5px solid var(--border);display:flex;align-items:center;justify-content:center;gap:5px">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2.5"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v1"/></svg>
+              <span style="font-size:11px;font-weight:700;color:var(--text-muted)">Collabs</span>
+            </div>
+            <div style="flex:1;height:34px;border-radius:999px;background:var(--text-primary);display:flex;align-items:center;justify-content:center;gap:5px">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4"/></svg>
+              <span style="font-size:11px;font-weight:800;color:#fff">Radar</span>
+            </div>
+          </div>
+          <!-- radar canvas area -->
+          <div class="grow" style="display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:8px;padding-bottom:0">
+            <!-- gap notice -->
+            <div class="gap-box" style="margin:0 14px 8px;width:calc(100% - 28px)">
+              <b>GPS distance not available</b> — backend returns city-level results only. Ring distances are illustrative; exact km placement requires a <code>distanceKm</code> field in the discovery response.
+            </div>
+            <!-- radar SVG -->
+            <div style="width:220px;height:220px;position:relative;flex-shrink:0">
+              <svg width="220" height="220" viewBox="0 0 220 220">
+                <!-- rings -->
+                <circle cx="110" cy="110" r="90" fill="none" stroke="var(--border)" stroke-width="1.5"/>
+                <circle cx="110" cy="110" r="60" fill="none" stroke="var(--border)" stroke-width="1.5"/>
+                <circle cx="110" cy="110" r="30" fill="none" stroke="var(--primary)" stroke-width="1.5" stroke-dasharray="4 4"/>
+                <!-- cross-hairs -->
+                <line x1="110" y1="20" x2="110" y2="200" stroke="var(--divider)" stroke-width="1"/>
+                <line x1="20" y1="110" x2="200" y2="110" stroke="var(--divider)" stroke-width="1"/>
+                <!-- sweep pulse (static representation) -->
+                <path d="M110,110 L190,55" stroke="var(--primary)" stroke-width="1.5" stroke-opacity="0.5"/>
+                <!-- center marker -->
+                <circle cx="110" cy="110" r="10" fill="var(--primary)" stroke="#14110F" stroke-width="2"/>
+                <text x="110" y="114" text-anchor="middle" font-size="9" font-weight="900" fill="#14110F">YOU</text>
+                <!-- nearby markers (city-level, illustrative positions) -->
+                <circle cx="150" cy="80" r="8" fill="var(--c-pink)" stroke="#14110F" stroke-width="1.5"/>
+                <text x="150" y="84" text-anchor="middle" font-size="7" font-weight="800" fill="#14110F">AS</text>
+                <circle cx="75" cy="90" r="8" fill="var(--c-sky)" stroke="#14110F" stroke-width="1.5"/>
+                <text x="75" y="94" text-anchor="middle" font-size="7" font-weight="800" fill="#14110F">RK</text>
+                <circle cx="140" cy="145" r="8" fill="var(--c-mint)" stroke="#14110F" stroke-width="1.5"/>
+                <text x="140" y="149" text-anchor="middle" font-size="7" font-weight="800" fill="#14110F">MV</text>
+                <!-- ring labels -->
+                <text x="142" y="108" font-size="8" fill="var(--text-muted)">~5 km</text>
+                <text x="167" y="108" font-size="8" fill="var(--text-muted)">~15 km</text>
+              </svg>
+            </div>
+            <!-- detail card -->
+            <div style="margin:8px 14px 0;width:calc(100% - 28px);background:var(--surface);border:1.5px solid var(--border);border-radius:20px;padding:11px 13px;box-shadow:var(--sh-sm)">
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:7px">
+                <div class="user-avatar" style="background:var(--c-pink);width:34px;height:34px;font-size:12px">AS</div>
+                <div style="flex:1;min-width:0">
+                  <div style="font-size:12px;font-weight:800">Ananya Sharma</div>
+                  <div style="font-size:9.5px;color:var(--text-muted)">📸 Photographer · Noida (city-level)</div>
+                </div>
+                <span class="tagpill tag-mint" style="font-size:8.5px">Open</span>
+              </div>
+              <div style="display:flex;gap:6px">
+                <div class="btn btn-outline btn-xs" style="flex:1;font-size:10px">Profile</div>
+                <div class="btn btn-primary btn-xs" style="flex:1;font-size:10px">👋 Say Hi</div>
+              </div>
+            </div>
+          </div>
+          <div class="bottomnav">
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>
+            <div class="nav-item on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><span class="nav-dot"></span></div>
+            <div class="nav-fab">+</div>
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></div>
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v1"/></svg></div>
+          </div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id">J12</span><span class="sc-name">Radar — Nearby Creators</span></div>
+      <div class="meta-box">
+        <b>Radar canvas:</b> CustomPainter SVG — animated pulsing rings (restrained; reduced-motion compliant). Center = current user; markers = city-scoped discovery results.<br>
+        <b>Distance truthfulness:</b> No exact km shown unless <code>distanceKm</code> is returned by backend. Labels say "city-level" and an amber gap notice explains the limitation.<br>
+        <b>Location permission:</b> Foreground-only, approximate where possible. Opt-in via DLG-J01; graceful degradation to city-text fallback when denied.<br>
+        <b>Detail card</b> at bottom shows the tapped marker; "Say Hi" routes to DLG-56.
+      </div>
+    </div>
+
+    <!-- J13 Connection Requests -->
+    <div class="sc-item">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="screen">
+          <div class="statusbar"><span>9:41</span><span>●●● ▮</span></div>
+          <div style="padding:10px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#14110F" stroke-width="2.2"><path d="m15 18-6-6 6-6"/></svg>
+            <span style="font-size:14px;font-weight:800">Requests</span>
+            <div style="width:20px"></div>
+          </div>
+          <!-- tabs -->
+          <div style="display:flex;border-bottom:1px solid var(--border)">
+            <div style="flex:1;text-align:center;padding:9px 0;font-size:12px;font-weight:800;border-bottom:2.5px solid #14110F">Received (3)</div>
+            <div style="flex:1;text-align:center;padding:9px 0;font-size:12px;font-weight:600;color:var(--text-muted)">Sent (1)</div>
+          </div>
+          <div class="grow pad" style="padding-top:12px;padding-bottom:14px">
+            <!-- gap notice -->
+            <div class="gap-box" style="margin-bottom:12px">
+              <b>Message requests only</b> — a persistent collaboration-request lifecycle (accept/decline/status) was not confirmed in the backend. This screen shows first-contact message requests as returned by the messaging API.
+            </div>
+            <!-- request 1 -->
+            <div style="background:var(--surface);border:1.5px solid var(--border);border-radius:18px;padding:12px;margin-bottom:8px;box-shadow:var(--sh-sm)">
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+                <div class="user-avatar" style="background:var(--c-lavender);width:36px;height:36px">NP</div>
+                <div style="flex:1;min-width:0">
+                  <div style="font-size:12px;font-weight:800">Nisha Pillai</div>
+                  <div style="font-size:9.5px;color:var(--text-muted)">🎬 Director · Mumbai · 2 hr ago</div>
+                </div>
+              </div>
+              <p style="font-size:10.5px;color:var(--text-secondary);line-height:1.4;margin:0 0 10px;background:var(--bg-secondary);border-radius:10px;padding:8px 10px">Hi! Loved your Holi reel. Would love to collaborate on a branded short for Diwali.</p>
+              <div style="display:flex;gap:6px">
+                <div class="btn btn-outline btn-xs" style="flex:1;font-size:10px;color:var(--error);border-color:var(--error)">Decline</div>
+                <div class="btn btn-primary btn-xs" style="flex:1.5;font-size:10px">Accept &amp; Reply</div>
+              </div>
+            </div>
+            <!-- request 2 -->
+            <div style="background:var(--surface);border:1.5px solid var(--border);border-radius:18px;padding:12px;margin-bottom:8px;box-shadow:var(--sh-sm)">
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+                <div class="user-avatar" style="background:var(--c-mint);width:36px;height:36px">AK</div>
+                <div style="flex:1;min-width:0">
+                  <div style="font-size:12px;font-weight:800">Arjun Kapoor</div>
+                  <div style="font-size:9.5px;color:var(--text-muted)">📸 Photographer · Delhi · 5 hr ago</div>
+                </div>
+              </div>
+              <p style="font-size:10.5px;color:var(--text-secondary);line-height:1.4;margin:0 0 10px;background:var(--bg-secondary);border-radius:10px;padding:8px 10px">Hey! Saw your work at the Noida Hub. Let's sync up for a fashion shoot next month.</p>
+              <div style="display:flex;gap:6px">
+                <div class="btn btn-outline btn-xs" style="flex:1;font-size:10px;color:var(--error);border-color:var(--error)">Decline</div>
+                <div class="btn btn-primary btn-xs" style="flex:1.5;font-size:10px">Accept &amp; Reply</div>
+              </div>
+            </div>
+          </div>
+          <div class="bottomnav">
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></div>
+            <div class="nav-fab">+</div>
+            <div class="nav-item on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="nav-dot"></span></div>
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v1"/></svg></div>
+          </div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id">J13</span><span class="sc-name">Connection Requests (Received / Sent)</span></div>
+      <div class="meta-box">
+        <b>Contract honesty:</b> Screen labelled "Requests" not "Collaboration Requests". Uses first-contact message-request API only. An amber notice explains that a full collaboration-request lifecycle (accept/decline/status/expiry) is a backend gap.<br>
+        <b>Accept &amp; Reply</b> opens the existing chat thread. <b>Decline</b> calls the message-request decline endpoint. No local-only state mutations.
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ============ 02 CITY COMMUNITY FEED ============ -->
+<div class="sec">
+  <div class="sec-head"><span class="sec-n">02</span><h2 class="sec-t">City Community Feed</h2><span class="sec-note">J01 · J05 · J06 — India hubs</span></div>
+  <div class="screens">
+
+    <!-- J01 -->
+    <div class="sc-item">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="screen">
+          <div class="statusbar"><span>9:41</span><span>●●● ▮</span></div>
+          <!-- hub header -->
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 16px 8px;border-bottom:1px solid var(--divider)">
+            <div style="display:flex;align-items:center;gap:7px;background:var(--surface);border:1.5px solid var(--border);border-radius:999px;padding:5px 11px;box-shadow:var(--sh-sm)">
+              <span style="font-size:15px">🇮🇳</span>
+              <div>
+                <div style="font-size:11px;font-weight:900;line-height:1.1">Noida Hub</div>
+                <div style="font-size:8.5px;color:var(--text-muted)">2,140 members</div>
+              </div>
+              <span style="font-size:9px;color:var(--text-muted)">▼</span>
+            </div>
+            <div style="display:flex;gap:6px">
+              <div style="width:28px;height:28px;border-radius:999px;background:var(--surface);border:1px solid var(--border);display:flex;align-items:center;justify-content:center">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#6F675E" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+              </div>
+              <div style="width:28px;height:28px;border-radius:999px;background:var(--surface);border:1px solid var(--border);display:flex;align-items:center;justify-content:center">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#6F675E" stroke-width="2.2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+              </div>
+            </div>
+          </div>
+          <!-- filter chips -->
+          <div class="feed-filter-bar">
+            <span class="chip on">All Feed</span>
+            <span class="chip">💬 Discussions</span>
+            <span class="chip">💼 Opportunities</span>
+            <span class="chip">🎉 Events</span>
+          </div>
+          <div class="grow pad" style="padding-top:4px">
+            <!-- pinned post -->
+            <div class="post-box pinned">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
+                <div style="display:flex;align-items:center;gap:5px">
+                  <span style="font-size:10px">📌</span>
+                  <span style="font-size:9px;font-weight:900;text-transform:uppercase;letter-spacing:.05em;color:#8A6700">Official Announcement</span>
+                </div>
+                <span style="font-size:9px;color:var(--text-muted)">3h ago</span>
+              </div>
+              <div style="font-size:12px;font-weight:800;line-height:1.3;margin-bottom:3px">CreatorConnect Noida Winter Mixer @ Sector 18</div>
+              <div style="font-size:11px;color:var(--text-secondary);line-height:1.4;margin-bottom:7px">Photographers, editors, and videographers — join us this Saturday for portfolio exchange and chai!</div>
+              <div style="display:flex;align-items:center;justify-content:space-between;border-top:1px solid rgba(255,214,74,.4);padding-top:5px">
+                <div style="display:flex;gap:8px;font-size:10px;color:var(--text-secondary)"><span>❤️ 38</span><span>💬 12</span></div>
+                <span class="tagpill" style="background:var(--primary);color:#14110F;font-size:9px">RSVP Open</span>
+              </div>
+            </div>
+            <!-- opportunity post -->
+            <div class="post-box">
+              <div style="display:flex;align-items:center;gap:7px;margin-bottom:7px">
+                <div class="user-avatar" style="background:var(--c-mint);font-size:11px">ZC</div>
+                <div style="flex:1">
+                  <div style="display:flex;align-items:center;gap:4px"><span style="font-size:11px;font-weight:800">Zomato Creative</span><span class="tagpill tag-br" style="font-size:8px">BRAND ✓</span></div>
+                  <div style="font-size:9px;color:var(--text-muted)">@zomato_creative · 2h ago</div>
+                </div>
+                <span class="tagpill tag-pr">💼 Opportunity</span>
+              </div>
+              <div style="font-size:11.5px;font-weight:800;margin-bottom:3px">Reels Creator — Diwali Food Campaign</div>
+              <div style="display:flex;gap:4px;margin-bottom:5px">
+                <span class="tagpill" style="background:var(--c-mint);color:#1B5E20;font-size:9px">₹22,000 Fixed</span>
+                <span class="tagpill tag-gray" style="font-size:9px">Remote + Noida</span>
+              </div>
+              <div style="font-size:10.5px;color:var(--text-secondary);line-height:1.4;margin-bottom:7px">Short-form video creator for 5 Diwali food reels. Instagram-first. Portfolio required.</div>
+              <div style="display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--divider);padding-top:5px">
+                <span style="font-size:9.5px;color:var(--success);font-weight:700">✓ Escrow Funded</span>
+                <div class="btn btn-dark btn-xs" style="font-size:9.5px">Apply Now</div>
+              </div>
+            </div>
+            <!-- discussion post -->
+            <div class="post-box">
+              <div style="display:flex;align-items:center;gap:7px;margin-bottom:7px">
+                <div class="user-avatar" style="background:var(--c-sky);font-size:11px">AS</div>
+                <div style="flex:1">
+                  <div style="display:flex;align-items:center;gap:4px"><span style="font-size:11px;font-weight:800">Ananya Sharma</span><span class="tagpill tag-cr" style="font-size:8px">PRO</span></div>
+                  <div style="font-size:9px;color:var(--text-muted)">@ananya_lens · 4h ago</div>
+                </div>
+                <span class="tagpill tag-cr">💬 Discussion</span>
+              </div>
+              <div style="font-size:11px;font-weight:700;margin-bottom:3px">Best natural-light studios near Sector 62?</div>
+              <div style="font-size:10.5px;color:var(--text-secondary);line-height:1.4;margin-bottom:7px">Looking for high ceilings and good loading access for a fashion lookbook shoot next week.</div>
+              <div style="display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--divider);padding-top:5px;font-size:10px;color:var(--text-secondary)">
+                <div style="display:flex;gap:10px"><span>❤️ 19</span><span>💬 7 replies</span></div>
+                <span style="color:var(--text-muted)">Share ↗</span>
+              </div>
+            </div>
+          </div>
+          <div class="bottomnav">
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></div>
+            <div class="nav-fab">+</div>
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></div>
+            <div class="nav-item on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v1"/></svg><span class="nav-dot"></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id">J01</span><span class="sc-name">City Community Home — Noida Hub (SCR-038)</span></div>
+      <div class="meta-box">
+        <b>India-first:</b> Hub shows ₹ budgets, Noida/Delhi/Mumbai city context. Hub header pill with city flag and member count from <code>GET /community/hubs/following</code>.<br>
+        <b>City switcher</b> opens hub picker only when backend returns a discoverable hub list — not from a hardcoded city array.<br>
+        <b>Feed:</b> <code>GET /community/posts?city=noida&amp;cursor=…</code> — no silent Mumbai fallback; missing city shows an empty state with a city-setup prompt.
+      </div>
+    </div>
+
+    <!-- J05 Post Detail -->
+    <div class="sc-item">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="screen">
+          <div class="statusbar"><span>9:41</span><span>●●● ▮</span></div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 16px;border-bottom:1px solid var(--divider)">
+            <div style="display:flex;align-items:center;gap:7px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#14110F" stroke-width="2.2"><path d="m15 18-6-6 6-6"/></svg><span style="font-size:13px;font-weight:800">Discussion</span></div>
+            <div style="display:flex;gap:10px"><span style="font-size:14px">🔖</span><span style="font-size:14px">•••</span></div>
+          </div>
+          <div class="grow pad" style="padding-top:12px">
+            <div style="display:flex;align-items:center;gap:9px;margin-bottom:11px">
+              <div class="user-avatar" style="background:var(--c-sky);width:38px;height:38px">AS</div>
+              <div>
+                <div style="display:flex;align-items:center;gap:4px"><span style="font-size:12px;font-weight:800">Ananya Sharma</span><span class="tagpill tag-cr" style="font-size:8.5px">PRO</span></div>
+                <div style="font-size:9.5px;color:var(--text-muted)">@ananya_lens · Noida Hub · 4h ago</div>
+              </div>
+            </div>
+            <h3 style="font-size:14px;font-weight:800;line-height:1.3;margin:0 0 7px">Best natural-light studios near Sector 62?</h3>
+            <p style="font-size:11px;color:var(--text-secondary);line-height:1.5;margin-bottom:11px">Looking for high ceilings, minimal direct glare, and good loading dock access for heavy wardrobe rails. Fashion lookbook shoot next week.</p>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:7px 0;border-top:1px solid var(--divider);border-bottom:1px solid var(--divider);font-size:11px;color:var(--text-secondary);margin-bottom:11px">
+              <div><b>19</b> Applause · <b>7</b> Comments</div>
+              <span style="font-size:12px;color:var(--error)">❤️ Liked</span>
+            </div>
+            <div class="lbl" style="margin-bottom:8px">Replies (7)</div>
+            <div style="display:flex;gap:7px;margin-bottom:9px">
+              <div class="user-avatar" style="width:26px;height:26px;font-size:9px;background:var(--c-mint)">RK</div>
+              <div style="flex:1;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:7px 9px">
+                <div style="display:flex;justify-content:space-between;margin-bottom:2px"><span style="font-size:10.5px;font-weight:800">Rahul Kapoor</span><span style="font-size:9px;color:var(--text-muted)">2h</span></div>
+                <div style="font-size:10px;line-height:1.4;color:var(--text-secondary)">Try Studio White Sector 63 — massive skylights, ₹1,200/half-day.</div>
+              </div>
+            </div>
+            <!-- nested -->
+            <div style="display:flex;gap:7px;margin-left:22px;margin-bottom:9px">
+              <div class="user-avatar" style="width:22px;height:22px;font-size:8px;background:var(--c-sky)">AS</div>
+              <div style="flex:1;background:#FFFDF5;border:1px solid var(--primary);border-radius:12px;padding:6px 9px">
+                <div style="display:flex;justify-content:space-between;margin-bottom:2px"><span style="font-size:10px;font-weight:800">Ananya (Author)</span><span style="font-size:8.5px;color:var(--text-muted)">1h</span></div>
+                <div style="font-size:9.5px;line-height:1.4;color:var(--text-secondary)">Perfect, booking a recon visit tomorrow. Thanks!</div>
+              </div>
+            </div>
+          </div>
+          <!-- reply bar -->
+          <div style="padding:8px 12px;background:#fff;border-top:1px solid var(--border);display:flex;align-items:center;gap:8px;flex-shrink:0">
+            <input placeholder="Reply…" style="flex:1;height:34px;border:1px solid var(--border);border-radius:999px;padding:0 12px;font-size:11px;background:var(--bg-primary);outline:none">
+            <div style="width:32px;height:32px;border-radius:999px;background:var(--primary);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:900">↑</div>
+          </div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id">J05</span><span class="sc-name">Post Detail &amp; Thread (SCR-042)</span></div>
+      <div class="meta-box">
+        <b>Data:</b> <code>GET /community/posts/:id</code> + <code>GET /community/posts/:id/comments</code>.<br>
+        <b>Applause:</b> <code>POST /community/posts/:id/applaud</code>; toggle re-call to un-applaud if endpoint supports it.<br>
+        <b>Report:</b> DLG-95 opens only if a report API accepts <code>target_type: "community_post"</code> — otherwise button is hidden with a gap note in settings.
+      </div>
+    </div>
+
+    <!-- J06 Create Post -->
+    <div class="sc-item">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="screen">
+          <div class="statusbar"><span>9:41</span><span>●●● ▮</span></div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 16px;border-bottom:1px solid var(--divider)">
+            <span style="font-size:12px;color:var(--error);font-weight:700">Cancel</span>
+            <span style="font-size:13px;font-weight:800">New Post</span>
+            <div class="btn btn-primary btn-xs">Publish</div>
+          </div>
+          <div class="grow pad" style="padding-top:11px">
+            <!-- hub target -->
+            <div style="display:flex;align-items:center;justify-content:space-between;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:6px 11px;margin-bottom:10px">
+              <div style="display:flex;align-items:center;gap:6px"><span style="font-size:14px">🇮🇳</span><span style="font-size:11px;font-weight:800">Publishing to: Noida Hub</span></div>
+              <span style="font-size:9.5px;color:var(--text-muted)">Change ▼</span>
+            </div>
+            <!-- type chips -->
+            <div class="lbl" style="margin-bottom:5px">Post Type</div>
+            <div style="display:flex;gap:5px;margin-bottom:11px;overflow-x:auto;scrollbar-width:none">
+              <span class="chip on" style="font-size:10px;padding:3px 9px">💬 Discussion</span>
+              <span class="chip" style="font-size:10px;padding:3px 9px">💼 Opportunity</span>
+              <span class="chip" style="font-size:10px;padding:3px 9px">🎉 Event</span>
+              <span class="chip" style="font-size:10px;padding:3px 9px">👋 Intro</span>
+            </div>
+            <!-- title -->
+            <div class="lbl" style="margin-bottom:4px;display:block">Title *</div>
+            <div style="background:var(--surface);border:1.5px solid #14110F;border-radius:14px;height:38px;padding:0 11px;display:flex;align-items:center;font-size:12px;font-weight:600;margin-bottom:9px">Best camera rental deals in Noida?</div>
+            <!-- body -->
+            <div class="lbl" style="margin-bottom:4px;display:block">Content &amp; Context *</div>
+            <div style="background:var(--surface);border:1.5px solid var(--border);border-radius:14px;padding:9px 11px;font-size:11px;line-height:1.4;min-height:72px;color:var(--text-secondary);margin-bottom:9px">Looking for RED or ARRI rentals with indie-creator pricing near Sector 18 or Sector 62…</div>
+            <!-- tags -->
+            <div class="lbl" style="margin-bottom:4px;display:block">Tags</div>
+            <div style="display:flex;gap:5px;margin-bottom:10px;flex-wrap:wrap">
+              <span class="chip on" style="font-size:9.5px;padding:3px 8px">#camera-rental</span>
+              <span class="chip on" style="font-size:9.5px;padding:3px 8px">#noida</span>
+              <span class="chip" style="font-size:9.5px;padding:3px 8px">+ Add</span>
+            </div>
+            <!-- media gap note -->
+            <div class="gap-box">
+              <b>Photo/video upload not available</b> — community post schema does not include media attachments. Post text and linked assignments/events only.
+            </div>
+          </div>
+          <div style="padding:9px 16px 14px;background:#fff;border-top:1px solid var(--border);flex-shrink:0;font-size:9.5px;color:var(--text-muted);display:flex;justify-content:space-between">
+            <span>Community Rules · SOW §23</span><span style="font-weight:700;color:var(--text-primary)">Review →</span>
+          </div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id">J06</span><span class="sc-name">Create Post Composer (SCR-043)</span></div>
+      <div class="meta-box">
+        <b>Fields sent:</b> <code>title</code>, <code>body</code>, <code>type</code> (enum from contract), <code>city</code> (user's actual city — never hardcoded "mumbai"), <code>tags[]</code>, optional <code>linkedAssignmentId</code> / <code>linkedEventId</code>.<br>
+        <b>Media:</b> Amber gap box shown — no photo/video upload until backend schema supports it.<br>
+        <b>Double-submit guard:</b> Publish button disabled while request is in-flight. DLG-68 shown on Cancel if body or title is non-empty.
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ============ 03 OPPORTUNITIES & EVENTS ============ -->
+<div class="sec">
+  <div class="sec-head"><span class="sec-n">03</span><h2 class="sec-t">Opportunities, Events &amp; Hub Management</h2><span class="sec-note">J02 · J03 · J07 · J08 · J09</span></div>
+  <div class="screens">
+
+    <!-- J02 Opportunities -->
+    <div class="sc-item">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="screen">
+          <div class="statusbar"><span>9:41</span><span>●●● ▮</span></div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 16px;border-bottom:1px solid var(--divider)">
+            <div><div style="font-size:14px;font-weight:900">City Calls &amp; Gigs</div><div style="font-size:9px;color:var(--text-muted)">🇮🇳 Noida Hub · 11 Active</div></div>
+            <div class="btn btn-dark btn-xs">+ Post</div>
+          </div>
+          <div class="feed-filter-bar">
+            <span class="chip on">All Calls</span>
+            <span class="chip">Fixed</span>
+            <span class="chip">Day Rate</span>
+          </div>
+          <div class="grow pad" style="padding-top:4px">
+            <div class="post-box">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:5px">
+                <div style="display:flex;align-items:center;gap:5px"><span class="tagpill" style="background:var(--c-mint);color:#1B5E20;font-size:9.5px;font-weight:800">₹35,000 Fixed</span><span class="tagpill tag-cr" style="font-size:8px">ESCROW ✓</span></div>
+                <span style="font-size:9px;color:var(--text-muted)">Closes 3d</span>
+              </div>
+              <div style="font-size:12px;font-weight:800;line-height:1.3;margin-bottom:3px">Brand Photographer — Myntra Autumn Lookbook</div>
+              <div style="font-size:10.5px;color:var(--text-secondary);line-height:1.4;margin-bottom:5px">Studio and outdoor product stills for Myntra's autumn-winter campaign. 2-day shoot in Delhi.</div>
+              <div style="display:flex;gap:4px;margin-bottom:7px"><span class="tagpill tag-gray" style="font-size:8.5px">#fashion</span><span class="tagpill tag-gray" style="font-size:8.5px">#product</span><span class="tagpill tag-gray" style="font-size:8.5px">#Delhi</span></div>
+              <div style="display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--divider);padding-top:5px">
+                <div style="display:flex;align-items:center;gap:5px"><div class="user-avatar" style="width:18px;height:18px;font-size:7px;background:var(--primary)">M</div><span style="font-size:9px;color:var(--text-secondary)">@myntra_creative ✓</span></div>
+                <div class="btn btn-dark btn-xs" style="font-size:9px">Apply with Profile</div>
+              </div>
+            </div>
+            <div class="post-box">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:5px">
+                <span class="tagpill" style="background:var(--c-sky);color:#185A9D;font-size:9.5px;font-weight:800">₹8,000 / Day</span>
+                <span style="font-size:9px;color:var(--text-muted)">Closes 2d</span>
+              </div>
+              <div style="font-size:12px;font-weight:800;line-height:1.3;margin-bottom:3px">Video Editor — OTT Promo Cuts (3 Days)</div>
+              <div style="font-size:10.5px;color:var(--text-secondary);line-height:1.4;margin-bottom:5px">Colour grading and motion title work for a Disney+ Hotstar promo. Premiere Pro session shared.</div>
+              <div style="display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--divider);padding-top:5px">
+                <span style="font-size:9px;color:var(--text-muted)">@hotstar_studio</span>
+                <div class="btn btn-dark btn-xs" style="font-size:9px">Apply</div>
+              </div>
+            </div>
+          </div>
+          <div class="bottomnav">
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></div>
+            <div class="nav-fab">+</div>
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></div>
+            <div class="nav-item on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v1"/></svg><span class="nav-dot"></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id">J02</span><span class="sc-name">Opportunities &amp; Local Calls (SCR-039)</span></div>
+      <div class="meta-box">
+        <b>India context:</b> ₹ budgets throughout. Brands shown as verified with platform ✓ badge.<br>
+        <b>Apply:</b> If post carries <code>linkedAssignmentId</code>, tapping opens the existing assignment detail/apply flow — no duplicate applications logic.
+      </div>
+    </div>
+
+    <!-- J03 Events -->
+    <div class="sc-item">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="screen">
+          <div class="statusbar"><span>9:41</span><span>●●● ▮</span></div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 16px;border-bottom:1px solid var(--divider)">
+            <div><div style="font-size:14px;font-weight:900">City Events</div><div style="font-size:9px;color:var(--text-muted)">🇮🇳 Noida Hub · 4 Upcoming</div></div>
+            <div class="btn btn-dark btn-xs">+ Host</div>
+          </div>
+          <div class="feed-filter-bar"><span class="chip on">All</span><span class="chip">Meetups</span><span class="chip">Workshops</span></div>
+          <div class="grow pad" style="padding-top:4px">
+            <div class="post-box" style="border-color:var(--primary);background:#FFFDF7">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
+                <span class="tagpill" style="background:var(--primary);color:#14110F;font-size:9px;font-weight:800">OFFICIAL MEETUP</span>
+                <span style="font-size:9px;color:#8A6700;font-weight:700">Sat, Dec 20 · 5 PM IST</span>
+              </div>
+              <div style="font-size:13px;font-weight:900;line-height:1.3;margin-bottom:3px">CreatorConnect Noida Winter Mixer</div>
+              <div style="font-size:10px;color:var(--text-secondary);margin-bottom:7px">📍 Sector 18, Noida (venue TBC)</div>
+              <div style="font-size:10.5px;color:var(--text-secondary);line-height:1.4;margin-bottom:7px">Photography, editing, and direction community get-together. Portfolio tables and networking over chai.</div>
+              <div style="display:flex;align-items:center;justify-content:space-between;border-top:1px solid rgba(255,214,74,.4);padding-top:5px">
+                <span style="font-size:9px;font-weight:700;color:var(--text-secondary)">67 Attending</span>
+                <div class="btn btn-primary btn-xs" style="font-size:9.5px">RSVP (Going ✓)</div>
+              </div>
+            </div>
+            <div class="post-box">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
+                <span class="tagpill tag-po" style="font-size:9px">WORKSHOP</span>
+                <span style="font-size:9px;color:var(--text-muted)">Sun, Jan 11 · 2 PM IST</span>
+              </div>
+              <div style="font-size:12px;font-weight:800;line-height:1.3;margin-bottom:3px">Reels Lighting &amp; Colour Grading Masterclass</div>
+              <div style="font-size:10px;color:var(--text-secondary);margin-bottom:5px">📍 Studio White, Sector 63</div>
+              <div style="font-size:10.5px;color:var(--text-secondary);line-height:1.4;margin-bottom:7px">Free for verified creators. Hands-on Sony FX3 and DaVinci colour session. 20 spots only.</div>
+              <div style="display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--divider);padding-top:5px">
+                <span style="font-size:9px;color:var(--text-secondary)">14 of 20 spots left</span>
+                <div class="btn btn-outline btn-xs" style="font-size:9.5px">RSVP Now</div>
+              </div>
+            </div>
+          </div>
+          <div class="bottomnav">
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></div>
+            <div class="nav-fab">+</div>
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></div>
+            <div class="nav-item on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v1"/></svg><span class="nav-dot"></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id">J03</span><span class="sc-name">City Events &amp; Meetups (SCR-040)</span></div>
+      <div class="meta-box">
+        <b>RSVP:</b> <code>POST /community/events/:id/rsvp</code>. State refreshed from server on success; not stored client-only.<br>
+        <b>Capacity:</b> Full/sold-out state shown when <code>attendee_count &gt;= capacity_limit</code> from API; "RSVP Now" disabled and shows "Full" label.
+      </div>
+    </div>
+
+    <!-- J08 Hubs -->
+    <div class="sc-item">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="screen">
+          <div class="statusbar"><span>9:41</span><span>●●● ▮</span></div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 16px;border-bottom:1px solid var(--divider)">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#14110F" stroke-width="2.2"><path d="m15 18-6-6 6-6"/></svg>
+            <span style="font-size:13px;font-weight:900">My City Hubs</span>
+            <span style="font-size:11px;color:var(--text-muted)">Help</span>
+          </div>
+          <div class="grow pad" style="padding-top:12px">
+            <!-- quota card -->
+            <div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:11px;margin-bottom:14px">
+              <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:800;margin-bottom:5px"><span>Hub Follow Quota</span><span style="color:#8A6700">2 of 5</span></div>
+              <div style="width:100%;height:5px;background:var(--bg-secondary);border-radius:999px;overflow:hidden;margin-bottom:4px"><div style="width:40%;height:100%;background:var(--primary)"></div></div>
+              <div style="font-size:9.5px;color:var(--text-muted)">Follow up to 5 city hubs. 3 slots available (SOW §3).</div>
+            </div>
+            <!-- gap notice -->
+            <div class="gap-box" style="margin-bottom:12px"><b>Hub discovery not available</b> — backend returns city-string follows only, not a discoverable managed-hub list. Hub picker uses followed cities; a full hub search API is a backend gap.</div>
+            <!-- home hub -->
+            <div class="lbl" style="margin-bottom:6px;display:block">Primary Hub (Locked)</div>
+            <div class="post-box" style="border-color:var(--primary);background:#FFFDF5;margin-bottom:12px">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:3px">
+                <div style="display:flex;align-items:center;gap:6px"><span style="font-size:16px">🇮🇳</span><div><div style="font-size:12px;font-weight:900">Noida Hub</div><div style="font-size:9px;color:var(--text-muted)">Home 🔒 · Default Feed</div></div></div>
+                <span class="tagpill" style="background:var(--primary);color:#14110F;font-size:8.5px">PRIMARY</span>
+              </div>
+              <div style="font-size:9.5px;color:var(--text-secondary);border-top:1px solid rgba(255,214,74,.4);padding-top:4px;margin-top:5px">Relocation unlocked after 30-day residency (Jan 2027).</div>
+            </div>
+            <!-- followed hubs -->
+            <div class="lbl" style="margin-bottom:6px;display:block">Following (1 of 4 extra)</div>
+            <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:9px 12px;display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+              <div style="display:flex;align-items:center;gap:7px"><span style="font-size:16px">🇮🇳</span><div><div style="font-size:11.5px;font-weight:800">Mumbai Hub</div><div style="font-size:9px;color:var(--text-muted)">4,890 members</div></div></div>
+              <div class="btn btn-outline btn-xs" style="font-size:9.5px">Following ✓</div>
+            </div>
+            <div style="border:1.5px dashed var(--border);border-radius:12px;padding:9px;text-align:center;background:var(--bg-secondary)">
+              <span style="font-size:11px;font-weight:800">+ Follow Another City</span>
+              <div style="font-size:9px;color:var(--text-muted)">Delhi · Bengaluru · Hyderabad · …</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id">J08</span><span class="sc-name">Hubs &amp; Following Management (SCR-045)</span></div>
+      <div class="meta-box">
+        <b>Data:</b> <code>GET /community/hubs/following</code>; follow/unfollow via <code>POST /community/hubs/follow</code> and <code>/unfollow</code> with city string.<br>
+        <b>Hub discovery gap</b> amber notice: list of discoverable cities is not an authoritative backend resource — user types a city name or picks from a curated static list (not persisted as an admin-managed community until that API is built).
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ============ 04 DIALOGS ============ -->
+<div class="sec">
+  <div class="sec-head"><span class="sec-n">04</span><h2 class="sec-t">Dialogs &amp; Action Sheets</h2><span class="sec-note">DLG-56 · DLG-71 · DLG-72 · DLG-75 · DLG-95 · DLG-J01 · DLG-J02</span></div>
+  <div class="dgrid">
+
+    <!-- DLG-56 -->
+    <div class="sc-item">
+      <div class="dlgcard">
+        <div class="notch"></div>
+        <div class="screen" style="opacity:.3;pointer-events:none">
+          <div class="statusbar"><span>9:41</span><span>●●● ▮</span></div>
+          <div style="padding:12px;display:flex;align-items:center;gap:8px"><div class="user-avatar" style="background:var(--c-pink)">AS</div><div><div style="font-size:11px;font-weight:800">Ananya Sharma</div><div style="font-size:9px;color:var(--text-muted)">Noida Hub · Photographer</div></div></div>
+        </div>
+        <div class="dc-dim"></div>
+        <div class="dc-sheet">
+          <div class="sh-h"></div>
+          <div style="display:flex;align-items:center;gap:6px;margin-bottom:5px"><span style="font-size:16px">👋</span><span style="font-size:14px;font-weight:800">Say Hi to Ananya</span></div>
+          <p style="font-size:11px;color:var(--text-secondary);margin-bottom:8px;line-height:1.4">Introduce yourself. 1-on-1 chat unlocks once Ananya accepts your message request.</p>
+          <div style="background:var(--bg-primary);border:1.5px solid var(--border);border-radius:12px;padding:9px 11px;font-size:11px;color:var(--text-secondary);min-height:56px;margin-bottom:10px;line-height:1.4">Hey Ananya! Saw your editorial work at Noida Hub — would love to sync up for a collab shoot.</div>
+          <div style="display:flex;gap:7px">
+            <div class="btn btn-outline btn-xs" style="flex:1">Cancel</div>
+            <div class="btn btn-primary btn-xs" style="flex:1.5">Send Message Request</div>
+          </div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id">DLG-56</span><span class="sc-name">Say Hi / Message Request</span></div>
+      <div class="meta-box"><b>Trigger:</b> "Say Hi" on collab card, Radar detail card, or Member Directory.<br><b>API:</b> First-contact message-request endpoint — <i>not</i> a collaboration-request system. Rate-limited by backend (15 intro notes/day per user).</div>
+    </div>
+
+    <!-- DLG-71 Hub Limit -->
+    <div class="sc-item">
+      <div class="dlgcard">
+        <div class="notch"></div>
+        <div class="screen" style="opacity:.3;pointer-events:none"><div class="statusbar"><span>9:41</span><span>●●● ▮</span></div></div>
+        <div class="dc-dim"></div>
+        <div class="dc-sheet">
+          <div class="sh-h"></div>
+          <div style="font-size:14px;font-weight:800;margin-bottom:4px">Hub Follow Limit (5/5)</div>
+          <p style="font-size:11px;color:var(--text-secondary);margin-bottom:9px;line-height:1.4">You follow 5 city hubs (SOW §3 max). Unfollow one to join Delhi Hub.</p>
+          <div style="display:flex;flex-direction:column;gap:5px;margin-bottom:11px">
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 10px;background:var(--bg-secondary);border-radius:10px;border:1px solid var(--border)"><span style="font-size:10.5px;font-weight:700">🇮🇳 Mumbai Hub</span><div class="btn btn-outline btn-xs" style="font-size:9px">Unfollow</div></div>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 10px;background:var(--bg-secondary);border-radius:10px;border:1px solid var(--border)"><span style="font-size:10.5px;font-weight:700">🇮🇳 Bengaluru Hub</span><div class="btn btn-outline btn-xs" style="font-size:9px">Unfollow</div></div>
+          </div>
+          <div class="btn btn-outline btn-xs btn-full">Manage Hubs</div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id">DLG-71</span><span class="sc-name">Hub Follow Limit Reached</span></div>
+      <div class="meta-box"><b>Trigger:</b> User attempts to follow a 6th hub. Shows current followed hubs with Unfollow action. Each Unfollow calls <code>POST /community/hubs/unfollow</code>.</div>
+    </div>
+
+    <!-- DLG-72 RSVP -->
+    <div class="sc-item">
+      <div class="dlgcard">
+        <div class="notch"></div>
+        <div class="screen" style="opacity:.3;pointer-events:none"><div class="statusbar"><span>9:41</span><span>●●● ▮</span></div></div>
+        <div class="dc-dim"></div>
+        <div class="dc-sheet">
+          <div class="sh-h"></div>
+          <div style="font-size:14px;font-weight:800;margin-bottom:2px">RSVP — Noida Winter Mixer</div>
+          <p style="font-size:10px;color:var(--text-muted);margin-bottom:9px">Sector 18 · Sat, Dec 20 · 5 PM IST</p>
+          <div class="lbl" style="margin-bottom:4px;display:block">Guest Count</div>
+          <div style="display:flex;gap:5px;margin-bottom:9px">
+            <div class="chip" style="flex:1;justify-content:center;font-size:10px">Just Me</div>
+            <div class="chip on" style="flex:1;justify-content:center;font-size:10px">+1 Guest ✓</div>
+            <div class="chip" style="flex:1;justify-content:center;font-size:10px">+2 Guests</div>
+          </div>
+          <div class="lbl" style="margin-bottom:4px;display:block">Dietary / Accessibility (Optional)</div>
+          <div style="background:var(--bg-primary);border:1px solid var(--border);border-radius:10px;height:30px;padding:0 9px;display:flex;align-items:center;font-size:10.5px;color:var(--text-muted);margin-bottom:11px">e.g. Vegetarian, wheelchair access…</div>
+          <div style="display:flex;gap:7px">
+            <div class="btn btn-outline btn-xs" style="flex:1;color:var(--error);border-color:var(--error)">Cancel RSVP</div>
+            <div class="btn btn-primary btn-xs" style="flex:1.5">Confirm Attendance</div>
+          </div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id">DLG-72</span><span class="sc-name">Event RSVP &amp; Guest Selection</span></div>
+      <div class="meta-box"><b>API:</b> <code>POST /community/events/:id/rsvp</code> with <code>guest_count</code>. RSVP state refreshed from server response — not stored locally. Cancel RSVP sets status to <code>CANCELLED</code>.</div>
+    </div>
+
+    <!-- DLG-75 Guidelines -->
+    <div class="sc-item">
+      <div class="dlgcard">
+        <div class="notch"></div>
+        <div class="screen" style="opacity:.3;pointer-events:none"><div class="statusbar"><span>9:41</span><span>●●● ▮</span></div></div>
+        <div class="dc-dim"></div>
+        <div class="dc-sheet">
+          <div class="sh-h"></div>
+          <div style="font-size:14px;font-weight:800;margin-bottom:4px">Welcome to Noida Hub! 🇮🇳</div>
+          <p style="font-size:11px;color:var(--text-secondary);margin-bottom:8px;line-height:1.4">Review community standards before posting:</p>
+          <div style="display:flex;flex-direction:column;gap:5px;margin-bottom:11px;font-size:10.5px">
+            <div style="background:var(--bg-secondary);border:1px solid var(--border);border-radius:8px;padding:6px 8px"><b>1. Fair Pay:</b> All gig posts must specify clear ₹ compensation and escrow terms.</div>
+            <div style="background:var(--bg-secondary);border:1px solid var(--border);border-radius:8px;padding:6px 8px"><b>2. No Spam:</b> Automated bot pitches and mass DM solicitations lead to immediate removal.</div>
+            <div style="background:var(--bg-secondary);border:1px solid var(--border);border-radius:8px;padding:6px 8px"><b>3. Be Respectful:</b> Inclusive, professional environment for creators at all stages.</div>
+          </div>
+          <div class="gap-box" style="margin-bottom:10px"><b>Rules acceptance:</b> No server endpoint confirmed to persist acknowledgement. Agreement gated client-side only until a <code>rules_accepted_at</code> field is added to the user profile.</div>
+          <div class="btn btn-primary btn-xs btn-full">I Agree &amp; Continue</div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id">DLG-75</span><span class="sc-name">Community Guidelines Onboarding</span></div>
+      <div class="meta-box"><b>Shown:</b> On first post attempt per hub session. <b>Gap amber note</b> clarifies that acceptance is not persisted server-side until a backend field is added.</div>
+    </div>
+
+    <!-- DLG-95 Report -->
+    <div class="sc-item">
+      <div class="dlgcard">
+        <div class="notch"></div>
+        <div class="screen" style="opacity:.3;pointer-events:none"><div class="statusbar"><span>9:41</span><span>●●● ▮</span></div></div>
+        <div class="dc-dim"></div>
+        <div class="dc-sheet">
+          <div class="sh-h"></div>
+          <div style="font-size:14px;font-weight:800;margin-bottom:4px">Report Post</div>
+          <p style="font-size:10.5px;color:var(--text-secondary);margin-bottom:8px;line-height:1.4">Help keep Noida Hub authentic. Select reason:</p>
+          <div style="display:flex;flex-direction:column;gap:4px;margin-bottom:11px">
+            <div style="display:flex;align-items:center;gap:6px;padding:6px 8px;background:#FFF9E6;border:1px solid var(--primary);border-radius:7px;font-size:10.5px;font-weight:700"><span>●</span> Spam / Bot Activity</div>
+            <div style="display:flex;align-items:center;gap:6px;padding:6px 8px;background:var(--surface);border:1px solid var(--border);border-radius:7px;font-size:10.5px"><span>○</span> Harassment / Defamation</div>
+            <div style="display:flex;align-items:center;gap:6px;padding:6px 8px;background:var(--surface);border:1px solid var(--border);border-radius:7px;font-size:10.5px"><span>○</span> Unpaid Speculative Work</div>
+            <div style="display:flex;align-items:center;gap:6px;padding:6px 8px;background:var(--surface);border:1px solid var(--border);border-radius:7px;font-size:10.5px"><span>○</span> Misleading / False Information</div>
+          </div>
+          <div style="display:flex;gap:7px">
+            <div class="btn btn-outline btn-xs" style="flex:1">Cancel</div>
+            <div class="btn btn-err btn-xs" style="flex:1.5">Submit Report</div>
+          </div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id">DLG-95</span><span class="sc-name">Safety &amp; Content Report</span></div>
+      <div class="meta-box"><b>Shown only if</b> a report API accepts <code>target_type: "community_post"</code>. Report button is hidden with a note if no eligible endpoint is found during contract audit.</div>
+    </div>
+
+    <!-- DLG-J01 Location Primer -->
+    <div class="sc-item">
+      <div class="dlgcard">
+        <div class="notch"></div>
+        <div class="screen" style="opacity:.3;pointer-events:none"><div class="statusbar"><span>9:41</span><span>●●● ▮</span></div></div>
+        <div class="dc-dim"></div>
+        <div class="dc-center">
+          <div style="font-size:32px;margin-bottom:8px">📍</div>
+          <div style="font-size:15px;font-weight:800;margin-bottom:5px">Enable Location for Radar?</div>
+          <p style="font-size:11px;color:var(--text-secondary);line-height:1.4;margin-bottom:5px">Radar shows nearby creators in your city. We use approximate location only — your exact coordinates are never shared with other users.</p>
+          <div style="background:var(--bg-secondary);border-radius:10px;padding:7px 10px;font-size:10px;color:var(--text-muted);text-align:left;margin-bottom:12px">
+            • Foreground only — no background tracking<br>
+            • Approximate precision preferred<br>
+            • Only city-level shown to other users
+          </div>
+          <div class="btn btn-primary btn-xs btn-full" style="margin-bottom:6px">Allow While Using App</div>
+          <div class="btn btn-outline btn-xs btn-full" style="margin-bottom:6px">Use City Only (No GPS)</div>
+          <div class="btn btn-ghost btn-xs btn-full" style="color:var(--text-muted)">Not Now</div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id">DLG-J01</span><span class="sc-name">Location Permission Primer</span></div>
+      <div class="meta-box"><b>Shown before</b> Radar first opens. Foreground-only, opt-in. "Use City Only" degrades gracefully to city-scoped discovery feed. "Not Now" shows Radar with city text and disables ring placement.</div>
+    </div>
+
+    <!-- DLG-J02 GPS Gap -->
+    <div class="sc-item">
+      <div class="dlgcard">
+        <div class="notch"></div>
+        <div class="screen" style="opacity:.3;pointer-events:none"><div class="statusbar"><span>9:41</span><span>●●● ▮</span></div></div>
+        <div class="dc-dim"></div>
+        <div class="dc-center">
+          <div style="font-size:28px;margin-bottom:8px">🛰️</div>
+          <div style="font-size:15px;font-weight:800;margin-bottom:5px">Radar — City Mode</div>
+          <p style="font-size:11px;color:var(--text-secondary);line-height:1.4;margin-bottom:12px">Exact distance radar requires a backend <code>distanceKm</code> field (not yet available). Showing creators in <b>Noida</b> city area instead — ring positions are illustrative only.</p>
+          <div class="btn btn-dark btn-xs btn-full" style="margin-bottom:6px">Continue with City Radar</div>
+          <div class="btn btn-ghost btn-xs btn-full" style="color:var(--text-muted)">Switch to Collabs List</div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id">DLG-J02</span><span class="sc-name">Radar — GPS Gap Notice</span></div>
+      <div class="meta-box"><b>Shown when:</b> Location granted but backend doesn't return <code>distanceKm</code>. Gives user the choice to continue with city-scoped radar or fall back to list view. Never fabricates distances.</div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ============ 05 MODERATOR TOOLS ============ -->
+<div class="sec">
+  <div class="sec-head"><span class="sec-n">05</span><h2 class="sec-t">Moderator Tools (Admin-Only / Planned v2.4)</h2><span class="sec-note">J10 · restricted to HUB_CURATOR and SUPER_ADMIN roles</span></div>
+  <div class="screens">
+    <div class="sc-item">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="screen">
+          <div class="statusbar"><span>9:41</span><span>●●● ▮</span></div>
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 16px;border-bottom:1px solid var(--divider)">
+            <div><div style="font-size:14px;font-weight:900">Moderator Queue</div><div style="font-size:9px;color:var(--text-muted)">🇮🇳 Noida Hub Audit</div></div>
+            <span class="tagpill" style="background:#14110F;color:#fff;font-size:8.5px">ADMIN ONLY</span>
+          </div>
+          <div style="display:flex;gap:5px;padding:8px 16px">
+            <div style="flex:1;background:var(--error-bg);border:1px solid rgba(216,72,60,.3);border-radius:10px;padding:5px;text-align:center"><div style="font-size:14px;font-weight:900;color:var(--error)">3</div><div style="font-size:8.5px;color:var(--error);font-weight:700">Flagged</div></div>
+            <div style="flex:1;background:var(--warning-bg);border:1px solid rgba(201,138,22,.3);border-radius:10px;padding:5px;text-align:center"><div style="font-size:14px;font-weight:900;color:var(--warning)">1</div><div style="font-size:8.5px;color:var(--warning);font-weight:700">Pending</div></div>
+            <div style="flex:1;background:var(--success-bg);border:1px solid rgba(46,158,107,.3);border-radius:10px;padding:5px;text-align:center"><div style="font-size:14px;font-weight:900;color:var(--success)">18</div><div style="font-size:8.5px;color:var(--success);font-weight:700">Resolved</div></div>
+          </div>
+          <div class="grow pad" style="padding-top:4px">
+            <div class="post-box" style="border-left:3px solid var(--error)">
+              <div style="display:flex;justify-content:space-between;margin-bottom:3px"><span class="tagpill" style="background:var(--error-bg);color:var(--error);font-size:8px;font-weight:800">3 SPAM REPORTS</span><span style="font-size:9px;color:var(--text-muted)">15m ago</span></div>
+              <div style="font-size:11px;font-weight:800;margin-bottom:2px">@crypto_scheme_in</div>
+              <div style="font-size:10px;color:var(--text-secondary);line-height:1.35;margin-bottom:7px">"Earn ₹50,000 weekly with our automated trading bot..."</div>
+              <div style="display:flex;gap:5px"><div class="btn btn-err btn-xs" style="flex:1;font-size:9px">Hide Post</div><div class="btn btn-outline btn-xs" style="flex:1;font-size:9px">Warn User</div><div class="btn btn-ghost btn-xs" style="font-size:9px">Dismiss</div></div>
+            </div>
+          </div>
+          <div style="padding:7px 16px;background:var(--surface);border-top:1px solid var(--border);font-size:9.5px;color:var(--text-muted);display:flex;justify-content:space-between"><span>SOW §23 Governance</span><span style="font-weight:700">Audit Log →</span></div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id">J10</span><span class="sc-name">Moderator Tools &amp; Queue (SCR-047)</span></div>
+      <div class="meta-box"><b>Access:</b> RBAC roles <code>HUB_CURATOR</code>, <code>CITY_MODERATOR</code>, <code>SUPER_ADMIN</code> only. Invisible in navigation for all other roles.<br><b>Action:</b> <code>PATCH /admin/community/posts/:id/moderate</code> with <code>action</code> (HIDE/UNHIDE/DELETE) and <code>reason</code>. Queue only shown if <code>GET /admin/community/queue</code> endpoint exists; otherwise shows "Queue API not yet available" state.</div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 06 BACKEND CONTRACT & GAP TABLE ============ -->
+<div class="sec">
+  <div class="sec-head"><span class="sec-n">06</span><h2 class="sec-t">Backend Contract Mapping &amp; Gap Register</h2></div>
+  <div class="note" style="margin-bottom:24px"><b>Implementation instruction:</b> Verify every endpoint against its current TypeBox schema before wiring any UI action. Gaps marked below require a backend contract to be built before the corresponding UI action can be enabled — do not simulate success for these.</div>
+  <div style="overflow-x:auto">
+  <table class="mapping-table">
+    <thead>
+      <tr><th>Screen / Action</th><th>Endpoint</th><th>Key Fields</th><th>Status</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><b>J01</b> Community feed</td><td><code>GET /community/posts</code></td><td><code>city, type, cursor, limit</code></td><td>✅ Confirmed</td></tr>
+      <tr><td><b>J01</b> Create post</td><td><code>POST /community/posts</code></td><td><code>title, body, type, city, tags[], linkedAssignmentId, linkedEventId</code></td><td>✅ Confirmed — no media</td></tr>
+      <tr><td><b>J03</b> RSVP event</td><td><code>POST /community/events/:id/rsvp</code></td><td><code>guest_count</code></td><td>✅ Confirmed</td></tr>
+      <tr><td><b>J05</b> Applaud post</td><td><code>POST /community/posts/:id/applaud</code></td><td>—</td><td>✅ Confirmed</td></tr>
+      <tr><td><b>J08</b> Follow hub</td><td><code>POST /community/hubs/follow</code></td><td><code>city</code> (string)</td><td>✅ Confirmed — city string only</td></tr>
+      <tr><td><b>J10</b> Moderate post</td><td><code>PATCH /admin/community/posts/:id/moderate</code></td><td><code>action, reason</code></td><td>✅ Admin only</td></tr>
+      <tr><td><b>J11</b> Discover collabs</td><td><code>GET /discover</code></td><td><code>role, city, cursor</code></td><td>✅ Verify role enum values</td></tr>
+      <tr><td><b>DLG-56</b> Say Hi</td><td>First-contact message-request API</td><td>—</td><td>✅ Message request; not collab request</td></tr>
+      <tr><td><b>J12</b> Radar — exact distance</td><td><code>GET /discover</code></td><td><code>distanceKm</code></td><td>⚠️ <b>Gap</b> — field not confirmed; show city-level fallback</td></tr>
+      <tr><td><b>J04</b> Hub member list</td><td>—</td><td>—</td><td>⚠️ <b>Gap</b> — no hub-member API; show unavailable state</td></tr>
+      <tr><td><b>J08</b> Hub discovery list</td><td>—</td><td>—</td><td>⚠️ <b>Gap</b> — city-string follow only; no managed hub objects</td></tr>
+      <tr><td><b>J13</b> Collab request lifecycle</td><td>—</td><td>accept, decline, status</td><td>⚠️ <b>Gap</b> — message requests only; no accept/decline/expiry</td></tr>
+      <tr><td>Post media attachments</td><td>—</td><td>—</td><td>⚠️ <b>Gap</b> — schema has no media field; show amber notice in J06</td></tr>
+      <tr><td>Group / team chat</td><td>—</td><td>—</td><td>⚠️ <b>Gap</b> — no group chat API; never present 1:1 chat as group chat</td></tr>
+      <tr><td>"Looking for" collab field</td><td>—</td><td><code>looking_for</code></td><td>⚠️ <b>Gap</b> — not confirmed in discovery response; do not infer from role</td></tr>
+      <tr><td>DLG-75 rules acceptance</td><td>—</td><td><code>rules_accepted_at</code></td><td>⚠️ <b>Gap</b> — no persistence endpoint; client-only gate with amber notice</td></tr>
+      <tr><td>Community content report</td><td>Generic report API if exists</td><td><code>target_type: "community_post"</code></td><td>⚠️ Verify target type support before showing report button</td></tr>
+      <tr><td>Admin hub creation/editing</td><td>—</td><td>—</td><td>🚫 <b>Admin-only</b> — not available to ordinary users under any circumstance</td></tr>
+    </tbody>
+  </table>
+  </div>
+</div>
+
+</div>
+</body>
+</html>
