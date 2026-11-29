@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CreatorConnect — Module O: Notifications UI/UX Design System</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   CREATORCONNECT — DESIGN TOKENS
+   From approved Onboarding & Auth UI reference
+   ============================================================ */
+:root{
+  color-scheme:light;
+  --bg-primary:#FAF6EF;
+  --bg-secondary:#F2ECE1;
+  --surface:#FFFFFF;
+  --primary:#FFD64A;
+  --primary-press:#F0C52F;
+  --secondary:#C9B6F7;
+  --accent:#FFB6C8;
+  --c-mint:#B6E09B;
+  --c-sky:#A6CCF7;
+  --c-peach:#FFC9A3;
+  --c-gold:#E6A100;
+  --text-primary:#14110F;
+  --text-secondary:#6F675E;
+  --text-muted:#A39A8F;
+  --text-on-primary:#14110F;
+  --border:#E7E0D5;
+  --divider:#EFE9DF;
+  --disabled:#D8D1C6;
+  --success:#2E9E6B;
+  --success-bg:#E6F4EC;
+  --warning:#C98A16;
+  --warning-bg:#FBF1DC;
+  --error:#D8483C;
+  --error-bg:#FBE9E7;
+  --sh-sm:0 1px 2px rgba(20,17,15,.05);
+  --sh-md:0 4px 16px rgba(20,17,15,.07);
+  --sh-lg:0 12px 32px rgba(20,17,15,.10);
+}
+
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;background:#EDE7DC;color:var(--text-primary);font-family:'Archivo',system-ui,-apple-system,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1240px;margin:0 auto;padding:40px 20px 80px}
+
+/* Doc chrome */
+.doc-head{margin-bottom:40px}
+.eyebrow{font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--text-muted);margin-bottom:10px}
+.doc-title{font-size:clamp(32px,5vw,50px);font-weight:800;letter-spacing:-.025em;line-height:1.02;margin:0 0 12px}
+.doc-title em{font-family:'Instrument Serif',Georgia,serif;font-style:italic;font-weight:400;letter-spacing:-.01em}
+.doc-sub{font-size:15px;color:var(--text-secondary);max-width:720px;line-height:1.55;margin:0}
+.sec{margin:64px 0 0}
+.sec-head{display:flex;align-items:baseline;gap:12px;border-bottom:2px solid var(--text-primary);padding-bottom:10px;margin-bottom:24px;flex-wrap:wrap}
+.sec-n{font-size:12px;font-weight:800;letter-spacing:.1em;color:var(--text-muted)}
+.sec-t{font-size:22px;font-weight:800;letter-spacing:-.01em;margin:0}
+.sec-note{font-size:13px;color:var(--text-secondary);margin-left:auto}
+
+/* Phone frame — matching Module D exactly */
+.screens{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:48px 28px}
+.sc-item{display:flex;flex-direction:column;gap:12px}
+.sc-cap{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.sc-id{font-size:10px;font-weight:800;letter-spacing:.1em;color:#fff;background:var(--text-primary);padding:3px 8px;border-radius:999px}
+.sc-name{font-size:14px;font-weight:800}
+.sc-desc{font-size:12px;color:var(--text-secondary);line-height:1.45}
+
+.phone{
+  width:100%;max-width:335px;aspect-ratio:375/812;margin:0 auto;
+  background:var(--bg-primary);border-radius:38px;
+  border:9px solid #14110F;overflow:hidden;position:relative;
+  box-shadow:var(--sh-lg);display:flex;flex-direction:column;
+}
+.screen{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;background:var(--bg-primary)}
+.notch{position:absolute;top:0;left:50%;transform:translateX(-50%);width:34%;height:22px;background:#14110F;border-radius:0 0 14px 14px;z-index:40;pointer-events:none}
+.statusbar{height:38px;flex-shrink:0;display:flex;align-items:flex-end;justify-content:space-between;padding:0 18px 4px;font-size:10px;font-weight:800;position:relative;z-index:30;background:var(--bg-primary)}
+.app-header{height:48px;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid var(--border);background:var(--bg-primary);position:relative;z-index:25}
+.app-header .title{font-size:14px;font-weight:800;letter-spacing:-.01em}
+.app-header .action{font-size:11.5px;font-weight:700;color:var(--text-secondary)}
+
+/* scrollable content area */
+.grow{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:0 0 0;position:relative;z-index:10}
+
+/* Bottom Nav — identical to Module D */
+.bottomnav{
+  height:54px;background:#FFFFFF;border-top:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-around;
+  padding:0 8px;flex-shrink:0;position:relative;z-index:10;
+}
+.nav-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--text-muted);cursor:pointer;position:relative}
+.nav-item.on{color:var(--text-primary)}
+.nav-dot{width:4px;height:4px;border-radius:999px;background:var(--text-primary);position:absolute;bottom:-6px}
+.nav-fab{width:38px;height:38px;border-radius:999px;background:var(--primary);border:2px solid #14110F;display:flex;align-items:center;justify-content:center;color:#14110F;font-weight:900;font-size:18px;margin-top:-14px;box-shadow:0 3px 8px rgba(0,0,0,0.12)}
+
+/* Shared component styles */
+.lbl{font-size:10px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--text-muted);margin-bottom:6px}
+.tagpill{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:10px;font-weight:800;letter-spacing:.02em;white-space:nowrap}
+.tag-gold{background:#FFF4D0;color:#7A5B00;border:1.5px solid #FFD64A}
+.tag-mint{background:var(--success-bg);color:var(--success);border:1.5px solid rgba(46,158,107,.25)}
+.tag-gray{background:var(--bg-secondary);color:var(--text-secondary);border:1.5px solid var(--border)}
+.tag-lav{background:#F3EFFF;color:#5B35B4;border:1.5px solid #D8C7FF}
+.tag-warn{background:var(--warning-bg);color:var(--warning);border:1.5px solid #F2D8A7}
+.tag-err{background:var(--error-bg);color:var(--error);border:1.5px solid rgba(216,72,60,.25)}
+
+.btn{display:flex;align-items:center;justify-content:center;gap:6px;border-radius:999px;font-family:inherit;font-weight:700;cursor:pointer;border:none;text-decoration:none}
+.btn-primary{background:var(--primary);color:var(--text-on-primary)}
+.btn-dark{background:var(--text-primary);color:#fff}
+.btn-outline{background:transparent;border:1.5px solid var(--text-primary);color:var(--text-primary)}
+.btn-ghost{background:transparent;color:var(--text-secondary)}
+.btn-sm{height:34px;font-size:11.5px;padding:0 14px}
+.btn-xs{height:26px;font-size:10.5px;padding:0 10px}
+
+/* Notification item rows */
+.notif-row{
+  display:flex;align-items:flex-start;gap:10px;
+  padding:12px 14px;border-bottom:1px solid var(--divider);
+  background:var(--surface);position:relative;
+}
+.notif-row.unread{background:#FFFDF6}
+.notif-row.unread::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--primary);border-radius:0 2px 2px 0}
+.notif-avatar{
+  width:36px;height:36px;border-radius:999px;flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:900;
+}
+.notif-content{flex:1;min-width:0}
+.notif-name{font-size:12px;font-weight:800;line-height:1.2;margin-bottom:2px}
+.notif-body{font-size:11px;line-height:1.4;color:var(--text-secondary)}
+.notif-time{font-size:9.5px;color:var(--text-muted);margin-top:3px;font-weight:600}
+.notif-icon{
+  width:32px;height:32px;border-radius:999px;flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;font-size:14px;
+}
+
+/* Section header inside screen */
+.inner-sec{font-size:10px;font-weight:900;letter-spacing:.10em;text-transform:uppercase;color:var(--text-muted);padding:10px 14px 4px;background:var(--bg-primary)}
+
+/* Preference Toggle Row */
+.pref-row{display:flex;align-items:center;justify-content:space-between;padding:11px 14px;border-bottom:1px solid var(--divider);background:var(--surface)}
+.pref-left{display:flex;align-items:center;gap:10px}
+.pref-icon{width:32px;height:32px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0}
+.pref-name{font-size:12.5px;font-weight:700}
+.pref-sub{font-size:10px;color:var(--text-muted);margin-top:1px}
+/* Toggle switch */
+.toggle{width:36px;height:20px;border-radius:999px;background:var(--text-primary);position:relative;flex-shrink:0}
+.toggle::after{content:'';position:absolute;top:3px;right:3px;width:14px;height:14px;border-radius:999px;background:#fff}
+.toggle.off{background:var(--disabled)}
+.toggle.off::after{right:auto;left:3px}
+
+/* Dialog card */
+.dlgcard{position:relative;width:100%;max-width:335px;aspect-ratio:375/812;margin:0 auto;border-radius:38px;overflow:hidden;background:var(--bg-primary);border:9px solid #14110F;box-shadow:var(--sh-lg);display:flex;flex-direction:column}
+.dc-dim{position:absolute;inset:0;background:rgba(20,17,15,.60);backdrop-filter:blur(2px);z-index:20}
+.dc-sheet{position:absolute;left:0;right:0;bottom:0;background:#FFFFFF;border-radius:32px 32px 0 0;padding:12px 18px 24px;z-index:30;box-shadow:0 -8px 24px rgba(20,17,15,.16);max-height:88%;overflow-y:auto}
+.dc-center{position:absolute;left:18px;right:18px;top:50%;transform:translateY(-50%);background:#FFFFFF;border-radius:28px;padding:22px 18px;z-index:30;box-shadow:var(--sh-lg);text-align:center;border:1.5px solid var(--border)}
+.sh-h{width:38px;height:4px;border-radius:999px;background:var(--disabled);margin:6px auto 14px}
+.dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:48px 28px}
+
+/* Data Table */
+.mapping-table{width:100%;border-collapse:collapse;background:var(--surface);border:1.5px solid var(--border);border-radius:22px;overflow:hidden;font-size:12.5px;box-shadow:var(--sh-sm)}
+.mapping-table th{background:var(--bg-secondary);padding:12px 14px;text-align:left;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;border-bottom:1.5px solid var(--border)}
+.mapping-table td{padding:11px 14px;border-bottom:1px solid var(--divider);color:var(--text-secondary);vertical-align:top}
+.mapping-table tr:last-child td{border-bottom:none}
+.mapping-table b{color:var(--text-primary)}
+.mapping-table code{font-family:'JetBrains Mono',monospace;font-size:10.5px;background:var(--bg-secondary);padding:1px 5px;border-radius:5px}
+
+.note{background:var(--surface);border:1.5px solid var(--border);border-left:5px solid var(--primary);border-radius:20px;padding:16px 20px;font-size:13.5px;line-height:1.6;color:var(--text-secondary);box-shadow:var(--sh-sm)}
+.note b{color:var(--text-primary)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<!-- DOC HEADER -->
+<div class="doc-head">
+  <div class="eyebrow">CreatorConnect · Codly360 · Module O</div>
+  <h1 class="doc-title">Notifications &amp; <em>Alert Preferences</em></h1>
+  <p class="doc-sub">Production-grade UI/UX specification for Module O: in-app notification centre, push alert management, per-channel preference controls, and system-state overlays. All screens adhere strictly to the <b>Onboarding &amp; Auth design system</b> — Archivo typography, warm cream surfaces, 28–32 px radii, and the Module D SVG bottom navigation.</p>
+</div>
+
+<!-- ============ 00 SCOPE ============ -->
+<div class="sec">
+  <div class="sec-head"><span class="sec-n">00</span><h2 class="sec-t">Scope &amp; Architecture</h2></div>
+  <div class="note">
+    <b>SOW §20 — Notifications (FCM + In-App).</b> Three delivery channels per Phase 5 Notification Pipeline Specification:<br>
+    • <b>In-App Realtime:</b> Stored in <code>notifications</code> table, pushed via Socket.IO <code>notification:created</code> event. Unread badge on bell icon — <code>SELECT COUNT(*) WHERE read_at IS NULL</code>.<br>
+    • <b>Push (FCM/APNs):</b> Privacy-safe external payloads — no message content, rates, or PII. BullMQ queue with 5-attempt exponential backoff (1 s → 16 s).<br>
+    • <b>Transactional Email:</b> AWS SES / SendGrid for account-critical events (escrow release, verification approved).<br><br>
+    <b>User Preference Enforcement:</b> Every notification type is independently toggleable per channel (In-App, Push, Email). Preferences persisted in <code>notification_preferences</code>; zero backend transactions block on FCM/APNs/SMTP calls.
+  </div>
+</div>
+
+<!-- ============ 01 NOTIFICATION ANATOMY ============ -->
+<div class="sec">
+  <div class="sec-head"><span class="sec-n">01</span><h2 class="sec-t">Notification Item Anatomy</h2><span class="sec-note">Components used across all screens</span></div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:20px">
+
+    <!-- Unread item -->
+    <div style="background:var(--surface);border:1.5px solid var(--border);border-radius:28px;overflow:hidden;box-shadow:var(--sh-sm)">
+      <div style="padding:14px 16px 8px;border-bottom:1px solid var(--divider)"><span class="lbl">Unread Notification Row</span></div>
+      <div class="notif-row unread">
+        <div class="notif-avatar" style="background:var(--primary)">AK</div>
+        <div class="notif-content">
+          <div class="notif-name">Arjun Kapoor accepted your application</div>
+          <div class="notif-body">Your proposal for <b>Zomato Diwali Reels</b> was accepted. Chat is now open.</div>
+          <div class="notif-time">2 min ago · In-App</div>
+        </div>
+        <div style="width:8px;height:8px;border-radius:999px;background:var(--primary);margin-top:4px;flex-shrink:0"></div>
+      </div>
+    </div>
+
+    <!-- Read item -->
+    <div style="background:var(--surface);border:1.5px solid var(--border);border-radius:28px;overflow:hidden;box-shadow:var(--sh-sm)">
+      <div style="padding:14px 16px 8px;border-bottom:1px solid var(--divider)"><span class="lbl">Read Notification Row</span></div>
+      <div class="notif-row">
+        <div class="notif-avatar" style="background:var(--c-mint)">₹</div>
+        <div class="notif-content">
+          <div class="notif-name">Escrow payment released</div>
+          <div class="notif-body">₹18,000 from <b>Studio Frame</b> has been released to your wallet.</div>
+          <div class="notif-time">Yesterday · Push &amp; Email</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- System row -->
+    <div style="background:var(--surface);border:1.5px solid var(--border);border-radius:28px;overflow:hidden;box-shadow:var(--sh-sm)">
+      <div style="padding:14px 16px 8px;border-bottom:1px solid var(--divider)"><span class="lbl">System / Alert Row</span></div>
+      <div class="notif-row unread">
+        <div class="notif-icon" style="background:var(--warning-bg)">🛡️</div>
+        <div class="notif-content">
+          <div class="notif-name" style="color:var(--warning)">Verification Required</div>
+          <div class="notif-body">Your account is pending identity verification. Upload documents to unlock posting.</div>
+          <div class="notif-time">3 hours ago · In-App</div>
+        </div>
+        <span class="tagpill tag-warn">Action</span>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ============ 02 NOTIFICATION SCREENS ============ -->
+<div class="sec">
+  <div class="sec-head"><span class="sec-n">02</span><h2 class="sec-t">Notification Screens (O01–O06)</h2><span class="sec-note">Auth UI Aesthetic · Module D Bottom Nav</span></div>
+  <div class="screens">
+
+    <!-- O01: Notification Centre (All) -->
+    <div class="sc-item">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="screen">
+          <div class="statusbar"><span>9:41</span><span>●●● ▮</span></div>
+          <div class="app-header">
+            <span class="title">Notifications</span>
+            <div style="display:flex;gap:10px;align-items:center">
+              <span style="font-size:11px;font-weight:700;color:var(--text-secondary)">Mark all read</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/></svg>
+            </div>
+          </div>
+          <div class="grow">
+            <!-- Filter tabs -->
+            <div style="display:flex;gap:6px;padding:10px 14px 8px;overflow-x:auto">
+              <span class="tagpill tag-gold" style="padding:5px 12px">All <b>7</b></span>
+              <span class="tagpill tag-gray" style="padding:5px 12px">Unread 3</span>
+              <span class="tagpill tag-gray" style="padding:5px 12px">Work</span>
+              <span class="tagpill tag-gray" style="padding:5px 12px">Payments</span>
+            </div>
+
+            <div class="inner-sec">Today</div>
+
+            <div class="notif-row unread">
+              <div class="notif-avatar" style="background:var(--primary)">AK</div>
+              <div class="notif-content">
+                <div class="notif-name">Application accepted!</div>
+                <div class="notif-body"><b>Arjun Kapoor</b> accepted your proposal for <b>Zomato Diwali Reels</b>.</div>
+                <div class="notif-time">2 min ago</div>
+              </div>
+              <div style="width:8px;height:8px;border-radius:999px;background:var(--primary);margin-top:5px;flex-shrink:0"></div>
+            </div>
+
+            <div class="notif-row unread">
+              <div class="notif-icon" style="background:var(--success-bg)">💬</div>
+              <div class="notif-content">
+                <div class="notif-name">New message from Devika Sen</div>
+                <div class="notif-body">You have a new message in your collaboration chat.</div>
+                <div class="notif-time">18 min ago</div>
+              </div>
+              <div style="width:8px;height:8px;border-radius:999px;background:var(--primary);margin-top:5px;flex-shrink:0"></div>
+            </div>
+
+            <div class="notif-row unread">
+              <div class="notif-icon" style="background:var(--warning-bg)">🛡️</div>
+              <div class="notif-content">
+                <div class="notif-name" style="color:var(--warning)">Verify your identity</div>
+                <div class="notif-body">Upload ID documents to unlock brief posting and higher message limits.</div>
+                <div class="notif-time">3 hrs ago</div>
+              </div>
+              <span class="tagpill tag-warn">Action</span>
+            </div>
+
+            <div class="inner-sec">Yesterday</div>
+
+            <div class="notif-row">
+              <div class="notif-avatar" style="background:var(--c-mint)">₹</div>
+              <div class="notif-content">
+                <div class="notif-name">Escrow released — ₹18,000</div>
+                <div class="notif-body"><b>Studio Frame</b> approved your deliverable. Payment on its way.</div>
+                <div class="notif-time">Nov 27 · 3:42 PM</div>
+              </div>
+            </div>
+
+            <div class="notif-row">
+              <div class="notif-avatar" style="background:var(--secondary)">NP</div>
+              <div class="notif-content">
+                <div class="notif-name">Nisha Pillai liked your portfolio</div>
+                <div class="notif-body">Your reel <b>"Holi Campaign 2026"</b> got a reaction.</div>
+                <div class="notif-time">Nov 27 · 11:14 AM</div>
+              </div>
+            </div>
+          </div>
+          <div class="bottomnav">
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></div>
+            <div class="nav-fab">+</div>
+            <div class="nav-item on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="nav-dot"></span></div>
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v1"/></svg></div>
+          </div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id">O01</span><span class="sc-name">Notification Centre (All)</span></div>
+      <p class="sc-desc">Master feed of all in-app notifications with filter tabs, unread indicator dots, section dividers, and bulk mark-read action.</p>
+    </div>
+
+    <!-- O02: Work Notifications Tab -->
+    <div class="sc-item">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="screen">
+          <div class="statusbar"><span>9:41</span><span>●●● ▮</span></div>
+          <div class="app-header">
+            <span class="title">Notifications</span>
+            <span class="action">Settings</span>
+          </div>
+          <div class="grow">
+            <div style="display:flex;gap:6px;padding:10px 14px 8px;overflow-x:auto">
+              <span class="tagpill tag-gray" style="padding:5px 12px">All 7</span>
+              <span class="tagpill tag-gold" style="padding:5px 12px">Work <b>4</b></span>
+              <span class="tagpill tag-gray" style="padding:5px 12px">Payments</span>
+              <span class="tagpill tag-gray" style="padding:5px 12px">Community</span>
+            </div>
+
+            <div class="inner-sec">Work Alerts</div>
+
+            <div class="notif-row unread">
+              <div class="notif-icon" style="background:#EEF4FF">📋</div>
+              <div class="notif-content">
+                <div class="notif-name">New brief matches your profile</div>
+                <div class="notif-body"><b>Swiggy Instamart</b> posted a Reels brief in Delhi · ₹22,000 budget.</div>
+                <div class="notif-time">Just now</div>
+              </div>
+              <div style="width:8px;height:8px;border-radius:999px;background:var(--primary);margin-top:5px;flex-shrink:0"></div>
+            </div>
+
+            <div class="notif-row unread">
+              <div class="notif-icon" style="background:var(--success-bg)">✅</div>
+              <div class="notif-content">
+                <div class="notif-name">Shortlisted for Boat Audio campaign</div>
+                <div class="notif-body">Your application moved to the shortlist. Expect a chat invite soon.</div>
+                <div class="notif-time">1 hr ago</div>
+              </div>
+              <div style="width:8px;height:8px;border-radius:999px;background:var(--primary);margin-top:5px;flex-shrink:0"></div>
+            </div>
+
+            <div class="notif-row">
+              <div class="notif-icon" style="background:var(--error-bg)">❌</div>
+              <div class="notif-content">
+                <div class="notif-name" style="color:var(--error)">Application not selected</div>
+                <div class="notif-body">The <b>Myntra Season Sale</b> role has been filled. Keep applying!</div>
+                <div class="notif-time">Nov 27 · 5:00 PM</div>
+              </div>
+            </div>
+
+            <div class="notif-row">
+              <div class="notif-icon" style="background:var(--warning-bg)">⏰</div>
+              <div class="notif-content">
+                <div class="notif-name">Deliverable due in 24 hours</div>
+                <div class="notif-body">Your final edit for <b>Studio Frame — Holi Reels</b> is due tomorrow.</div>
+                <div class="notif-time">Nov 27 · 9:00 AM</div>
+              </div>
+            </div>
+          </div>
+          <div class="bottomnav">
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></div>
+            <div class="nav-fab">+</div>
+            <div class="nav-item on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="nav-dot"></span></div>
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v1"/></svg></div>
+          </div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id">O02</span><span class="sc-name">Work Notifications Tab</span></div>
+      <p class="sc-desc">Filtered view for assignment-related alerts — new briefs, shortlists, rejections, and deliverable deadlines.</p>
+    </div>
+
+    <!-- O03: Payments Notifications -->
+    <div class="sc-item">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="screen">
+          <div class="statusbar"><span>9:41</span><span>●●● ▮</span></div>
+          <div class="app-header">
+            <span class="title">Notifications</span>
+            <span class="action">Settings</span>
+          </div>
+          <div class="grow">
+            <div style="display:flex;gap:6px;padding:10px 14px 8px;overflow-x:auto">
+              <span class="tagpill tag-gray" style="padding:5px 12px">All 7</span>
+              <span class="tagpill tag-gray" style="padding:5px 12px">Work</span>
+              <span class="tagpill tag-gold" style="padding:5px 12px">Payments <b>2</b></span>
+              <span class="tagpill tag-gray" style="padding:5px 12px">Community</span>
+            </div>
+
+            <div class="inner-sec">Payment Alerts</div>
+
+            <div class="notif-row unread">
+              <div class="notif-avatar" style="background:var(--c-mint);font-size:16px">₹</div>
+              <div class="notif-content">
+                <div class="notif-name" style="color:var(--success)">₹18,000 received in wallet</div>
+                <div class="notif-body"><b>Studio Frame</b> approved your deliverable. Funds are ready to withdraw via UPI.</div>
+                <div class="notif-time">Nov 27 · 3:42 PM</div>
+              </div>
+              <div style="width:8px;height:8px;border-radius:999px;background:var(--primary);margin-top:5px;flex-shrink:0"></div>
+            </div>
+
+            <div class="notif-row unread">
+              <div class="notif-avatar" style="background:#FFF4D0;font-size:16px">🎁</div>
+              <div class="notif-content">
+                <div class="notif-name">Referral reward credited</div>
+                <div class="notif-body"><b>Kabir Sen</b> completed their first milestone. <b>₹2,500</b> added to your referral balance.</div>
+                <div class="notif-time">Nov 27 · 10:15 AM</div>
+              </div>
+              <div style="width:8px;height:8px;border-radius:999px;background:var(--primary);margin-top:5px;flex-shrink:0"></div>
+            </div>
+
+            <div class="notif-row">
+              <div class="notif-avatar" style="background:var(--bg-secondary);font-size:16px">🧾</div>
+              <div class="notif-content">
+                <div class="notif-name">Subscription renewed</div>
+                <div class="notif-body">Your <b>Pro Plan</b> was auto-renewed for ₹999/month. Next renewal Dec 28.</div>
+                <div class="notif-time">Nov 28 · 12:00 AM</div>
+              </div>
+            </div>
+          </div>
+          <div class="bottomnav">
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></div>
+            <div class="nav-fab">+</div>
+            <div class="nav-item on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="nav-dot"></span></div>
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v1"/></svg></div>
+          </div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id">O03</span><span class="sc-name">Payments Notifications Tab</span></div>
+      <p class="sc-desc">Dedicated payments feed showing escrow releases, referral credits, subscription renewals, and UPI payout confirmations.</p>
+    </div>
+
+    <!-- O04: Notification Preferences (Settings) -->
+    <div class="sc-item">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="screen">
+          <div class="statusbar"><span>9:41</span><span>●●● ▮</span></div>
+          <div class="app-header">
+            <span style="display:flex;align-items:center;gap:8px">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M15 18l-6-6 6-6"/></svg>
+              <span class="title">Notification Preferences</span>
+            </span>
+          </div>
+          <div class="grow">
+            <!-- Master Push Toggle -->
+            <div style="background:var(--bg-secondary);padding:12px 14px;margin-bottom:2px">
+              <div style="display:flex;align-items:center;justify-content:space-between">
+                <div>
+                  <div style="font-size:13px;font-weight:800">Push Notifications</div>
+                  <div style="font-size:10.5px;color:var(--text-muted);margin-top:2px">Allow CreatorConnect to send alerts to this device</div>
+                </div>
+                <div class="toggle"></div>
+              </div>
+            </div>
+
+            <div class="inner-sec">Work &amp; Assignments</div>
+            <div class="pref-row">
+              <div class="pref-left">
+                <div class="pref-icon" style="background:#EEF4FF">📋</div>
+                <div><div class="pref-name">New brief matches</div><div class="pref-sub">In-App &amp; Push</div></div>
+              </div>
+              <div class="toggle"></div>
+            </div>
+            <div class="pref-row">
+              <div class="pref-left">
+                <div class="pref-icon" style="background:var(--success-bg)">✅</div>
+                <div><div class="pref-name">Shortlist &amp; selection</div><div class="pref-sub">In-App &amp; Push</div></div>
+              </div>
+              <div class="toggle"></div>
+            </div>
+            <div class="pref-row">
+              <div class="pref-left">
+                <div class="pref-icon" style="background:var(--warning-bg)">⏰</div>
+                <div><div class="pref-name">Deliverable deadlines</div><div class="pref-sub">In-App &amp; Push</div></div>
+              </div>
+              <div class="toggle"></div>
+            </div>
+
+            <div class="inner-sec">Messages</div>
+            <div class="pref-row">
+              <div class="pref-left">
+                <div class="pref-icon" style="background:#E8F5FF">💬</div>
+                <div><div class="pref-name">New messages</div><div class="pref-sub">In-App &amp; Push (no preview)</div></div>
+              </div>
+              <div class="toggle"></div>
+            </div>
+            <div class="pref-row">
+              <div class="pref-left">
+                <div class="pref-icon" style="background:var(--bg-secondary)">📩</div>
+                <div><div class="pref-name">Message requests</div><div class="pref-sub">In-App only</div></div>
+              </div>
+              <div class="toggle"></div>
+            </div>
+
+            <div class="inner-sec">Payments</div>
+            <div class="pref-row">
+              <div class="pref-left">
+                <div class="pref-icon" style="background:var(--success-bg)">₹</div>
+                <div><div class="pref-name">Escrow &amp; payouts</div><div class="pref-sub">In-App, Push &amp; Email</div></div>
+              </div>
+              <div class="toggle"></div>
+            </div>
+            <div class="pref-row">
+              <div class="pref-left">
+                <div class="pref-icon" style="background:#FFF4D0">🎁</div>
+                <div><div class="pref-name">Referral rewards</div><div class="pref-sub">In-App &amp; Push</div></div>
+              </div>
+              <div class="toggle"></div>
+            </div>
+
+            <div class="inner-sec">Community</div>
+            <div class="pref-row">
+              <div class="pref-left">
+                <div class="pref-icon" style="background:var(--bg-secondary)">🏙️</div>
+                <div><div class="pref-name">City feed digest</div><div class="pref-sub">Daily push · 9 AM</div></div>
+              </div>
+              <div class="toggle off"></div>
+            </div>
+          </div>
+          <div class="bottomnav">
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></div>
+            <div class="nav-fab">+</div>
+            <div class="nav-item on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="nav-dot"></span></div>
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v1"/></svg></div>
+          </div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id">O04</span><span class="sc-name">Notification Preferences</span></div>
+      <p class="sc-desc">Per-event-type toggle controls across In-App, Push, and Email channels with a master push permission switch.</p>
+    </div>
+
+    <!-- O05: Empty State (All Read) -->
+    <div class="sc-item">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="screen">
+          <div class="statusbar"><span>9:41</span><span>●●● ▮</span></div>
+          <div class="app-header">
+            <span class="title">Notifications</span>
+          </div>
+          <div class="grow" style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px">
+            <div style="width:64px;height:64px;border-radius:999px;background:var(--bg-secondary);display:flex;align-items:center;justify-content:center;margin-bottom:14px">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+            </div>
+            <div style="font-size:14px;font-weight:800;margin-bottom:6px;text-align:center">You're all caught up</div>
+            <div style="font-size:11.5px;color:var(--text-secondary);text-align:center;line-height:1.5;max-width:200px">New notifications for briefs, messages, and payments will appear here.</div>
+          </div>
+          <div class="bottomnav">
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></div>
+            <div class="nav-fab">+</div>
+            <div class="nav-item on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="nav-dot"></span></div>
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v1"/></svg></div>
+          </div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id">O05</span><span class="sc-name">Empty State — All Read</span></div>
+      <p class="sc-desc">Zero-notification state shown after bulk "mark all read" or on first use. Warm and encouraging, not sterile.</p>
+    </div>
+
+    <!-- O06: Push Permission Primer -->
+    <div class="sc-item">
+      <div class="phone">
+        <div class="notch"></div>
+        <div class="screen">
+          <div class="statusbar"><span>9:41</span><span>●●● ▮</span></div>
+          <div class="app-header">
+            <span class="title">Stay in the loop</span>
+          </div>
+          <div class="grow" style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px 20px;text-align:center">
+            <!-- Hero Icon -->
+            <div style="width:72px;height:72px;border-radius:24px;background:linear-gradient(135deg,#FFD64A,#E6A100);display:flex;align-items:center;justify-content:center;margin-bottom:16px;box-shadow:0 6px 20px rgba(230,161,0,.30)">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#14110F" stroke-width="2.4"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+            </div>
+            <div style="font-size:20px;font-weight:900;letter-spacing:-.02em;margin-bottom:8px">Never miss a brief,<br><span style="font-family:'Instrument Serif',serif;font-style:italic;color:var(--c-gold)">payment or message</span></div>
+            <div style="font-size:12px;color:var(--text-secondary);line-height:1.55;margin-bottom:24px;max-width:240px">Get instant alerts when brands select you, escrow is released, or a collaborator sends a message.</div>
+
+            <!-- Feature rows -->
+            <div style="width:100%;background:var(--surface);border:1.5px solid var(--border);border-radius:20px;overflow:hidden;margin-bottom:18px">
+              <div style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--divider)">
+                <span style="font-size:16px">💼</span>
+                <span style="font-size:12px;font-weight:700">Assignment shortlists &amp; selections</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--divider)">
+                <span style="font-size:16px">₹</span>
+                <span style="font-size:12px;font-weight:700">Escrow release &amp; payout alerts</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:10px;padding:10px 14px">
+                <span style="font-size:16px">💬</span>
+                <span style="font-size:12px;font-weight:700">New messages (no content shared)</span>
+              </div>
+            </div>
+
+            <button class="btn btn-primary" style="width:100%;height:44px;font-size:14px;margin-bottom:10px">Allow Notifications</button>
+            <button class="btn btn-ghost" style="width:100%;height:36px;font-size:12px;color:var(--text-muted)">Not now</button>
+          </div>
+          <div class="bottomnav">
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></div>
+            <div class="nav-fab">+</div>
+            <div class="nav-item on"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="nav-dot"></span></div>
+            <div class="nav-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v1"/></svg></div>
+          </div>
+        </div>
+      </div>
+      <div class="sc-cap"><span class="sc-id">O06</span><span class="sc-name">Push Permission Primer</span></div>
+      <p class="sc-desc">Pre-permission education screen surfaced before the native OS push dialog. Highlights escrow, work, and message alerts.</p>
+    </div>
+
+  </div>
+</div>
+
+<!-- ============ 03 DIALOGS & OVERLAYS ============ -->
+<div class="sec">
+  <div class="sec-head"><span class="sec-n">03</span><h2 class="sec-t">Dialogs &amp; Overlays</h2><span class="sec-note">DLG-90 through DLG-90C</span></div>
+  <div class="dgrid">
+
+    <!-- DLG-90: Notification Detail Sheet -->
+    <div class="dlgcard">
+      <div class="notch"></div>
+      <div class="dc-dim"></div>
+      <!-- bg peek -->
+      <div style="position:absolute;inset:0;padding:48px 14px 14px;z-index:10;opacity:.25;pointer-events:none">
+        <div style="height:38px;background:var(--bg-primary);border-radius:0 0 0 0;margin-bottom:1px"></div>
+        <div class="notif-row unread" style="margin-top:48px"><div class="notif-avatar" style="background:var(--primary)">AK</div><div class="notif-content"><div class="notif-name">Application accepted!</div></div></div>
+      </div>
+      <div class="dc-sheet">
+        <div class="sh-h"></div>
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--divider)">
+          <div style="width:40px;height:40px;border-radius:999px;background:var(--primary);display:flex;align-items:center;justify-content:center;font-weight:900">AK</div>
+          <div>
+            <div style="font-size:13px;font-weight:800">Application accepted</div>
+            <div style="font-size:10.5px;color:var(--text-muted)">Nov 28 · 9:41 AM · In-App &amp; Push</div>
+          </div>
+        </div>
+        <div style="font-size:12.5px;line-height:1.55;color:var(--text-secondary);margin-bottom:14px"><b>Arjun Kapoor</b> (Studio Frame) accepted your application for <b>Zomato Diwali Reels</b>. Your proposed rate of <b>₹22,000</b> has been confirmed. The chat is now open — discuss deliverables and timeline.</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          <button class="btn btn-primary btn-sm" style="width:100%">Open Chat</button>
+          <button class="btn btn-outline btn-sm" style="width:100%">View Brief</button>
+        </div>
+      </div>
+      <div style="padding:8px 14px;background:#fff;border-top:1.5px solid var(--border);position:absolute;bottom:0;left:0;right:0;z-index:35;font-size:10.5px"><span class="sc-id">DLG-90</span> Notification Detail Sheet</div>
+    </div>
+
+    <!-- DLG-90A: Swipe Actions Sheet -->
+    <div class="dlgcard">
+      <div class="notch"></div>
+      <!-- bg showing swipe state -->
+      <div style="position:absolute;inset:0;z-index:10;background:var(--bg-primary)">
+        <div style="height:38px;background:var(--bg-primary);display:flex;align-items:flex-end;justify-content:space-between;padding:0 18px 4px;font-size:10px;font-weight:800">
+          <span>9:41</span><span>●●● ▮</span>
+        </div>
+        <div style="height:48px;background:var(--bg-primary);display:flex;align-items:center;padding:0 16px;border-bottom:1px solid var(--border)">
+          <span style="font-size:14px;font-weight:800">Notifications</span>
+        </div>
+        <!-- swipe revealed -->
+        <div style="display:flex;align-items:center;position:relative;overflow:hidden">
+          <div class="notif-row" style="flex:1;transform:translateX(-96px);transition:none;background:var(--surface)">
+            <div class="notif-icon" style="background:var(--success-bg)">💬</div>
+            <div class="notif-content">
+              <div class="notif-name">New message from Devika Sen</div>
+              <div class="notif-body">You have a new message in your collaboration.</div>
+              <div class="notif-time">18 min ago</div>
+            </div>
+          </div>
+          <!-- swipe actions -->
+          <div style="position:absolute;right:0;top:0;bottom:0;display:flex">
+            <div style="width:48px;background:var(--success);display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:800;flex-direction:column;gap:2px">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4"><polyline points="20 6 9 17 4 12"/></svg>
+              <span style="font-size:9px">Read</span>
+            </div>
+            <div style="width:48px;background:var(--error);display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:800;flex-direction:column;gap:2px">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+              <span style="font-size:9px">Delete</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div style="padding:8px 14px;background:#fff;border-top:1.5px solid var(--border);position:absolute;bottom:0;left:0;right:0;z-index:35;font-size:10.5px"><span class="sc-id">DLG-90A</span> Swipe-to-Read / Delete Actions</div>
+    </div>
+
+    <!-- DLG-90B: Bulk Delete Confirm -->
+    <div class="dlgcard">
+      <div class="notch"></div>
+      <div class="dc-dim"></div>
+      <div class="dc-center">
+        <div style="width:44px;height:44px;border-radius:999px;background:var(--error-bg);color:var(--error);margin:0 auto 10px;display:flex;align-items:center;justify-content:center;font-size:20px">🗑️</div>
+        <div style="font-size:15px;font-weight:800;margin-bottom:6px">Clear all notifications?</div>
+        <div style="font-size:11.5px;color:var(--text-secondary);line-height:1.5;margin-bottom:16px">This will permanently delete all 24 notifications. This action cannot be undone.</div>
+        <button class="btn btn-danger btn-sm" style="width:100%;background:var(--error);color:#fff;margin-bottom:8px">Yes, Clear All</button>
+        <button class="btn btn-ghost btn-xs" style="width:100%;color:var(--text-muted)">Cancel</button>
+      </div>
+      <div style="padding:8px 14px;background:#fff;border-top:1.5px solid var(--border);position:absolute;bottom:0;left:0;right:0;z-index:35;font-size:10.5px"><span class="sc-id">DLG-90B</span> Bulk Clear Confirmation</div>
+    </div>
+
+    <!-- DLG-90C: Push Permission Denied Recovery -->
+    <div class="dlgcard">
+      <div class="notch"></div>
+      <div class="dc-dim"></div>
+      <div class="dc-center">
+        <div style="width:44px;height:44px;border-radius:999px;background:var(--warning-bg);margin:0 auto 10px;display:flex;align-items:center;justify-content:center;font-size:20px">🔔</div>
+        <div style="font-size:15px;font-weight:800;margin-bottom:6px">Notifications are off</div>
+        <div style="font-size:11.5px;color:var(--text-secondary);line-height:1.5;margin-bottom:16px">You may miss brief matches and payment alerts. Enable them in your device Settings.</div>
+        <button class="btn btn-dark btn-sm" style="width:100%;margin-bottom:8px">Open Device Settings</button>
+        <button class="btn btn-ghost btn-xs" style="width:100%;color:var(--text-muted)">Dismiss</button>
+      </div>
+      <div style="padding:8px 14px;background:#fff;border-top:1.5px solid var(--border);position:absolute;bottom:0;left:0;right:0;z-index:35;font-size:10.5px"><span class="sc-id">DLG-90C</span> Push Denied Recovery Sheet</div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ============ 04 DATA MAPPING ============ -->
+<div class="sec">
+  <div class="sec-head"><span class="sec-n">04</span><h2 class="sec-t">Data Mapping &amp; API Reconciliation</h2><span class="sec-note">SOW §20 · Phase 5 Notification Pipeline</span></div>
+  <table class="mapping-table">
+    <thead>
+      <tr>
+        <th style="width:62px">Screen</th>
+        <th style="width:120px">SOW Clause</th>
+        <th style="width:185px">Screen Name</th>
+        <th>Data Fields &amp; Fastify Endpoints</th>
+        <th style="width:210px">Constraints &amp; Rules</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><b>O01</b></td>
+        <td>SOW §20.1</td>
+        <td><b>Notification Centre</b><br><span style="font-size:10px;color:var(--text-muted)">SCR-070</span></td>
+        <td><code>id, user_id, type, title, body, deep_link, read_at, created_at</code><br>GET <code>/api/v1/notifications?tab=all&cursor=</code></td>
+        <td>Cursor-based pagination. Unread count badge via indexed <code>COUNT WHERE read_at IS NULL</code>.</td>
+      </tr>
+      <tr>
+        <td><b>O02</b></td>
+        <td>SOW §20.2</td>
+        <td><b>Work Notifications</b><br><span style="font-size:10px;color:var(--text-muted)">SCR-071</span></td>
+        <td><code>type IN ('application.accepted','assignment.matched','deliverable.due')</code><br>GET <code>/api/v1/notifications?tab=work</code></td>
+        <td>Realtime via Socket.IO <code>notification:created</code> event. No polling.</td>
+      </tr>
+      <tr>
+        <td><b>O03</b></td>
+        <td>SOW §20.3</td>
+        <td><b>Payments Tab</b><br><span style="font-size:10px;color:var(--text-muted)">SCR-072</span></td>
+        <td><code>type IN ('escrow.released','referral.reward','subscription.renewed')</code><br>GET <code>/api/v1/notifications?tab=payments</code></td>
+        <td>Email channel also dispatched for escrow events. Razorpay webhook triggers outbox event.</td>
+      </tr>
+      <tr>
+        <td><b>O04</b></td>
+        <td>SOW §20.4</td>
+        <td><b>Preferences Screen</b><br><span style="font-size:10px;color:var(--text-muted)">SCR-073</span></td>
+        <td><code>notification_preferences: user_id, event_type, in_app_enabled, push_enabled, email_enabled</code><br>GET/PUT <code>/api/v1/notifications/preferences</code></td>
+        <td>Preferences checked before every dispatch. No backend transaction blocks on FCM/email calls.</td>
+      </tr>
+      <tr>
+        <td><b>O05</b></td>
+        <td>—</td>
+        <td><b>Empty State</b><br><span style="font-size:10px;color:var(--text-muted)">SCR-074</span></td>
+        <td>Rendered client-side when <code>notifications[]</code> response is empty.</td>
+        <td>Shown on first use and after bulk clear. No API call needed.</td>
+      </tr>
+      <tr>
+        <td><b>O06</b></td>
+        <td>SOW §20.5</td>
+        <td><b>Push Primer</b><br><span style="font-size:10px;color:var(--text-muted)">SCR-075</span></td>
+        <td><code>device_tokens: user_id, fcm_token, apns_token, platform, created_at</code><br>POST <code>/api/v1/notifications/device-token</code></td>
+        <td>Native OS permission prompt shown only after user taps "Allow Notifications" on this screen.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="note" style="margin-top:24px">
+    <b>Notification Event Types (Phase 5 Pipeline):</b><br>
+    <code>message.created.v1</code> · <code>application.accepted.v1</code> · <code>assignment.invited.v1</code> · <code>assignment.matched.v1</code> · <code>deliverable.due.v1</code> · <code>escrow.released.v1</code> · <code>referral.reward.v1</code> · <code>subscription.renewed.v1</code> · <code>verification.approved.v1</code> · <code>verification.rejected.v1</code><br><br>
+    <b>Privacy-Safe Push Payload Rule:</b> External FCM/APNs payloads omit message content, negotiated rates, and PII. Body is always a sanitized template e.g. <code>"You received a new message from {{senderName}}."</code> — full detail lives only in the in-app body stored in PostgreSQL.
+  </div>
+</div>
+
+</div><!-- /.wrap -->
+</body>
+</html>
