@@ -20,17 +20,64 @@ export interface RealtimeServerOptions {
   skipAuth?: boolean | undefined;
 }
 
+/**
+ * Resolves Socket.IO CORS origins with fail-closed enforcement in staging/production.
+ */
+export function resolveRealtimeCorsOrigin(rawCorsOrigin?: string): string[] | boolean {
+  const appEnv = (process.env.APP_ENV || '').trim().toLowerCase();
+  const isStrictEnv =
+    process.env.NODE_ENV === 'production' || appEnv === 'staging' || appEnv === 'production';
+  const raw = rawCorsOrigin ?? process.env.CORS_ORIGIN;
+
+  if (isStrictEnv) {
+    if (!raw || !raw.trim()) {
+      throw new Error(
+        'Realtime boot guard failure: CORS_ORIGIN environment variable is required and cannot be empty in staging/production mode.',
+      );
+    }
+    const origins = raw
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+    if (origins.length === 0) {
+      throw new Error(
+        'Realtime boot guard failure: CORS_ORIGIN must contain at least one valid origin in staging/production mode.',
+      );
+    }
+    if (origins.includes('*')) {
+      throw new Error(
+        'Realtime boot guard failure: Wildcard CORS_ORIGIN ("*") is prohibited in staging/production mode.',
+      );
+    }
+    return origins;
+  }
+
+  if (raw && raw.trim()) {
+    const origins = raw
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+    if (origins.length > 0 && !origins.includes('*')) {
+      return origins;
+    }
+  }
+  return true;
+}
+
 export async function createRealtimeServer(options: RealtimeServerOptions = {}) {
   const logger = pino({
     level: process.env.LOG_LEVEL || 'info',
   });
 
+  const corsOrigin = resolveRealtimeCorsOrigin(options.corsOrigin);
+
   const app: FastifyInstance = fastify({ logger: false });
 
   const io = new SocketIOServer(app.server, {
     cors: {
-      origin: options.corsOrigin || '*',
+      origin: corsOrigin,
       methods: ['GET', 'POST'],
+      credentials: true,
     },
   });
 

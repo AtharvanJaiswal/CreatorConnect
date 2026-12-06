@@ -23,5 +23,8 @@ COPY --from=builder /app ./
 
 EXPOSE 3001
 
+HEALTHCHECK --interval=15s --timeout=5s --retries=3 --start-period=15s \
+  CMD curl -f http://127.0.0.1:3001/health || exit 1
+
 USER node
 CMD ["node", "apps/realtime/dist/main.js"]

@@ -92,6 +92,7 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql://postgres:postgres_local_password@postgres:5432/creatorconnect_dev?schema=public
+      DIRECT_URL: postgresql://postgres:postgres_local_password@postgres:5432/creatorconnect_dev?schema=public
     command: >
       sh -c "
       pnpm --filter @creatorconnect/database db:migrate &&
