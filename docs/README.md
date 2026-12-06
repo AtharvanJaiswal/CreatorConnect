@@ -53,7 +53,19 @@ Welcome to the authoritative engineering and architectural documentation suite f
 
 - [CI/CD Pipeline Strategy](file:///f:/CreatorConnect/docs/deployment/cicd.md): Automated PR checks, staging rehearsal, blue/green production deployment, Trivy scans.
 - [Environment & Containerization Strategy](file:///f:/CreatorConnect/docs/deployment/environments.md): Local/Dev/Staging/Prod isolation, multi-stage Dockerfiles, safe `.env.example`.
-- [Disaster Recovery & Business Continuity](file:///f:/CreatorConnect/docs/deployment/disaster-recovery.md): RPO/RTO metrics, Aurora Multi-AZ failover, mandatory restore drills.
+- [Disaster Recovery & Business Continuity (Legacy Phase 0)](file:///f:/CreatorConnect/docs/deployment/disaster-recovery.md): Legacy baseline DR plan (superseded by AWS DR Plan below).
+- [Phase 4.3.1 Dev Push Report](file:///f:/CreatorConnect/docs/release/PHASE_4_3_1_DEV_PUSH_REPORT.md): Verification and remote parity report for `origin/dev` commit `c856d52`.
+- [Phase 4.4 Git Push & CI Handoff Report](file:///f:/CreatorConnect/docs/deployment/PHASE_4_4_GIT_PUSH_REPORT.md): Stage 1 push evidence and pre-staging Dockerfile/SDK hardening findings.
+- [AWS Architecture (`ap-south-1` Mumbai)](file:///f:/CreatorConnect/docs/deployment/AWS_ARCHITECTURE.md): Target 4-service ECS Fargate, RDS PostgreSQL 16, ElastiCache Redis 7, S3+CloudFront, and ClamAV design.
+- [AWS Account & Security Baseline](file:///f:/CreatorConnect/docs/deployment/AWS_ACCOUNT_SECURITY_BASELINE.md): Organizations, SCPs, root hardware MFA, IAM Identity Center, KMS CMKs, Secrets Manager, WAFv2, Budgets.
+- [AWS Staging Deployment Plan](file:///f:/CreatorConnect/docs/deployment/AWS_STAGING_DEPLOYMENT_PLAN.md): `ap-south-1` staging topology, test-only keys (`rzp_test_*`), migration/seed, and verification gates.
+- [AWS Production Deployment Plan](file:///f:/CreatorConnect/docs/deployment/AWS_PRODUCTION_DEPLOYMENT_PLAN.md): Multi-AZ HA architecture, autoscaling, Blue/Green promotion, and governance/payment holds.
+- [AWS Cost Estimation (`ap-south-1`)](file:///f:/CreatorConnect/docs/deployment/AWS_COST_ESTIMATION.md): 3-tier monthly USD & INR (`₹85/$`) cost models covering compute, DB, cache, NAT, CDN, and security controls.
+- [AWS VPC & Network Security Design](file:///f:/CreatorConnect/docs/deployment/AWS_NETWORK_SECURITY_DESIGN.md): Non-overlapping VPC CIDRs, least-privilege SG matrix, VPC endpoints, TLS/SSL enforcement.
+- [GitHub Actions to AWS OIDC CI/CD Design](file:///f:/CreatorConnect/docs/deployment/AWS_CICD_OIDC_DESIGN.md): Passwordless OIDC federation, environment locks, immutable SHA digests, Terraform Plan/Apply roles.
+- [AWS Database Migration & Backup Plan](file:///f:/CreatorConnect/docs/deployment/AWS_DATABASE_MIGRATION_AND_BACKUP_PLAN.md): Checksummed migrations (`0001`–`0015`), Expand-Migrate-Contract, PITR, WORM post-restore erasure checks.
+- [AWS Disaster Recovery Plan](file:///f:/CreatorConnect/docs/deployment/AWS_DISASTER_RECOVERY_PLAN.md): Tiered RPO/RTO, AZ/region failover, corrected `direction = 'DEBIT'` ledger checks, ransomware runbook.
+- [AWS Go-Live Checklist & Terraform Blueprint](file:///f:/CreatorConnect/docs/deployment/AWS_GO_LIVE_CHECKLIST.md): Gated staging/prod readiness checklist and modular `infrastructure/` Terraform directory layout.
 - [Incident Response & Security Runbook](file:///f:/CreatorConnect/docs/operations/incident-response.md): 10-step incident lifecycle, P1-P4 escalation, active attack containment playbooks.
 - [Observability & Telemetry Specification](file:///f:/CreatorConnect/docs/operations/observability.md): Pino logging, Sentry error monitoring, OpenTelemetry metrics, alerting thresholds.
 
@@ -124,3 +136,16 @@ Welcome to the authoritative engineering and architectural documentation suite f
 - [Phase 4.3.1 Financial Data Integrity Review](file:///f:/CreatorConnect/docs/frontend/PHASE_4_3_1_FINANCIAL_DATA_INTEGRITY_REVIEW.md)
 - [Phase 4.3.1 Regression Test Evidence](file:///f:/CreatorConnect/docs/frontend/PHASE_4_3_1_REGRESSION_TEST_EVIDENCE.md)
 - [Phase 4.3.1 Known Limitations](file:///f:/CreatorConnect/docs/frontend/PHASE_4_3_1_KNOWN_LIMITATIONS.md)
+- [ADR-021: Adoption of Amazon S3 (`ap-south-1`) with Provider-Agnostic Storage Abstraction](file:///f:/CreatorConnect/docs/adr/ADR-021-aws-s3-media-storage-adoption.md)
+
+### 10. AWS S3 Profile & Portfolio Media Architecture (`docs/media/`)
+
+- [AWS S3 Media Architecture](file:///f:/CreatorConnect/docs/media/AWS_S3_MEDIA_ARCHITECTURE.md): End-to-end Quarantine-Scan-Reencode-Publish design for `ap-south-1`, coexistence with R2, and non-migration guarantees.
+- [Supabase Auth to S3 Identity Mapping](file:///f:/CreatorConnect/docs/media/SUPABASE_S3_IDENTITY_MAPPING.md): `sub` -> PostgreSQL UUIDv7 resolution, PII-free key hierarchy, and zero-trust ownership rules.
+- [S3 Bucket Security Configuration](file:///f:/CreatorConnect/docs/media/S3_BUCKET_SECURITY_CONFIGURATION.md): Public Access Block, KMS SSE, CORS allowlist, bucket policies, and quarantine lifecycle rules.
+- [S3 IAM Task Role Policy](file:///f:/CreatorConnect/docs/media/S3_IAM_TASK_ROLE_POLICY.md): Least-privilege ECS Fargate API vs Worker IAM policies using SDK default credential chain.
+- [Media Upload API Contract](file:///f:/CreatorConnect/docs/media/MEDIA_UPLOAD_API_CONTRACT.md): Authoritative TypeBox/REST contract for `/uploads/initiate`, `/uploads/:uploadId/complete`, `GET /:mediaId`, `DELETE /:mediaId`, and avatar binding.
+- [Profile Picture Upload Flow](file:///f:/CreatorConnect/docs/media/PROFILE_PICTURE_UPLOAD_FLOW.md): Avatar lifecycle, EXIF/GPS stripping, `FOR UPDATE` CAS concurrency protection, and atomic replacement cleanup.
+- [Portfolio Media Upload Flow](file:///f:/CreatorConnect/docs/media/PORTFOLIO_MEDIA_UPLOAD_FLOW.md): Multi-image portfolio draft/publish flow, reordering, attachment locks, and safe detachment.
+- [Media Migration and Rollback Plan](file:///f:/CreatorConnect/docs/media/MEDIA_MIGRATION_AND_ROLLBACK.md): Migration `0016` Expand-Migrate-Contract, `STORAGE_PROVIDER` rollback toggles, and R2 preservation guarantees.
+- [Media Security & E2E Verification Report](file:///f:/CreatorConnect/docs/media/MEDIA_SECURITY_TEST_REPORT.md): Post-edit Vitest, cross-browser Playwright, Turbo build/typecheck/lint evidence, and environment honesty boundaries.

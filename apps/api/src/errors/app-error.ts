@@ -206,6 +206,34 @@ export class InvalidMediaStateError extends AppError {
   }
 }
 
+export class UploadSessionExpiredError extends AppError {
+  constructor(detail = 'The presigned upload session has expired. Please initiate a new upload.') {
+    super(410, 'UPLOAD_SESSION_EXPIRED', 'Upload Session Expired', detail);
+  }
+}
+
+export class MediaInUseError extends AppError {
+  constructor(
+    detail = 'Media asset is still attached to an active resource and cannot be deleted.',
+  ) {
+    super(409, 'MEDIA_IN_USE', 'Media Asset In Use', detail);
+  }
+}
+
+export class UploadQuotaExceededError extends AppError {
+  constructor(
+    detail = 'Active or daily media upload quota exceeded. Complete or cancel pending uploads.',
+  ) {
+    super(429, 'UPLOAD_QUOTA_EXCEEDED', 'Upload Quota Exceeded', detail);
+  }
+}
+
+export class MediaStorageUnavailableError extends AppError {
+  constructor(detail = 'Object storage service is temporarily unavailable.') {
+    super(503, 'MEDIA_STORAGE_UNAVAILABLE', 'Media Storage Unavailable', detail);
+  }
+}
+
 export class RateLimitExceededError extends AppError {
   public readonly retryAfterSeconds: number;
 

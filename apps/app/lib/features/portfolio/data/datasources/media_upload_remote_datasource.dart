@@ -12,21 +12,37 @@ class MediaUploadRemoteDataSource {
       : _apiDio = apiDio ?? ApiClient.createDio(),
         _rawDio = rawDio ?? Dio();
 
-  /// Step 1: POST /api/v1/media/upload-url
-  /// Requests presigned S3/R2 PUT URL
-  Future<Map<String, dynamic>> requestUploadUrl({
+  /// Resolves the authenticated CreatorConnect internal user UUID (never Supabase Auth sub).
+  Future<String?> fetchAuthenticatedInternalUserId() async {
+    final response = await _apiDio.get('/api/v1/users/me');
+    if (response.statusCode == 200 && response.data is Map) {
+      final data = Map<String, dynamic>.from(response.data as Map);
+      return data['id'] as String?;
+    }
+    return null;
+  }
+
+  /// Step 1: POST /api/v1/media/uploads/initiate
+  /// Requests a purpose-bound presigned S3 PUT URL and upload session.
+  Future<Map<String, dynamic>> initiateUpload({
     required String originalName,
     required String mimeType,
     required int byteSize,
     required MediaType mediaType,
+    String purpose = 'PORTFOLIO_IMAGE',
+    String? portfolioId,
+    String? checksumSha256,
   }) async {
     final response = await _apiDio.post(
-      '/api/v1/media/upload-url',
+      '/api/v1/media/uploads/initiate',
       data: {
         'originalName': originalName,
         'mimeType': mimeType,
         'byteSize': byteSize,
         'mediaType': mediaType.value,
+        'purpose': purpose,
+        if (portfolioId != null) 'portfolioId': portfolioId,
+        if (checksumSha256 != null) 'checksumSha256': checksumSha256,
       },
     );
 
@@ -36,28 +52,47 @@ class MediaUploadRemoteDataSource {
     throw DioException(
       requestOptions: response.requestOptions,
       response: response,
-      error: 'Failed to obtain upload URL',
+      error: 'Failed to initiate secure S3 upload',
     );
   }
 
-  /// Step 2: Binary PUT directly to presigned uploadUrl
-  /// Uploads raw file bytes with progress tracking
+  /// Backward-compatible wrapper delegating to initiateUpload.
+  Future<Map<String, dynamic>> requestUploadUrl({
+    required String originalName,
+    required String mimeType,
+    required int byteSize,
+    required MediaType mediaType,
+    String purpose = 'PORTFOLIO_IMAGE',
+    String? portfolioId,
+  }) =>
+      initiateUpload(
+        originalName: originalName,
+        mimeType: mimeType,
+        byteSize: byteSize,
+        mediaType: mediaType,
+        purpose: purpose,
+        portfolioId: portfolioId,
+      );
+
+  /// Step 2: Binary PUT directly to presigned S3 URL
   Future<void> uploadBinaryBytes({
     required String uploadUrl,
     required Uint8List bytes,
     required String mimeType,
+    Map<String, String>? requiredHeaders,
     void Function(int sentBytes, int totalBytes)? onProgress,
     CancelToken? cancelToken,
   }) async {
+    final headers = <String, dynamic>{
+      'Content-Type': mimeType,
+      'Content-Length': bytes.length.toString(),
+      if (requiredHeaders != null) ...requiredHeaders,
+    };
+
     final response = await _rawDio.put(
       uploadUrl,
       data: Stream.fromIterable([bytes]),
-      options: Options(
-        headers: {
-          'Content-Type': mimeType,
-          'Content-Length': bytes.length.toString(),
-        },
-      ),
+      options: Options(headers: headers),
       onSendProgress: onProgress,
       cancelToken: cancelToken,
     );
@@ -66,18 +101,18 @@ class MediaUploadRemoteDataSource {
       throw DioException(
         requestOptions: response.requestOptions,
         response: response,
-        error: 'Binary upload to storage failed with status ${response.statusCode}',
+        error: 'Direct storage upload failed with status ${response.statusCode}',
       );
     }
   }
 
-  /// Step 3: POST /api/v1/media/upload-confirm
-  /// Confirms upload completion, triggers validation and scanning
-  Future<MediaAsset> confirmUpload(String assetId) async {
+  /// Step 3: POST /api/v1/media/uploads/:uploadId/complete
+  /// Idempotently verifies object presence/size/type and enqueues scanning & processing.
+  Future<MediaAsset> confirmUpload(String uploadId, {String? checksumSha256}) async {
     final response = await _apiDio.post(
-      '/api/v1/media/upload-confirm',
+      '/api/v1/media/uploads/$uploadId/complete',
       data: {
-        'assetId': assetId,
+        if (checksumSha256 != null) 'checksumSha256': checksumSha256,
       },
     );
 
@@ -91,8 +126,7 @@ class MediaUploadRemoteDataSource {
     );
   }
 
-  /// Step 4: GET /api/v1/media/:id
-  /// Retrieves current media asset status and URLs
+  /// Step 4: GET /api/v1/media/:mediaId
   Future<MediaAsset> getMediaAsset(String assetId) async {
     final response = await _apiDio.get('/api/v1/media/$assetId');
     if (response.statusCode == 200 && response.data is Map) {
@@ -105,15 +139,31 @@ class MediaUploadRemoteDataSource {
     );
   }
 
-  /// Polls media asset until status is ACTIVE or REJECTED_INVALID, or timeout.
+  /// DELETE /api/v1/media/:mediaId
+  Future<void> deleteMediaAsset(String assetId) async {
+    final response = await _apiDio.delete('/api/v1/media/$assetId');
+    if (response.statusCode != 200 && response.statusCode != 204) {
+      throw DioException(
+        requestOptions: response.requestOptions,
+        response: response,
+        error: 'Failed to delete media asset',
+      );
+    }
+  }
+
+  /// Polls media asset until status is ACTIVE or REJECTED_INVALID/DELETED, or cancelled.
   Future<MediaAsset> pollUntilActive(
     String assetId, {
     Duration timeout = const Duration(seconds: 45),
-    Duration pollInterval = const Duration(milliseconds: 1500),
+    Duration pollInterval = const Duration(milliseconds: 1200),
+    CancelToken? cancelToken,
   }) async {
     final stopwatch = Stopwatch()..start();
 
     while (stopwatch.elapsed < timeout) {
+      if (cancelToken?.isCancelled == true) {
+        throw StateError('Upload cancelled by user.');
+      }
       final asset = await getMediaAsset(assetId);
 
       if (asset.status == MediaAssetStatus.active) {
@@ -129,7 +179,6 @@ class MediaUploadRemoteDataSource {
       await Future.delayed(pollInterval);
     }
 
-    // Return latest asset state even if still PENDING_SCAN when timed out
     final finalAsset = await getMediaAsset(assetId);
     if (finalAsset.status != MediaAssetStatus.active) {
       throw TimeoutException('Media processing scan is still in progress. Please check back shortly.');

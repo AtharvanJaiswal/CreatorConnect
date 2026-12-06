@@ -29,7 +29,12 @@ export interface IUserRepository {
   ): Promise<UserIdentity>;
   updateProfile(
     id: string,
-    data: { firstName?: string; lastName?: string; avatarUrl?: string },
+    data: {
+      firstName?: string;
+      lastName?: string;
+      avatarUrl?: string | null;
+      avatarMediaId?: string | null;
+    },
   ): Promise<UserIdentity>;
   updateStatus(
     targetUserId: string,
@@ -233,7 +238,12 @@ export class PrismaUserRepository implements IUserRepository {
 
   public async updateProfile(
     id: string,
-    data: { firstName?: string; lastName?: string; avatarUrl?: string },
+    data: {
+      firstName?: string;
+      lastName?: string;
+      avatarUrl?: string | null;
+      avatarMediaId?: string | null;
+    },
   ): Promise<UserIdentity> {
     const updated = await this.prisma.user.update({
       where: { id },

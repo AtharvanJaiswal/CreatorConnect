@@ -74,11 +74,12 @@ class ProfileRemoteDataSource {
     return {};
   }
 
-  /// PATCH /api/v1/users/me - Updates basic user info (name, avatar)
-  Future<void> updateUserInfo({
+  /// PATCH /api/v1/users/me - Updates basic user info (name, avatarMediaId)
+  Future<Map<String, dynamic>?> updateUserInfo({
     String? firstName,
     String? lastName,
     String? avatarUrl,
+    String? avatarMediaId,
   }) async {
     final cleanFirst = firstName?.trim();
     final cleanLast = lastName?.trim();
@@ -91,9 +92,12 @@ class ProfileRemoteDataSource {
     final payload = <String, dynamic>{
       if (cleanFirst != null && cleanFirst.isNotEmpty) 'firstName': cleanFirst,
       if (cleanLast != null && cleanLast.isNotEmpty) 'lastName': cleanLast,
-      if (isRemoteAvatar) 'avatarUrl': cleanAvatar,
+      if (avatarMediaId != null)
+        'avatarMediaId': avatarMediaId
+      else if (isRemoteAvatar)
+        'avatarUrl': cleanAvatar,
     };
-    if (payload.isEmpty) return;
+    if (payload.isEmpty) return null;
 
     final response = await _httpClient
         .patch(
@@ -105,6 +109,25 @@ class ProfileRemoteDataSource {
     if (response.statusCode >= 400) {
       throw Exception(
         'Failed to update user info: ${response.statusCode} - ${response.body}',
+      );
+    }
+    if (response.body.isNotEmpty) {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    }
+    return null;
+  }
+
+  /// DELETE /api/v1/users/me/avatar - Idempotently clears the profile avatar
+  Future<void> removeAvatar() async {
+    final response = await _httpClient
+        .delete(
+          _buildUri('/users/me/avatar'),
+          headers: _headers(),
+        )
+        .timeout(_requestTimeout);
+    if (response.statusCode >= 400) {
+      throw Exception(
+        'Failed to remove avatar: ${response.statusCode} - ${response.body}',
       );
     }
   }

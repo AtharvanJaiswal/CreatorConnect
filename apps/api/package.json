@@ -27,10 +27,12 @@
     "@fastify/swagger": "^9.0.0",
     "@scalar/fastify-api-reference": "^1.25.105",
     "@sinclair/typebox": "^0.33.7",
+    "@smithy/node-http-handler": "^4.12.1",
     "bullmq": "^5.8.6",
     "dotenv": "^16.4.5",
     "fastify": "^5.2.1",
     "fastify-plugin": "^5.0.1",
+    "file-type": "^22.1.0",
     "ioredis": "^5.4.1",
     "pino": "^9.4.0",
     "pino-pretty": "^11.2.2"

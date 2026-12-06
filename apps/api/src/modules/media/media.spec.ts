@@ -131,9 +131,10 @@ describe('Media Domain Integration Tests', () => {
     });
     const { assetId, storageKey } = initRes.json();
 
-    // Mock storage object with exact byte match
+    // Mock storage object with valid WebP RIFF header and exact byte match
+    const webpHeader = Buffer.from('52494646f80f00005745425056503820', 'hex');
     mockStorage.objects.set(storageKey, {
-      buffer: Buffer.alloc(4096),
+      buffer: Buffer.concat([webpHeader, Buffer.alloc(4096 - webpHeader.length)]),
       contentType: 'image/webp',
     });
 

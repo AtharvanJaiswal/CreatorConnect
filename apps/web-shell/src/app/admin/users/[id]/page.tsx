@@ -123,6 +123,19 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
         >
           <ArrowLeft className="w-4 h-4 text-[#14110F]" />
         </Link>
+        <div className="w-11 h-11 rounded-full overflow-hidden border border-[#E7E0D5] bg-[#FAF6EF] flex items-center justify-center shrink-0">
+          {(user as { avatarUrl?: string | null }).avatarUrl ? (
+            <img
+              src={(user as { avatarUrl?: string | null }).avatarUrl!}
+              alt={displayName}
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <span className="text-sm font-extrabold text-[#14110F]">
+              {displayName.slice(0, 2).toUpperCase()}
+            </span>
+          )}
+        </div>
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-extrabold text-[#14110F] tracking-tight">{displayName}</h1>

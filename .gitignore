@@ -134,3 +134,17 @@ local_dump.sql
 .agents/
 .gemini/
 scratch/
+
+# ------------------------------------------------------------------------------
+# Terraform (NEVER commit state files, plans, or local secrets tfvars)
+# ------------------------------------------------------------------------------
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+!*.tfvars.example
+crash.log
+crash.*.log
+override.tf
+override.tf.json

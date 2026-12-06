@@ -58,6 +58,29 @@ enum MediaAssetStatus {
   DELETED
 }
 
+enum MediaUploadPurpose {
+  PROFILE_AVATAR
+  PORTFOLIO_IMAGE
+  DELIVERABLE
+  GENERAL
+}
+
+enum MediaProcessingStage {
+  UPLOADING
+  SCANNING
+  PROCESSING
+  READY
+  REJECTED
+  FAILED
+  DELETED
+}
+
+enum ObjectStorageProviderType {
+  S3
+  R2
+  MOCK
+}
+
 enum MediaType {
   IMAGE
   VIDEO
@@ -201,10 +224,12 @@ model User {
   firstName      String?    @map("first_name") @db.VarChar(100)
   lastName       String?    @map("last_name") @db.VarChar(100)
   avatarUrl      String?    @map("avatar_url") @db.VarChar(512)
+  avatarMediaId  String?    @map("avatar_media_id") @db.Uuid
   status         UserStatus @default(ACTIVE)
   createdAt      DateTime   @default(now()) @map("created_at")
   updatedAt      DateTime   @updatedAt @map("updated_at")
 
+  avatarMedia         MediaAsset? @relation("UserAvatarMedia", fields: [avatarMediaId], references: [id], onDelete: SetNull)
   userRoles           UserRole[]
   auditLogs           AuditLog[]
   creatorProfile      CreatorProfile?
@@ -529,26 +554,35 @@ model PortfolioMedia {
 }
 
 model MediaAsset {
-  id           String           @id @db.Uuid
-  userId       String           @map("user_id") @db.Uuid
-  storageKey   String           @unique @map("storage_key") @db.VarChar(512)
-  thumbnailKey String?          @map("thumbnail_key") @db.VarChar(512)
-  previewKey   String?          @map("preview_key") @db.VarChar(512)
-  originalName String           @map("original_name") @db.VarChar(255)
-  mimeType     String           @map("mime_type") @db.VarChar(100)
-  byteSize     Int              @map("byte_size")
-  mediaType    MediaType        @map("media_type")
-  status       MediaAssetStatus @default(QUARANTINED)
-  expiresAt    DateTime?        @map("expires_at")
-  width        Int?
-  height       Int?
-  durationSec  Int?             @map("duration_sec")
-  createdAt    DateTime         @default(now()) @map("created_at")
-  updatedAt    DateTime         @updatedAt @map("updated_at")
+  id              String                    @id @db.Uuid
+  userId          String                    @map("user_id") @db.Uuid
+  storageKey      String                    @unique @map("storage_key") @db.VarChar(512)
+  thumbnailKey    String?                   @map("thumbnail_key") @db.VarChar(512)
+  previewKey      String?                   @map("preview_key") @db.VarChar(512)
+  quarantineKey   String?                   @map("quarantine_key") @db.VarChar(512)
+  originalName    String                    @map("original_name") @db.VarChar(255)
+  mimeType        String                    @map("mime_type") @db.VarChar(100)
+  byteSize        Int                       @map("byte_size")
+  mediaType       MediaType                 @map("media_type")
+  purpose         MediaUploadPurpose        @default(GENERAL)
+  processingStage MediaProcessingStage      @default(UPLOADING) @map("processing_stage")
+  storageProvider ObjectStorageProviderType @default(S3) @map("storage_provider")
+  targetEntityId  String?                   @map("target_entity_id") @db.Uuid
+  checksumSha256  String?                   @map("checksum_sha256") @db.VarChar(64)
+  failureReason   String?                   @map("failure_reason") @db.VarChar(500)
+  status          MediaAssetStatus          @default(QUARANTINED)
+  expiresAt       DateTime?                 @map("expires_at")
+  deletedAt       DateTime?                 @map("deleted_at")
+  width           Int?
+  height          Int?
+  durationSec     Int?                      @map("duration_sec")
+  createdAt       DateTime                  @default(now()) @map("created_at")
+  updatedAt       DateTime                  @updatedAt @map("updated_at")
 
-  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  portfolioMedia     PortfolioMedia[]
-  messageAttachments MessageAttachment[]
+  user                   User                           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  usersWithAvatar        User[]                         @relation("UserAvatarMedia")
+  portfolioMedia         PortfolioMedia[]
+  messageAttachments     MessageAttachment[]
   deliverables           ProjectDeliverable[]
   deliverableSubmissions ProjectDeliverableSubmission[]
   disputeEvidence        DisputeEvidence[]
@@ -556,6 +590,7 @@ model MediaAsset {
 
   @@index([userId])
   @@index([status])
+  @@index([userId, purpose, status])
   @@map("media_assets")
 }
 

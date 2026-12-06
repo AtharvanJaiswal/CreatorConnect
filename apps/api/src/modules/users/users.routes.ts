@@ -70,6 +70,29 @@ export const usersRoutes: FastifyPluginAsync<UsersRoutesOptions> = async (fastif
     },
   );
 
+  // DELETE /api/v1/users/me/avatar
+  fastify.delete(
+    '/api/v1/users/me/avatar',
+    {
+      preHandler: [fastify.authenticate],
+      schema: {
+        description: 'Idempotently removes the authenticated user profile avatar',
+        tags: ['Users'],
+        security: [{ bearerAuth: [] }],
+        response: {
+          200: UserResponseSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          409: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const updated = await service.removeAvatar(request.user.id);
+      return reply.status(200).send(updated);
+    },
+  );
+
   // PATCH /api/v1/admin/users/:id/status
   fastify.patch<{ Params: IdParam; Body: UpdateUserStatusRequest }>(
     '/api/v1/admin/users/:id/status',

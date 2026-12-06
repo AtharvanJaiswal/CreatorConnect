@@ -168,6 +168,9 @@ export class ProfilesRepository {
         categories: { include: { category: true } },
         user: {
           include: {
+            avatarMedia: {
+              select: { id: true, status: true, storageKey: true },
+            },
             userSkills: { include: { skill: true } },
             portfolioItems: {
               where: { deletedAt: null, visibility: 'PUBLIC' },
@@ -191,6 +194,9 @@ export class ProfilesRepository {
           categories: { include: { category: true } },
           user: {
             include: {
+              avatarMedia: {
+                select: { id: true, status: true, storageKey: true },
+              },
               userSkills: { include: { skill: true } },
               portfolioItems: {
                 where: { deletedAt: null, visibility: 'PUBLIC' },
@@ -212,14 +218,23 @@ export class ProfilesRepository {
   }
 
   async findBrandProfileWithDetails(identifier: string) {
+    const brandUserInclude = {
+      user: {
+        include: {
+          avatarMedia: {
+            select: { id: true, status: true, storageKey: true },
+          },
+        },
+      },
+    };
     let profile = await this.prisma.brandProfile.findUnique({
       where: { id: identifier },
-      include: { user: true },
+      include: brandUserInclude,
     });
     if (!profile) {
       profile = await this.prisma.brandProfile.findUnique({
         where: { userId: identifier },
-        include: { user: true },
+        include: brandUserInclude,
       });
     }
     return profile;
