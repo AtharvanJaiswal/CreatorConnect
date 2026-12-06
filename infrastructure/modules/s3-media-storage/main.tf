@@ -281,7 +281,18 @@ data "aws_iam_policy_document" "api_task_s3" {
       "s3:DeleteObject",
     ]
     resources = [
-      "${aws_s3_bucket.media.arn}/quarantine/${var.environment}/*",
+      "${aws_s3_bucket.media.arn}/quarantine/*",
+    ]
+  }
+
+  statement {
+    sid    = "ApiPromoteProfileAvatarFromQuarantine"
+    effect = "Allow"
+    actions = [
+      "s3:PutObject",
+    ]
+    resources = [
+      "${aws_s3_bucket.media.arn}/profiles/*",
     ]
   }
 
@@ -317,7 +328,8 @@ data "aws_iam_policy_document" "api_task_s3" {
         "users/*",
         "profiles/*",
         "portfolios/*",
-        "quarantine/${var.environment}/*",
+        "public-assets/*",
+        "quarantine/*",
       ]
     }
   }
@@ -364,6 +376,7 @@ data "aws_iam_policy_document" "worker_task_s3" {
     actions = [
       "s3:GetObject",
       "s3:DeleteObject",
+      "s3:DeleteObjectVersion",
     ]
     resources = [
       "${aws_s3_bucket.media.arn}/quarantine/*",
@@ -377,12 +390,33 @@ data "aws_iam_policy_document" "worker_task_s3" {
       "s3:PutObject",
       "s3:GetObject",
       "s3:DeleteObject",
+      "s3:DeleteObjectVersion",
     ]
     resources = [
       "${aws_s3_bucket.media.arn}/profiles/*",
       "${aws_s3_bucket.media.arn}/portfolios/*",
       "${aws_s3_bucket.media.arn}/public-assets/*",
     ]
+  }
+
+  statement {
+    sid    = "WorkerScopedBucketListForVersionCleanup"
+    effect = "Allow"
+    actions = [
+      "s3:ListBucket",
+      "s3:ListBucketVersions",
+    ]
+    resources = [aws_s3_bucket.media.arn]
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values = [
+        "quarantine/*",
+        "profiles/*",
+        "portfolios/*",
+        "public-assets/*",
+      ]
+    }
   }
 
   statement {
