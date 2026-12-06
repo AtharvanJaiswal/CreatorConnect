@@ -45,6 +45,11 @@ export async function createWorkerRuntime(
 ): Promise<WorkerRuntime> {
   const config = options.config || loadWorkerConfig();
   const supervisor = new WorkerSupervisor(config, options.logger);
+  const mediaQueueName = process.env.MEDIA_QUEUE_NAME || 'media-processing';
+  const mediaSupervisor =
+    config.queueName === mediaQueueName
+      ? null
+      : new WorkerSupervisor({ ...config, queueName: mediaQueueName }, options.logger);
   const logger = supervisor.logger;
   const prisma = options.prisma || getPrismaClient();
 
@@ -106,13 +111,17 @@ export async function createWorkerRuntime(
     // 2. Start Transactional Outbox polling loop
     await outboxProcessor.start();
 
-    // 3. Start BullMQ background media processing
-    await supervisor.start(async (job) => {
+    // 3. Start BullMQ background media processing (both configured default queue and canonical media-processing queue)
+    const jobHandler = async (job: any) => {
       if (job.name === 'media-scan-and-process') {
-        return mediaProcessor.process(job as any);
+        return mediaProcessor.process(job);
       }
       return { success: true };
-    });
+    };
+    await supervisor.start(jobHandler);
+    if (mediaSupervisor) {
+      await mediaSupervisor.start(jobHandler);
+    }
 
     // 4. Initial hygiene pass and periodic cleanup interval
     await cleanupScheduler.cleanupExpiredQuarantine().catch(() => {});
@@ -152,6 +161,9 @@ export async function createWorkerRuntime(
 
     try {
       await supervisor.shutdown();
+      if (mediaSupervisor) {
+        await mediaSupervisor.shutdown();
+      }
     } catch (err: any) {
       logger.warn({ err: err?.message }, 'Warning shutting down WorkerSupervisor');
     }

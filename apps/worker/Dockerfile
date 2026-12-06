@@ -20,5 +20,8 @@ ENV NODE_ENV=production
 
 COPY --from=builder /app ./
 
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=20s \
+  CMD tr '\0' ' ' < /proc/1/cmdline | grep -q "apps/worker/dist/main.js" || exit 1
+
 USER node
 CMD ["node", "apps/worker/dist/main.js"]

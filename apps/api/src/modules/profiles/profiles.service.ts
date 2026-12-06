@@ -204,7 +204,11 @@ export class ProfilesService {
             mediaAssetId: pm.mediaAssetId,
             displayOrder: pm.displayOrder,
             caption: pm.caption,
-            mediaAsset: await this.mediaSvc.mapToResponse(pm.mediaAsset),
+            mediaAsset: await this.mediaSvc.mapToResponse(
+              pm.mediaAsset,
+              pm.mediaAsset?.status === 'ACTIVE',
+              true,
+            ),
             createdAt: pm.createdAt.toISOString(),
           })),
         );
@@ -238,10 +242,17 @@ export class ProfilesService {
       name: c.category?.name || '',
     }));
 
+    const resolvedAvatarUrl =
+      profile.user.avatarMedia && profile.user.avatarMedia.status === 'ACTIVE'
+        ? await this.mediaSvc
+            .getSignedReadUrl(profile.user.avatarMedia.storageKey, 300, true)
+            .catch(() => profile.user.avatarUrl)
+        : profile.user.avatarUrl;
+
     return {
       id: profile.id,
       displayName,
-      avatarUrl: profile.user.avatarUrl,
+      avatarUrl: resolvedAvatarUrl,
       tagline: profile.tagline,
       bio: profile.bio,
       locationCountry: profile.locationCountry,
@@ -456,10 +467,17 @@ export class ProfilesService {
       throw new NotFoundError('Brand profile not found.');
     }
 
+    const resolvedAvatarUrl =
+      (profile.user as any).avatarMedia && (profile.user as any).avatarMedia.status === 'ACTIVE'
+        ? await this.mediaSvc
+            .getSignedReadUrl((profile.user as any).avatarMedia.storageKey, 300, true)
+            .catch(() => profile.user.avatarUrl)
+        : profile.user.avatarUrl;
+
     return {
       id: profile.id,
       companyName: profile.companyName,
-      avatarUrl: profile.user.avatarUrl,
+      avatarUrl: resolvedAvatarUrl,
       industry: profile.industry,
       websiteUrl: profile.websiteUrl,
       companySize: profile.companySize,

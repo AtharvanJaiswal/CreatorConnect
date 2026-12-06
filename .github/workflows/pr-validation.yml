@@ -17,6 +17,7 @@ jobs:
     timeout-minutes: 15
     env:
       DATABASE_URL: postgresql://postgres:postgres_local_password@localhost:5432/creatorconnect_dev?schema=public
+      DIRECT_URL: postgresql://postgres:postgres_local_password@localhost:5432/creatorconnect_dev?schema=public
       REDIS_URL: redis://:redis_local_password@localhost:6379/0
       SUPABASE_JWT_ISSUER: https://localhost.supabase.co/auth/v1
       NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL || secrets.NEXT_PUBLIC_SUPABASE_URL }}
@@ -117,6 +118,7 @@ jobs:
     timeout-minutes: 30
     env:
       DATABASE_URL: postgresql://postgres:postgres_local_password@localhost:5432/creatorconnect_dev?schema=public
+      DIRECT_URL: postgresql://postgres:postgres_local_password@localhost:5432/creatorconnect_dev?schema=public
       SUPABASE_JWT_ISSUER: https://auth.creatorconnect.local/auth/v1
       SUPABASE_JWKS_URL: http://jwks-stub:8080/.well-known/jwks.json
       ALLOW_HTTP_JWKS: 'true'

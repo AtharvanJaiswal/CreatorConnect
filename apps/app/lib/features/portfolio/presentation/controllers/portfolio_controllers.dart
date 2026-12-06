@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:dio/dio.dart';
 import '../../../auth/data/datasources/auth_local_datasource.dart';
 import '../../data/datasources/media_upload_remote_datasource.dart';
 import '../../data/datasources/portfolio_remote_datasource.dart';
@@ -111,7 +112,8 @@ class OwnerPortfolioNotifier extends StateNotifier<OwnerPortfolioState> {
       } catch (_) {}
       if (userId.isEmpty) {
         try {
-          userId = Supabase.instance.client.auth.currentUser?.id ?? '';
+          // Resolve CreatorConnect internal UUID via /api/v1/users/me instead of Supabase sub
+          userId = await MediaUploadRemoteDataSource().fetchAuthenticatedInternalUserId() ?? '';
         } catch (_) {}
       }
     }
@@ -512,24 +514,34 @@ class DirectUploadState {
 
 class DirectUploadNotifier extends StateNotifier<DirectUploadState> {
   final MediaUploadRemoteDataSource _mediaDs;
+  CancelToken? _cancelToken;
 
   DirectUploadNotifier(this._mediaDs) : super(const DirectUploadState());
 
+  void cancelUpload() {
+    _cancelToken?.cancel('Cancelled by user');
+    state = state.copyWith(step: UploadStep.cancelled, progress: 0.0, errorMessage: 'Upload cancelled.');
+  }
+
   void reset() {
+    _cancelToken = null;
     state = const DirectUploadState();
   }
 
   /// Full upload workflow:
-  /// 1. Request presigned upload URL
-  /// 2. Upload raw bytes to storage
-  /// 3. Confirm upload with server
+  /// 1. POST /api/v1/media/uploads/initiate (purpose-bound)
+  /// 2. Direct PUT to presigned S3 URL with progress & cancel token
+  /// 3. POST /api/v1/media/uploads/:uploadId/complete
   /// 4. Poll until server reports ACTIVE
   Future<MediaAsset> uploadAndProcessMedia({
     required String originalName,
     required String mimeType,
     required Uint8List bytes,
     required MediaType mediaType,
+    String purpose = 'PORTFOLIO_IMAGE',
+    String? portfolioId,
   }) async {
+    _cancelToken = CancelToken();
     state = DirectUploadState(
       step: UploadStep.requestingUrl,
       fileName: originalName,
@@ -537,16 +549,23 @@ class DirectUploadNotifier extends StateNotifier<DirectUploadState> {
     );
 
     try {
-      // 1. Request URL
-      final presignedData = await _mediaDs.requestUploadUrl(
+      // 1. Initiate upload session
+      final presignedData = await _mediaDs.initiateUpload(
         originalName: originalName,
         mimeType: mimeType,
         byteSize: bytes.length,
         mediaType: mediaType,
+        purpose: purpose,
+        portfolioId: portfolioId,
       );
 
+      final uploadId = (presignedData['uploadId'] ?? presignedData['assetId']) as String;
       final assetId = presignedData['assetId'] as String;
       final uploadUrl = presignedData['uploadUrl'] as String;
+      final rawHeaders = presignedData['requiredHeaders'];
+      final requiredHeaders = rawHeaders is Map
+          ? rawHeaders.map((k, v) => MapEntry(k.toString(), v.toString()))
+          : null;
 
       // 2. Binary Upload
       state = state.copyWith(
@@ -558,6 +577,8 @@ class DirectUploadNotifier extends StateNotifier<DirectUploadState> {
         uploadUrl: uploadUrl,
         bytes: bytes,
         mimeType: mimeType,
+        requiredHeaders: requiredHeaders,
+        cancelToken: _cancelToken,
         onProgress: (sent, total) {
           final computedTotal = total > 0 ? total : bytes.length;
           final pct = computedTotal > 0 ? (sent / computedTotal) : 0.0;
@@ -574,8 +595,8 @@ class DirectUploadNotifier extends StateNotifier<DirectUploadState> {
         progress: 0.98,
       );
 
-      // 3. Confirm upload
-      await _mediaDs.confirmUpload(assetId);
+      // 3. Complete upload
+      await _mediaDs.confirmUpload(uploadId);
 
       state = state.copyWith(
         step: UploadStep.pollingScan,
@@ -583,7 +604,10 @@ class DirectUploadNotifier extends StateNotifier<DirectUploadState> {
       );
 
       // 4. Poll until ACTIVE
-      final activeAsset = await _mediaDs.pollUntilActive(assetId);
+      final activeAsset = await _mediaDs.pollUntilActive(
+        assetId,
+        cancelToken: _cancelToken,
+      );
 
       state = state.copyWith(
         step: UploadStep.activeSuccess,
@@ -592,6 +616,14 @@ class DirectUploadNotifier extends StateNotifier<DirectUploadState> {
 
       return activeAsset;
     } catch (e) {
+      if (_cancelToken?.isCancelled == true) {
+        state = state.copyWith(
+          step: UploadStep.cancelled,
+          progress: 0.0,
+          errorMessage: 'Upload cancelled.',
+        );
+        rethrow;
+      }
       state = state.copyWith(
         step: UploadStep.failed,
         errorMessage: e.toString().replaceFirst('Exception: ', ''),

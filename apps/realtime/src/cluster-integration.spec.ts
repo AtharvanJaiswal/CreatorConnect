@@ -468,29 +468,28 @@ describe('Multi-Process Cluster & Realtime Bridge Integration (Increment 10D)', 
     // 1. Create a shared direct conversation between User A and User C
     const convAC = await messagingRepository.createOrGetDirectConversation(userA.id, userC.id);
 
-    // Connect User A on Server A, User C on Server B
-    const socketA = await connectAuthenticatedSocket(URL_A, userA);
-    const socketC = await connectAuthenticatedSocket(URL_B, userC);
-
-    await new Promise<void>((resolve) => {
-      socketA.emit('conversation:join', { conversationId: convAC.id }, () => resolve());
-    });
-    await new Promise<void>((resolve) => {
-      socketC.emit('conversation:join', { conversationId: convAC.id }, () => resolve());
-    });
-
-    // Track if any false conversation:blocked event is received
-    let falseBlockedNotice = false;
-    socketA.on('conversation:blocked', () => {
-      falseBlockedNotice = true;
-    });
-    socketC.on('conversation:blocked', () => {
-      falseBlockedNotice = true;
-    });
-
     // 2. Simulate historical sequence: Block created, then unblock commits in PostgreSQL
+    // Executed before arming socket listeners so the worker's 50ms outbox poll cannot process
+    // the transient blockUser outbox row in the brief window before unblockUser commits.
     await messagingRepository.blockUser(userA.id, userC.id, 'Temporary block');
     await messagingRepository.unblockUser(userA.id, userC.id);
+
+    // Drain any historical block/unblock outbox rows and brief Redis pub/sub delivery before
+    // connecting fresh test sockets for the delayed-event assertion.
+    const startDrain = Date.now();
+    while (Date.now() - startDrain < 5000) {
+      const inFlightBlockEvents = await prisma.outboxEvent.count({
+        where: {
+          eventType: { in: ['user.block.created.v1', 'user.block.removed.v1'] },
+          status: { in: ['PENDING', 'PROCESSING'] },
+        },
+      });
+      if (inFlightBlockEvents === 0) {
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    await new Promise((r) => setTimeout(r, 100));
 
     // Verify database state: UserBlock record is completely removed
     const activeBlock = await prisma.userBlock.findFirst({
@@ -502,6 +501,26 @@ describe('Multi-Process Cluster & Realtime Bridge Integration (Increment 10D)', 
       },
     });
     expect(activeBlock).toBeNull();
+
+    // Connect User A on Server A, User C on Server B and join convAC
+    const socketA = await connectAuthenticatedSocket(URL_A, userA);
+    const socketC = await connectAuthenticatedSocket(URL_B, userC);
+
+    await new Promise<void>((resolve) => {
+      socketA.emit('conversation:join', { conversationId: convAC.id }, () => resolve());
+    });
+    await new Promise<void>((resolve) => {
+      socketC.emit('conversation:join', { conversationId: convAC.id }, () => resolve());
+    });
+
+    // Track if any false conversation:blocked event is received for the delayed event
+    let falseBlockedNotice = false;
+    socketA.on('conversation:blocked', () => {
+      falseBlockedNotice = true;
+    });
+    socketC.on('conversation:blocked', () => {
+      falseBlockedNotice = true;
+    });
 
     // 3. Inject a delayed 'user.block.created.v1' outbox event (simulating network or worker latency)
     const delayedEventId = generateUuidV7();

@@ -1,11 +1,15 @@
 import 'dart:io';
 import 'dart:typed_data';
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../portfolio/data/datasources/media_upload_remote_datasource.dart';
+import '../../../portfolio/domain/entities/portfolio_entities.dart';
 import '../../domain/entities/profile_entities.dart';
 import '../../domain/repositories/profile_repository.dart';
+import '../../data/datasources/profile_remote_datasource.dart';
 import '../../data/repositories/profile_repository_impl.dart';
 import '../bottom_sheets/photo_source_sheet.dart';
 import '../bottom_sheets/city_picker_sheet.dart';
@@ -39,6 +43,11 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
   String? _initialCity;
   bool _isSaving = false;
   bool _isDirty = false;
+  bool _isUploadingAvatar = false;
+  double _avatarUploadProgress = 0.0;
+  String? _avatarStatusText;
+  String? _avatarErrorText;
+  CancelToken? _avatarCancelToken;
   String? _bioValidationError;
 
   static const List<String> _allLanguages = [
@@ -128,8 +137,19 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
 
     if (action == PhotoSourceAction.remove) {
       setState(() {
+        _isUploadingAvatar = true;
+        _avatarStatusText = 'Removing profile photo...';
+        _avatarErrorText = null;
+      });
+      try {
+        await ProfileRemoteDataSource().removeAvatar();
+      } catch (_) {}
+      if (!mounted) return;
+      setState(() {
         _photoUrl = null;
         _photoBytes = null;
+        _isUploadingAvatar = false;
+        _avatarStatusText = 'Profile photo removed.';
         _isDirty = true;
       });
       _saveDraft();
@@ -147,22 +167,111 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
       );
       if (image != null && mounted) {
         final bytes = await image.readAsBytes();
+        if (bytes.isEmpty || bytes.length > 5 * 1024 * 1024) {
+          setState(() {
+            _avatarErrorText = 'Profile image must be between 1 byte and 5 MB.';
+          });
+          return;
+        }
+        final ext = image.name.split('.').last.toLowerCase();
+        final mimeType = switch (ext) {
+          'png' => 'image/png',
+          'webp' => 'image/webp',
+          'jpg' || 'jpeg' => 'image/jpeg',
+          _ => '',
+        };
+        if (mimeType.isEmpty) {
+          setState(() {
+            _avatarErrorText = 'Only JPEG, PNG, and WebP images are supported.';
+          });
+          return;
+        }
+
+        // Preserve previous _photoUrl until S3 upload, ClamAV scan, and binding reach READY
+        final cancelToken = CancelToken();
+        _avatarCancelToken = cancelToken;
+        setState(() {
+          _isUploadingAvatar = true;
+          _avatarUploadProgress = 0.05;
+          _avatarStatusText = 'Initiating S3 upload...';
+          _avatarErrorText = null;
+        });
+
+        final mediaDs = MediaUploadRemoteDataSource();
+        final initData = await mediaDs.initiateUpload(
+          originalName: image.name,
+          mimeType: mimeType,
+          byteSize: bytes.length,
+          mediaType: MediaType.image,
+          purpose: 'PROFILE_AVATAR',
+        );
+        final uploadId = (initData['uploadId'] ?? initData['assetId']) as String;
+        final assetId = initData['assetId'] as String;
+        final uploadUrl = initData['uploadUrl'] as String;
+        final rawHeaders = initData['requiredHeaders'];
+        final requiredHeaders = rawHeaders is Map
+            ? rawHeaders.map((k, v) => MapEntry(k.toString(), v.toString()))
+            : null;
+
+        await mediaDs.uploadBinaryBytes(
+          uploadUrl: uploadUrl,
+          bytes: bytes,
+          mimeType: mimeType,
+          requiredHeaders: requiredHeaders,
+          cancelToken: cancelToken,
+          onProgress: (sent, total) {
+            if (!mounted) return;
+            setState(() {
+              _avatarUploadProgress = total > 0 ? (sent / total).clamp(0.05, 0.95) : 0.5;
+              _avatarStatusText = 'Uploading (${(_avatarUploadProgress * 100).round()}%)...';
+            });
+          },
+        );
+
+        if (!mounted) return;
+        setState(() {
+          _avatarUploadProgress = 0.97;
+          _avatarStatusText = 'Scanning & stripping EXIF metadata...';
+        });
+
+        await mediaDs.confirmUpload(uploadId);
+        final activeAsset = await mediaDs.pollUntilActive(assetId, cancelToken: cancelToken);
+        final updatedUser = await ProfileRemoteDataSource().updateUserInfo(
+          avatarMediaId: activeAsset.id,
+        );
+
+        final resolvedUrl =
+            (updatedUser?['avatarUrl'] as String?) ?? activeAsset.previewUrl ?? activeAsset.url;
+
+        if (!mounted) return;
         setState(() {
           _photoBytes = bytes;
-          _photoUrl = image.path;
+          if (resolvedUrl != null && resolvedUrl.isNotEmpty) {
+            _photoUrl = resolvedUrl;
+          }
+          _isUploadingAvatar = false;
+          _avatarUploadProgress = 1.0;
+          _avatarStatusText = 'Profile photo verified and updated.';
           _isDirty = true;
         });
         _saveDraft();
       }
     } catch (e) {
       if (mounted) {
+        setState(() {
+          _isUploadingAvatar = false;
+          _avatarStatusText = null;
+          _avatarErrorText = 'Avatar upload failed: $e';
+        });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Could not open photo: $e'),
+            content: Text('Could not update profile photo: $e'),
             backgroundColor: const Color(0xFFD32F2F),
           ),
         );
       }
+    } finally {
+      _avatarCancelToken = null;
     }
   }
 
@@ -398,7 +507,7 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
                       const SizedBox(height: 8),
                       Center(
                         child: TextButton(
-                          onPressed: _onPickPhoto,
+                          onPressed: _isUploadingAvatar ? null : _onPickPhoto,
                           child: const Text(
                             'Change profile photo',
                             style: TextStyle(
@@ -409,6 +518,46 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
                           ),
                         ),
                       ),
+                      if (_isUploadingAvatar) ...[
+                        const SizedBox(height: 8),
+                        LinearProgressIndicator(
+                          value: _avatarUploadProgress,
+                          color: AppColors.primary,
+                          backgroundColor: AppColors.borderLight,
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            if (_avatarStatusText != null)
+                              Text(
+                                _avatarStatusText!,
+                                style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                              ),
+                            TextButton(
+                              onPressed: () => _avatarCancelToken?.cancel('Cancelled by user'),
+                              child: const Text('Cancel', style: TextStyle(fontSize: 12)),
+                            ),
+                          ],
+                        ),
+                      ],
+                      if (_avatarErrorText != null) ...[
+                        const SizedBox(height: 6),
+                        Center(
+                          child: Text(
+                            _avatarErrorText!,
+                            style: const TextStyle(fontSize: 12, color: Color(0xFFD32F2F)),
+                          ),
+                        ),
+                      ] else if (!_isUploadingAvatar && _avatarStatusText != null) ...[
+                        const SizedBox(height: 6),
+                        Center(
+                          child: Text(
+                            _avatarStatusText!,
+                            style: const TextStyle(fontSize: 12, color: Color(0xFF1F7A4D)),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 20),
                       // Display Name
                       const Text(

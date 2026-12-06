@@ -68,4 +68,42 @@ describe('Realtime Service Server & Health Model', () => {
     expect(data.redisAdapter.mode).toBe('in-memory-fallback');
     expect(data.redisAdapter.clusterOperationsAvailable).toBe(false);
   });
+
+  it('enforces non-empty non-wildcard CORS_ORIGIN in production and staging mode', async () => {
+    const origNodeEnv = process.env.NODE_ENV;
+    const origAppEnv = process.env.APP_ENV;
+    const origCors = process.env.CORS_ORIGIN;
+    try {
+      process.env.NODE_ENV = 'production';
+      delete process.env.APP_ENV;
+      delete process.env.CORS_ORIGIN;
+
+      await expect(createRealtimeServer()).rejects.toThrow(
+        /Realtime boot guard failure: CORS_ORIGIN environment variable is required/,
+      );
+
+      await expect(createRealtimeServer({ corsOrigin: '*' })).rejects.toThrow(
+        /Wildcard CORS_ORIGIN \("\*"\) is prohibited/,
+      );
+
+      process.env.NODE_ENV = 'development';
+      process.env.APP_ENV = 'staging';
+      await expect(createRealtimeServer({ corsOrigin: ' , ' })).rejects.toThrow(
+        /CORS_ORIGIN must contain at least one valid origin/,
+      );
+
+      instance = await createRealtimeServer({
+        corsOrigin:
+          'https://admin.staging.creatorconnect.in, https://api.staging.creatorconnect.in',
+      });
+      const res = await instance.app.inject({ method: 'GET', url: '/health' });
+      expect(res.statusCode).toBe(200);
+    } finally {
+      process.env.NODE_ENV = origNodeEnv;
+      if (origAppEnv !== undefined) process.env.APP_ENV = origAppEnv;
+      else delete process.env.APP_ENV;
+      if (origCors !== undefined) process.env.CORS_ORIGIN = origCors;
+      else delete process.env.CORS_ORIGIN;
+    }
+  });
 });

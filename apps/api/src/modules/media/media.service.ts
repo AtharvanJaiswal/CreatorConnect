@@ -1,54 +1,77 @@
+import pino from 'pino';
 import { Queue } from 'bullmq';
 import { generateUuidV7 } from '@creatorconnect/utils';
 import type {
   RequestUploadUrlInput,
   RequestUploadUrlResponse,
   ConfirmUploadInput,
+  InitiateMediaUploadInput,
+  InitiateMediaUploadResponse,
+  CompleteMediaUploadInput,
+  DeleteMediaResponse,
   MediaAssetResponse,
 } from '@creatorconnect/contracts';
 import type { MediaAsset } from '@creatorconnect/database';
 import {
   mediaRepository,
-  MediaRepository,
+  type MediaAssetRepository,
   type MediaAssetWithParents,
 } from './media.repository.js';
-import { S3StorageService, MockStorageService, type IStorageService } from './storage.service.js';
+import {
+  CLIENT_READ_CACHE_SECONDS,
+  createStorageProvider,
+  PRESIGNED_PUT_TTL_SECONDS,
+  PRESIGNED_READ_TTL_SECONDS,
+  PresignedUrlService,
+  type IObjectStorageProvider,
+} from './storage.service.js';
+import {
+  CANONICAL_EXT_BY_MIME,
+  mediaValidationService,
+  type MediaValidationService,
+} from './media-validation.service.js';
+import { legalHoldService, LegalHoldService } from '../lifecycle/legal-hold.service.js';
+import { redisCache } from '../../services/redis-cache.js';
+import { loggerConfig } from '../../plugins/logger.js';
 import {
   BadRequestError,
   NotFoundError,
   ForbiddenError,
-  UploadSizeMismatchError,
   InvalidMediaStateError,
+  UploadSessionExpiredError,
+  MediaInUseError,
+  UploadQuotaExceededError,
+  LegalHoldActiveError,
 } from '../../errors/app-error.js';
 
-const MIME_EXTENSION_MAP: Record<string, string> = {
-  'image/jpeg': 'jpg',
-  'image/png': 'png',
-  'image/webp': 'webp',
-  'video/mp4': 'mp4',
-  'video/quicktime': 'mov',
-  'audio/mpeg': 'mp3',
-  'audio/wav': 'wav',
-  'audio/aac': 'aac',
-  'application/pdf': 'pdf',
-};
+const logger = pino(loggerConfig);
 
-const MAX_BYTES_BY_TYPE: Record<string, number> = {
-  IMAGE: 10 * 1024 * 1024, // 10MB
-  VIDEO: 500 * 1024 * 1024, // 500MB
-  AUDIO: 50 * 1024 * 1024, // 50MB
-  DOCUMENT: 25 * 1024 * 1024, // 25MB
-};
+const MAX_PENDING_UPLOADS_PER_USER = Number(process.env.MEDIA_MAX_PENDING_UPLOADS || 15);
+const MAX_DAILY_UPLOADS_PER_USER = Number(process.env.MEDIA_MAX_DAILY_UPLOADS || 100);
+const MAX_PORTFOLIO_ATTACHMENTS = 50;
+
+function resolveRuntimeEnvironment(): 'development' | 'staging' | 'production' | 'test' {
+  const env = (process.env.APP_ENV || process.env.NODE_ENV || 'development').trim().toLowerCase();
+  if (env === 'production' || env === 'staging' || env === 'test') {
+    return env;
+  }
+  return 'development';
+}
 
 export class MediaService {
   private mediaQueue?: Queue;
+  private presigner: PresignedUrlService;
 
   constructor(
-    private repo: MediaRepository = mediaRepository,
-    private storage: IStorageService = process.env.NODE_ENV === 'test'
-      ? new MockStorageService()
-      : new S3StorageService(),
+    private repo: MediaAssetRepository = mediaRepository,
+    private storage: IObjectStorageProvider = createStorageProvider(),
+    private legalHoldSvc: LegalHoldService = legalHoldService,
+    private validator: MediaValidationService = mediaValidationService,
+    presigner?: PresignedUrlService,
   ) {
+    // Dynamic accessor preserves test injection via `(mediaService as any).storage = mockStorage`
+    this.presigner = presigner || new PresignedUrlService(() => this.storage);
+
     if (process.env.NODE_ENV !== 'test') {
       const redisUrl = process.env.REDIS_URL || 'redis://:redis_local_password@localhost:6379/0';
       try {
@@ -66,55 +89,216 @@ export class MediaService {
     }
   }
 
-  async requestUploadUrl(
+  /**
+   * Resolves a short-lived signed GET URL for an active storage key (T_read = 900s).
+   */
+  public async getSignedReadUrl(
+    key: string,
+    expiresInSeconds = PRESIGNED_READ_TTL_SECONDS,
+    isPrivate = true,
+  ): Promise<string> {
+    const signed = await this.presigner.createPresignedRead(key, isPrivate, expiresInSeconds);
+    return signed.url;
+  }
+
+  /**
+   * Initiates a purpose-bound upload into user-isolated quarantine storage with a 300s PUT URL.
+   */
+  async initiateUpload(
     userId: string,
-    input: RequestUploadUrlInput,
-  ): Promise<RequestUploadUrlResponse> {
-    const ext = MIME_EXTENSION_MAP[input.mimeType];
-    if (!ext) {
-      throw new BadRequestError(`Unsupported MIME type: ${input.mimeType}`);
+    input: InitiateMediaUploadInput,
+  ): Promise<InitiateMediaUploadResponse> {
+    const validated = this.validator.validateInitiation(userId, input);
+
+    if (input.portfolioId !== undefined) {
+      if (validated.purpose !== 'PORTFOLIO_IMAGE') {
+        throw new BadRequestError('portfolioId may only be supplied for PORTFOLIO_IMAGE uploads.');
+      }
+      const portfolioItem = await this.repo.findOwnedPortfolioItem(input.portfolioId);
+      if (!portfolioItem || portfolioItem.deletedAt) {
+        throw new NotFoundError('Portfolio item not found.');
+      }
+      if (portfolioItem.userId !== userId) {
+        throw new ForbiddenError('You do not own the target portfolio item.');
+      }
+      if (portfolioItem._count.media >= MAX_PORTFOLIO_ATTACHMENTS) {
+        throw new BadRequestError(
+          `Portfolio item has reached the maximum limit of ${MAX_PORTFOLIO_ATTACHMENTS} attached media assets.`,
+        );
+      }
     }
 
-    const maxBytes = MAX_BYTES_BY_TYPE[input.mediaType];
-    if (!maxBytes || input.byteSize > maxBytes) {
-      throw new BadRequestError(
-        `File size exceeds maximum allowed limit for ${input.mediaType} (${maxBytes} bytes).`,
+    const [pendingCount, dailyCount] = await Promise.all([
+      this.repo.countPendingByUser(userId),
+      this.repo.countUserUploadsSince(userId, new Date(Date.now() - 24 * 60 * 60 * 1000)),
+    ]);
+
+    if (pendingCount >= MAX_PENDING_UPLOADS_PER_USER) {
+      throw new UploadQuotaExceededError(
+        `Maximum concurrent pending uploads (${MAX_PENDING_UPLOADS_PER_USER}) exceeded.`,
+      );
+    }
+    if (dailyCount >= MAX_DAILY_UPLOADS_PER_USER) {
+      throw new UploadQuotaExceededError(
+        `Daily upload quota (${MAX_DAILY_UPLOADS_PER_USER}) exceeded.`,
       );
     }
 
     const assetId = generateUuidV7();
-    const storageKey = `quarantine/${userId}/${assetId}.${ext}`;
-    const expiresAt = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes
+    const runtimeEnv = resolveRuntimeEnvironment();
+    const storageKey = this.validator.buildDeterministicQuarantineKey({
+      userId,
+      assetId,
+      purpose: validated.purpose,
+      canonicalExt: validated.canonicalExt,
+      runtimeEnv,
+    });
+    this.validator.assertUserNamespacePrefix(storageKey, userId);
+
+    const signedPut = await this.presigner.createPresignedPut({
+      key: storageKey,
+      mimeType: validated.normalizedMime,
+      byteSize: validated.byteSize,
+      checksumSha256: validated.checksumSha256,
+      expiresInSeconds: PRESIGNED_PUT_TTL_SECONDS,
+    });
 
     await this.repo.create({
       id: assetId,
       userId,
       storageKey,
+      quarantineKey: storageKey,
+      originalName: validated.safeFilename,
+      mimeType: validated.normalizedMime,
+      byteSize: validated.byteSize,
+      mediaType: validated.mediaType,
+      purpose: validated.purpose,
+      processingStage: 'UPLOADING',
+      storageProvider: this.storage.providerType,
+      targetEntityId: input.portfolioId ?? null,
+      checksumSha256: validated.checksumSha256 ?? null,
+      status: 'QUARANTINED',
+      expiresAt: signedPut.expiresAt,
+    });
+
+    await this.recordSafeAudit(userId, 'MEDIA_UPLOAD_INITIATED', assetId, {
+      assetId,
+      purpose: validated.purpose,
+      mediaType: validated.mediaType,
+      byteSize: validated.byteSize,
+      storageProvider: this.storage.providerType,
+    });
+
+    logger.info(
+      {
+        event: 'MEDIA_UPLOAD_INITIATED',
+        assetId,
+        userId,
+        purpose: validated.purpose,
+        storageProvider: this.storage.providerType,
+      },
+      'Media upload session initiated',
+    );
+
+    return {
+      uploadId: assetId,
+      assetId,
+      uploadUrl: signedPut.uploadUrl,
+      method: 'PUT',
+      requiredHeaders: signedPut.requiredHeaders,
+      storageKey,
+      expiresAt: signedPut.expiresAt.toISOString(),
+      expiresInSeconds: signedPut.expiresInSeconds,
+      purpose: validated.purpose,
+      status: 'UPLOADING',
+      dbStatus: 'QUARANTINED',
+    };
+  }
+
+  /**
+   * Backward-compatible upload URL initiation used by deliverables/legacy callers.
+   */
+  async requestUploadUrl(
+    userId: string,
+    input: RequestUploadUrlInput,
+  ): Promise<RequestUploadUrlResponse> {
+    if (input.purpose) {
+      const initiated = await this.initiateUpload(userId, {
+        originalName: input.originalName,
+        mimeType: input.mimeType,
+        byteSize: input.byteSize,
+        mediaType: input.mediaType,
+        purpose: input.purpose,
+        ...(input.portfolioId ? { portfolioId: input.portfolioId } : {}),
+        ...(input.checksumSha256 ? { checksumSha256: input.checksumSha256 } : {}),
+      });
+      return {
+        assetId: initiated.assetId,
+        uploadUrl: initiated.uploadUrl,
+        storageKey: initiated.storageKey,
+        expiresAt: initiated.expiresAt,
+      };
+    }
+
+    const validated = this.validator.validateInitiation(userId, {
       originalName: input.originalName,
       mimeType: input.mimeType,
       byteSize: input.byteSize,
       mediaType: input.mediaType,
-      status: 'QUARANTINED',
-      expiresAt,
+      purpose: 'GENERAL',
+      ...(input.checksumSha256 ? { checksumSha256: input.checksumSha256 } : {}),
     });
 
-    const uploadUrl = await this.storage.generateUploadUrl(
+    const assetId = generateUuidV7();
+    const storageKey = `quarantine/${userId}/${assetId}.${validated.canonicalExt}`;
+    this.validator.assertUserNamespacePrefix(storageKey, userId);
+
+    const signedPut = await this.presigner.createPresignedPut({
+      key: storageKey,
+      mimeType: validated.normalizedMime,
+      byteSize: validated.byteSize,
+      checksumSha256: validated.checksumSha256,
+      expiresInSeconds: PRESIGNED_PUT_TTL_SECONDS,
+    });
+
+    await this.repo.create({
+      id: assetId,
+      userId,
       storageKey,
-      input.mimeType,
-      input.byteSize,
-      900,
-    );
+      quarantineKey: storageKey,
+      originalName: validated.safeFilename,
+      mimeType: validated.normalizedMime,
+      byteSize: validated.byteSize,
+      mediaType: validated.mediaType,
+      purpose: 'GENERAL',
+      processingStage: 'UPLOADING',
+      storageProvider: this.storage.providerType,
+      status: 'QUARANTINED',
+      expiresAt: signedPut.expiresAt,
+    });
 
     return {
       assetId,
-      uploadUrl,
+      uploadUrl: signedPut.uploadUrl,
       storageKey,
-      expiresAt: expiresAt.toISOString(),
+      expiresAt: signedPut.expiresAt.toISOString(),
     };
   }
 
-  async confirmUpload(userId: string, input: ConfirmUploadInput): Promise<MediaAssetResponse> {
-    const asset = await this.repo.findById(input.assetId);
+  /**
+   * Idempotent completion verification checking ownership, O(1) prefix isolation,
+   * expiry, HeadObject size/Content-Type/SHA-256, and inline file-type magic bytes.
+   * For PROFILE_AVATAR, atomically promotes to profiles/{internalUserId}/avatar/{uuidv7}.{ext},
+   * binds users.avatar_media_id in PostgreSQL, and cleans up quarantine & superseded avatars.
+   */
+  async completeUpload(
+    userId: string,
+    uploadId: string,
+    input: CompleteMediaUploadInput = {},
+  ): Promise<MediaAssetResponse> {
+    this.validator.assertValidInternalUserId(userId);
+
+    const asset = await this.repo.findById(uploadId);
     if (!asset) {
       throw new NotFoundError('Media asset not found.');
     }
@@ -123,29 +307,111 @@ export class MediaService {
       throw new ForbiddenError('You do not have access to this media asset.');
     }
 
-    // Atomic CAS: QUARANTINED -> PENDING_SCAN
-    const updatedCount = await this.repo.updateStatusCAS(asset.id, 'QUARANTINED', 'PENDING_SCAN');
-    if (updatedCount === 0) {
-      if (asset.status === 'PENDING_SCAN' || asset.status === 'ACTIVE') {
-        return this.mapToResponse(asset);
-      }
+    this.validator.assertUserNamespacePrefix(asset.storageKey, userId);
+
+    if (asset.status === 'PENDING_SCAN' || asset.status === 'ACTIVE') {
+      return this.mapToResponse(asset, asset.status === 'ACTIVE', true);
+    }
+
+    if (asset.status === 'REJECTED_INVALID' || asset.status === 'DELETED') {
       throw new InvalidMediaStateError(
         `Media asset cannot be confirmed in its current state: ${asset.status}`,
       );
     }
 
-    // HeadObject Byte Size Validation Invariant
-    const head = await this.storage.getHeadObject(asset.storageKey);
-    if (!head || head.contentLength !== asset.byteSize) {
-      // Byte size mismatch: mark invalid and remove
-      await this.repo.update(asset.id, { status: 'REJECTED_INVALID' });
+    if (asset.expiresAt && asset.expiresAt.getTime() < Date.now()) {
+      await this.repo.update(asset.id, {
+        status: 'REJECTED_INVALID',
+        processingStage: 'FAILED',
+        failureReason: 'Presigned upload URL expired prior to completion.',
+      });
       await this.storage.deleteObject(asset.storageKey).catch(() => {});
-      throw new UploadSizeMismatchError(
-        `Uploaded object size (${head?.contentLength ?? 0} bytes) does not match declared size (${asset.byteSize} bytes).`,
+      throw new UploadSessionExpiredError();
+    }
+
+    const updatedCount = await this.repo.updateStatusCAS(
+      asset.id,
+      'QUARANTINED',
+      'PENDING_SCAN',
+      'SCANNING',
+    );
+    if (updatedCount === 0) {
+      const reloaded = await this.repo.findById(asset.id);
+      if (reloaded && (reloaded.status === 'PENDING_SCAN' || reloaded.status === 'ACTIVE')) {
+        return this.mapToResponse(reloaded, reloaded.status === 'ACTIVE', true);
+      }
+      throw new InvalidMediaStateError(
+        `Media asset cannot be confirmed in its current state: ${reloaded?.status ?? asset.status}`,
       );
     }
 
-    // Enqueue BullMQ worker job with deterministic jobId = assetId
+    const head = await this.storage.getHeadObject(asset.storageKey);
+    let verifiedByteSize = asset.byteSize;
+    try {
+      const verifiedHead = this.validator.validateHeadObjectMetadata({
+        head,
+        declaredByteSize: asset.byteSize,
+        declaredMime: asset.mimeType,
+        expectedChecksumSha256: input.checksumSha256 || asset.checksumSha256 || undefined,
+      });
+      verifiedByteSize = verifiedHead.contentLength;
+
+      await this.validator.verifyMagicBytesFromStorage(
+        this.storage,
+        asset.storageKey,
+        asset.mimeType,
+        asset.mediaType,
+      );
+    } catch (validationError: any) {
+      await this.repo.update(asset.id, {
+        status: 'REJECTED_INVALID',
+        processingStage: 'REJECTED',
+        failureReason: String(validationError?.message || 'Upload validation failed.').slice(
+          0,
+          500,
+        ),
+      });
+      await this.storage.deleteObject(asset.storageKey).catch(() => {});
+      throw validationError;
+    }
+
+    if (asset.purpose === 'PROFILE_AVATAR') {
+      const ext = CANONICAL_EXT_BY_MIME[asset.mimeType.toLowerCase()] || 'png';
+      const destinationKey = this.validator.buildProfileAvatarDestinationKey(userId, asset.id, ext);
+      this.validator.assertUserNamespacePrefix(destinationKey, userId);
+
+      await this.storage.copyObject(asset.storageKey, destinationKey);
+
+      const promoted = await this.repo.promoteAvatarAndBindUser({
+        assetId: asset.id,
+        userId,
+        destinationKey,
+        auditId: generateUuidV7(),
+      });
+
+      if (promoted.supabaseAuthId) {
+        await redisCache.invalidateUser(userId, promoted.supabaseAuthId).catch(() => {});
+      }
+
+      const keysToClean = Array.from(
+        new Set([asset.storageKey, ...promoted.previousKeysToDelete]),
+      ).filter((k) => k && k !== destinationKey);
+
+      void Promise.all(keysToClean.map((k) => this.storage.deleteObject(k).catch(() => {})));
+
+      logger.info(
+        {
+          event: 'PROFILE_AVATAR_PROMOTED',
+          assetId: asset.id,
+          userId,
+          destinationKey,
+        },
+        'Profile avatar verified via magic bytes, promoted, and bound to user',
+      );
+
+      return this.mapToResponse(promoted.asset, true, true);
+    }
+
     if (this.mediaQueue) {
       await this.mediaQueue.add(
         'media-scan-and-process',
@@ -156,6 +422,8 @@ export class MediaService {
           mimeType: asset.mimeType,
           mediaType: asset.mediaType,
           byteSize: asset.byteSize,
+          purpose: asset.purpose,
+          targetEntityId: asset.targetEntityId ?? undefined,
         },
         {
           jobId: asset.id,
@@ -166,8 +434,28 @@ export class MediaService {
       );
     }
 
+    await this.recordSafeAudit(userId, 'MEDIA_UPLOAD_COMPLETED', asset.id, {
+      assetId: asset.id,
+      purpose: asset.purpose,
+      byteSize: verifiedByteSize,
+    });
+
+    logger.info(
+      { event: 'MEDIA_UPLOAD_COMPLETED', assetId: asset.id, userId, purpose: asset.purpose },
+      'Media upload confirmed and queued for malware scan and processing',
+    );
+
     const updatedAsset = (await this.repo.findById(asset.id))!;
-    return this.mapToResponse(updatedAsset);
+    return this.mapToResponse(updatedAsset, false);
+  }
+
+  /**
+   * Backward-compatible confirmation endpoint delegating directly to completeUpload().
+   */
+  async confirmUpload(userId: string, input: ConfirmUploadInput): Promise<MediaAssetResponse> {
+    return this.completeUpload(userId, input.assetId, {
+      ...(input.checksumSha256 ? { checksumSha256: input.checksumSha256 } : {}),
+    });
   }
 
   async getAsset(
@@ -176,13 +464,12 @@ export class MediaService {
     isAdmin = false,
   ): Promise<MediaAssetResponse> {
     const asset: MediaAssetWithParents | null = await this.repo.findByIdWithParents(assetId);
-    if (!asset) {
+    if (!asset || asset.status === 'DELETED') {
       throw new NotFoundError('Media asset not found.');
     }
 
     const isOwnerOrAdmin = asset.userId === callerUserId || isAdmin;
 
-    // 1. Non-active media assets: ONLY owner/admin can view metadata; NO URL issued.
     if (asset.status !== 'ACTIVE') {
       if (!isOwnerOrAdmin) {
         throw new ForbiddenError('Access to non-active media asset denied.');
@@ -190,8 +477,6 @@ export class MediaService {
       return this.mapToResponse(asset, false);
     }
 
-    // 2. Owner account lifecycle governance:
-    // If owner account is SUSPENDED or DEACTIVATED, or creatorProfile is deleted, NO access/URL is issued.
     if (asset.user) {
       if (asset.user.status === 'SUSPENDED') {
         throw new ForbiddenError('Owner account is suspended. Access denied.');
@@ -204,8 +489,14 @@ export class MediaService {
       }
     }
 
-    // 3. Parent visibility inheritance & Unattached asset policy:
-    // Check if attached to a project deliverable or submission
+    if (asset.purpose === 'PROFILE_AVATAR') {
+      const isCurrentAvatar = asset.user?.avatarMediaId === asset.id;
+      if (!isOwnerOrAdmin && !isCurrentAvatar) {
+        throw new ForbiddenError('Access denied to non-active profile avatar.');
+      }
+      return this.mapToResponse(asset, true, true);
+    }
+
     const isDeliverableParticipant =
       asset.deliverables.some(
         (d) => d.project.clientId === callerUserId || d.project.talentId === callerUserId,
@@ -217,28 +508,23 @@ export class MediaService {
       );
 
     if (isDeliverableParticipant) {
-      // Authorized project participant (client or talent): issued private short-lived pre-signed URL
       return this.mapToResponse(asset, true, true);
     }
 
-    // Unattached active media:
     if (!asset.portfolioMedia || asset.portfolioMedia.length === 0) {
       if (!isOwnerOrAdmin) {
         throw new ForbiddenError(
           'Access denied to unattached media asset. Only the owner can access unattached media.',
         );
       }
-      // Owner accessing unattached media: issued short-lived authorized URL (private)
       return this.mapToResponse(asset, true, true);
     }
 
-    // Attached to one or more PortfolioItems:
     const activeParents = asset.portfolioMedia
       .map((pm) => pm.portfolioItem)
       .filter((pi) => !pi.deletedAt);
 
     if (activeParents.length === 0) {
-      // All parent items are soft-deleted
       if (!isOwnerOrAdmin) {
         throw new ForbiddenError('Access denied. Parent portfolio item has been deleted.');
       }
@@ -246,49 +532,151 @@ export class MediaService {
     }
 
     if (isOwnerOrAdmin) {
-      const hasPublicParent = activeParents.some(
-        (pi) => pi.visibility === 'PUBLIC' || pi.visibility === 'UNLISTED',
-      );
-      return this.mapToResponse(asset, true, !hasPublicParent);
+      return this.mapToResponse(asset, true, true);
     }
 
-    // Unrelated caller:
-    const hasPublicParent = activeParents.some((pi) => pi.visibility === 'PUBLIC');
-    const hasUnlistedParent = activeParents.some((pi) => pi.visibility === 'UNLISTED');
+    const hasPublicOrUnlistedParent = activeParents.some(
+      (pi) => pi.visibility === 'PUBLIC' || pi.visibility === 'UNLISTED',
+    );
     const allPrivate = activeParents.every((pi) => pi.visibility === 'PRIVATE');
 
-    if (allPrivate) {
+    if (allPrivate || !hasPublicOrUnlistedParent) {
       throw new ForbiddenError(
         'Access to private media denied. Only the owner can view this asset.',
       );
     }
 
-    if (hasPublicParent || hasUnlistedParent) {
-      // Public / Unlisted parent grants access
-      return this.mapToResponse(asset, true, false);
+    return this.mapToResponse(asset, true, true);
+  }
+
+  /**
+   * Idempotent media deletion respecting ownership, legal holds, and attachment lifecycle.
+   */
+  async deleteAsset(
+    callerUserId: string,
+    mediaId: string,
+    isAdmin = false,
+  ): Promise<DeleteMediaResponse> {
+    const asset = await this.repo.findByIdWithParents(mediaId);
+    if (!asset) {
+      throw new NotFoundError('Media asset not found.');
     }
 
-    throw new ForbiddenError('Access to media asset denied.');
+    if (asset.userId !== callerUserId && !isAdmin) {
+      throw new ForbiddenError('You are not authorized to delete this media asset.');
+    }
+
+    if (asset.status === 'DELETED') {
+      return {
+        mediaId: asset.id,
+        status: 'DELETED',
+        processingStage: 'DELETED',
+        deleted: true,
+      };
+    }
+
+    const activeHolds = await this.legalHoldSvc.getActiveHolds(asset.userId);
+    if (activeHolds.length > 0) {
+      throw new LegalHoldActiveError(
+        'Account is subject to an active legal hold. Media deletion is blocked.',
+      );
+    }
+
+    const activePortfolioLinks = asset.portfolioMedia.filter((pm) => !pm.portfolioItem.deletedAt);
+    if (
+      activePortfolioLinks.length > 0 ||
+      asset.deliverables.length > 0 ||
+      asset.deliverableSubmissions.length > 0 ||
+      asset.disputeEvidence.length > 0 ||
+      asset.supportTicketMessages.length > 0 ||
+      asset.messageAttachments.length > 0
+    ) {
+      throw new MediaInUseError(
+        'Cannot delete media asset while it is still attached to an active portfolio item, deliverable, message, dispute, or ticket.',
+      );
+    }
+
+    await this.repo.markDeletedAndDetachAvatar(
+      asset.id,
+      asset.userId,
+      callerUserId,
+      'MEDIA_ASSET_DELETED',
+      generateUuidV7(),
+    );
+
+    const keysToDelete = Array.from(
+      new Set(
+        [asset.storageKey, asset.quarantineKey, asset.thumbnailKey, asset.previewKey].filter(
+          (k): k is string => Boolean(k),
+        ),
+      ),
+    );
+
+    if (asset.storageProvider === this.storage.providerType || asset.storageProvider === 'MOCK') {
+      await Promise.all(keysToDelete.map((key) => this.storage.deleteObject(key).catch(() => {})));
+    }
+
+    logger.info(
+      {
+        event: 'MEDIA_ASSET_DELETED',
+        assetId: asset.id,
+        userId: asset.userId,
+        actorId: callerUserId,
+      },
+      'Media asset deleted cleanly',
+    );
+
+    return {
+      mediaId: asset.id,
+      status: 'DELETED',
+      processingStage: 'DELETED',
+      deleted: true,
+    };
+  }
+
+  private async recordSafeAudit(
+    userId: string,
+    action: string,
+    entityId: string,
+    metadata: Record<string, unknown>,
+  ): Promise<void> {
+    try {
+      await this.repo.createAuditEvent(generateUuidV7(), userId, action, entityId, metadata);
+    } catch {
+      // Do not fail upload initiation if optional audit write encounters contention
+    }
   }
 
   async mapToResponse(
     asset: MediaAsset,
     generateUrls = true,
-    isPrivate = false,
+    isPrivate = true,
   ): Promise<MediaAssetResponse> {
     const isActive = asset.status === 'ACTIVE';
 
-    const url =
+    const urlTarget =
       isActive && generateUrls
-        ? await this.storage.getDownloadUrl(asset.storageKey, 900, isPrivate)
+        ? await this.presigner.createPresignedRead(
+            asset.storageKey,
+            isPrivate,
+            PRESIGNED_READ_TTL_SECONDS,
+          )
         : null;
-    const thumbnailUrl =
+    const thumbTarget =
       isActive && generateUrls && asset.thumbnailKey
-        ? await this.storage.getDownloadUrl(asset.thumbnailKey, 900, isPrivate)
+        ? await this.presigner.createPresignedRead(
+            asset.thumbnailKey,
+            isPrivate,
+            PRESIGNED_READ_TTL_SECONDS,
+          )
         : null;
-    const previewUrl =
+    const previewTarget =
       isActive && generateUrls && asset.previewKey
-        ? await this.storage.getDownloadUrl(asset.previewKey, 900, isPrivate)
+        ? await this.presigner.createPresignedRead(
+            asset.previewKey,
+            isPrivate,
+            PRESIGNED_READ_TTL_SECONDS,
+          )
         : null;
 
     return {
@@ -302,12 +690,19 @@ export class MediaService {
       byteSize: asset.byteSize,
       mediaType: asset.mediaType,
       status: asset.status,
+      purpose: asset.purpose,
+      processingStage: asset.processingStage,
+      storageProvider: asset.storageProvider,
+      targetEntityId: asset.targetEntityId ?? null,
+      checksumSha256: asset.checksumSha256 ?? null,
+      failureReason: asset.failureReason ?? null,
       width: asset.width,
       height: asset.height,
       durationSec: asset.durationSec,
-      url,
-      thumbnailUrl,
-      previewUrl,
+      url: urlTarget?.url ?? null,
+      thumbnailUrl: thumbTarget?.url ?? null,
+      previewUrl: previewTarget?.url ?? null,
+      cacheTtlSeconds: isActive && generateUrls ? CLIENT_READ_CACHE_SECONDS : null,
       createdAt: asset.createdAt.toISOString(),
       updatedAt: asset.updatedAt.toISOString(),
     };

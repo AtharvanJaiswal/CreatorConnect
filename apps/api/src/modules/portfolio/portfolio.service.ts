@@ -101,6 +101,19 @@ export class PortfolioService {
     if (input.visibility !== undefined) data.visibility = input.visibility;
     if (input.tags !== undefined) data.tags = input.tags;
 
+    // Prevent publishing/exposing a portfolio item if any attached asset is not ACTIVE (READY)
+    const targetVisibility = input.visibility ?? item.visibility;
+    if (targetVisibility === 'PUBLIC' || targetVisibility === 'UNLISTED') {
+      const nonReady = (item.media || []).filter(
+        (pm: any) => !pm.mediaAsset || pm.mediaAsset.status !== 'ACTIVE',
+      );
+      if (nonReady.length > 0) {
+        throw new InvalidMediaStateError(
+          'Portfolio item cannot be published while attached media assets are still processing or rejected.',
+        );
+      }
+    }
+
     const updated = await this.repo.updateItem(id, data);
     return this.mapPortfolioItem(updated);
   }
@@ -141,6 +154,12 @@ export class PortfolioService {
       throw new ForbiddenError('You do not own this media asset.');
     }
 
+    if (mediaAsset.purpose === 'PROFILE_AVATAR') {
+      throw new InvalidMediaStateError(
+        'PROFILE_AVATAR assets cannot be attached to portfolio items.',
+      );
+    }
+
     if (mediaAsset.status !== 'ACTIVE') {
       throw new InvalidMediaStateError(
         `Only ACTIVE media assets can be attached to portfolio items (current status: ${mediaAsset.status}).`,
@@ -157,7 +176,7 @@ export class PortfolioService {
         caption: input.caption ?? null,
       });
 
-      const assetResponse = await this.mediaSvc.mapToResponse(attached.mediaAsset);
+      const assetResponse = await this.mediaSvc.mapToResponse(attached.mediaAsset, true, true);
       return {
         id: attached.id,
         mediaAssetId: attached.mediaAssetId,
@@ -222,7 +241,11 @@ export class PortfolioService {
         mediaAssetId: pm.mediaAssetId,
         displayOrder: pm.displayOrder,
         caption: pm.caption,
-        mediaAsset: await this.mediaSvc.mapToResponse(pm.mediaAsset),
+        mediaAsset: await this.mediaSvc.mapToResponse(
+          pm.mediaAsset,
+          pm.mediaAsset?.status === 'ACTIVE',
+          true,
+        ),
         createdAt: pm.createdAt.toISOString(),
       })),
     );

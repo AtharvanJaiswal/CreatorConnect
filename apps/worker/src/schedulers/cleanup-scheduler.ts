@@ -2,6 +2,7 @@ import { getPrismaClient, type PrismaClient } from '@creatorconnect/database';
 import { S3Client, DeleteObjectCommand } from '@aws-sdk/client-s3';
 import type { Queue } from 'bullmq';
 import type { Logger } from 'pino';
+import { createWorkerS3Client } from '../config.js';
 import { MessageRequestExpiryWorker } from './message-request-expiry.worker.js';
 
 export class CleanupScheduler {
@@ -14,6 +15,7 @@ export class CleanupScheduler {
     private logger: Logger,
     prisma?: PrismaClient,
     expiryWorker?: MessageRequestExpiryWorker,
+    options?: { s3Client?: S3Client; bucket?: string },
   ) {
     this.prisma = prisma || getPrismaClient();
     this.expiryWorker =
@@ -23,20 +25,19 @@ export class CleanupScheduler {
         logger: this.logger,
       });
 
-    const endpoint = process.env.R2_ENDPOINT || process.env.S3_ENDPOINT;
-    const region = process.env.AWS_REGION || 'auto';
-    const accessKeyId = process.env.R2_ACCESS_KEY_ID || process.env.AWS_ACCESS_KEY_ID || 'mock_key';
-    const secretAccessKey =
-      process.env.R2_SECRET_ACCESS_KEY || process.env.AWS_SECRET_ACCESS_KEY || 'mock_secret';
-    this.bucket = process.env.R2_BUCKET_NAME || 'creatorconnect-media';
-
-    const clientConfig: any = {
-      region,
-      credentials: { accessKeyId, secretAccessKey },
-      forcePathStyle: true,
-    };
-    if (endpoint) clientConfig.endpoint = endpoint;
-    this.s3 = new S3Client(clientConfig);
+    if (options?.s3Client) {
+      this.s3 = options.s3Client;
+      this.bucket =
+        options.bucket ||
+        process.env.S3_BUCKET ||
+        process.env.AWS_S3_BUCKET ||
+        process.env.R2_BUCKET_NAME ||
+        'creatorconnect-media-test';
+    } else {
+      const configured = createWorkerS3Client();
+      this.s3 = configured.client;
+      this.bucket = options?.bucket || configured.bucket;
+    }
   }
 
   async cleanupExpiredQuarantine(): Promise<number> {
@@ -50,18 +51,27 @@ export class CleanupScheduler {
     });
 
     for (const asset of expired) {
-      try {
-        await this.s3.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: asset.storageKey }));
-      } catch (err) {
-        this.logger.warn(
-          { err, key: asset.storageKey },
-          'Failed to delete expired quarantine object from S3',
-        );
+      const keysToDelete = Array.from(
+        new Set([asset.storageKey, asset.quarantineKey].filter((k): k is string => Boolean(k))),
+      );
+      for (const key of keysToDelete) {
+        try {
+          await this.s3.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
+        } catch (err) {
+          this.logger.warn(
+            { err: (err as Error)?.message, assetId: asset.id },
+            'Failed to delete expired quarantine object from S3',
+          );
+        }
       }
 
       await this.prisma.mediaAsset.update({
         where: { id: asset.id },
-        data: { status: 'DELETED' },
+        data: {
+          status: 'DELETED',
+          processingStage: 'DELETED',
+          deletedAt: new Date(),
+        },
       });
     }
 
@@ -92,12 +102,15 @@ export class CleanupScheduler {
             mimeType: asset.mimeType,
             mediaType: asset.mediaType,
             byteSize: asset.byteSize,
+            purpose: asset.purpose,
+            targetEntityId: asset.targetEntityId ?? undefined,
           },
           { jobId: asset.id, attempts: 3, removeOnComplete: true },
         );
       }
       this.logger.info({ count: stale.length }, 'Re-enqueued stale PENDING_SCAN media assets');
     }
+
     return stale.length;
   }
 

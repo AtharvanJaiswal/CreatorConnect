@@ -21,6 +21,7 @@ import {
   Lock,
   Headphones,
   FileText,
+  Image as ImageIcon,
   X,
 } from 'lucide-react';
 import { CcLogoSquare } from '../ui/cc-brand';
@@ -100,6 +101,12 @@ export const NAV_SECTIONS: NavSection[] = [
         href: '/admin/users',
         icon: Users,
         permission: 'users.read',
+      },
+      {
+        name: 'Media Studio',
+        href: '/admin/media',
+        icon: ImageIcon,
+        permission: 'users.update',
       },
       {
         name: 'Assignments & Projects',

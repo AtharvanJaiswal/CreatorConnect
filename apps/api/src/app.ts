@@ -81,13 +81,6 @@ export async function buildApp(opts: FastifyServerOptions = {}): Promise<Fastify
         },
       ],
     },
-    rewriteUrl: (req) => {
-      const url = req.url || '';
-      if (url.startsWith('/api/v1/api/v1/')) {
-        return url.replace('/api/v1/api/v1/', '/api/v1/');
-      }
-      return url;
-    },
     ...opts,
   });
 

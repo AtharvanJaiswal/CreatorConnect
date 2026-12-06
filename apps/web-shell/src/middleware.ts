@@ -17,9 +17,13 @@ function buildContentSecurityPolicy(nonce: string, isDev: boolean, isHttps: bool
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ''}`,
     // Dynamic React style attributes (zoom transform / upload bar width) & Next CSS runtime use inline styles.
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: https: blob:",
+    isDev
+      ? "img-src 'self' data: https: http://127.0.0.1:* http://localhost:* blob:"
+      : "img-src 'self' data: https: blob:",
     "font-src 'self' data:",
-    isDev ? "connect-src 'self' https: ws: wss:" : "connect-src 'self' https: wss:",
+    isDev
+      ? "connect-src 'self' https: http://127.0.0.1:* http://localhost:* ws: wss:"
+      : "connect-src 'self' https: wss:",
     "object-src 'none'",
     "frame-ancestors 'none'",
     "base-uri 'self'",
