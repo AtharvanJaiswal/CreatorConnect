@@ -143,18 +143,30 @@ resource "aws_ssm_parameter" "cors_origin" {
   name  = "/creatorconnect/${var.environment}/app/cors-origin"
   type  = "String"
   value = var.cors_origin
+
+  lifecycle {
+    ignore_changes = [value]
+  }
 }
 
 resource "aws_ssm_parameter" "supabase_jwt_issuer" {
   name  = "/creatorconnect/${var.environment}/app/supabase-jwt-issuer"
   type  = "String"
   value = var.supabase_jwt_issuer
+
+  lifecycle {
+    ignore_changes = [value]
+  }
 }
 
 resource "aws_ssm_parameter" "supabase_jwks_url" {
   name  = "/creatorconnect/${var.environment}/app/supabase-jwks-url"
   type  = "String"
   value = var.supabase_jwks_url
+
+  lifecycle {
+    ignore_changes = [value]
+  }
 }
 
 resource "aws_ssm_parameter" "s3_media_bucket" {
@@ -167,4 +179,8 @@ resource "aws_ssm_parameter" "phase_3b9_governance_approved" {
   name  = "/creatorconnect/${var.environment}/app/phase-3b9-governance-approved"
   type  = "String"
   value = "false"
+
+  lifecycle {
+    ignore_changes = [value]
+  }
 }
