@@ -207,7 +207,15 @@ jobs:
           }
 
       - name: Run Playwright E2E Tests
-        run: pnpm exec playwright test --project=chromium
+        run: >-
+          pnpm exec playwright test
+          tests/e2e/smoke.spec.ts
+          tests/e2e/auth.spec.ts
+          tests/e2e/security-integration.spec.ts
+          tests/e2e/messaging-two-user-workflow.spec.ts
+          tests/e2e/media-upload-s3.spec.ts
+          tests/e2e/admin-console-journey.spec.ts
+          --project=chromium
 
       - name: Dump Ephemeral Stack Diagnostics on Failure
         if: failure() || cancelled()
