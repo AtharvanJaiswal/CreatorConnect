@@ -105,6 +105,8 @@ jobs:
             exit 1
           fi
 
+          NET_CFG=$(jq -cn --argjson cfg "$NET_JSON" '{"awsvpcConfiguration": $cfg}')
+
           aws ecs describe-task-definition \
             --task-definition cc-staging-migrator \
             --query 'taskDefinition' \
@@ -124,7 +126,7 @@ jobs:
             --cluster "$ECS_CLUSTER" \
             --task-definition "$MIGRATOR_TD_ARN" \
             --launch-type FARGATE \
-            --network-configuration "awsvpcConfiguration=${NET_JSON}" \
+            --network-configuration "$NET_CFG" \
             --query 'tasks[0].taskArn' \
             --output text)
 
