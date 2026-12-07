@@ -13,6 +13,22 @@ export interface JwtVerifierOptions {
 }
 
 const ALLOWED_ALGORITHMS = ['ES256', 'RS256'];
+const DEFAULT_JWKS_CACHE_MAX_AGE_MS = 10 * 60 * 1000;
+const DEFAULT_JWKS_COOLDOWN_MS = 30 * 1000;
+const DEFAULT_JWKS_TIMEOUT_MS = 15 * 1000;
+
+function normalizeConfigString(value?: string): string | undefined {
+  const trimmed = value
+    ?.trim()
+    .replace(/^["']|["']$/g, '')
+    .trim();
+  return trimmed && trimmed.length > 0 ? trimmed : undefined;
+}
+
+function normalizeIssuerUrl(value?: string): string | undefined {
+  const cleaned = normalizeConfigString(value);
+  return cleaned ? cleaned.replace(/\/+$/, '') : undefined;
+}
 
 export class JwtVerifier implements IAuthenticationProvider {
   private getKeySet: jose.JWTVerifyGetKey;
@@ -21,88 +37,101 @@ export class JwtVerifier implements IAuthenticationProvider {
   private clockTolerance: number;
   private jwksUrlStr: string | undefined;
   private issuerExplicitlyProvided = false;
+  private jwksUrlExplicitlyProvided = false;
+  private cacheMaxAge: number;
+  private cooldownDuration: number;
 
   constructor(options: JwtVerifierOptions = {}) {
     if ('issuer' in options) {
       this.issuerExplicitlyProvided = true;
-      const rawIssuer = options.issuer;
-      this.issuer =
-        rawIssuer && rawIssuer.trim() ? rawIssuer.trim().replace(/^["']|["']$/g, '') : undefined;
+      this.issuer = normalizeIssuerUrl(options.issuer);
     } else {
-      const rawIssuer = process.env.SUPABASE_JWT_ISSUER;
-      this.issuer =
-        rawIssuer && rawIssuer.trim() ? rawIssuer.trim().replace(/^["']|["']$/g, '') : undefined;
+      this.issuer = normalizeIssuerUrl(process.env.SUPABASE_JWT_ISSUER);
+    }
+
+    if ('jwksUrl' in options) {
+      this.jwksUrlExplicitlyProvided = true;
     }
 
     this.audience = options.audience || 'authenticated';
     this.clockTolerance = options.clockTolerance ?? 60;
+    this.cacheMaxAge = options.cacheMaxAge ?? DEFAULT_JWKS_CACHE_MAX_AGE_MS;
+    this.cooldownDuration = options.cooldownDuration ?? DEFAULT_JWKS_COOLDOWN_MS;
+
+    const explicitOrEnvJwks = this.jwksUrlExplicitlyProvided
+      ? normalizeConfigString(options.jwksUrl)
+      : normalizeConfigString(process.env.SUPABASE_JWKS_URL);
 
     this.jwksUrlStr =
-      options.jwksUrl ||
-      process.env.SUPABASE_JWKS_URL ||
-      (this.issuer ? `${this.issuer.replace(/\/$/, '')}/.well-known/jwks.json` : undefined);
+      explicitOrEnvJwks || (this.issuer ? `${this.issuer}/.well-known/jwks.json` : undefined);
 
-    // Boot Guard: Enforce strict production configuration invariants
+    this.assertSecurityGuards(this.issuer, this.jwksUrlStr);
+
+    if (options.localKeySet) {
+      this.getKeySet = options.localKeySet;
+      this.hasCustomKeySet = true;
+    } else if (!this.jwksUrlStr) {
+      // If neither JWKS URL nor issuer is provided, initialize a noop resolver that fails closed
+      this.getKeySet = async () => {
+        throw new AuthInvalidTokenError('JWKS key set is not configured.');
+      };
+    } else {
+      this.getKeySet = this.buildRemoteKeySet(this.jwksUrlStr);
+    }
+  }
+
+  private hasCustomKeySet = false;
+
+  private assertSecurityGuards(issuer?: string, jwksUrl?: string): void {
     const isProduction = process.env.NODE_ENV === 'production';
     if (isProduction) {
-      if (!this.issuer) {
+      if (!issuer) {
         throw new Error(
           'Production boot guard failure: SUPABASE_JWT_ISSUER is required in production mode.',
         );
       }
       if (
-        !this.issuer.startsWith('https://') ||
-        this.issuer.includes('localhost') ||
-        this.issuer.includes('127.0.0.1')
+        !issuer.startsWith('https://') ||
+        issuer.includes('localhost') ||
+        issuer.includes('127.0.0.1')
       ) {
         throw new Error(
-          `Production boot guard failure: SUPABASE_JWT_ISSUER must be a valid HTTPS URL and cannot reference localhost. Received: ${this.issuer}`,
+          `Production boot guard failure: SUPABASE_JWT_ISSUER must be a valid HTTPS URL and cannot reference localhost. Received: ${issuer}`,
         );
       }
       if (
-        this.jwksUrlStr &&
-        (!this.jwksUrlStr.startsWith('https://') ||
-          this.jwksUrlStr.includes('localhost') ||
-          this.jwksUrlStr.includes('127.0.0.1'))
+        jwksUrl &&
+        (!jwksUrl.startsWith('https://') ||
+          jwksUrl.includes('localhost') ||
+          jwksUrl.includes('127.0.0.1'))
       ) {
         throw new Error(
-          `Production boot guard failure: SUPABASE_JWKS_URL must be a valid HTTPS URL and cannot reference localhost. Received: ${this.jwksUrlStr}`,
+          `Production boot guard failure: SUPABASE_JWKS_URL must be a valid HTTPS URL and cannot reference localhost. Received: ${jwksUrl}`,
         );
       }
     }
 
     // Non-production guard: Insecure HTTP JWKS requires explicit ALLOW_HTTP_JWKS=true
-    if (!isProduction && this.jwksUrlStr && this.jwksUrlStr.startsWith('http://')) {
+    if (!isProduction && jwksUrl && jwksUrl.startsWith('http://')) {
       const isAllowed =
         process.env.ALLOW_HTTP_JWKS === 'true' ||
         process.env.NODE_ENV === 'test' ||
         !!process.env.VITEST;
       if (!isAllowed) {
         throw new Error(
-          `Non-production guard failure: HTTP JWKS URL requires ALLOW_HTTP_JWKS=true. Received: ${this.jwksUrlStr}`,
+          `Non-production guard failure: HTTP JWKS URL requires ALLOW_HTTP_JWKS=true. Received: ${jwksUrl}`,
         );
-      }
-    }
-
-    if (options.localKeySet) {
-      this.getKeySet = options.localKeySet;
-    } else {
-      if (!this.jwksUrlStr) {
-        // If neither JWKS URL nor issuer is provided, initialize a noop resolver that fails closed
-        this.getKeySet = async () => {
-          throw new AuthInvalidTokenError('JWKS key set is not configured.');
-        };
-      } else {
-        const jwksUrl = new URL(this.jwksUrlStr);
-        this.getKeySet = jose.createRemoteJWKSet(jwksUrl, {
-          cacheMaxAge: options.cacheMaxAge ?? 10 * 60 * 1000, // 10 minutes default
-          cooldownDuration: options.cooldownDuration ?? 30 * 1000, // 30 seconds default
-        });
       }
     }
   }
 
-  private hasCustomKeySet = false;
+  private buildRemoteKeySet(jwksUrl: string): jose.JWTVerifyGetKey {
+    return jose.createRemoteJWKSet(new URL(jwksUrl), {
+      cacheMaxAge: this.cacheMaxAge,
+      cooldownDuration: this.cooldownDuration,
+      timeoutDuration: DEFAULT_JWKS_TIMEOUT_MS,
+    });
+  }
 
   /**
    * Sets a custom key set provider (used for dependency injection / composition root).
@@ -125,10 +154,7 @@ export class JwtVerifier implements IAuthenticationProvider {
 
     const effectiveIssuer = this.issuerExplicitlyProvided
       ? this.issuer
-      : this.issuer ||
-        (process.env.SUPABASE_JWT_ISSUER?.trim()
-          ? process.env.SUPABASE_JWT_ISSUER.trim().replace(/^["']|["']$/g, '')
-          : undefined);
+      : normalizeIssuerUrl(process.env.SUPABASE_JWT_ISSUER) || this.issuer;
 
     // FAIL CLOSED: issuer must always be configured.
     if (!effectiveIssuer) {
@@ -137,19 +163,14 @@ export class JwtVerifier implements IAuthenticationProvider {
       );
     }
 
-    if (!this.hasCustomKeySet) {
-      const effectiveJwksUrl =
-        this.jwksUrlStr ||
-        process.env.SUPABASE_JWKS_URL ||
-        `${effectiveIssuer.replace(/\/$/, '')}/.well-known/jwks.json`;
+    if (!this.hasCustomKeySet && !this.jwksUrlExplicitlyProvided) {
+      const envJwksUrl = normalizeConfigString(process.env.SUPABASE_JWKS_URL);
+      const effectiveJwksUrl = envJwksUrl || `${effectiveIssuer}/.well-known/jwks.json`;
 
-      if (effectiveJwksUrl && (!this.jwksUrlStr || !this.getKeySet)) {
+      if (effectiveJwksUrl && effectiveJwksUrl !== this.jwksUrlStr) {
+        this.assertSecurityGuards(effectiveIssuer, effectiveJwksUrl);
         this.jwksUrlStr = effectiveJwksUrl;
-        const jwksUrl = new URL(effectiveJwksUrl);
-        this.getKeySet = jose.createRemoteJWKSet(jwksUrl, {
-          cacheMaxAge: 10 * 60 * 1000,
-          cooldownDuration: 30 * 1000,
-        });
+        this.getKeySet = this.buildRemoteKeySet(effectiveJwksUrl);
       }
     }
 
@@ -180,8 +201,8 @@ export class JwtVerifier implements IAuthenticationProvider {
         algorithms: ALLOWED_ALGORITHMS,
         audience: this.audience,
         clockTolerance: this.clockTolerance,
-        // Exact match against configured issuer (never derived from token payload)
-        issuer: effectiveIssuer,
+        // Match normalized Supabase issuer while tolerating an optional trailing slash
+        issuer: [effectiveIssuer, `${effectiveIssuer}/`],
       };
 
       const { payload } = await jose.jwtVerify(token, this.getKeySet, verifyOptions);
@@ -206,7 +227,7 @@ export class JwtVerifier implements IAuthenticationProvider {
       }
 
       if (err && typeof err === 'object' && 'code' in err) {
-        const joseError = err as { code: string; message: string };
+        const joseError = err as { code: string; message?: string; claim?: string };
         if (joseError.code === 'ERR_JWT_EXPIRED') {
           throw new AuthTokenExpiredError('Authentication token has expired.');
         }
@@ -215,6 +236,15 @@ export class JwtVerifier implements IAuthenticationProvider {
           joseError.code === 'ERR_JWKS_NO_MATCHING_KEY'
         ) {
           throw new AuthInvalidTokenError('Cryptographic signature verification failed.');
+        }
+        if (joseError.code === 'ERR_JWT_CLAIM_VALIDATION_FAILED') {
+          const claimHint = joseError.claim ? ` (${joseError.claim} validation failed)` : '';
+          throw new AuthInvalidTokenError(`Token verification failed.${claimHint}`);
+        }
+        if (joseError.code === 'ERR_JWKS_TIMEOUT') {
+          throw new AuthInvalidTokenError(
+            'Token verification failed. (JWKS endpoint request timed out)',
+          );
         }
       }
 

@@ -488,5 +488,48 @@ describe('JwtVerifier in @creatorconnect/auth', () => {
       const verified = await diVerifier.verifyToken(token);
       expect(verified.sub).toBe('di_user');
     });
+
+    it('normalizes trailing slash on Supabase issuer and resolves remote JWKS set after late env configuration', async () => {
+      jwksStatusCode = 200;
+      jwksResponseBody = JSON.stringify({ keys: [es256PublicJwk, rs256PublicJwk] });
+
+      const origIssuer = process.env.SUPABASE_JWT_ISSUER;
+      const origJwks = process.env.SUPABASE_JWKS_URL;
+      delete process.env.SUPABASE_JWT_ISSUER;
+      delete process.env.SUPABASE_JWKS_URL;
+
+      try {
+        const lateVerifier = new JwtVerifier();
+
+        // Simulate dotenv populating SUPABASE_JWT_ISSUER with a trailing slash after construction
+        process.env.SUPABASE_JWT_ISSUER = 'https://jlmbsosbmhyafjlqvbgl.supabase.co/auth/v1/';
+        process.env.SUPABASE_JWKS_URL = mockJwksUrl;
+
+        const validSupabaseToken = await createToken(
+          { sub: 'supabase_user_uuid', email: 'creator@creatorconnect.in' },
+          {
+            issuer: 'https://jlmbsosbmhyafjlqvbgl.supabase.co/auth/v1',
+            audience: 'authenticated',
+          },
+        );
+
+        const decoded = await lateVerifier.verifyToken(validSupabaseToken);
+        expect(decoded.sub).toBe('supabase_user_uuid');
+        expect(decoded.iss).toBe('https://jlmbsosbmhyafjlqvbgl.supabase.co/auth/v1');
+
+        const wrongIssuerToken = await createToken(
+          { sub: 'wrong_iss_user' },
+          { issuer: 'https://auth.creatorconnect.local/auth/v1' },
+        );
+        await expect(lateVerifier.verifyToken(wrongIssuerToken)).rejects.toThrow(
+          /Token verification failed.*iss validation failed/,
+        );
+      } finally {
+        if (origIssuer !== undefined) process.env.SUPABASE_JWT_ISSUER = origIssuer;
+        else delete process.env.SUPABASE_JWT_ISSUER;
+        if (origJwks !== undefined) process.env.SUPABASE_JWKS_URL = origJwks;
+        else delete process.env.SUPABASE_JWKS_URL;
+      }
+    });
   });
 });
