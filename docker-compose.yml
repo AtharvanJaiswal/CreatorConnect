@@ -213,7 +213,7 @@ services:
       - creatorconnect-network
 
   clamav:
-    image: clamav/clamav:1.4.1
+    image: clamav/clamav:1.4.7-debian13-slim
     container_name: creatorconnect-clamav
     restart: unless-stopped
     ports:

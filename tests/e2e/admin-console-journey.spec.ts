@@ -346,7 +346,17 @@ test.describe('CreatorConnect Admin Console — Phase 4.1.2 Real-Backend E2E Sui
       },
     });
 
-    const tieTimestamp = new Date(Date.now() + 1_000);
+    const tieTimestamp = new Date(Date.now() + 300_000);
+    const fillerAuditLogs = Array.from({ length: 25 }, (_, i) => ({
+      id: generateUuidV7(),
+      userId: userAdminId,
+      action: `E2E_PAGE_FILLER_${runSuffix}`,
+      entity: 'User',
+      entityId: creatorId,
+      ipAddress: '127.0.0.1',
+      metadata: { seq: i },
+      createdAt: new Date(Date.now() - 60_000 - i * 1_000),
+    }));
     await prisma.auditLog.createMany({
       data: [
         {
@@ -363,7 +373,7 @@ test.describe('CreatorConnect Admin Console — Phase 4.1.2 Real-Backend E2E Sui
             secretKey: ['sk', 'live', 'must_be_redacted_123'].join('_'),
             safeContext: 'visible-audit-field',
           },
-          createdAt: new Date(Date.now() + 2_000),
+          createdAt: new Date(Date.now() + 305_000),
         },
         {
           id: tieAuditLogAId,
@@ -385,6 +395,7 @@ test.describe('CreatorConnect Admin Console — Phase 4.1.2 Real-Backend E2E Sui
           metadata: { reason: 'Tie-break item B' },
           createdAt: tieTimestamp,
         },
+        ...fillerAuditLogs,
       ],
     });
 
@@ -518,6 +529,7 @@ test.describe('CreatorConnect Admin Console — Phase 4.1.2 Real-Backend E2E Sui
       where: {
         OR: [
           { id: { in: [secretAuditLogId, tieAuditLogAId, tieAuditLogBId] } },
+          { action: `E2E_PAGE_FILLER_${runSuffix}` },
           { userId: { in: userIds } },
           { entityId: { in: [disputeId, creatorId] } },
         ],

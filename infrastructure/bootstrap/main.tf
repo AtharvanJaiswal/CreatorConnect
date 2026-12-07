@@ -4,6 +4,8 @@ locals {
   account_id        = data.aws_caller_identity.current.account_id
   state_bucket_name = var.state_bucket_name_override != "" ? var.state_bucket_name_override : "creatorconnect-terraform-state-${local.account_id}"
   s3_via_service    = "s3.${var.aws_region}.amazonaws.com"
+  github_owner      = split("/", var.github_repository)[0]
+  github_repo_name  = split("/", var.github_repository)[1]
 }
 
 # ------------------------------------------------------------------------------
@@ -224,8 +226,12 @@ data "aws_iam_policy_document" "github_staging_assume_role" {
       test     = "StringLike"
       variable = "token.actions.githubusercontent.com:sub"
       values = [
-        "repo:${var.github_repository}:environment:staging",
-        "repo:${var.github_repository}:ref:refs/heads/dev",
+        "repo:${local.github_owner}/${local.github_repo_name}:environment:staging",
+        "repo:${local.github_owner}@*/${local.github_repo_name}@*:environment:staging",
+        "repo:${local.github_owner}/${local.github_repo_name}:ref:refs/heads/dev",
+        "repo:${local.github_owner}@*/${local.github_repo_name}@*:ref:refs/heads/dev",
+        "repo:${local.github_owner}/${local.github_repo_name}:ref:refs/heads/main",
+        "repo:${local.github_owner}@*/${local.github_repo_name}@*:ref:refs/heads/main",
       ]
     }
   }

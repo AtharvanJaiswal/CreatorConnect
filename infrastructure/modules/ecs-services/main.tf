@@ -450,7 +450,7 @@ resource "aws_ecs_task_definition" "worker" {
   container_definitions = jsonencode([
     {
       name              = "clamav"
-      image             = "clamav/clamav:1.4.1"
+      image             = "clamav/clamav:1.4.7-debian13-slim"
       essential         = true
       memoryReservation = 1536
       portMappings = [
@@ -461,11 +461,11 @@ resource "aws_ecs_task_definition" "worker" {
         }
       ]
       healthCheck = {
-        command     = ["CMD-SHELL", "clamdcheck || exit 1"]
+        command     = ["CMD-SHELL", "clamdcheck.sh || exit 1"]
         interval    = 30
         timeout     = 10
-        retries     = 3
-        startPeriod = 120
+        retries     = 5
+        startPeriod = 300
       }
       logConfiguration = {
         logDriver = "awslogs"
