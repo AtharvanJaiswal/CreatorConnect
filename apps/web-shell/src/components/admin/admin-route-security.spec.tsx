@@ -227,7 +227,8 @@ describe('Admin-Only Architecture & Security Audits', () => {
 
       expect(html).toContain('SUPPORT_QUEUE');
       expect(html).toContain('Support Inquiries');
-      expect(html).toContain('Users Directory');
+      expect(html).toContain('People');
+      expect(html).toContain('>Users<');
       expect(html).not.toContain('Dual-Approval Refunds');
       expect(html).not.toContain('Ledger Reconciliation');
       expect(html).not.toContain('Staff &amp; RBAC');

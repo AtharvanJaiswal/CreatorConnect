@@ -131,10 +131,20 @@ describe('Admin User Directory & Lifecycle Management (Milestone 2)', () => {
 
   afterAll(async () => {
     for (const uId of createdUserIds) {
+      await prisma.moderationAction.deleteMany({
+        where: { OR: [{ moderatorId: uId }, { targetUserId: uId }] },
+      });
+      await prisma.notification.deleteMany({ where: { userId: uId } });
+      await prisma.report.deleteMany({ where: { OR: [{ reporterId: uId }, { targetId: uId }] } });
+      await prisma.portfolioMedia.deleteMany({ where: { portfolioItem: { userId: uId } } });
+      await prisma.portfolioItem.deleteMany({ where: { userId: uId } });
+      await prisma.brandProfile.deleteMany({ where: { userId: uId } });
+      await prisma.professionalProfile.deleteMany({ where: { userId: uId } });
+      await prisma.podcasterProfile.deleteMany({ where: { userId: uId } });
       await prisma.creatorProfile.deleteMany({ where: { userId: uId } });
       await prisma.adminUserRole.deleteMany({ where: { userId: uId } });
       await prisma.userRole.deleteMany({ where: { userId: uId } });
-      await prisma.auditLog.deleteMany({ where: { userId: uId } });
+      await prisma.auditLog.deleteMany({ where: { OR: [{ userId: uId }, { entityId: uId }] } });
       await prisma.user.deleteMany({ where: { id: uId } });
     }
     await app.close();
@@ -389,5 +399,183 @@ describe('Admin User Directory & Lifecycle Management (Milestone 2)', () => {
     expect(res.statusCode).toBe(400);
     expect(res.json().code).toBe('LAST_SUPER_ADMIN_LOCKOUT_PREVENTED');
     expect(res.json().detail).toContain('last active Super Administrator');
+  });
+
+  it('supports ADM-05 PII masking, facets, @handle and phone-last-4 search, and ADM-06..ADM-16 tabs & governance mutations', async () => {
+    // Enrich creator profile with handle, phone, social proof, portfolio item, and report
+    await prisma.creatorProfile.update({
+      where: { userId: targetCreatorUser.id },
+      data: {
+        locationCity: 'Mumbai',
+        locationCountry: 'IN',
+        socialLinks: {
+          handle: '@jane_creator',
+          phone: '+91 98201 44819',
+          instagram: {
+            handle: '@jane_creator',
+            followers: 184200,
+            method: 'OAuth 2.0 (Meta Graph API)',
+            verified: true,
+          },
+        },
+      },
+    });
+
+    const portfolioId = generateUuidV7();
+    await prisma.portfolioItem.create({
+      data: {
+        id: portfolioId,
+        userId: targetCreatorUser.id,
+        title: 'Campaign Lookbook PDF',
+        externalUrl: 'https://example.com/lookbook.pdf',
+      },
+    });
+
+    const listByPhoneRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/admin/users?search=4819',
+      headers: { authorization: `Bearer ${userAdminToken}` },
+    });
+    expect(listByPhoneRes.statusCode).toBe(200);
+    const listBody = listByPhoneRes.json();
+    expect(listBody.facets).toBeDefined();
+    const matched = listBody.items.find((u: any) => u.id === targetCreatorUser.id);
+    expect(matched).toBeDefined();
+    expect(matched.maskedEmail).toContain('****@test.com');
+    expect(matched.maskedPhone).toBe('+91 ••••• •4819');
+    expect(matched.handle).toBe('@jane_creator');
+
+    // Add & remove secondary role (ADM-07) + reject BRAND merge
+    const addPodcasterRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/admin/users/${targetCreatorUser.id}/roles`,
+      headers: { authorization: `Bearer ${userAdminToken}` },
+      payload: { role: 'PODCASTER' },
+    });
+    expect(addPodcasterRes.statusCode).toBe(200);
+    expect(addPodcasterRes.json().roles.map((r: any) => r.role)).toEqual(
+      expect.arrayContaining(['CREATOR', 'PODCASTER']),
+    );
+
+    const mergeBrandRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/admin/users/${targetCreatorUser.id}/roles`,
+      headers: { authorization: `Bearer ${userAdminToken}` },
+      payload: { role: 'BRAND' },
+    });
+    expect(mergeBrandRes.statusCode).toBe(400);
+
+    const removePodcasterRes = await app.inject({
+      method: 'DELETE',
+      url: `/api/v1/admin/users/${targetCreatorUser.id}/roles/PODCASTER`,
+      headers: { authorization: `Bearer ${userAdminToken}` },
+    });
+    expect(removePodcasterRes.statusCode).toBe(200);
+    expect(removePodcasterRes.json().roles.map((r: any) => r.role)).toEqual(['CREATOR']);
+
+    // Add tag, append note, and send direct message
+    const tagRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/admin/users/${targetCreatorUser.id}/tags`,
+      headers: { authorization: `Bearer ${userAdminToken}` },
+      payload: { tag: 'VIP Creator', color: 'amber' },
+    });
+    expect(tagRes.statusCode).toBe(200);
+    expect(tagRes.json().some((t: any) => t.tag === 'VIP Creator')).toBe(true);
+
+    const noteRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/admin/users/${targetCreatorUser.id}/notes`,
+      headers: { authorization: `Bearer ${userAdminToken}` },
+      payload: { note: 'Verified KYC and Instagram OAuth credentials.' },
+    });
+    expect(noteRes.statusCode).toBe(201);
+    expect(noteRes.json()[0].note).toContain('Verified KYC');
+
+    const msgRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/admin/users/${targetCreatorUser.id}/message`,
+      headers: { authorization: `Bearer ${userAdminToken}` },
+      payload: {
+        subject: 'Verification Status',
+        message: 'Your creator profile verification is complete.',
+      },
+    });
+    expect(msgRes.statusCode).toBe(201);
+    expect(msgRes.json().delivered).toBe(true);
+
+    // Fetch all tabs ADM-07..ADM-14
+    for (const tab of [
+      'profile',
+      'roles',
+      'social',
+      'portfolio',
+      'assignments',
+      'reviews',
+      'payments',
+      'activity',
+      'reports',
+    ]) {
+      const tabRes = await app.inject({
+        method: 'GET',
+        url: `/api/v1/admin/users/${targetCreatorUser.id}/tabs/${tab}`,
+        headers: { authorization: `Bearer ${userAdminToken}` },
+      });
+      expect(tabRes.statusCode).toBe(200);
+    }
+
+    // Portfolio hide toggle (ADM-09)
+    const hidePortfolioRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/admin/users/${targetCreatorUser.id}/portfolio/${portfolioId}/visibility`,
+      headers: { authorization: `Bearer ${userAdminToken}` },
+      payload: { hidden: true, reason: 'Moderation check' },
+    });
+    expect(hidePortfolioRes.statusCode).toBe(200);
+    expect(hidePortfolioRes.json().visibility).toBe('PRIVATE');
+
+    // Permanent ban validation + execution (ADM-16)
+    const badBanRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/admin/users/${targetCreatorUser.id}/ban`,
+      headers: { authorization: `Bearer ${userAdminToken}` },
+      payload: {
+        reason: 'Too short',
+        confirmPhrase: 'BAN WRONG',
+      },
+    });
+    expect(badBanRes.statusCode).toBe(400);
+
+    const wrongPhraseBanRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/admin/users/${targetCreatorUser.id}/ban`,
+      headers: { authorization: `Bearer ${userAdminToken}` },
+      payload: {
+        reason: 'Confirmed severe Terms of Service fraud violation with audit proof.',
+        confirmPhrase: 'BAN Someone Else',
+      },
+    });
+    expect(wrongPhraseBanRes.statusCode).toBe(400);
+
+    const banRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/admin/users/${targetCreatorUser.id}/ban`,
+      headers: { authorization: `Bearer ${userAdminToken}` },
+      payload: {
+        reason: 'Confirmed severe Terms of Service fraud violation with audit proof.',
+        confirmPhrase: 'BAN Jane Creator',
+      },
+    });
+    expect(banRes.statusCode).toBe(200);
+    expect(banRes.json().isBanned).toBe(true);
+    expect(banRes.json().effectiveStatus).toBe('BANNED');
+
+    const bannedFilterRes = await app.inject({
+      method: 'GET',
+      url: `/api/v1/admin/users?accountStatus=BANNED&search=jane_creator`,
+      headers: { authorization: `Bearer ${userAdminToken}` },
+    });
+    expect(bannedFilterRes.statusCode).toBe(200);
+    expect(bannedFilterRes.json().items.some((u: any) => u.id === targetCreatorUser.id)).toBe(true);
   });
 });
