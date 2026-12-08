@@ -108,6 +108,18 @@ export class UsersService {
         updateData.avatarUrl = null;
       }
     } else if (input.avatarUrl !== undefined) {
+      let parsedAvatarUrl: URL;
+      try {
+        parsedAvatarUrl = new URL(input.avatarUrl);
+      } catch {
+        throw new BadRequestError('avatarUrl must be a valid http:// or https:// URL.');
+      }
+      if (
+        (parsedAvatarUrl.protocol !== 'http:' && parsedAvatarUrl.protocol !== 'https:') ||
+        !parsedAvatarUrl.hostname
+      ) {
+        throw new BadRequestError('avatarUrl must use the http:// or https:// scheme.');
+      }
       updateData.avatarUrl = input.avatarUrl;
     }
 

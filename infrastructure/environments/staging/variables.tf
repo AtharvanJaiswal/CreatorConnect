@@ -29,6 +29,7 @@ variable "cors_allowed_origins" {
     "https://admin.staging.creatorconnect.in",
     "http://localhost:3002",
     "http://localhost:3000",
+    "http://localhost:8081",
   ]
 }
 

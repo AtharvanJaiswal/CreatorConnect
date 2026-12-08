@@ -8,7 +8,13 @@ import { UserStatusSchema } from './auth.js';
 export const UpdateProfileRequestSchema = Type.Object({
   firstName: Type.Optional(Type.String({ minLength: 1, maxLength: 100 })),
   lastName: Type.Optional(Type.String({ minLength: 1, maxLength: 100 })),
-  avatarUrl: Type.Optional(Type.String({ format: 'uri', maxLength: 512 })),
+  avatarUrl: Type.Optional(
+    Type.String({
+      format: 'uri',
+      pattern: '^[Hh][Tt][Tt][Pp][Ss]?://',
+      maxLength: 512,
+    }),
+  ),
   avatarMediaId: Type.Optional(Type.Union([UuidSchema, Type.Null()])),
 });
 export type UpdateProfileRequest = Static<typeof UpdateProfileRequestSchema>;
