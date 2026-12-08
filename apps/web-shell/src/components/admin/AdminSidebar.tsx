@@ -58,6 +58,17 @@ export const NAV_SECTIONS: NavSection[] = [
     ],
   },
   {
+    title: 'People',
+    items: [
+      {
+        name: 'Users',
+        href: '/admin/users',
+        icon: Users,
+        permission: 'users.read',
+      },
+    ],
+  },
+  {
     title: 'Trust & Safety',
     items: [
       {
@@ -98,12 +109,6 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     title: 'Operations',
     items: [
-      {
-        name: 'Users Directory',
-        href: '/admin/users',
-        icon: Users,
-        permission: 'users.read',
-      },
       {
         name: 'Media Studio',
         href: '/admin/media',
