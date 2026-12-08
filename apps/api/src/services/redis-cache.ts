@@ -1,5 +1,6 @@
-import { Redis } from 'ioredis';
+import { Redis, type RedisOptions } from 'ioredis';
 import type { UserIdentity } from '@creatorconnect/auth';
+import { normalizeRedisTarget } from '@creatorconnect/utils';
 
 export interface CacheMetrics {
   hits: number;
@@ -23,19 +24,41 @@ export class RedisCacheService {
     const url = redisUrl || process.env.REDIS_URL;
     if (url) {
       try {
-        this.client = new Redis(url, {
+        const target = normalizeRedisTarget(url);
+        const options: RedisOptions = {
           lazyConnect: true,
           maxRetriesPerRequest: 1,
           enableOfflineQueue: false,
-        });
+          keepAlive: 30_000,
+          retryStrategy: (times: number) => Math.min(times * 250, 5000),
+          ...(target.tls ? { tls: target.tls } : {}),
+        };
+
+        this.client = new Redis(target.url, options);
 
         this.client.on('connect', () => {
           this.isConnected = true;
         });
 
-        this.client.on('error', () => {
+        this.client.on('ready', () => {
+          this.isConnected = true;
+        });
+
+        this.client.on('close', () => {
           this.isConnected = false;
-          // Fail-closed resilience: Redis connection issues will not crash the app
+        });
+
+        this.client.on('end', () => {
+          this.isConnected = false;
+        });
+
+        this.client.on('error', (err) => {
+          this.isConnected = false;
+          // Fail-closed resilience: log sanitized error message without credentials
+          console.warn(
+            '[RedisCacheService] Redis connection warning:',
+            err?.message || 'unknown error',
+          );
         });
       } catch {
         this.client = null;

@@ -1,6 +1,7 @@
 import { Worker, type Job, type Processor } from 'bullmq';
 import { Redis } from 'ioredis';
 import pino, { type Logger } from 'pino';
+import { normalizeRedisTarget } from '@creatorconnect/utils';
 import type { WorkerConfig } from './config.js';
 
 export class WorkerSupervisor {
@@ -19,9 +20,11 @@ export class WorkerSupervisor {
   async start(processor?: Processor) {
     this.logger.info({ queue: this.config.queueName }, 'Starting Worker Supervisor');
 
-    this.redisConnection = new Redis(this.config.redisUrl, {
+    const target = normalizeRedisTarget(this.config.redisUrl);
+    this.redisConnection = new Redis(target.url, {
       maxRetriesPerRequest: null,
       lazyConnect: true,
+      ...(target.tls ? { tls: target.tls } : {}),
     });
 
     const defaultProcessor: Processor = async (job: Job) => {

@@ -5,6 +5,7 @@ import { Redis } from 'ioredis';
 import pino from 'pino';
 import type { JwtVerifier } from '@creatorconnect/auth';
 import type { PrismaClient, ConversationAuthorizationService } from '@creatorconnect/database';
+import { normalizeRedisTarget } from '@creatorconnect/utils';
 import { createSocketAuthMiddleware } from './auth/socket-auth.middleware.js';
 import { registerConversationHandlers } from './handlers/conversation.handler.js';
 import { BlockEvictionService } from './services/block-eviction.service.js';
@@ -97,13 +98,16 @@ export async function createRealtimeServer(options: RealtimeServerOptions = {}) 
   if (options.redisUrl) {
     try {
       const portSuffix = options.port ? `-${options.port}` : '';
-      pubClient = new Redis(options.redisUrl, {
+      const target = normalizeRedisTarget(options.redisUrl);
+      pubClient = new Redis(target.url, {
         lazyConnect: true,
         connectionName: `realtime${portSuffix}-pub`,
+        ...(target.tls ? { tls: target.tls } : {}),
       });
-      subClient = new Redis(options.redisUrl, {
+      subClient = new Redis(target.url, {
         lazyConnect: true,
         connectionName: `realtime${portSuffix}-sub`,
+        ...(target.tls ? { tls: target.tls } : {}),
       });
 
       pubClient.on('error', (err) => {
