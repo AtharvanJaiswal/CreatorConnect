@@ -5,6 +5,13 @@ import type {
   MediaType,
   MediaUploadPurpose,
 } from '@creatorconnect/contracts';
+import {
+  buildQuarantineObjectKey,
+  MEDIA_TYPE_MAX_BYTES,
+  MIME_POLICY_REGISTRY,
+  resolveMediaPurposePolicy,
+  resolveMimePolicy,
+} from '@creatorconnect/utils';
 import type { IObjectStorageProvider, StorageHeadResult } from '../../lib/storage/index.js';
 import {
   BadRequestError,
@@ -16,45 +23,13 @@ export const AVATAR_MAX_BYTES = 5 * 1024 * 1024; // 5 MiB exact ceiling
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export const ALLOWED_EXTENSIONS_BY_MIME: Record<string, string[]> = {
-  'image/jpeg': ['jpg', 'jpeg'],
-  'image/png': ['png'],
-  'image/webp': ['webp'],
-  'video/mp4': ['mp4'],
-  'video/quicktime': ['mov'],
-  'audio/mpeg': ['mp3'],
-  'audio/wav': ['wav'],
-  'audio/aac': ['aac'],
-  'application/pdf': ['pdf'],
-};
+export const ALLOWED_EXTENSIONS_BY_MIME: Record<string, readonly string[]> = Object.fromEntries(
+  Object.entries(MIME_POLICY_REGISTRY).map(([mime, policy]) => [mime, policy.extensions]),
+);
 
-export const CANONICAL_EXT_BY_MIME: Record<string, string> = {
-  'image/jpeg': 'jpg',
-  'image/png': 'png',
-  'image/webp': 'webp',
-  'video/mp4': 'mp4',
-  'video/quicktime': 'mov',
-  'audio/mpeg': 'mp3',
-  'audio/wav': 'wav',
-  'audio/aac': 'aac',
-  'application/pdf': 'pdf',
-};
-
-const IMAGE_ONLY_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-
-const MAX_BYTES_BY_TYPE: Record<string, number> = {
-  IMAGE: 10 * 1024 * 1024, // 10 MiB
-  VIDEO: 500 * 1024 * 1024,
-  AUDIO: 50 * 1024 * 1024,
-  DOCUMENT: 25 * 1024 * 1024,
-};
-
-const MAX_BYTES_BY_PURPOSE: Record<MediaUploadPurpose, number> = {
-  PROFILE_AVATAR: AVATAR_MAX_BYTES,
-  PORTFOLIO_IMAGE: 10 * 1024 * 1024,
-  DELIVERABLE: 500 * 1024 * 1024,
-  GENERAL: 500 * 1024 * 1024,
-};
+export const CANONICAL_EXT_BY_MIME: Record<string, string> = Object.fromEntries(
+  Object.entries(MIME_POLICY_REGISTRY).map(([mime, policy]) => [mime, policy.canonicalExt]),
+);
 
 export interface ValidatedUploadInit {
   safeFilename: string;
@@ -130,33 +105,38 @@ export class MediaValidationService {
     const safeFilename = this.sanitizeOriginalFilename(input.originalName);
     const normalizedMime = input.mimeType.trim().toLowerCase();
     const purpose: MediaUploadPurpose = input.purpose;
-    const mediaType: MediaType = input.mediaType || 'IMAGE';
-
-    const allowedExts = ALLOWED_EXTENSIONS_BY_MIME[normalizedMime];
-    const canonicalExt = CANONICAL_EXT_BY_MIME[normalizedMime];
-    if (!allowedExts || !canonicalExt) {
+    const mimePolicy = resolveMimePolicy(normalizedMime);
+    if (!mimePolicy) {
       throw new BadRequestError(`Unsupported MIME type: ${input.mimeType}`);
+    }
+
+    const mediaType: MediaType = input.mediaType || mimePolicy.mediaType;
+    if (mediaType !== mimePolicy.mediaType) {
+      throw new BadRequestError(
+        `Declared mediaType '${mediaType}' does not match MIME type '${normalizedMime}'.`,
+      );
     }
 
     const extParts = safeFilename.toLowerCase().split('.');
     const fileExt = extParts.length > 1 ? extParts[extParts.length - 1] : '';
-    if (!fileExt || !allowedExts.includes(fileExt)) {
+    if (!fileExt || !mimePolicy.extensions.includes(fileExt)) {
       throw new BadRequestError(
         `File extension '.${fileExt || 'none'}' does not match MIME type '${normalizedMime}'.`,
       );
     }
 
-    if (purpose === 'PROFILE_AVATAR' || purpose === 'PORTFOLIO_IMAGE') {
-      if (mediaType !== 'IMAGE' || !IMAGE_ONLY_MIME_TYPES.has(normalizedMime)) {
-        throw new BadRequestError(
-          `Purpose '${purpose}' accepts only JPEG, PNG, or WebP raster images.`,
-        );
-      }
+    const purposePolicy = resolveMediaPurposePolicy(purpose);
+    if (!purposePolicy.allowedMediaTypes.includes(mediaType)) {
+      throw new BadRequestError(
+        `Purpose '${purpose}' does not accept '${mediaType}' assets (allowed: ${purposePolicy.allowedMediaTypes.join(', ')}).`,
+      );
     }
 
-    const typeLimit = MAX_BYTES_BY_TYPE[mediaType];
-    const purposeLimit = MAX_BYTES_BY_PURPOSE[purpose];
-    const maxBytes = Math.min(typeLimit ?? purposeLimit, purposeLimit);
+    const typeLimit = MEDIA_TYPE_MAX_BYTES[mediaType];
+    const maxBytes =
+      purposePolicy.maxBytesOverride !== undefined
+        ? Math.min(typeLimit, purposePolicy.maxBytesOverride)
+        : typeLimit;
     if (!maxBytes || input.byteSize <= 0 || input.byteSize > maxBytes) {
       throw new BadRequestError(
         `File size exceeds maximum allowed limit for ${purpose} (${maxBytes} bytes).`,
@@ -166,7 +146,7 @@ export class MediaValidationService {
     return {
       safeFilename,
       normalizedMime,
-      canonicalExt,
+      canonicalExt: mimePolicy.canonicalExt,
       purpose,
       mediaType,
       byteSize: input.byteSize,
@@ -181,13 +161,7 @@ export class MediaValidationService {
     canonicalExt: string;
     runtimeEnv: string;
   }): string {
-    if (params.purpose === 'PROFILE_AVATAR') {
-      return `quarantine/${params.userId}/avatar/${params.assetId}.${params.canonicalExt}`;
-    }
-    if (params.purpose === 'PORTFOLIO_IMAGE') {
-      return `quarantine/${params.userId}/portfolio/${params.assetId}.${params.canonicalExt}`;
-    }
-    return `quarantine/${params.runtimeEnv}/${params.assetId}`;
+    return buildQuarantineObjectKey(params);
   }
 
   public buildProfileAvatarDestinationKey(
@@ -246,22 +220,33 @@ export class MediaValidationService {
     expectedMime: string,
     mediaType: MediaType,
   ): Promise<void> {
-    if (mediaType === 'DOCUMENT') {
-      return;
-    }
     const headerBytes = await storage.getObjectRange(key, 0, 4095);
     if (!headerBytes || headerBytes.length === 0) {
       throw new BadRequestError('Uploaded object could not be read for magic-byte verification.');
     }
 
+    const normalizedExpected = expectedMime.trim().toLowerCase();
+    const mimePolicy = resolveMimePolicy(normalizedExpected);
     const detected = await fileTypeFromBuffer(headerBytes);
+
+    if (mediaType === 'DOCUMENT' && normalizedExpected === 'application/pdf') {
+      const hasPdfHeader = headerBytes.subarray(0, 1024).toString('latin1').includes('%PDF-');
+      if (detected?.mime?.toLowerCase() === 'application/pdf' || (!detected && hasPdfHeader)) {
+        return;
+      }
+      throw new BadRequestError(
+        `MIME spoofing rejected: declared '${expectedMime}', detected '${detected?.mime || 'invalid PDF header'}'.`,
+      );
+    }
+
     if (!detected) {
       throw new BadRequestError(
         `Unrecognized binary signature for declared MIME type '${expectedMime}'.`,
       );
     }
 
-    if (detected.mime.toLowerCase() !== expectedMime.toLowerCase()) {
+    const allowedMagicMimes = mimePolicy?.magicByteMimes || [normalizedExpected];
+    if (!allowedMagicMimes.includes(detected.mime.toLowerCase())) {
       throw new BadRequestError(
         `MIME spoofing rejected: declared '${expectedMime}', detected '${detected.mime}'.`,
       );

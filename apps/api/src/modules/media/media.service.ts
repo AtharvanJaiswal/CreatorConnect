@@ -1,6 +1,10 @@
 import pino from 'pino';
 import { Queue } from 'bullmq';
-import { generateUuidV7, normalizeRedisTarget } from '@creatorconnect/utils';
+import {
+  generateUuidV7,
+  normalizeRedisTarget,
+  resolveMediaPurposePolicy,
+} from '@creatorconnect/utils';
 import type {
   RequestUploadUrlInput,
   RequestUploadUrlResponse,
@@ -377,7 +381,8 @@ export class MediaService {
       throw validationError;
     }
 
-    if (asset.purpose === 'PROFILE_AVATAR') {
+    const purposePolicy = resolveMediaPurposePolicy(asset.purpose);
+    if (purposePolicy.processingMode === 'SYNC_API_PROMOTE') {
       const ext = CANONICAL_EXT_BY_MIME[asset.mimeType.toLowerCase()] || 'png';
       const destinationKey = this.validator.buildProfileAvatarDestinationKey(userId, asset.id, ext);
       this.validator.assertUserNamespacePrefix(destinationKey, userId);
@@ -425,12 +430,13 @@ export class MediaService {
           mediaType: asset.mediaType,
           byteSize: asset.byteSize,
           purpose: asset.purpose,
+          originalName: asset.originalName,
           targetEntityId: asset.targetEntityId ?? undefined,
         },
         {
           jobId: asset.id,
-          attempts: 3,
-          backoff: { type: 'exponential', delay: 2000 },
+          attempts: 4,
+          backoff: { type: 'exponential', delay: 2000, jitter: 0.5 },
           removeOnComplete: true,
         },
       );

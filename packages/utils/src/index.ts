@@ -7,3 +7,4 @@ export * from './rating.js';
 export * from './matching.js';
 export * from './invitation-state-machine.js';
 export * from './redis.js';
+export * from './media-policy.js';

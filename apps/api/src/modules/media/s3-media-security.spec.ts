@@ -911,5 +911,152 @@ describe('S3 Media Upload, Privacy, Authorization & Security Suite', () => {
         await s3Server.close();
       }
     });
+
+    it('supports portfolio PDF uploads (<=25 MiB), rejects spoofed PDFs, and mints 900s presigned GET URLs for portfolio showcase', async () => {
+      const s3Server = await startLocalS3TestServer(0);
+      try {
+        const s3 = new S3StorageProvider({
+          endpoint: s3Server.endpoint,
+          region: 'ap-southeast-2',
+          bucket: 'creatorconnect-staging-media-545746364834',
+          accessKeyId: 'local_test_key',
+          secretAccessKey: 'local_test_secret',
+          forcePathStyle: true,
+        });
+        (mediaService as any).storage = s3;
+
+        // 1. Over-limit PDF (>25 MiB) rejected at initiation
+        const tooBigPdf = await app.inject({
+          method: 'POST',
+          url: '/api/v1/media/uploads/initiate',
+          headers: { authorization: `Bearer ${creatorAToken}` },
+          payload: {
+            originalName: 'huge.pdf',
+            mimeType: 'application/pdf',
+            mediaType: 'DOCUMENT',
+            byteSize: 26 * 1024 * 1024,
+            purpose: 'PORTFOLIO_IMAGE',
+          },
+        });
+        expect(tooBigPdf.statusCode).toBe(400);
+
+        // 2. Disguised HTML pretending to be application/pdf rejected on complete & purged from S3
+        const spoofPdfBytes = Buffer.from('<html><body>not a pdf</body></html>');
+        const spoofInit = await app.inject({
+          method: 'POST',
+          url: '/api/v1/media/uploads/initiate',
+          headers: { authorization: `Bearer ${creatorAToken}` },
+          payload: {
+            originalName: 'spoof.pdf',
+            mimeType: 'application/pdf',
+            mediaType: 'DOCUMENT',
+            byteSize: spoofPdfBytes.length,
+            purpose: 'PORTFOLIO_IMAGE',
+          },
+        });
+        expect(spoofInit.statusCode).toBe(200);
+        const spoofBody = spoofInit.json();
+        await fetch(spoofBody.uploadUrl, {
+          method: 'PUT',
+          headers: spoofBody.requiredHeaders,
+          body: spoofPdfBytes,
+        });
+        const spoofComplete = await app.inject({
+          method: 'POST',
+          url: `/api/v1/media/uploads/${spoofBody.uploadId}/complete`,
+          headers: { authorization: `Bearer ${creatorAToken}` },
+          payload: {},
+        });
+        expect(spoofComplete.statusCode).toBe(400);
+        expect(
+          s3Server.objects.has(`creatorconnect-staging-media-545746364834/${spoofBody.storageKey}`),
+        ).toBe(false);
+
+        // 3. Valid PDF uploaded to quarantine -> completed -> promoted -> attached to portfolio -> 900s signed GET URL
+        const pdfBytes = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n');
+        const pdfSha256 = crypto.createHash('sha256').update(pdfBytes).digest('hex');
+
+        const initPdf = await app.inject({
+          method: 'POST',
+          url: '/api/v1/media/uploads/initiate',
+          headers: { authorization: `Bearer ${creatorAToken}` },
+          payload: {
+            originalName: 'portfolio_deck.pdf',
+            mimeType: 'application/pdf',
+            mediaType: 'DOCUMENT',
+            byteSize: pdfBytes.length,
+            purpose: 'PORTFOLIO_IMAGE',
+            checksumSha256: pdfSha256,
+          },
+        });
+        expect(initPdf.statusCode).toBe(200);
+        const initiated = initPdf.json();
+        expect(initiated.storageKey).toBe(
+          `quarantine/${creatorAId}/portfolio/${initiated.assetId}.pdf`,
+        );
+
+        const putRes = await fetch(initiated.uploadUrl, {
+          method: 'PUT',
+          headers: initiated.requiredHeaders,
+          body: pdfBytes,
+        });
+        expect(putRes.ok).toBe(true);
+
+        const completeRes = await app.inject({
+          method: 'POST',
+          url: `/api/v1/media/uploads/${initiated.uploadId}/complete`,
+          headers: { authorization: `Bearer ${creatorAToken}` },
+          payload: { checksumSha256: pdfSha256 },
+        });
+        expect(completeRes.statusCode).toBe(200);
+        expect(completeRes.json().status).toBe('PENDING_SCAN');
+
+        // Simulate worker clean scan & PDF promotion into portfolios/{userId}/library/{assetId}/portfolio_deck.pdf
+        const promotedKey = `portfolios/${creatorAId}/library/${initiated.assetId}/portfolio_deck.pdf`;
+        await s3.copyObject(initiated.storageKey, promotedKey);
+        await s3.deleteObject(initiated.storageKey);
+        await prisma.mediaAsset.update({
+          where: { id: initiated.assetId },
+          data: {
+            storageKey: promotedKey,
+            status: 'ACTIVE',
+            processingStage: 'READY',
+            thumbnailKey: null,
+            previewKey: null,
+          },
+        });
+
+        const itemRes = await app.inject({
+          method: 'POST',
+          url: '/api/v1/portfolio/items',
+          headers: { authorization: `Bearer ${creatorAToken}` },
+          payload: { title: 'Media Kit PDF', visibility: 'PUBLIC' },
+        });
+        expect(itemRes.statusCode).toBe(201);
+        const itemId = itemRes.json().id;
+
+        const attachRes = await app.inject({
+          method: 'POST',
+          url: `/api/v1/portfolio/items/${itemId}/media`,
+          headers: { authorization: `Bearer ${creatorAToken}` },
+          payload: { mediaAssetId: initiated.assetId },
+        });
+        expect(attachRes.statusCode).toBe(201);
+
+        const portfolioListRes = await app.inject({
+          method: 'GET',
+          url: `/api/v1/portfolio/users/${creatorAId}`,
+        });
+        expect(portfolioListRes.statusCode).toBe(200);
+        const pdfItem = portfolioListRes.json().find((i: any) => i.id === itemId);
+        expect(pdfItem?.media?.[0]?.mediaAsset?.url).toContain('X-Amz-Expires=900');
+
+        const dlRes = await fetch(pdfItem.media[0].mediaAsset.url);
+        expect(dlRes.ok).toBe(true);
+        expect(Buffer.from(await dlRes.arrayBuffer()).equals(pdfBytes)).toBe(true);
+      } finally {
+        await s3Server.close();
+      }
+    });
   });
 });

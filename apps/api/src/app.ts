@@ -71,7 +71,29 @@ export async function buildApp(opts: FastifyServerOptions = {}): Promise<Fastify
               try {
                 if (typeof value !== 'string' || !value.startsWith('https://')) return false;
                 const parsed = new URL(value);
-                return parsed.protocol === 'https:' && !parsed.username && !parsed.password;
+                return (
+                  parsed.protocol === 'https:' &&
+                  Boolean(parsed.hostname) &&
+                  !parsed.username &&
+                  !parsed.password
+                );
+              } catch {
+                return false;
+              }
+            },
+          });
+          ajv.addFormat('http-url', {
+            type: 'string',
+            validate: (value: string) => {
+              try {
+                if (typeof value !== 'string') return false;
+                const parsed = new URL(value);
+                return (
+                  (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+                  Boolean(parsed.hostname) &&
+                  !parsed.username &&
+                  !parsed.password
+                );
               } catch {
                 return false;
               }

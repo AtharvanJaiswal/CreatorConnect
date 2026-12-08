@@ -1,4 +1,8 @@
-import { generateUuidV7 } from '@creatorconnect/utils';
+import {
+  generateUuidV7,
+  isValidExternalHttpUrl,
+  resolveMediaPurposePolicy,
+} from '@creatorconnect/utils';
 import type {
   CreatePortfolioItemInput,
   UpdatePortfolioItemInput,
@@ -12,12 +16,23 @@ import { portfolioRepository, PortfolioRepository } from './portfolio.repository
 import { mediaRepository, MediaRepository } from '../media/media.repository.js';
 import { mediaService, MediaService } from '../media/media.service.js';
 import {
+  BadRequestError,
   NotFoundError,
   ForbiddenError,
   ConflictError,
   AuthInsufficientRoleError,
   InvalidMediaStateError,
 } from '../../errors/app-error.js';
+
+function assertValidPortfolioExternalUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!isValidExternalHttpUrl(trimmed, { allowHttp: true })) {
+    throw new BadRequestError(
+      'externalUrl must be a valid http:// or https:// URL without embedded credentials.',
+    );
+  }
+  return trimmed;
+}
 
 export class PortfolioService {
   constructor(
@@ -37,13 +52,16 @@ export class PortfolioService {
       );
     }
 
+    const externalUrl =
+      input.externalUrl !== undefined ? assertValidPortfolioExternalUrl(input.externalUrl) : null;
+
     const id = generateUuidV7();
     const item = await this.repo.createItem({
       id,
       userId,
       title: input.title,
       description: input.description ?? null,
-      externalUrl: input.externalUrl ?? null,
+      externalUrl,
       displayOrder: input.displayOrder ?? 0,
       visibility: input.visibility || 'PUBLIC',
       tags: input.tags || [],
@@ -96,7 +114,11 @@ export class PortfolioService {
     const data: any = {};
     if (input.title !== undefined) data.title = input.title;
     if (input.description !== undefined) data.description = input.description ?? null;
-    if (input.externalUrl !== undefined) data.externalUrl = input.externalUrl ?? null;
+    if (input.externalUrl !== undefined) {
+      data.externalUrl = input.externalUrl
+        ? assertValidPortfolioExternalUrl(input.externalUrl)
+        : null;
+    }
     if (input.displayOrder !== undefined) data.displayOrder = input.displayOrder;
     if (input.visibility !== undefined) data.visibility = input.visibility;
     if (input.tags !== undefined) data.tags = input.tags;
@@ -154,9 +176,9 @@ export class PortfolioService {
       throw new ForbiddenError('You do not own this media asset.');
     }
 
-    if (mediaAsset.purpose === 'PROFILE_AVATAR') {
+    if (!resolveMediaPurposePolicy(mediaAsset.purpose).allowPortfolioAttachment) {
       throw new InvalidMediaStateError(
-        'PROFILE_AVATAR assets cannot be attached to portfolio items.',
+        `${mediaAsset.purpose} assets cannot be attached to portfolio items.`,
       );
     }
 
