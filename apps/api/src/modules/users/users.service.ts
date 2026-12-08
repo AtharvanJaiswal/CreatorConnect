@@ -1,4 +1,5 @@
 import pino from 'pino';
+import { isValidExternalHttpUrl } from '@creatorconnect/utils';
 import type { UpdateProfileRequest, UserResponse } from '@creatorconnect/contracts';
 import { UserStatus, getPrismaClient } from '@creatorconnect/database';
 import { IUserRepository, userRepository } from '../../repositories/user.repository.js';
@@ -108,6 +109,9 @@ export class UsersService {
         updateData.avatarUrl = null;
       }
     } else if (input.avatarUrl !== undefined) {
+      if (!isValidExternalHttpUrl(input.avatarUrl, { allowHttp: true })) {
+        throw new BadRequestError('avatarUrl must be a valid http:// or https:// URL.');
+      }
       updateData.avatarUrl = input.avatarUrl;
     }
 

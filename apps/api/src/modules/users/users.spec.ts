@@ -163,6 +163,47 @@ describe('Users & Profile Integration Endpoints', () => {
     expect(body.lastName).toBe('Connor');
   });
 
+  it('rejects non-HTTP(S) avatarUrl schemes (e.g. blob:) on PATCH /api/v1/users/me while accepting https:// URLs', async () => {
+    const sub = `sub_avatar_scheme_${Date.now()}`;
+    const email = `avatar_scheme_${Date.now()}@test.com`;
+
+    const token = await createTestJwt({ sub, email });
+    const syncRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/sync',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {},
+    });
+    const userId = syncRes.json().user.id;
+
+    for (const invalidUrl of [
+      'blob:http://localhost:64735/15eadfb7-54d5-4427-a2ec-bcc66e5d72f1',
+      'data:image/png;base64,iVBORw0KGgo=',
+      'file:///tmp/avatar.png',
+    ]) {
+      const badRes = await app.inject({
+        method: 'PATCH',
+        url: '/api/v1/users/me',
+        headers: { authorization: `Bearer ${token}` },
+        payload: { avatarUrl: invalidUrl },
+      });
+      expect(badRes.statusCode).toBe(400);
+    }
+
+    const dbAfterInvalid = await prisma.user.findUnique({ where: { id: userId } });
+    expect(dbAfterInvalid?.avatarUrl).toBeNull();
+
+    const validUrl = 'https://cdn.creatorconnect.in/avatars/sarah.png';
+    const okRes = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/users/me',
+      headers: { authorization: `Bearer ${token}` },
+      payload: { avatarUrl: validUrl },
+    });
+    expect(okRes.statusCode).toBe(200);
+    expect(okRes.json().avatarUrl).toBe(validUrl);
+  });
+
   it('prohibits non-admin users from calling PATCH /api/v1/admin/users/:id/status (403 AUTH_INSUFFICIENT_ROLE)', async () => {
     const creatorSub = `sub_creator_${Date.now()}`;
     const creatorEmail = `creator_${Date.now()}@test.com`;

@@ -3,6 +3,7 @@ import { Emitter } from '@socket.io/redis-emitter';
 import type { Logger } from 'pino';
 import { RedisBlockEvictionService } from './redis-block-eviction.service.js';
 import type { PrismaClient } from '@creatorconnect/database';
+import { normalizeRedisTarget } from '@creatorconnect/utils';
 
 export interface RealtimeBridgeOptions {
   redisUrl: string;
@@ -42,11 +43,13 @@ export class RealtimeBridge implements IRealtimeBridge {
   constructor(options: RealtimeBridgeOptions) {
     this.logger = options.logger;
 
-    this.redisClient = new Redis(options.redisUrl, {
+    const target = normalizeRedisTarget(options.redisUrl);
+    this.redisClient = new Redis(target.url, {
       lazyConnect: true,
       maxRetriesPerRequest: 3,
       enableOfflineQueue: true,
       retryStrategy: (times) => Math.min(times * 100, 3000),
+      ...(target.tls ? { tls: target.tls } : {}),
     });
 
     this.redisClient.on('error', (err) => {

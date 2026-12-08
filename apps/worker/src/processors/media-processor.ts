@@ -10,6 +10,7 @@ import { fileTypeFromBuffer } from 'file-type';
 import sharp from 'sharp';
 import { PDFDocument } from 'pdf-lib';
 import { getPrismaClient, type MediaUploadPurpose } from '@creatorconnect/database';
+import { buildProcessedDestinationKeys, resolveMimePolicy } from '@creatorconnect/utils';
 import type { Job } from 'bullmq';
 import type { Logger } from 'pino';
 import { createWorkerS3Client } from '../config.js';
@@ -27,38 +28,15 @@ export interface MediaJobData {
   mediaType: 'IMAGE' | 'VIDEO' | 'AUDIO' | 'DOCUMENT';
   byteSize: number;
   purpose?: MediaUploadPurpose | undefined;
+  originalName?: string | undefined;
   targetEntityId?: string | undefined;
 }
 
-function buildDestinationKeys(job: MediaJobData): {
-  originalKey: string;
-  thumbKey: string;
-  previewKey: string;
-} {
-  const { assetId, userId, storageKey, purpose, targetEntityId } = job;
-  if (purpose === 'PROFILE_AVATAR') {
-    const base = `profiles/${userId}/avatar/${assetId}`;
-    return {
-      originalKey: `${base}/original`,
-      thumbKey: `${base}/thumb.webp`,
-      previewKey: `${base}/preview.webp`,
-    };
-  }
-  if (purpose === 'PORTFOLIO_IMAGE') {
-    const scope = targetEntityId || 'library';
-    const base = `portfolios/${userId}/${scope}/${assetId}`;
-    return {
-      originalKey: `${base}/original`,
-      thumbKey: `${base}/thumb.webp`,
-      previewKey: `${base}/preview.webp`,
-    };
-  }
-  const ext = storageKey.includes('.') ? storageKey.split('.').pop() || 'bin' : 'bin';
-  return {
-    originalKey: `public-assets/${userId}/${assetId}.${ext}`,
-    thumbKey: `public-assets/${userId}/${assetId}_thumb.webp`,
-    previewKey: `public-assets/${userId}/${assetId}_preview.webp`,
-  };
+function encodeCopySource(bucket: string, key: string): string {
+  return `${bucket}/${key
+    .split('/')
+    .map((segment) => encodeURIComponent(segment))
+    .join('/')}`;
 }
 
 async function reencodeRasterImageStrippingMetadata(
@@ -212,7 +190,8 @@ export class MediaProcessor {
 
     // 3. Magic-byte signature verification via file-type
     const detected = await fileTypeFromBuffer(buffer);
-    if (!detected && mediaType !== 'DOCUMENT') {
+    const mimePolicy = resolveMimePolicy(mimeType);
+    if (!detected) {
       this.logger.warn({ assetId, mimeType }, 'Could not identify magic bytes for file');
       await this.markRejected(assetId, purpose, 'Unrecognized file magic bytes');
       await this.s3
@@ -221,7 +200,8 @@ export class MediaProcessor {
       return { success: false, status: 'REJECTED_INVALID' };
     }
 
-    if (detected && detected.mime !== mimeType) {
+    const allowedMagicMimes = mimePolicy?.magicByteMimes || [mimeType.toLowerCase()];
+    if (!allowedMagicMimes.includes(detected.mime.toLowerCase())) {
       this.logger.warn(
         { assetId, declared: mimeType, detected: detected.mime },
         'MIME type mismatch detected by magic bytes',
@@ -237,17 +217,16 @@ export class MediaProcessor {
       return { success: false, status: 'REJECTED_INVALID' };
     }
 
-    // 4. Re-encode / Strip EXIF/GPS & generate derivatives
+    // 4. Re-encode / Strip EXIF/GPS & generate derivatives (strategy-driven)
     let width: number | null = null;
     let height: number | null = null;
     const durationSec: number | null = null;
     let thumbnailKey: string | null = null;
     let previewKey: string | null = null;
 
-    const destination = buildDestinationKeys(job.data);
+    const destination = buildProcessedDestinationKeys(job.data);
     const publicDestinationKey = destination.originalKey;
-    const isReencodedPurposeImage =
-      mediaType === 'IMAGE' && (purpose === 'PROFILE_AVATAR' || purpose === 'PORTFOLIO_IMAGE');
+    const isReencodedPurposeImage = destination.reencodeRasterImage;
 
     try {
       if (mediaType === 'IMAGE') {
@@ -259,37 +238,43 @@ export class MediaProcessor {
         width = w;
         height = h;
 
-        // Generate 256x256 square WebP thumbnail (metadata-free)
-        const thumbBuffer = await sharp(cleanBuffer)
-          .resize(256, 256, { fit: 'cover' })
-          .webp({ quality: 80 })
-          .toBuffer();
-        thumbnailKey = destination.thumbKey;
-        await this.s3.send(
-          new PutObjectCommand({
-            Bucket: this.bucket,
-            Key: thumbnailKey,
-            Body: thumbBuffer,
-            ContentType: 'image/webp',
-          }),
-        );
+        if (destination.thumbKey) {
+          // Generate 256x256 square WebP thumbnail (metadata-free)
+          const thumbBuffer = await sharp(cleanBuffer)
+            .resize(256, 256, { fit: 'cover' })
+            .webp({ quality: 80 })
+            .toBuffer();
+          thumbnailKey = destination.thumbKey;
+          await this.s3.send(
+            new PutObjectCommand({
+              Bucket: this.bucket,
+              Key: thumbnailKey,
+              Body: thumbBuffer,
+              ContentType: 'image/webp',
+            }),
+          );
+        }
 
-        // Generate preview card (512x512 for PROFILE_AVATAR, 640x360 for PORTFOLIO_IMAGE / GENERAL)
-        const previewDimensions =
-          purpose === 'PROFILE_AVATAR' ? { width: 512, height: 512 } : { width: 640, height: 360 };
-        const previewBuffer = await sharp(cleanBuffer)
-          .resize(previewDimensions.width, previewDimensions.height, { fit: 'cover' })
-          .webp({ quality: 85 })
-          .toBuffer();
-        previewKey = destination.previewKey;
-        await this.s3.send(
-          new PutObjectCommand({
-            Bucket: this.bucket,
-            Key: previewKey,
-            Body: previewBuffer,
-            ContentType: 'image/webp',
-          }),
-        );
+        if (destination.previewKey) {
+          // Generate preview card (512x512 for PROFILE_AVATAR, 640x360 for PORTFOLIO_IMAGE / GENERAL)
+          const previewDimensions =
+            purpose === 'PROFILE_AVATAR'
+              ? { width: 512, height: 512 }
+              : { width: 640, height: 360 };
+          const previewBuffer = await sharp(cleanBuffer)
+            .resize(previewDimensions.width, previewDimensions.height, { fit: 'cover' })
+            .webp({ quality: 85 })
+            .toBuffer();
+          previewKey = destination.previewKey;
+          await this.s3.send(
+            new PutObjectCommand({
+              Bucket: this.bucket,
+              Key: previewKey,
+              Body: previewBuffer,
+              ContentType: 'image/webp',
+            }),
+          );
+        }
 
         if (isReencodedPurposeImage) {
           // Upload metadata-stripped re-encoded original rather than raw untrusted upload bytes
@@ -303,37 +288,39 @@ export class MediaProcessor {
           );
         }
       } else if (mediaType === 'VIDEO') {
-        thumbnailKey = destination.thumbKey;
-        previewKey = destination.previewKey;
-        const placeholder = await sharp({
-          create: {
-            width: 640,
-            height: 360,
-            channels: 4,
-            background: { r: 18, g: 24, b: 38, alpha: 1 },
-          },
-        })
-          .webp()
-          .toBuffer();
+        if (destination.thumbKey && destination.previewKey) {
+          thumbnailKey = destination.thumbKey;
+          previewKey = destination.previewKey;
+          const placeholder = await sharp({
+            create: {
+              width: 640,
+              height: 360,
+              channels: 4,
+              background: { r: 18, g: 24, b: 38, alpha: 1 },
+            },
+          })
+            .webp()
+            .toBuffer();
 
-        await Promise.all([
-          this.s3.send(
-            new PutObjectCommand({
-              Bucket: this.bucket,
-              Key: thumbnailKey,
-              Body: placeholder,
-              ContentType: 'image/webp',
-            }),
-          ),
-          this.s3.send(
-            new PutObjectCommand({
-              Bucket: this.bucket,
-              Key: previewKey,
-              Body: placeholder,
-              ContentType: 'image/webp',
-            }),
-          ),
-        ]);
+          await Promise.all([
+            this.s3.send(
+              new PutObjectCommand({
+                Bucket: this.bucket,
+                Key: thumbnailKey,
+                Body: placeholder,
+                ContentType: 'image/webp',
+              }),
+            ),
+            this.s3.send(
+              new PutObjectCommand({
+                Bucket: this.bucket,
+                Key: previewKey,
+                Body: placeholder,
+                ContentType: 'image/webp',
+              }),
+            ),
+          ]);
+        }
       } else if (mediaType === 'DOCUMENT') {
         const pdf = await PDFDocument.load(buffer, { ignoreEncryption: true });
         const pageCount = pdf.getPageCount();
@@ -342,7 +329,7 @@ export class MediaProcessor {
         }
       }
 
-      // 5. Idempotent copy promotion for legacy/non-reencoded assets
+      // 5. Idempotent copy promotion for non-reencoded assets (e.g. PDFs, videos, audio, general)
       if (!isReencodedPurposeImage) {
         let destinationExists = false;
         try {
@@ -358,8 +345,9 @@ export class MediaProcessor {
           await this.s3.send(
             new CopyObjectCommand({
               Bucket: this.bucket,
-              CopySource: `${this.bucket}/${storageKey}`,
+              CopySource: encodeCopySource(this.bucket, storageKey),
               Key: publicDestinationKey,
+              MetadataDirective: 'COPY',
             }),
           );
         }
@@ -448,12 +436,12 @@ export class MediaProcessor {
           }
         });
       } else {
-        const isStructured = purpose === 'PROFILE_AVATAR' || purpose === 'PORTFOLIO_IMAGE';
         await this.prisma.mediaAsset.update({
           where: { id: assetId },
           data: {
             status: 'ACTIVE',
-            ...(isStructured ? { processingStage: 'READY' as const, failureReason: null } : {}),
+            processingStage: 'READY' as const,
+            failureReason: null,
             storageKey: publicDestinationKey,
             width,
             height,

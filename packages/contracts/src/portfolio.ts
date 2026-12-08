@@ -1,12 +1,12 @@
 import { Type, type Static } from '@sinclair/typebox';
-import { UuidSchema, IsoDateTimeSchema, HttpsUrlSchema } from '@creatorconnect/validation';
+import { UuidSchema, IsoDateTimeSchema, HttpUrlSchema } from '@creatorconnect/validation';
 import { ProfileVisibilitySchema } from './profiles.js';
 import { MediaAssetResponseSchema } from './media.js';
 
 export const CreatePortfolioItemInputSchema = Type.Object({
   title: Type.String({ minLength: 1, maxLength: 160 }),
   description: Type.Optional(Type.String({ maxLength: 5000 })),
-  externalUrl: Type.Optional(HttpsUrlSchema),
+  externalUrl: Type.Optional(HttpUrlSchema),
   displayOrder: Type.Optional(Type.Integer({ minimum: 0 })),
   visibility: Type.Optional(ProfileVisibilitySchema),
   tags: Type.Optional(Type.Array(Type.String({ maxLength: 50 }), { maxItems: 20 })),

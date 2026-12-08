@@ -28,7 +28,21 @@ if (!FormatRegistry.Has('https-url')) {
       if (!value.startsWith('https://')) return false;
       const parsed = new URL(value);
       if (parsed.protocol !== 'https:') return false;
-      if (parsed.username || parsed.password) return false;
+      if (!parsed.hostname || parsed.username || parsed.password) return false;
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}
+
+if (!FormatRegistry.Has('http-url')) {
+  FormatRegistry.Set('http-url', (value) => {
+    try {
+      if (typeof value !== 'string') return false;
+      const parsed = new URL(value);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+      if (!parsed.hostname || parsed.username || parsed.password) return false;
       return true;
     } catch {
       return false;
@@ -69,6 +83,13 @@ export const HttpsUrlSchema = Type.String({
   format: 'https-url',
   maxLength: 512,
   description: 'Strict HTTPS URL without embedded credentials',
+});
+
+export const HttpUrlSchema = Type.String({
+  format: 'http-url',
+  pattern: '^[Hh][Tt][Tt][Pp][Ss]?://',
+  maxLength: 512,
+  description: 'HTTP or HTTPS URL without embedded credentials',
 });
 
 export const SequenceStringSchema = Type.String({

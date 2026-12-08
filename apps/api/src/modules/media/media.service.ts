@@ -1,6 +1,10 @@
 import pino from 'pino';
 import { Queue } from 'bullmq';
-import { generateUuidV7 } from '@creatorconnect/utils';
+import {
+  generateUuidV7,
+  normalizeRedisTarget,
+  resolveMediaPurposePolicy,
+} from '@creatorconnect/utils';
 import type {
   RequestUploadUrlInput,
   RequestUploadUrlResponse,
@@ -75,12 +79,14 @@ export class MediaService {
     if (process.env.NODE_ENV !== 'test') {
       const redisUrl = process.env.REDIS_URL || 'redis://:redis_local_password@localhost:6379/0';
       try {
-        const parsed = new URL(redisUrl);
+        const target = normalizeRedisTarget(redisUrl);
         this.mediaQueue = new Queue('media-processing', {
           connection: {
-            host: parsed.hostname,
-            port: Number(parsed.port) || 6379,
-            password: parsed.password || undefined,
+            host: target.host,
+            port: target.port,
+            ...(target.username ? { username: target.username } : {}),
+            ...(target.password ? { password: target.password } : {}),
+            ...(target.tls ? { tls: target.tls } : {}),
           },
         });
       } catch {
@@ -375,7 +381,8 @@ export class MediaService {
       throw validationError;
     }
 
-    if (asset.purpose === 'PROFILE_AVATAR') {
+    const purposePolicy = resolveMediaPurposePolicy(asset.purpose);
+    if (purposePolicy.processingMode === 'SYNC_API_PROMOTE') {
       const ext = CANONICAL_EXT_BY_MIME[asset.mimeType.toLowerCase()] || 'png';
       const destinationKey = this.validator.buildProfileAvatarDestinationKey(userId, asset.id, ext);
       this.validator.assertUserNamespacePrefix(destinationKey, userId);
@@ -423,12 +430,13 @@ export class MediaService {
           mediaType: asset.mediaType,
           byteSize: asset.byteSize,
           purpose: asset.purpose,
+          originalName: asset.originalName,
           targetEntityId: asset.targetEntityId ?? undefined,
         },
         {
           jobId: asset.id,
-          attempts: 3,
-          backoff: { type: 'exponential', delay: 2000 },
+          attempts: 4,
+          backoff: { type: 'exponential', delay: 2000, jitter: 0.5 },
           removeOnComplete: true,
         },
       );

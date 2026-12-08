@@ -403,4 +403,86 @@ describe('Portfolio Domain Integration Tests', () => {
     });
     expect(link).toBeNull();
   });
+
+  it('validates externalUrl schemes on create/update (accepts https/http, rejects blob/javascript/data/file with 400) and resolves signed URLs on creator profile', async () => {
+    for (const badUrl of [
+      'blob:http://localhost:8081/15eadfb7-54d5-4427-a2ec-bcc66e5d72f1',
+      'javascript:alert(1)',
+      'data:text/html,<script>alert(1)</script>',
+      'file:///etc/passwd',
+    ]) {
+      const badCreate = await app.inject({
+        method: 'POST',
+        url: '/api/v1/portfolio/items',
+        headers: { authorization: `Bearer ${creatorToken}` },
+        payload: { title: 'Invalid External Link', externalUrl: badUrl },
+      });
+      expect(badCreate.statusCode).toBe(400);
+    }
+
+    const okCreate = await app.inject({
+      method: 'POST',
+      url: '/api/v1/portfolio/items',
+      headers: { authorization: `Bearer ${creatorToken}` },
+      payload: {
+        title: 'Google Drive Showcase',
+        externalUrl: 'https://drive.google.com/drive/folders/abc123',
+        visibility: 'PUBLIC',
+      },
+    });
+    expect(okCreate.statusCode).toBe(201);
+    const createdId = okCreate.json().id;
+    expect(okCreate.json().externalUrl).toBe('https://drive.google.com/drive/folders/abc123');
+
+    const badUpdate = await app.inject({
+      method: 'PUT',
+      url: `/api/v1/portfolio/items/${createdId}`,
+      headers: { authorization: `Bearer ${creatorToken}` },
+      payload: { externalUrl: 'blob:http://localhost:8081/abc' },
+    });
+    expect(badUpdate.statusCode).toBe(400);
+
+    const okHttpUpdate = await app.inject({
+      method: 'PUT',
+      url: `/api/v1/portfolio/items/${createdId}`,
+      headers: { authorization: `Bearer ${creatorToken}` },
+      payload: { externalUrl: 'http://portfolio.example.com/reel' },
+    });
+    expect(okHttpUpdate.statusCode).toBe(200);
+    expect(okHttpUpdate.json().externalUrl).toBe('http://portfolio.example.com/reel');
+
+    // Attach active S3-backed media to another public item and verify GET /profiles/public/creator/:id returns both
+    const s3PortfolioItem = await app.inject({
+      method: 'POST',
+      url: '/api/v1/portfolio/items',
+      headers: { authorization: `Bearer ${creatorToken}` },
+      payload: { title: 'S3 Portfolio Item', visibility: 'PUBLIC' },
+    });
+    expect(s3PortfolioItem.statusCode).toBe(201);
+
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/portfolio/items/${s3PortfolioItem.json().id}/media`,
+      headers: { authorization: `Bearer ${creatorToken}` },
+      payload: { mediaAssetId: activeAssetId },
+    });
+
+    await app.inject({
+      method: 'PUT',
+      url: '/api/v1/profiles/creator',
+      headers: { authorization: `Bearer ${creatorToken}` },
+      payload: { tagline: 'Filmmaker & Editor', visibility: 'PUBLIC' },
+    });
+
+    const publicProfileRes = await app.inject({
+      method: 'GET',
+      url: `/api/v1/profiles/public/creator/${creatorUserId}`,
+    });
+    expect(publicProfileRes.statusCode).toBe(200);
+    const portfolioList = publicProfileRes.json().portfolio;
+    const extEntry = portfolioList.find((p: any) => p.id === createdId);
+    const mediaEntry = portfolioList.find((p: any) => p.id === s3PortfolioItem.json().id);
+    expect(extEntry?.externalUrl).toBe('http://portfolio.example.com/reel');
+    expect(mediaEntry?.media?.[0]?.mediaAsset?.url).toContain('expires=900');
+  });
 });

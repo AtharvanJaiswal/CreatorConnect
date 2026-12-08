@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import sharp from 'sharp';
+import { PDFDocument } from 'pdf-lib';
 import pino from 'pino';
 import { MediaProcessor } from './media-processor.js';
 import { CleanupScheduler } from '../schedulers/cleanup-scheduler.js';
@@ -332,6 +333,243 @@ describe('Worker S3 MediaProcessor EXIF Stripping, Concurrency & Cleanup Suite',
       expect.objectContaining({
         where: { id: 'exp-1' },
         data: expect.objectContaining({ status: 'DELETED', processingStage: 'DELETED' }),
+      }),
+    );
+  });
+
+  it('processes PORTFOLIO_IMAGE raster upload with EXIF stripping, thumb/preview WebP, and portfolios/ promotion', async () => {
+    const jpegWithExif = await sharp({
+      create: { width: 320, height: 180, channels: 3, background: { r: 30, g: 120, b: 220 } },
+    })
+      .withMetadata({ exif: { IFD0: { Make: 'PortfolioCam' } } })
+      .jpeg({ quality: 90 })
+      .toBuffer();
+
+    const putKeys: string[] = [];
+    const deletedKeys: string[] = [];
+    const fakeS3: any = {
+      send: vi.fn(async (cmd: any) => {
+        const name = cmd.constructor?.name;
+        if (name === 'GetObjectCommand') {
+          return {
+            Body: {
+              on(event: string, cb: (arg?: any) => void) {
+                if (event === 'data') cb(jpegWithExif);
+                if (event === 'end') cb();
+                return this;
+              },
+            },
+          };
+        }
+        if (name === 'PutObjectCommand') putKeys.push(cmd.input.Key);
+        if (name === 'DeleteObjectCommand') deletedKeys.push(cmd.input.Key);
+        return {};
+      }),
+    };
+
+    const processor = new MediaProcessor(logger, new MockMalwareScanner(), {
+      s3Client: fakeS3,
+      bucket: 'cc-test-media',
+    });
+    const mockUpdate = vi.fn().mockResolvedValue({});
+    (processor as any).prisma = {
+      mediaAsset: {
+        findUnique: vi.fn().mockResolvedValue({ id: 'port-img-1', status: 'PENDING_SCAN' }),
+        update: mockUpdate,
+      },
+    };
+
+    const userId = '018f0000-0000-7000-8000-000000000111';
+    const assetId = '018f0000-0000-7000-8000-000000000555';
+    const scopeId = '018f0000-0000-7000-8000-000000000777';
+
+    const res = await processor.process({
+      data: {
+        assetId,
+        userId,
+        storageKey: `quarantine/${userId}/portfolio/${assetId}.jpg`,
+        mimeType: 'image/jpeg',
+        mediaType: 'IMAGE',
+        byteSize: jpegWithExif.length,
+        purpose: 'PORTFOLIO_IMAGE',
+        targetEntityId: scopeId,
+        originalName: 'lookbook.jpg',
+      },
+    } as any);
+
+    expect(res).toEqual({ success: true, status: 'ACTIVE' });
+    expect(putKeys).toEqual(
+      expect.arrayContaining([
+        `portfolios/${userId}/${scopeId}/${assetId}/thumb.webp`,
+        `portfolios/${userId}/${scopeId}/${assetId}/preview.webp`,
+        `portfolios/${userId}/${scopeId}/${assetId}/original`,
+      ]),
+    );
+    expect(deletedKeys).toContain(`quarantine/${userId}/portfolio/${assetId}.jpg`);
+    expect(mockUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: assetId },
+        data: expect.objectContaining({
+          status: 'ACTIVE',
+          processingStage: 'READY',
+          storageKey: `portfolios/${userId}/${scopeId}/${assetId}/original`,
+          thumbnailKey: `portfolios/${userId}/${scopeId}/${assetId}/thumb.webp`,
+          previewKey: `portfolios/${userId}/${scopeId}/${assetId}/preview.webp`,
+        }),
+      }),
+    );
+  });
+
+  it('scans portfolio PDF via ClamAV, skips sharp transforms, and promotes to portfolios/{userId}/{scope}/{assetId}/{filename}.pdf', async () => {
+    const pdfDoc = await PDFDocument.create();
+    pdfDoc.addPage([300, 400]);
+    const pdfBuffer = Buffer.from(await pdfDoc.save());
+
+    const putKeys: string[] = [];
+    const copyCmds: Array<{ CopySource: string; Key: string }> = [];
+    const deletedKeys: string[] = [];
+
+    const fakeS3: any = {
+      send: vi.fn(async (cmd: any) => {
+        const name = cmd.constructor?.name;
+        if (name === 'GetObjectCommand') {
+          return {
+            Body: {
+              on(event: string, cb: (arg?: any) => void) {
+                if (event === 'data') cb(pdfBuffer);
+                if (event === 'end') cb();
+                return this;
+              },
+            },
+          };
+        }
+        if (name === 'HeadObjectCommand') {
+          throw new Error('NotFound');
+        }
+        if (name === 'PutObjectCommand') putKeys.push(cmd.input.Key);
+        if (name === 'CopyObjectCommand') {
+          copyCmds.push({ CopySource: cmd.input.CopySource, Key: cmd.input.Key });
+        }
+        if (name === 'DeleteObjectCommand') deletedKeys.push(cmd.input.Key);
+        return {};
+      }),
+    };
+
+    const processor = new MediaProcessor(logger, new MockMalwareScanner(), {
+      s3Client: fakeS3,
+      bucket: 'cc-test-media',
+    });
+    const mockUpdate = vi.fn().mockResolvedValue({});
+    (processor as any).prisma = {
+      mediaAsset: {
+        findUnique: vi.fn().mockResolvedValue({ id: 'port-pdf-1', status: 'PENDING_SCAN' }),
+        update: mockUpdate,
+      },
+    };
+
+    const userId = '018f0000-0000-7000-8000-000000000111';
+    const assetId = '018f0000-0000-7000-8000-000000000666';
+
+    const res = await processor.process({
+      data: {
+        assetId,
+        userId,
+        storageKey: `quarantine/${userId}/portfolio/${assetId}.pdf`,
+        mimeType: 'application/pdf',
+        mediaType: 'DOCUMENT',
+        byteSize: pdfBuffer.length,
+        purpose: 'PORTFOLIO_IMAGE',
+        originalName: 'Brand Deck 2026.pdf',
+      },
+    } as any);
+
+    expect(res).toEqual({ success: true, status: 'ACTIVE' });
+    // No sharp PutObject WebP derivatives for PDF documents
+    expect(putKeys).toEqual([]);
+    const expectedKey = `portfolios/${userId}/library/${assetId}/Brand_Deck_2026.pdf`;
+    expect(copyCmds).toEqual([
+      {
+        CopySource: `cc-test-media/quarantine/${userId}/portfolio/${assetId}.pdf`,
+        Key: expectedKey,
+      },
+    ]);
+    expect(deletedKeys).toContain(`quarantine/${userId}/portfolio/${assetId}.pdf`);
+    expect(mockUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: assetId },
+        data: expect.objectContaining({
+          status: 'ACTIVE',
+          processingStage: 'READY',
+          storageKey: expectedKey,
+          thumbnailKey: null,
+          previewKey: null,
+        }),
+      }),
+    );
+  });
+
+  it('rejects infected portfolio PDF via EICAR, purges quarantine, and never promotes to portfolios/', async () => {
+    const eicarPdf = Buffer.from(
+      '%PDF-1.4\nX5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*',
+    );
+    const copyKeys: string[] = [];
+    const deletedKeys: string[] = [];
+
+    const fakeS3: any = {
+      send: vi.fn(async (cmd: any) => {
+        const name = cmd.constructor?.name;
+        if (name === 'GetObjectCommand') {
+          return {
+            Body: {
+              on(event: string, cb: (arg?: any) => void) {
+                if (event === 'data') cb(eicarPdf);
+                if (event === 'end') cb();
+                return this;
+              },
+            },
+          };
+        }
+        if (name === 'CopyObjectCommand') copyKeys.push(cmd.input.Key);
+        if (name === 'DeleteObjectCommand') deletedKeys.push(cmd.input.Key);
+        return {};
+      }),
+    };
+
+    const processor = new MediaProcessor(logger, new MockMalwareScanner(), {
+      s3Client: fakeS3,
+      bucket: 'cc-test-media',
+    });
+    const mockUpdate = vi.fn().mockResolvedValue({});
+    (processor as any).prisma = {
+      mediaAsset: {
+        findUnique: vi.fn().mockResolvedValue({ id: 'port-pdf-inf', status: 'PENDING_SCAN' }),
+        update: mockUpdate,
+      },
+    };
+
+    const res = await processor.process({
+      data: {
+        assetId: 'port-pdf-inf',
+        userId: '018f0000-0000-7000-8000-000000000111',
+        storageKey: 'quarantine/u/portfolio/port-pdf-inf.pdf',
+        mimeType: 'application/pdf',
+        mediaType: 'DOCUMENT',
+        byteSize: eicarPdf.length,
+        purpose: 'PORTFOLIO_IMAGE',
+        originalName: 'infected.pdf',
+      },
+    } as any);
+
+    expect(res).toEqual({ success: false, status: 'REJECTED_INVALID' });
+    expect(copyKeys).toEqual([]);
+    expect(deletedKeys).toEqual(['quarantine/u/portfolio/port-pdf-inf.pdf']);
+    expect(mockUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'port-pdf-inf' },
+        data: expect.objectContaining({
+          status: 'REJECTED_INVALID',
+          processingStage: 'REJECTED',
+        }),
       }),
     );
   });
