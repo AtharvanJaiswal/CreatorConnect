@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -27,6 +27,8 @@ import {
 import { CcLogoSquare } from '../ui/cc-brand';
 import { useAuth } from '../../providers/auth-provider';
 import { hasAnyAdminPermission, type AdminUserLike } from '../../lib/admin-permissions';
+import { apiClient } from '../../lib/api-client';
+import type { AdminUserListResponse } from '@creatorconnect/contracts';
 
 export interface NavItem {
   name: string;
@@ -328,21 +330,47 @@ export function AdminSidebar({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const wasMobileOpenRef = useRef(false);
+  const [usersWithReportsCount, setUsersWithReportsCount] = useState<number>(0);
   const adminUser = user as AdminUserLike | null | undefined;
   const isAuthenticatedAdmin = Boolean(adminUser?.roles?.includes('ADMIN'));
+  const canReadUsers = hasAnyAdminPermission(adminUser, ['users.read']);
+
+  useEffect(() => {
+    if (!isAuthenticatedAdmin || !canReadUsers) return;
+    let active = true;
+    apiClient
+      .get<AdminUserListResponse>('/api/v1/admin/users', { params: { page: 1, limit: 1 } })
+      .then((res) => {
+        if (active && typeof res?.facets?.withReportsCount === 'number') {
+          setUsersWithReportsCount(res.facets.withReportsCount);
+        }
+      })
+      .catch(() => {
+        // Non-fatal sidebar badge enrichment
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticatedAdmin, canReadUsers]);
 
   const visibleSections = NAV_SECTIONS.map((section) => ({
     ...section,
-    items: section.items.filter((item) => {
-      if (!isAuthenticatedAdmin) return false;
-      const requiredPerms = item.permissions
-        ? item.permissions
-        : item.permission
-          ? [item.permission]
-          : [];
-      if (requiredPerms.length === 0) return true;
-      return hasAnyAdminPermission(adminUser, requiredPerms);
-    }),
+    items: section.items
+      .filter((item) => {
+        if (!isAuthenticatedAdmin) return false;
+        const requiredPerms = item.permissions
+          ? item.permissions
+          : item.permission
+            ? [item.permission]
+            : [];
+        if (requiredPerms.length === 0) return true;
+        return hasAnyAdminPermission(adminUser, requiredPerms);
+      })
+      .map((item) =>
+        item.href === '/admin/users' && usersWithReportsCount > 0
+          ? { ...item, badge: String(usersWithReportsCount), badgeVariant: 'danger' as const }
+          : item,
+      ),
   })).filter((section) => section.items.length > 0);
 
   useEffect(() => {

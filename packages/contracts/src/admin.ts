@@ -6,7 +6,6 @@ import {
   encodeTimestampUuidCursor,
   decodeTimestampUuidCursor,
 } from './cursor.js';
-import { UserStatusSchema, RoleTypeSchema } from './auth.js';
 
 export const OffsetPaginationQuerySchema = Type.Object({
   page: Type.Optional(Type.Integer({ minimum: 1, default: 1 })),
@@ -304,79 +303,9 @@ export const DashboardDateRangeQuerySchema = Type.Object({
 export type DashboardDateRangeQuery = Static<typeof DashboardDateRangeQuerySchema>;
 
 // ==============================================================================
-// User Management DTOs
+// User Management DTOs (canonical definitions live in ./admin-users.ts)
 // ==============================================================================
-
-export const AdminUserListItemSchema = Type.Object({
-  id: UuidSchema,
-  email: Type.String({ format: 'email' }),
-  firstName: Type.Union([Type.String(), Type.Null()]),
-  lastName: Type.Union([Type.String(), Type.Null()]),
-  status: UserStatusSchema,
-  roles: Type.Array(RoleTypeSchema),
-  adminRoles: Type.Optional(Type.Array(Type.String())),
-  isVerified: Type.Boolean(),
-  profileCompleteness: Type.Integer(),
-  totalProjects: Type.Integer(),
-  hasActiveHold: Type.Boolean(),
-  createdAt: Type.String({ format: 'date-time' }),
-  updatedAt: Type.String({ format: 'date-time' }),
-});
-export type AdminUserListItem = Static<typeof AdminUserListItemSchema>;
-
-export const AdminUserQuerySchema = Type.Intersect([
-  OffsetPaginationQuerySchema,
-  Type.Object({
-    search: Type.Optional(Type.String()),
-    status: Type.Optional(UserStatusSchema),
-    role: Type.Optional(RoleTypeSchema),
-    hasHold: Type.Optional(Type.Boolean()),
-    sortBy: Type.Optional(
-      Type.Union([Type.Literal('createdAt'), Type.Literal('email'), Type.Literal('status')]),
-    ),
-    sortOrder: Type.Optional(Type.Union([Type.Literal('asc'), Type.Literal('desc')])),
-  }),
-]);
-export type AdminUserQuery = Static<typeof AdminUserQuerySchema>;
-
-export const AdminUserListResponseSchema = Type.Object({
-  items: Type.Array(AdminUserListItemSchema),
-  total: Type.Integer(),
-  page: Type.Integer(),
-  limit: Type.Integer(),
-  totalPages: Type.Integer(),
-});
-export type AdminUserListResponse = Static<typeof AdminUserListResponseSchema>;
-
-export const AdminUserDetailsResponseSchema = Type.Object({
-  user: AdminUserListItemSchema,
-  profile: Type.Optional(Type.Any()),
-  activityTimeline: Type.Array(
-    Type.Object({
-      action: Type.String(),
-      entity: Type.String(),
-      createdAt: Type.String({ format: 'date-time' }),
-      metadata: Type.Optional(Type.Any()),
-    }),
-  ),
-  stats: Type.Object({
-    projectsCount: Type.Integer(),
-    reviewsCount: Type.Integer(),
-    averageRating: Type.Number(),
-    lifetimeSpendOrEarningsMinor: Type.String(),
-  }),
-});
-export type AdminUserDetailsResponse = Static<typeof AdminUserDetailsResponseSchema>;
-
-export const SuspendUserRequestSchema = Type.Object({
-  reason: Type.String({ minLength: 5, maxLength: 500 }),
-});
-export type SuspendUserRequest = Static<typeof SuspendUserRequestSchema>;
-
-export const ReactivateUserRequestSchema = Type.Object({
-  reason: Type.String({ minLength: 5, maxLength: 500 }),
-});
-export type ReactivateUserRequest = Static<typeof ReactivateUserRequestSchema>;
+export * from './admin-users.js';
 
 // ==============================================================================
 // Audit Log Query DTOs

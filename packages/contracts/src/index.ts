@@ -19,4 +19,5 @@ export * from './community.js';
 export * from './support.js';
 export * from './lifecycle.js';
 export * from './admin.js';
+export * from './admin-users.js';
 export * from '@creatorconnect/validation';
