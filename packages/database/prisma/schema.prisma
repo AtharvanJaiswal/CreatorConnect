@@ -313,6 +313,11 @@ model User {
   platformSettingAudits     PlatformSettingAudit[]    @relation("PlatformSettingAudits")
   notificationCampaigns     NotificationCampaign[]    @relation("NotificationCampaigns")
 
+  // Social Platform Verification Relations
+  socialAccounts                SocialAccount[]
+  socialVerifications           SocialVerification[]      @relation("SocialVerificationOwner")
+  socialVerificationsReviewed   SocialVerification[]      @relation("SocialVerificationReviewer")
+
   @@index([email])
   @@index([supabaseAuthId])
   @@map("users")
@@ -588,6 +593,7 @@ model MediaAsset {
   deliverableSubmissions ProjectDeliverableSubmission[]
   disputeEvidence        DisputeEvidence[]
   supportTicketMessages  SupportTicketMessage[]
+  socialVerificationProofs SocialVerification[]         @relation("SocialVerificationProofMedia")
 
   @@index([userId])
   @@index([status])
@@ -1977,6 +1983,103 @@ model NotificationCampaign {
   @@index([createdById])
   @@map("notification_campaigns")
 }
+
+// ==============================================================================
+// Social Account Linking & Creator Verification (YouTube / Instagram)
+// ==============================================================================
+
+enum SocialPlatform {
+  INSTAGRAM
+  YOUTUBE
+}
+
+enum SocialVerificationMethod {
+  OAUTH
+  CODE_IN_BIO
+}
+
+enum SocialVerificationStatus {
+  UNVERIFIED
+  CODE_ISSUED
+  PENDING_REVIEW
+  VERIFIED
+  REJECTED
+  EXPIRED
+}
+
+model SocialAccount {
+  id                    String                     @id @db.Uuid
+  userId                String                     @map("user_id") @db.Uuid
+  platform              SocialPlatform
+  platformUserId        String?                    @map("platform_user_id") @db.VarChar(128)
+  handle                String                     @db.VarChar(128)
+  normalizedHandle      String                     @map("normalized_handle") @db.VarChar(128)
+  displayName           String?                    @map("display_name") @db.VarChar(200)
+  profileUrl            String?                    @map("profile_url") @db.VarChar(512)
+  avatarUrl             String?                    @map("avatar_url") @db.VarChar(512)
+  accountType           String?                    @map("account_type") @db.VarChar(64)
+  followersCount        Int?                       @map("followers_count")
+  mediaCount            Int?                       @map("media_count")
+  viewCount             BigInt?                    @map("view_count")
+  verificationMethod    SocialVerificationMethod?  @map("verification_method")
+  verificationStatus    SocialVerificationStatus   @default(UNVERIFIED) @map("verification_status")
+  encryptedAccessToken  String?                    @map("encrypted_access_token") @db.Text
+  encryptedRefreshToken String?                    @map("encrypted_refresh_token") @db.Text
+  tokenExpiresAt        DateTime?                  @map("token_expires_at")
+  tokenScopes           String[]                   @default([]) @map("token_scopes")
+  verifiedAt            DateTime?                  @map("verified_at")
+  lastSyncedAt          DateTime?                  @map("last_synced_at")
+  cooldownUntil         DateTime?                  @map("cooldown_until")
+  rejectionReason       String?                    @map("rejection_reason") @db.VarChar(500)
+  metadata              Json?                      @db.JsonB
+  createdAt             DateTime                   @default(now()) @map("created_at")
+  updatedAt             DateTime                   @updatedAt @map("updated_at")
+
+  user          User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verifications SocialVerification[]
+
+  @@unique([userId, platform])
+  @@index([platform, platformUserId])
+  @@index([platform, normalizedHandle])
+  @@index([verificationStatus])
+  @@map("social_accounts")
+}
+
+model SocialVerification {
+  id                    String                   @id @db.Uuid
+  socialAccountId       String?                  @map("social_account_id") @db.Uuid
+  userId                String                   @map("user_id") @db.Uuid
+  platform              SocialPlatform
+  method                SocialVerificationMethod
+  status                SocialVerificationStatus @default(PENDING_REVIEW)
+  submittedHandle       String                   @map("submitted_handle") @db.VarChar(128)
+  normalizedHandle      String                   @map("normalized_handle") @db.VarChar(128)
+  challengeCode         String?                  @map("challenge_code") @db.VarChar(32)
+  challengeExpiresAt    DateTime?                @map("challenge_expires_at")
+  proofMediaId          String?                  @map("proof_media_id") @db.Uuid
+  proofUrl              String?                  @map("proof_url") @db.VarChar(512)
+  claimedPlatformUserId String?                  @map("claimed_platform_user_id") @db.VarChar(128)
+  followersSnapshot     Int?                     @map("followers_snapshot")
+  bioSnippetSnapshot    String?                  @map("bio_snippet_snapshot") @db.Text
+  attemptsCount         Int                      @default(0) @map("attempts_count")
+  reviewedById          String?                  @map("reviewed_by_id") @db.Uuid
+  reviewedAt            DateTime?                @map("reviewed_at")
+  decisionReason        String?                  @map("decision_reason") @db.VarChar(500)
+  metadata              Json?                    @db.JsonB
+  createdAt             DateTime                 @default(now()) @map("created_at")
+  updatedAt             DateTime                 @updatedAt @map("updated_at")
+
+  socialAccount SocialAccount? @relation(fields: [socialAccountId], references: [id], onDelete: SetNull)
+  user          User           @relation("SocialVerificationOwner", fields: [userId], references: [id], onDelete: Cascade)
+  reviewedBy    User?          @relation("SocialVerificationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  proofMedia    MediaAsset?    @relation("SocialVerificationProofMedia", fields: [proofMediaId], references: [id], onDelete: SetNull)
+
+  @@index([userId, platform, status])
+  @@index([status, createdAt])
+  @@index([platform, normalizedHandle, status])
+  @@map("social_verifications")
+}
+
 
 
 

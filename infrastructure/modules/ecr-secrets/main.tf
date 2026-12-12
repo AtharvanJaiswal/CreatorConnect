@@ -106,9 +106,13 @@ locals {
     redis_url                 = { name = "/creatorconnect/${var.environment}/redis-url", placeholder = "rediss://default:CHANGE_ME@CHANGE_ME:6379" }
     supabase_service_role_key = { name = "/creatorconnect/${var.environment}/supabase-service-role-key", placeholder = "CHANGE_ME_SUPABASE_SERVICE_ROLE" }
     razorpay_key_id           = { name = "/creatorconnect/${var.environment}/razorpay-key-id", placeholder = "CHANGE_ME_TEST_RAZORPAY_KEY_ID" }
-    razorpay_key_secret       = { name = "/creatorconnect/${var.environment}/razorpay-key-secret", placeholder = "CHANGE_ME_TEST_RAZORPAY_SECRET" }
-    razorpay_webhook_secret   = { name = "/creatorconnect/${var.environment}/razorpay-webhook-secret", placeholder = "CHANGE_ME_TEST_RAZORPAY_WEBHOOK" }
-    privacy_hmac_secret       = { name = "/creatorconnect/${var.environment}/privacy-hmac-secret", placeholder = "CHANGE_ME_PRIVACY_HMAC_32_BYTES" }
+    razorpay_key_secret          = { name = "/creatorconnect/${var.environment}/razorpay-key-secret", placeholder = "CHANGE_ME_TEST_RAZORPAY_SECRET" }
+    razorpay_webhook_secret      = { name = "/creatorconnect/${var.environment}/razorpay-webhook-secret", placeholder = "CHANGE_ME_TEST_RAZORPAY_WEBHOOK" }
+    privacy_hmac_secret          = { name = "/creatorconnect/${var.environment}/privacy-hmac-secret", placeholder = "CHANGE_ME_PRIVACY_HMAC_32_BYTES" }
+    google_client_secret         = { name = "/creatorconnect/${var.environment}/google-client-secret", placeholder = "CHANGE_ME_GOOGLE_CLIENT_SECRET" }
+    youtube_api_key              = { name = "/creatorconnect/${var.environment}/youtube-api-key", placeholder = "CHANGE_ME_YOUTUBE_API_KEY" }
+    meta_app_secret              = { name = "/creatorconnect/${var.environment}/meta-app-secret", placeholder = "CHANGE_ME_META_APP_SECRET" }
+    social_token_encryption_key  = { name = "/creatorconnect/${var.environment}/social-token-encryption-key", placeholder = "CHANGE_ME_SOCIAL_TOKEN_ENCRYPTION_KEY_64_HEX" }
   }
 }
 
@@ -179,6 +183,36 @@ resource "aws_ssm_parameter" "phase_3b9_governance_approved" {
   name  = "/creatorconnect/${var.environment}/app/phase-3b9-governance-approved"
   type  = "String"
   value = "false"
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
+resource "aws_ssm_parameter" "google_client_id" {
+  name  = "/creatorconnect/${var.environment}/app/google-client-id"
+  type  = "String"
+  value = "UNCONFIGURED"
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
+resource "aws_ssm_parameter" "meta_app_id" {
+  name  = "/creatorconnect/${var.environment}/app/meta-app-id"
+  type  = "String"
+  value = "UNCONFIGURED"
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
+resource "aws_ssm_parameter" "social_oauth_redirect_base_url" {
+  name  = "/creatorconnect/${var.environment}/app/social-oauth-redirect-base-url"
+  type  = "String"
+  value = "http://localhost:3000/api/v1/social-verifications/oauth/callback"
 
   lifecycle {
     ignore_changes = [value]
