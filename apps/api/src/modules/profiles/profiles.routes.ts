@@ -23,6 +23,7 @@ import {
 import { Type } from '@sinclair/typebox';
 import { IdParamSchema, type IdParam, ProblemDetailsSchema } from '@creatorconnect/validation';
 import { profilesService, ProfilesService } from './profiles.service.js';
+import { socialVerificationService } from '../social-verifications/social-verification.service.js';
 
 export interface ProfilesRoutesOptions {
   profilesSvc?: ProfilesService;
@@ -490,28 +491,11 @@ export const profilesRoutes: FastifyPluginAsync<ProfilesRoutesOptions> = async (
       },
     },
     async (request, reply) => {
-      const { platform, handle, code } = request.body;
-      const prisma = (service as any).repo.prisma;
-      await prisma.creatorProfile.updateMany({
-        where: { userId: request.user.id },
-        data: {
-          socialLinks: {
-            verification: {
-              state: 'UNDER_REVIEW',
-              platform,
-              handle,
-              code,
-              submittedDate: new Date().toISOString(),
-            },
-          },
-        },
-      });
-      return reply.status(200).send({
-        success: true,
-        state: 'UNDER_REVIEW',
-        submittedAccount: `${platform} @${handle}`,
-        oneTimeCode: code,
-      });
+      const result = await socialVerificationService.submitLegacyCreatorVerification(
+        request.user.id,
+        request.body,
+      );
+      return reply.status(200).send(result);
     },
   );
 
@@ -563,14 +547,10 @@ export const profilesRoutes: FastifyPluginAsync<ProfilesRoutesOptions> = async (
     },
     async (request, reply) => {
       const prisma = (service as any).repo.prisma;
-      const creator = await prisma.creatorProfile.findUnique({
-        where: { userId: request.user.id },
-      });
       const brand = await prisma.brandProfile.findUnique({
         where: { userId: request.user.id },
       });
-
-      if (creator?.isVerified || brand?.isVerified) {
+      if (brand?.isVerified) {
         return reply.status(200).send({
           state: 'APPROVED',
           isVerified: true,
@@ -578,15 +558,11 @@ export const profilesRoutes: FastifyPluginAsync<ProfilesRoutesOptions> = async (
         });
       }
 
-      const creatorMeta = (creator?.socialLinks as any)?.verification;
-      if (creatorMeta) {
-        return reply.status(200).send({
-          state: creatorMeta.state || 'UNDER_REVIEW',
-          submittedAccount: `${creatorMeta.platform} @${creatorMeta.handle}`,
-          oneTimeCode: creatorMeta.code,
-          submittedDate: creatorMeta.submittedDate,
-          attemptsRemaining: 2,
-        });
+      const socialStatus = await socialVerificationService.getLegacyVerificationStatus(
+        request.user.id,
+      );
+      if (socialStatus.state !== 'NOT_STARTED') {
+        return reply.status(200).send(socialStatus);
       }
 
       if (brand?.bio?.includes('[VERIFICATION_PENDING]')) {
@@ -597,10 +573,7 @@ export const profilesRoutes: FastifyPluginAsync<ProfilesRoutesOptions> = async (
         });
       }
 
-      return reply.status(200).send({
-        state: 'NOT_STARTED',
-        attemptsRemaining: 3,
-      });
+      return reply.status(200).send(socialStatus);
     },
   );
 };

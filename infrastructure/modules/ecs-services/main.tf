@@ -348,10 +348,17 @@ resource "aws_ecs_task_definition" "api" {
         { name = "RAZORPAY_KEY_SECRET", valueFrom = var.secret_arns["razorpay_key_secret"] },
         { name = "RAZORPAY_WEBHOOK_SECRET", valueFrom = var.secret_arns["razorpay_webhook_secret"] },
         { name = "PRIVACY_HMAC_SECRET", valueFrom = var.secret_arns["privacy_hmac_secret"] },
+        { name = "GOOGLE_CLIENT_SECRET", valueFrom = var.secret_arns["google_client_secret"] },
+        { name = "YOUTUBE_API_KEY", valueFrom = var.secret_arns["youtube_api_key"] },
+        { name = "META_APP_SECRET", valueFrom = var.secret_arns["meta_app_secret"] },
+        { name = "SOCIAL_TOKEN_ENCRYPTION_KEY", valueFrom = var.secret_arns["social_token_encryption_key"] },
         { name = "CORS_ORIGIN", valueFrom = var.ssm_parameter_arns["cors_origin"] },
         { name = "SUPABASE_JWT_ISSUER", valueFrom = var.ssm_parameter_arns["supabase_jwt_issuer"] },
         { name = "SUPABASE_JWKS_URL", valueFrom = var.ssm_parameter_arns["supabase_jwks_url"] },
         { name = "PHASE_3B9_GOVERNANCE_APPROVED", valueFrom = var.ssm_parameter_arns["phase_3b9_governance_approved"] },
+        { name = "GOOGLE_CLIENT_ID", valueFrom = var.ssm_parameter_arns["google_client_id"] },
+        { name = "META_APP_ID", valueFrom = var.ssm_parameter_arns["meta_app_id"] },
+        { name = "SOCIAL_OAUTH_REDIRECT_BASE_URL", valueFrom = var.ssm_parameter_arns["social_oauth_redirect_base_url"] },
       ]
       healthCheck = {
         command     = ["CMD-SHELL", "curl -f http://127.0.0.1:3000/health || exit 1"]

@@ -235,11 +235,49 @@ export class UserTabAggregator {
     const u = enriched.user;
     const rawSocial = u.creatorProfile?.socialLinks;
     const accounts: AdminUserSocialAccountItem[] = [];
+    const seenPlatforms = new Set<string>();
+
+    const dbSocialAccounts = await this.prisma.socialAccount.findMany({
+      where: { userId: u.id },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    for (const sa of dbSocialAccounts) {
+      seenPlatforms.add(sa.platform.toLowerCase());
+      accounts.push({
+        id: sa.id,
+        platform: sa.platform === 'YOUTUBE' ? 'YouTube' : 'Instagram',
+        handleOrUrl: sa.profileUrl || `@${sa.handle}`,
+        followersCount: sa.followersCount ?? null,
+        method:
+          sa.verificationMethod === 'OAUTH'
+            ? 'OAuth 2.0'
+            : sa.verificationMethod === 'CODE_IN_BIO'
+              ? 'Code in Bio'
+              : 'Connected',
+        verificationStatus:
+          sa.verificationStatus === 'VERIFIED'
+            ? 'VERIFIED'
+            : sa.verificationStatus === 'PENDING_REVIEW' || sa.verificationStatus === 'CODE_ISSUED'
+              ? 'PENDING'
+              : 'UNVERIFIED',
+        lastVerifiedAt: sa.verifiedAt ? sa.verifiedAt.toISOString() : null,
+        rawProof: {
+          platformUserId: sa.platformUserId,
+          handle: sa.handle,
+          accountType: sa.accountType,
+          mediaCount: sa.mediaCount,
+          lastSyncedAt: sa.lastSyncedAt ? sa.lastSyncedAt.toISOString() : null,
+          rejectionReason: sa.rejectionReason,
+        },
+      });
+    }
 
     if (Array.isArray(rawSocial)) {
       rawSocial.forEach((entry: any, idx: number) => {
         if (!entry || typeof entry !== 'object') return;
         const platform = String(entry.platform || entry.provider || 'Social');
+        if (seenPlatforms.has(platform.toLowerCase())) return;
         const handleOrUrl = String(entry.handle || entry.username || entry.url || '—');
         accounts.push({
           id: String(entry.id || `social-${idx}`),

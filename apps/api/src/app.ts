@@ -43,6 +43,10 @@ import { adminConfigRoutes } from './modules/admin/config/admin-config.routes.js
 import { adminNotificationsRoutes } from './modules/admin/notifications/admin-notifications.routes.js';
 import { adminJobsRoutes } from './modules/admin/jobs/admin-jobs.routes.js';
 import { adminAuditRoutes } from './modules/admin/audit/admin-audit.routes.js';
+import {
+  socialVerificationRoutes,
+  adminVerificationRoutes,
+} from './modules/social-verifications/index.js';
 
 export async function buildApp(opts: FastifyServerOptions = {}): Promise<FastifyInstance> {
   const defaultTrustProxy = process.env.TRUST_PROXY
@@ -270,6 +274,8 @@ export async function buildApp(opts: FastifyServerOptions = {}): Promise<Fastify
   await app.register(adminNotificationsRoutes);
   await app.register(adminJobsRoutes);
   await app.register(adminAuditRoutes);
+  await app.register(socialVerificationRoutes);
+  await app.register(adminVerificationRoutes);
 
   return app;
 }
