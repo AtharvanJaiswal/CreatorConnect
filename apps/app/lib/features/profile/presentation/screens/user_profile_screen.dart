@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../auth/application/auth_bootstrap_service.dart';
 import '../../../auth/domain/entities/user_role.dart';
 import '../../domain/entities/profile_entities.dart';
 import '../../domain/entities/taxonomy_data.dart';
 import '../../domain/repositories/profile_repository.dart';
 import '../../data/repositories/profile_repository_impl.dart';
 import '../../../../core/widgets/safe_image.dart';
+import '../widgets/profile_sync_banner.dart';
 
 /// Full-featured, production-ready Profile Screen for the authenticated user.
 ///
@@ -84,17 +87,37 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   List<SocialPlatformAccount> _socialAccounts = [];
   List<UserSkillSelection> _userSkills = [];
   ProfileOverviewData? _overview;
+  String? _loadError;
+  late final VoidCallback _revisionListener;
 
   @override
   void initState() {
     super.initState();
     _repo = widget.repository ?? ProfileRepositoryImpl.instance;
+    _revisionListener = () {
+      if (mounted && !_isLoading) {
+        _loadProfileData();
+      }
+    };
+    ProfileRepositoryImpl.stateRevision.addListener(_revisionListener);
     _loadProfileData();
   }
 
-  Future<void> _loadProfileData() async {
-    setState(() => _isLoading = true);
+  @override
+  void dispose() {
+    ProfileRepositoryImpl.stateRevision.removeListener(_revisionListener);
+    super.dispose();
+  }
+
+  Future<void> _loadProfileData({bool forceReload = false}) async {
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
     try {
+      if (forceReload) {
+        await _repo.reloadFromBackend();
+      }
       // 1. Authenticated User Identity + Persisted Local Role
       UserRole resolvedRole = _userRole;
       try {
@@ -141,13 +164,20 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           _socialAccounts = socials;
           _userSkills = skills;
           _overview = overview;
+          _loadError = overview.fetchFailed ? (overview.errorMessage ?? _repo.lastFetchError) : null;
           _isLoading = false;
         });
       }
     } catch (e) {
-      debugPrint('UserProfileScreen._loadProfileData error: $e');
       if (mounted) {
-        setState(() => _isLoading = false);
+        setState(() {
+          _loadError = AppErrorHandler.friendlyMessage(
+            e,
+            context: ErrorUiContext.profileLoad,
+            operation: 'profile.loadUserScreen',
+          );
+          _isLoading = false;
+        });
       }
     }
   }
@@ -239,13 +269,22 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             )
           : RefreshIndicator(
               color: AppColors.primary,
-              onRefresh: _loadProfileData,
+              onRefresh: () => _loadProfileData(forceReload: true),
               child: SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    ProfileSyncStatusBanner(
+                      fetchFailed: _loadError != null ||
+                          _repo.fetchStatus == ProfileFetchStatus.error,
+                      hasUnsyncedDraft: (_overview?.unsyncedSections ??
+                              _repo.unsyncedSections)
+                          .isNotEmpty,
+                      errorMessage: _loadError ?? _repo.lastFetchError,
+                      onRetryLoad: () => _loadProfileData(forceReload: true),
+                    ),
                     // 1. Main Profile Card
                     _buildHeroHeaderCard(),
                     const SizedBox(height: 16),
@@ -454,6 +493,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   // 2. Profile Completion Progress
   // ==============================================================================
   Widget _buildCompletionNudgeCard() {
+    final unavailable =
+        _overview == null || _overview!.fetchFailed || !_overview!.isScoreAvailable;
     final pct = _overview?.completionPercentage ?? 0;
     return Container(
       padding: const EdgeInsets.all(16),
@@ -469,7 +510,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             children: [
               Expanded(
                 child: Text(
-                  'Profile Setup · $pct% Complete',
+                  unavailable
+                      ? 'Profile Setup · Completion unavailable'
+                      : 'Profile Setup · $pct% Complete',
                   style: const TextStyle(
                     fontWeight: FontWeight.w800,
                     fontSize: 13.5,
@@ -481,19 +524,21 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               ),
               const SizedBox(width: 8),
               TextButton(
-                onPressed: () => Navigator.pushNamed(
-                  context,
-                  '/profile/completion',
-                  arguments: _userRole,
-                ).then((_) => _loadProfileData()),
+                onPressed: unavailable
+                    ? () => _loadProfileData(forceReload: true)
+                    : () => Navigator.pushNamed(
+                          context,
+                          '/profile/completion',
+                          arguments: _userRole,
+                        ).then((_) => _loadProfileData()),
                 style: TextButton.styleFrom(
                   padding: EdgeInsets.zero,
                   minimumSize: const Size(50, 24),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                child: const Text(
-                  'Manage →',
-                  style: TextStyle(
+                child: Text(
+                  unavailable ? 'Retry →' : 'Manage →',
+                  style: const TextStyle(
                     color: AppColors.textPrimary,
                     fontWeight: FontWeight.w700,
                     fontSize: 12.5,
@@ -502,16 +547,18 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: LinearProgressIndicator(
-              value: pct / 100.0,
-              minHeight: 7,
-              backgroundColor: AppColors.backgroundWarm,
-              color: pct >= 80 ? Colors.green : AppColors.primary,
+          if (!unavailable) ...[
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: LinearProgressIndicator(
+                value: pct / 100.0,
+                minHeight: 7,
+                backgroundColor: AppColors.backgroundWarm,
+                color: pct >= 80 ? Colors.green : AppColors.primary,
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -1557,7 +1604,13 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                             } catch (e) {
                               messenger.showSnackBar(
                                 SnackBar(
-                                  content: Text('Could not update profile: $e'),
+                                  content: Text(
+                                    AppErrorHandler.friendlyMessage(
+                                      e,
+                                      context: ErrorUiContext.profileSave,
+                                      operation: 'profile.editModalSave',
+                                    ),
+                                  ),
                                   backgroundColor: const Color(0xFFD32F2F),
                                 ),
                               );
@@ -1612,14 +1665,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           ElevatedButton(
             onPressed: () async {
               Navigator.pop(ctx);
-              try {
-                await Supabase.instance.client.auth.signOut();
-              } catch (_) {
-                // Ignore if Supabase client is not initialized in tests/offline mode.
-              }
-              if (mounted) {
-                Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
-              }
+              await AuthSessionCoordinator.signOutAndRedirect(context);
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.redAccent,

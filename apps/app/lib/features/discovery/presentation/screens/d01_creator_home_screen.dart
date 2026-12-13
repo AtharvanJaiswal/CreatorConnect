@@ -77,15 +77,23 @@ class D01CreatorHomeScreen extends ConsumerWidget {
                 ),
               ),
 
-              if (state.isOfflineFallback ||
-                  !ref.watch(networkConnectivityProvider).isOnline)
+              if ((state.profileFetchFailed ||
+                      state.isOfflineFallback ||
+                      !ref.watch(networkConnectivityProvider).isOnline) &&
+                  !state.statusBannerDismissed)
                 SliverToBoxAdapter(
                   child: OfflineBannerWidget(
+                    message: state.profileFetchFailed
+                        ? (state.hasCachedProfile
+                              ? 'Could not refresh your profile. Showing saved info.'
+                              : "Your profile couldn't be loaded right now.")
+                        : 'Offline mode — Showing cached data.',
+                    onDismiss: notifier.dismissStatusBanner,
                     onRetry: () async {
                       await ref
                           .read(networkConnectivityProvider.notifier)
                           .probeConnectivity();
-                      notifier.loadDashboard(state.role);
+                      await notifier.retryProfileAndDashboard();
                     },
                   ),
                 ),
@@ -121,13 +129,22 @@ class D01CreatorHomeScreen extends ConsumerWidget {
                       const SizedBox(height: 12),
 
                       // Profile Ongoing Optimization Nudge (Master Audit §2.1)
-                      if (persona.roleKey == 'CREATOR' && state.completionPercentage >= 100) ...[
+                      if (persona.roleKey == 'CREATOR' &&
+                          state.isCompletionAvailable &&
+                          !state.profileFetchFailed &&
+                          state.completionPercentage >= 100) ...[
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
                           decoration: BoxDecoration(
                             color: const Color(0xFFF3E8FF),
                             borderRadius: BorderRadius.circular(18),
-                            border: Border.all(color: const Color(0xFFD8B4FE), width: 1.2),
+                            border: Border.all(
+                              color: const Color(0xFFD8B4FE),
+                              width: 1.2,
+                            ),
                           ),
                           child: Row(
                             children: [
@@ -137,7 +154,11 @@ class D01CreatorHomeScreen extends ConsumerWidget {
                                   color: Color(0xFF6B21A8),
                                   shape: BoxShape.circle,
                                 ),
-                                child: const Icon(Icons.rocket_launch_rounded, size: 14, color: Colors.white),
+                                child: const Icon(
+                                  Icons.rocket_launch_rounded,
+                                  size: 14,
+                                  color: Colors.white,
+                                ),
                               ),
                               const SizedBox(width: 10),
                               const Expanded(
@@ -146,11 +167,18 @@ class D01CreatorHomeScreen extends ConsumerWidget {
                                   children: [
                                     Text(
                                       'Boost discovery by 2.4x',
-                                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: Color(0xFF6B21A8)),
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 12,
+                                        color: Color(0xFF6B21A8),
+                                      ),
                                     ),
                                     Text(
                                       'Add latest portfolio video or rate card',
-                                      style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: AppColors.textSecondary,
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -158,13 +186,24 @@ class D01CreatorHomeScreen extends ConsumerWidget {
                               TextButton(
                                 onPressed: () => onOpenProfile('self'),
                                 style: TextButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
                                   minimumSize: const Size(0, 28),
                                   backgroundColor: const Color(0xFF6B21A8),
                                   foregroundColor: Colors.white,
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
                                 ),
-                                child: const Text('Optimize →', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800)),
+                                child: const Text(
+                                  'Optimize →',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
                               ),
                             ],
                           ),
@@ -313,22 +352,33 @@ class D01CreatorHomeScreen extends ConsumerWidget {
                       Row(
                         children: [
                           _buildStatCard(
-                            value: (state.stats['profileViews'] ?? 248).toString(),
+                            value: (state.stats['profileViews'] ?? 248)
+                                .toString(),
                             label: 'PROFILE VIEWS',
-                            subtext: (state.stats['profileViewsTrend'] ?? '+12 today').toString(),
+                            subtext:
+                                (state.stats['profileViewsTrend'] ??
+                                        '+12 today')
+                                    .toString(),
                             subtextColor: AppColors.success,
                           ),
                           const SizedBox(width: 8),
                           _buildStatCard(
                             value: () {
-                              final rating = state.stats['avgRating'] ?? state.stats['rating'];
-                              if (rating == null || rating == 0 || rating == '0') return '4.9 ★';
+                              final rating =
+                                  state.stats['avgRating'] ??
+                                  state.stats['rating'];
+                              if (rating == null ||
+                                  rating == 0 ||
+                                  rating == '0')
+                                return '4.9 ★';
                               return '$rating ★';
                             }(),
                             label: 'AVG RATING',
                             subtext: (state.stats['reviewsCount'] != null
                                 ? '${state.stats['reviewsCount']} reviews'
-                                : (persona.stat2FallbackSub.isNotEmpty ? persona.stat2FallbackSub : '18 reviews')),
+                                : (persona.stat2FallbackSub.isNotEmpty
+                                      ? persona.stat2FallbackSub
+                                      : '18 reviews')),
                             subtextColor: AppColors.textSecondary,
                           ),
                           const SizedBox(width: 8),
@@ -336,12 +386,12 @@ class D01CreatorHomeScreen extends ConsumerWidget {
                             value: state.stats['escrowAmount'] != null
                                 ? '₹${state.stats['escrowAmount']}'
                                 : (state.stats['assignments'] ??
-                                        state.stats['collabCalls'] ??
-                                        state.stats['collabRequests'] ??
-                                        state.stats['openBriefs'] ??
-                                        state.stats['openBriefsCount'] ??
-                                        3)
-                                    .toString(),
+                                          state.stats['collabCalls'] ??
+                                          state.stats['collabRequests'] ??
+                                          state.stats['openBriefs'] ??
+                                          state.stats['openBriefsCount'] ??
+                                          3)
+                                      .toString(),
                             label: state.stats['escrowAmount'] != null
                                 ? 'IN ESCROW'
                                 : 'COLLAB CALLS',
@@ -665,10 +715,11 @@ class D01CreatorHomeScreen extends ConsumerWidget {
     final tagText = profile.matchReasons.isNotEmpty
         ? profile.matchReasons.first.label
         : (profile.matchReason.isNotEmpty
-            ? profile.matchReason
-            : (index % 2 == 0 ? 'Fashion Match' : 'Top Rated'));
+              ? profile.matchReason
+              : (index % 2 == 0 ? 'Fashion Match' : 'Top Rated'));
 
-    final roleCity = '${profile.role == "BRAND" ? "D2C Brand" : (profile.niche.isNotEmpty ? profile.niche : "Creator")} · ${profile.city.isNotEmpty ? profile.city : "Mumbai"}';
+    final roleCity =
+        '${profile.role == "BRAND" ? "D2C Brand" : (profile.niche.isNotEmpty ? profile.niche : "Creator")} · ${profile.city.isNotEmpty ? profile.city : "Mumbai"}';
 
     return GestureDetector(
       onTap: () => onOpenProfile(profile.id),
@@ -704,7 +755,9 @@ class D01CreatorHomeScreen extends ConsumerWidget {
               backgroundImage: safeNetworkImage(profile.avatarUrl),
               child: safeNetworkImage(profile.avatarUrl) == null
                   ? Text(
-                      profile.name.isNotEmpty ? profile.name[0].toUpperCase() : 'U',
+                      profile.name.isNotEmpty
+                          ? profile.name[0].toUpperCase()
+                          : 'U',
                       style: const TextStyle(
                         fontWeight: FontWeight.w900,
                         fontSize: 17,
@@ -739,7 +792,10 @@ class D01CreatorHomeScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 8),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3.5),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 3.5,
+              ),
               decoration: BoxDecoration(
                 color: const Color(0xFFFFF9E6),
                 borderRadius: BorderRadius.circular(999),
@@ -839,7 +895,10 @@ class D01CreatorHomeScreen extends ConsumerWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: const Color(0xFFFFEDD5),
                   borderRadius: BorderRadius.circular(999),
@@ -887,7 +946,9 @@ class D01CreatorHomeScreen extends ConsumerWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                opp.budget > 0 ? '${opp.currency}${opp.budget}' : '₹8,000 – ₹15,000',
+                opp.budget > 0
+                    ? '${opp.currency}${opp.budget}'
+                    : '₹8,000 – ₹15,000',
                 style: const TextStyle(
                   fontWeight: FontWeight.w900,
                   fontSize: 16,
@@ -900,7 +961,10 @@ class D01CreatorHomeScreen extends ConsumerWidget {
                   backgroundColor: AppColors.primary,
                   foregroundColor: AppColors.textPrimary,
                   elevation: 0,
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 10,
+                  ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(999),
                   ),
@@ -960,14 +1024,14 @@ class D01CreatorHomeScreen extends ConsumerWidget {
               context,
               ref,
               'CREATOR',
-              'Fashion Creator',
+              'Creator',
               Icons.person_pin_rounded,
               const Color(0xFFFFD64A),
             ),
             _roleOption(
               context,
               ref,
-              'PRODUCTION_PRO',
+              'PROFESSIONAL',
               'Production Professional',
               Icons.videocam_rounded,
               const Color(0xFFB6E09B),
@@ -1002,34 +1066,68 @@ class D01CreatorHomeScreen extends ConsumerWidget {
     IconData icon,
     Color color,
   ) {
-    final currentRole = ref.watch(homeDashboardProvider).role;
+    final dashState = ref.watch(homeDashboardProvider);
+    final currentRole = dashState.role;
     final isSelected = currentRole.toUpperCase() == roleKey.toUpperCase();
+    final isAllowed =
+        dashState.availableRoles.isEmpty ||
+        dashState.availableRoles
+            .map((r) => r.toUpperCase())
+            .contains(roleKey.toUpperCase());
 
     return ListTile(
       onTap: () {
         Navigator.pop(context);
+        if (!isAllowed) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('$label role is not enabled for this account.'),
+            ),
+          );
+          return;
+        }
         ref.read(homeDashboardProvider.notifier).loadDashboard(roleKey);
       },
       contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       leading: Container(
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
-          color: color.withOpacity(0.2),
+          color: color.withOpacity(isAllowed ? 0.2 : 0.08),
           shape: BoxShape.circle,
         ),
-        child: Icon(icon, color: AppColors.textPrimary, size: 20),
+        child: Icon(
+          icon,
+          color: isAllowed ? AppColors.textPrimary : AppColors.textMuted,
+          size: 20,
+        ),
       ),
       title: Text(
         label,
-        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+        style: TextStyle(
+          fontWeight: FontWeight.w700,
+          fontSize: 14,
+          color: isAllowed ? AppColors.textPrimary : AppColors.textMuted,
+        ),
       ),
+      subtitle: isAllowed
+          ? null
+          : const Text(
+              'Not granted on your account',
+              style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+            ),
       trailing: isSelected
           ? const Icon(
               Icons.check_circle_rounded,
               color: AppColors.success,
               size: 20,
             )
-          : null,
+          : (isAllowed
+                ? null
+                : const Icon(
+                    Icons.lock_outline_rounded,
+                    color: AppColors.textMuted,
+                    size: 18,
+                  )),
     );
   }
 }
@@ -1102,7 +1200,10 @@ class _StickyCreatorHeaderDelegate extends SliverPersistentHeaderDelegate {
             children: [
               Text(
                 'CreatorPeep',
-                style: AppTypography.headingLarge().copyWith(fontSize: 17, height: 1.1),
+                style: AppTypography.headingLarge().copyWith(
+                  fontSize: 17,
+                  height: 1.1,
+                ),
               ),
               const SizedBox(height: 2),
               Text(

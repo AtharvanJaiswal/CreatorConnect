@@ -23,12 +23,16 @@ import 'package:creatorconnect/features/community/presentation/screens/j05_post_
 import 'package:creatorconnect/features/community/presentation/screens/j06_create_post_screen.dart';
 import 'package:creatorconnect/features/community/presentation/screens/j07_event_detail_screen.dart';
 import 'package:creatorconnect/features/community/presentation/screens/j08_hubs_screen.dart';
+import 'package:creatorconnect/features/community/presentation/screens/j09_rules_screen.dart';
 import 'package:creatorconnect/features/community/presentation/screens/j10_moderator_queue_screen.dart';
 import 'package:creatorconnect/features/community/presentation/dialogs/dlg_67_post_type_picker.dart';
 import 'package:creatorconnect/features/community/presentation/dialogs/dlg_68_discard_draft_dialog.dart';
 import 'package:creatorconnect/features/community/presentation/dialogs/dlg_69_delete_post_dialog.dart';
+import 'package:creatorconnect/features/community/presentation/dialogs/dlg_70_content_hidden_dialog.dart';
 import 'package:creatorconnect/features/community/presentation/dialogs/dlg_71_hub_limit_dialog.dart';
 import 'package:creatorconnect/features/community/presentation/dialogs/dlg_72_rsvp_dialog.dart';
+import 'package:creatorconnect/features/community/presentation/dialogs/dlg_73_convert_assignment_dialog.dart';
+import 'package:creatorconnect/features/community/presentation/dialogs/dlg_74_brand_promo_quota_dialog.dart';
 import 'package:creatorconnect/features/community/presentation/dialogs/dlg_75_guidelines_sheet.dart';
 import 'package:creatorconnect/features/community/presentation/dialogs/dlg_95_safety_report_dialog.dart';
 import 'package:creatorconnect/features/community/presentation/dialogs/dlg_a7_moderator_action_dialog.dart';
@@ -297,7 +301,7 @@ void main() {
         find.byWidgetPredicate((w) => w is RichText && w.text.toPlainText().contains('GPS distance not available')),
         findsOneWidget,
       );
-      expect(find.text('Rohan Joshi'), findsOneWidget);
+      expect(find.text('Rohan Joshi'), findsWidgets);
       expect(find.text('👋 Say Hi'), findsOneWidget);
     });
 

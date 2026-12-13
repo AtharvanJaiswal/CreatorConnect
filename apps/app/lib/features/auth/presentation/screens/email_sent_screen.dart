@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_button.dart';
+import '../../application/auth_bootstrap_service.dart';
 import '../../data/repositories/auth_repository_impl.dart';
 import '../../domain/entities/user_role.dart';
 import '../../domain/repositories/auth_repository.dart';
@@ -27,13 +30,38 @@ class EmailSentScreen extends StatefulWidget {
 
 class _EmailSentScreenState extends State<EmailSentScreen> {
   Timer? _resendTimer;
+  StreamSubscription<AuthState>? _authSub;
   int _secondsRemaining = 60;
   bool _isResending = false;
+  bool _handledConfirmation = false;
 
   @override
   void initState() {
     super.initState();
     _startCooldown();
+    _listenForEmailConfirmation();
+  }
+
+  void _listenForEmailConfirmation() {
+    try {
+      _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((data) async {
+        if ((data.event == AuthChangeEvent.signedIn ||
+                data.event == AuthChangeEvent.tokenRefreshed) &&
+            data.session != null &&
+            !_handledConfirmation &&
+            mounted) {
+          _handledConfirmation = true;
+          await AuthSessionCoordinator.navigateAfterAuth(
+            context,
+            authRepository: widget.authRepository,
+            preferredRole: widget.selectedRole,
+            customToken: data.session!.accessToken,
+          );
+        }
+      });
+    } catch (_) {
+      // Supabase may not be initialized in unit/widget tests
+    }
   }
 
   void _startCooldown() {
@@ -50,6 +78,7 @@ class _EmailSentScreenState extends State<EmailSentScreen> {
 
   @override
   void dispose() {
+    _authSub?.cancel();
     _resendTimer?.cancel();
     super.dispose();
   }
@@ -94,7 +123,11 @@ class _EmailSentScreenState extends State<EmailSentScreen> {
         SnackBar(
           backgroundColor: AppColors.error,
           content: Text(
-            'Failed to resend: $e',
+            AppErrorHandler.friendlyMessage(
+              e,
+              context: ErrorUiContext.connection,
+              operation: 'auth.resendEmail',
+            ),
             style: AppTypography.caption(color: AppColors.surface),
           ),
         ),

@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../domain/entities/portfolio_entities.dart';
 import '../controllers/portfolio_controllers.dart';
@@ -127,7 +128,13 @@ class _F04DirectMediaUploadScreenState extends ConsumerState<F04DirectMediaUploa
         });
       }
     } catch (e) {
-      setState(() => _validationError = 'Error picking file: $e');
+      setState(
+        () => _validationError = AppErrorHandler.friendlyMessage(
+          e,
+          context: ErrorUiContext.general,
+          operation: 'portfolio.pickFile',
+        ),
+      );
     }
   }
 

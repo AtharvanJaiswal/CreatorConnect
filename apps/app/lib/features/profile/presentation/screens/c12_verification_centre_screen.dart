@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../auth/domain/entities/user_role.dart';
 import '../../domain/entities/profile_entities.dart';
 import '../../domain/repositories/profile_repository.dart';
 import '../../data/repositories/profile_repository_impl.dart';
+import '../widgets/profile_sync_banner.dart';
 
 class C12VerificationCentreScreen extends StatefulWidget {
   final ProfileRepository? repository;
@@ -26,11 +28,12 @@ class _C12VerificationCentreScreenState extends State<C12VerificationCentreScree
   ProfileOverviewData? _overview;
   bool _isLoading = true;
   bool _hasInitialized = false;
+  String? _loadError;
 
   @override
   void initState() {
     super.initState();
-    _repo = widget.repository ?? ProfileRepositoryImpl();
+    _repo = widget.repository ?? ProfileRepositoryImpl.instance;
     _effectiveRole = widget.userRole;
   }
 
@@ -52,11 +55,17 @@ class _C12VerificationCentreScreenState extends State<C12VerificationCentreScree
     }
   }
 
-  Future<void> _loadData({UserRole? routeRole}) async {
+  Future<void> _loadData({UserRole? routeRole, bool forceReload = false}) async {
     if (!_isLoading && mounted) {
-      setState(() => _isLoading = true);
+      setState(() {
+        _isLoading = true;
+        _loadError = null;
+      });
     }
     try {
+      if (forceReload) {
+        await _repo.reloadFromBackend();
+      }
       final resolvedRole = routeRole ??
           (widget.userRole != UserRole.creator
               ? widget.userRole
@@ -68,12 +77,20 @@ class _C12VerificationCentreScreenState extends State<C12VerificationCentreScree
         setState(() {
           _data = data;
           _overview = overview;
+          _loadError = overview.fetchFailed ? (overview.errorMessage ?? _repo.lastFetchError) : null;
           _isLoading = false;
         });
       }
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
-        setState(() => _isLoading = false);
+        setState(() {
+          _loadError = AppErrorHandler.friendlyMessage(
+            e,
+            context: ErrorUiContext.profileLoad,
+            operation: 'profile.c12Load',
+          );
+          _isLoading = false;
+        });
       }
     }
   }
@@ -109,6 +126,14 @@ class _C12VerificationCentreScreenState extends State<C12VerificationCentreScree
           : ListView(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
               children: [
+                ProfileSyncStatusBanner(
+                  fetchFailed: _loadError != null ||
+                      _repo.fetchStatus == ProfileFetchStatus.error,
+                  hasUnsyncedDraft:
+                      _repo.unsyncedSections.contains('verification'),
+                  errorMessage: _loadError ?? _repo.lastFetchError,
+                  onRetryLoad: () => _loadData(forceReload: true),
+                ),
                 _buildHeroBanner(state),
                 const SizedBox(height: 24),
                 const Text(

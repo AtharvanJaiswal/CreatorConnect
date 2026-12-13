@@ -6,6 +6,7 @@ import '../../domain/entities/community_entities.dart';
 import '../controllers/community_controllers.dart';
 import '../dialogs/dlg_67_post_type_picker.dart';
 import '../dialogs/dlg_68_discard_draft_dialog.dart';
+import '../dialogs/dlg_74_brand_promo_quota_dialog.dart';
 
 /// J06: Create Community Post Composer (SCR-043)
 class J06CreatePostScreen extends ConsumerStatefulWidget {
@@ -232,6 +233,40 @@ class _J06CreatePostScreenState extends ConsumerState<J06CreatePostScreen> {
                 ),
               ),
               const SizedBox(height: 12),
+
+              if (_selectedType == CommunityPostType.opportunity) ...[
+                Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF0FDF4),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFF86EFAC)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.campaign_outlined, color: Color(0xFF166534), size: 16),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Brand Promo Quota: 1 of 2 weekly calls used for ${widget.city} Hub.',
+                          style: const TextStyle(fontSize: 10.5, color: Color(0xFF166534), fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      InkWell(
+                        onTap: () => Dlg74BrandPromoQuotaDialog.show(context, city: widget.city),
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                          child: Text(
+                            'Quota Info',
+                            style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900, color: Color(0xFF166534), decoration: TextDecoration.underline),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
 
               // Amber Notice: Media Gap
               Container(

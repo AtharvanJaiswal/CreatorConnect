@@ -35,8 +35,15 @@ class HomeDashboardState {
   final String? activeCategoryFilter;
   final bool isOfflineFallback;
   final int completionPercentage;
+  final bool isCompletionAvailable;
+  final bool profileFetchFailed;
   final bool isProfileComplete;
+  final bool hasCachedProfile;
+  final bool hasServerProfile;
+  final bool statusBannerDismissed;
   final String? nextActionKey;
+  final List<ProfileSectionItem> completionSections;
+  final List<String> availableRoles;
   final Map<String, dynamic> stats;
   final List<ProfileCardModel> recommendedProfiles;
   final List<OpportunityBrief> nearbyOpportunities;
@@ -53,9 +60,16 @@ class HomeDashboardState {
     this.selectedCategories = const [],
     this.activeCategoryFilter,
     this.isOfflineFallback = false,
-    this.completionPercentage = 85,
-    this.isProfileComplete = true,
+    this.completionPercentage = 0,
+    this.isCompletionAvailable = false,
+    this.profileFetchFailed = false,
+    this.isProfileComplete = false,
+    this.hasCachedProfile = false,
+    this.hasServerProfile = false,
+    this.statusBannerDismissed = false,
     this.nextActionKey,
+    this.completionSections = const [],
+    this.availableRoles = const [],
     this.stats = const {},
     this.recommendedProfiles = const [],
     this.nearbyOpportunities = const [],
@@ -141,8 +155,15 @@ class HomeDashboardState {
     bool clearActiveCategoryFilter = false,
     bool? isOfflineFallback,
     int? completionPercentage,
+    bool? isCompletionAvailable,
+    bool? profileFetchFailed,
     bool? isProfileComplete,
+    bool? hasCachedProfile,
+    bool? hasServerProfile,
+    bool? statusBannerDismissed,
     String? nextActionKey,
+    List<ProfileSectionItem>? completionSections,
+    List<String>? availableRoles,
     Map<String, dynamic>? stats,
     List<ProfileCardModel>? recommendedProfiles,
     List<OpportunityBrief>? nearbyOpportunities,
@@ -162,8 +183,17 @@ class HomeDashboardState {
           : (activeCategoryFilter ?? this.activeCategoryFilter),
       isOfflineFallback: isOfflineFallback ?? this.isOfflineFallback,
       completionPercentage: completionPercentage ?? this.completionPercentage,
+      isCompletionAvailable:
+          isCompletionAvailable ?? this.isCompletionAvailable,
+      profileFetchFailed: profileFetchFailed ?? this.profileFetchFailed,
       isProfileComplete: isProfileComplete ?? this.isProfileComplete,
+      hasCachedProfile: hasCachedProfile ?? this.hasCachedProfile,
+      hasServerProfile: hasServerProfile ?? this.hasServerProfile,
+      statusBannerDismissed:
+          statusBannerDismissed ?? this.statusBannerDismissed,
       nextActionKey: nextActionKey ?? this.nextActionKey,
+      completionSections: completionSections ?? this.completionSections,
+      availableRoles: availableRoles ?? this.availableRoles,
       stats: stats ?? this.stats,
       recommendedProfiles: recommendedProfiles ?? this.recommendedProfiles,
       nearbyOpportunities: nearbyOpportunities ?? this.nearbyOpportunities,
@@ -181,8 +211,14 @@ class _UserDashboardProfileContext {
   final String roleSpecialty;
   final List<String> selectedCategories;
   final int completionPercentage;
+  final bool isCompletionAvailable;
+  final bool profileFetchFailed;
   final bool isLevel1;
+  final bool hasCachedProfile;
+  final bool hasServerProfile;
   final String? nextActionKey;
+  final List<ProfileSectionItem> completionSections;
+  final List<String> availableRoles;
 
   const _UserDashboardProfileContext({
     required this.displayName,
@@ -190,8 +226,14 @@ class _UserDashboardProfileContext {
     required this.roleSpecialty,
     required this.selectedCategories,
     required this.completionPercentage,
-    this.isLevel1 = true,
+    this.isCompletionAvailable = false,
+    this.profileFetchFailed = false,
+    this.isLevel1 = false,
+    this.hasCachedProfile = false,
+    this.hasServerProfile = false,
     this.nextActionKey,
+    this.completionSections = const [],
+    this.availableRoles = const [],
   });
 }
 
@@ -199,22 +241,86 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
   final ModuleDRemoteDataSource _dataSource;
   final AuthLocalDataSource _localDataSource;
   final ProfileRepositoryImpl? _profileRepository;
+  Future<void>? _inFlightInit;
+  late final VoidCallback _profileRevisionListener;
 
   HomeDashboardNotifier(
     this._dataSource, [
     AuthLocalDataSource? localDataSource,
     ProfileRepositoryImpl? profileRepository,
-  ])  : _localDataSource = localDataSource ?? AuthLocalDataSource(),
-        _profileRepository = profileRepository ?? ProfileRepositoryImpl.instance,
-        super(const HomeDashboardState()) {
+  ]) : _localDataSource = localDataSource ?? AuthLocalDataSource(),
+       _profileRepository = profileRepository ?? ProfileRepositoryImpl.instance,
+       super(const HomeDashboardState()) {
+    _profileRevisionListener = () {
+      if (mounted && _profileRepository != null) {
+        _syncOverviewOnly();
+      }
+    };
+    ProfileRepositoryImpl.stateRevision.addListener(_profileRevisionListener);
     initDashboard();
   }
 
-  Future<void> initDashboard() async {
+  @override
+  void dispose() {
+    ProfileRepositoryImpl.stateRevision.removeListener(
+      _profileRevisionListener,
+    );
+    super.dispose();
+  }
+
+  Future<void> _syncOverviewOnly() async {
+    if (!mounted) return;
+    final ctx = await _loadProfileContext(state.role);
+    if (!mounted) return;
+    final persona = DashboardCategoryCatalog.personaForRole(state.role);
+    final updatedGreeting = ctx.displayName.isNotEmpty
+        ? '${persona.defaultGreetingPrefix}, ${ctx.displayName} 👋'
+        : state.greeting;
+    state = state.copyWith(
+      greeting: updatedGreeting,
+      city: ctx.city,
+      roleSpecialty: ctx.roleSpecialty,
+      selectedCategories: ctx.selectedCategories,
+      completionPercentage: ctx.completionPercentage,
+      isCompletionAvailable: ctx.isCompletionAvailable,
+      profileFetchFailed: ctx.profileFetchFailed,
+      isProfileComplete: ctx.isLevel1,
+      hasCachedProfile: ctx.hasCachedProfile,
+      hasServerProfile: ctx.hasServerProfile,
+      statusBannerDismissed: ctx.profileFetchFailed
+          ? state.statusBannerDismissed
+          : false,
+      nextActionKey: ctx.nextActionKey,
+      completionSections: ctx.completionSections,
+      availableRoles: ctx.availableRoles,
+    );
+  }
+
+  Future<void> initDashboard() {
+    if (_inFlightInit != null) return _inFlightInit!;
+    final future = _runInitDashboard();
+    _inFlightInit = future;
+    return future.whenComplete(() => _inFlightInit = null);
+  }
+
+  Future<void> _runInitDashboard() async {
+    state = state.copyWith(isLoading: true);
     String? resolvedRole;
     try {
-      resolvedRole = await _localDataSource.getSelectedRole();
+      final repo = _profileRepository;
+      if (repo != null && repo.authoritativeRoles.isNotEmpty) {
+        final active = await repo.resolveActiveRole(
+          fallback: repo.authoritativeRoles.first,
+        );
+        resolvedRole = active.apiValue;
+      }
     } catch (_) {}
+
+    if (resolvedRole == null || resolvedRole.isEmpty) {
+      try {
+        resolvedRole = await _localDataSource.getSelectedRole();
+      } catch (_) {}
+    }
 
     if (resolvedRole == null || resolvedRole.isEmpty) {
       try {
@@ -227,6 +333,9 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
   }
 
   Future<String> _resolveEffectiveRole(String? targetRole) async {
+    final repo = _profileRepository;
+    final allowedRoles = repo?.authoritativeRoles ?? const <UserRole>[];
+
     String? roleToUse = targetRole;
     if (roleToUse == null || roleToUse.isEmpty) {
       try {
@@ -239,9 +348,21 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
         roleToUse = meta?['role'] as String?;
       } catch (_) {}
     }
-    return (roleToUse != null && roleToUse.trim().isNotEmpty)
+
+    final normalized = (roleToUse != null && roleToUse.trim().isNotEmpty)
         ? roleToUse.trim().toUpperCase()
-        : 'CREATOR';
+        : null;
+
+    if (allowedRoles.isNotEmpty) {
+      if (normalized != null &&
+          normalized != 'EMPTY' &&
+          allowedRoles.any((r) => r.apiValue == normalized)) {
+        return normalized;
+      }
+      return allowedRoles.first.apiValue;
+    }
+
+    return normalized ?? 'CREATOR';
   }
 
   Future<_UserDashboardProfileContext> _loadProfileContext(
@@ -250,9 +371,15 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
     var displayName = '';
     var city = 'Mumbai MMR';
     var specialty = '';
-    var completion = 85;
-    var isLevel1 = true;
+    var completion = 0;
+    var isCompletionAvailable = false;
+    var profileFetchFailed = false;
+    var isLevel1 = false;
+    var hasCachedProfile = false;
+    var hasServerProfile = false;
     String? nextActionKey;
+    var sections = <ProfileSectionItem>[];
+    var availableRoles = <String>[];
     CreatorDetailsData? creatorDetails;
     ProfessionalDetailsData? proDetails;
     PodcastDetailsData? podcastDetails;
@@ -262,12 +389,23 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
     try {
       final repo = _profileRepository;
       if (repo != null) {
-        final overview = await repo.getProfileOverview(
-          role: UserRole.fromString(roleKey),
-        );
+        final roleEnum = UserRole.fromString(roleKey);
+        final overview = await repo.getProfileOverview(role: roleEnum);
         completion = overview.completionPercentage;
-        isLevel1 = overview.isLevel1;
+        isCompletionAvailable = overview.isScoreAvailable;
+        profileFetchFailed = overview.fetchFailed;
+        hasCachedProfile = overview.hasCachedData || repo.hasCachedProfileData;
+        hasServerProfile = overview.hasServerProfile;
+        final cachedComplete = repo.hasCachedCompleteProfileForRole(roleEnum);
+        isLevel1 = overview.fetchFailed ? cachedComplete : overview.isLevel1;
         nextActionKey = overview.nextActionKey;
+        sections = [
+          ...overview.requiredSections,
+          ...overview.verificationSections,
+        ];
+        availableRoles = repo.authoritativeRoles
+            .map((r) => r.apiValue)
+            .toList();
         final basic = await repo.getBasicInfo();
         displayName = basic.displayName.trim();
         if (basic.city.trim().isNotEmpty) {
@@ -341,8 +479,14 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
       roleSpecialty: specialty,
       selectedCategories: resolvedCats,
       completionPercentage: completion,
+      isCompletionAvailable: isCompletionAvailable,
+      profileFetchFailed: profileFetchFailed,
       isLevel1: isLevel1,
+      hasCachedProfile: hasCachedProfile,
+      hasServerProfile: hasServerProfile,
       nextActionKey: nextActionKey,
+      completionSections: sections,
+      availableRoles: availableRoles,
     );
   }
 
@@ -361,14 +505,24 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
         role: requestedRole,
         userId: userId,
       );
-      final rawRecs = (data['recommendedProfiles'] ?? data['recommendations']) as List<dynamic>? ?? [];
-      final rawOpps = (data['nearbyOpportunities'] ?? data['opportunities']) as List<dynamic>? ?? [];
-      final rawCampaigns = (data['activeCampaigns'] ?? data['campaignPipeline']) as List<dynamic>? ?? [];
+      final rawRecs =
+          (data['recommendedProfiles'] ?? data['recommendations'])
+              as List<dynamic>? ??
+          [];
+      final rawOpps =
+          (data['nearbyOpportunities'] ?? data['opportunities'])
+              as List<dynamic>? ??
+          [];
+      final rawCampaigns =
+          (data['activeCampaigns'] ?? data['campaignPipeline'])
+              as List<dynamic>? ??
+          [];
       final rawFeatured = data['featuredCreators'] as List<dynamic>? ?? [];
 
       final apiRole = (data['role'] as String?)?.toUpperCase();
       // Preserve PROFESSIONAL / PODCASTER / EMPTY persona even when backend falls back to 'CREATOR'.
-      final resolvedRole = (requestedRole == 'PROFESSIONAL' ||
+      final resolvedRole =
+          (requestedRole == 'PROFESSIONAL' ||
               requestedRole == 'PODCASTER' ||
               requestedRole == 'EMPTY')
           ? requestedRole
@@ -404,13 +558,14 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
       }).toList();
 
       final apiGreeting = data['greeting'] as String?;
-      final effectiveGreeting = (resolvedRole == 'CREATOR' || resolvedRole == 'BRAND') &&
+      final effectiveGreeting =
+          (resolvedRole == 'CREATOR' || resolvedRole == 'BRAND') &&
               apiGreeting != null &&
               apiGreeting.trim().isNotEmpty
           ? apiGreeting
           : (apiGreeting != null && profileCtx.displayName.isEmpty
-              ? apiGreeting
-              : fallbackGreeting);
+                ? apiGreeting
+                : fallbackGreeting);
 
       state = state.copyWith(
         role: resolvedRole,
@@ -419,11 +574,17 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
         roleSpecialty: profileCtx.roleSpecialty,
         selectedCategories: profileCtx.selectedCategories,
         isOfflineFallback: false,
-        completionPercentage:
-            data['completionPercentage'] as int? ?? profileCtx.completionPercentage,
+        completionPercentage: profileCtx.completionPercentage,
+        isCompletionAvailable: profileCtx.isCompletionAvailable,
+        profileFetchFailed: profileCtx.profileFetchFailed,
         isProfileComplete: profileCtx.isLevel1,
+        hasCachedProfile: profileCtx.hasCachedProfile,
+        hasServerProfile: profileCtx.hasServerProfile,
         nextActionKey: profileCtx.nextActionKey,
-        stats: (data['stats'] as Map<String, dynamic>?) ??
+        completionSections: profileCtx.completionSections,
+        availableRoles: profileCtx.availableRoles,
+        stats:
+            (data['stats'] as Map<String, dynamic>?) ??
             (data['metrics'] as Map<String, dynamic>?) ??
             {},
         recommendedProfiles: parsedRecs,
@@ -449,12 +610,11 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
         userCategories: profileCtx.selectedCategories,
         city: profileCtx.city,
       );
-      final fallbackCampaigns =
-          requestedRole == 'BRAND'
-              ? DashboardCategoryCatalog.buildFallbackCampaigns(
-                  userCategories: profileCtx.selectedCategories,
-                )
-              : const <BrandBriefProgress>[];
+      final fallbackCampaigns = requestedRole == 'BRAND'
+          ? DashboardCategoryCatalog.buildFallbackCampaigns(
+              userCategories: profileCtx.selectedCategories,
+            )
+          : const <BrandBriefProgress>[];
 
       state = state.copyWith(
         role: requestedRole,
@@ -464,8 +624,14 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
         selectedCategories: profileCtx.selectedCategories,
         isOfflineFallback: true,
         completionPercentage: profileCtx.completionPercentage,
+        isCompletionAvailable: profileCtx.isCompletionAvailable,
+        profileFetchFailed: profileCtx.profileFetchFailed,
         isProfileComplete: profileCtx.isLevel1,
+        hasCachedProfile: profileCtx.hasCachedProfile,
+        hasServerProfile: profileCtx.hasServerProfile,
         nextActionKey: profileCtx.nextActionKey,
+        completionSections: profileCtx.completionSections,
+        availableRoles: profileCtx.availableRoles,
         stats: requestedRole == 'BRAND'
             ? {
                 'totalApplicants': 0,
@@ -481,7 +647,9 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
         recommendedProfiles: fallbackProfiles,
         nearbyOpportunities: fallbackOpps,
         activeCampaigns: fallbackCampaigns,
-        featuredCreators: requestedRole == 'BRAND' ? fallbackProfiles : const [],
+        featuredCreators: requestedRole == 'BRAND'
+            ? fallbackProfiles
+            : const [],
         isLoading: false,
       );
     }
@@ -497,6 +665,16 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
     }
   }
 
+  void dismissStatusBanner() {
+    state = state.copyWith(statusBannerDismissed: true);
+  }
+
+  Future<void> retryProfileAndDashboard() async {
+    state = state.copyWith(statusBannerDismissed: false, isLoading: true);
+    await _profileRepository?.reloadFromBackend();
+    await loadDashboard(state.role);
+  }
+
   void switchRole(String newRole) {
     state = state.copyWith(clearActiveCategoryFilter: true);
     loadDashboard(newRole);
@@ -505,10 +683,10 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
 
 final homeDashboardProvider =
     StateNotifierProvider<HomeDashboardNotifier, HomeDashboardState>((ref) {
-  final ds = ref.watch(moduleDDataSourceProvider);
-  final localDs = ref.watch(authLocalDataSourceProvider);
-  return HomeDashboardNotifier(ds, localDs);
-});
+      final ds = ref.watch(moduleDDataSourceProvider);
+      final localDs = ref.watch(authLocalDataSourceProvider);
+      return HomeDashboardNotifier(ds, localDs);
+    });
 
 // -----------------------------------------------------------------------------
 // 2. Filter State Controller (D07)
@@ -571,14 +749,16 @@ class FilterStateNotifier extends StateNotifier<FilterState> {
   }
 }
 
-final filterStateProvider = StateNotifierProvider<FilterStateNotifier, FilterState>((ref) {
-  return FilterStateNotifier();
-});
+final filterStateProvider =
+    StateNotifierProvider<FilterStateNotifier, FilterState>((ref) {
+      return FilterStateNotifier();
+    });
 
 // -----------------------------------------------------------------------------
 // 3. Discovery Feed Controller with 350ms Debounce & CancelToken (D05, D06)
 // -----------------------------------------------------------------------------
-class DiscoveryFeedNotifier extends StateNotifier<AsyncValue<List<ProfileCardModel>>> {
+class DiscoveryFeedNotifier
+    extends StateNotifier<AsyncValue<List<ProfileCardModel>>> {
   final ModuleDRemoteDataSource _dataSource;
   final FilterState _filterState;
   Timer? _debounceTimer;
@@ -586,7 +766,7 @@ class DiscoveryFeedNotifier extends StateNotifier<AsyncValue<List<ProfileCardMod
   String _currentQuery = '';
 
   DiscoveryFeedNotifier(this._dataSource, this._filterState)
-      : super(const AsyncValue.loading()) {
+    : super(const AsyncValue.loading()) {
     fetchFeed();
   }
 
@@ -624,11 +804,15 @@ class DiscoveryFeedNotifier extends StateNotifier<AsyncValue<List<ProfileCardMod
   }
 }
 
-final discoveryFeedProvider = StateNotifierProvider<DiscoveryFeedNotifier, AsyncValue<List<ProfileCardModel>>>((ref) {
-  final ds = ref.watch(moduleDDataSourceProvider);
-  final filter = ref.watch(filterStateProvider);
-  return DiscoveryFeedNotifier(ds, filter);
-});
+final discoveryFeedProvider =
+    StateNotifierProvider<
+      DiscoveryFeedNotifier,
+      AsyncValue<List<ProfileCardModel>>
+    >((ref) {
+      final ds = ref.watch(moduleDDataSourceProvider);
+      final filter = ref.watch(filterStateProvider);
+      return DiscoveryFeedNotifier(ds, filter);
+    });
 
 // -----------------------------------------------------------------------------
 // 4. Autocomplete Suggestions Controller (D06, D14)
@@ -650,7 +834,10 @@ class AutocompleteNotifier extends StateNotifier<List<AutocompleteSuggestion>> {
       _cancelToken?.cancel();
       _cancelToken = CancelToken();
       try {
-        final res = await _dataSource.getAutocomplete(query, cancelToken: _cancelToken);
+        final res = await _dataSource.getAutocomplete(
+          query,
+          cancelToken: _cancelToken,
+        );
         state = res;
       } catch (_) {}
     });
@@ -668,10 +855,13 @@ class AutocompleteNotifier extends StateNotifier<List<AutocompleteSuggestion>> {
   }
 }
 
-final autocompleteProvider = StateNotifierProvider<AutocompleteNotifier, List<AutocompleteSuggestion>>((ref) {
-  final ds = ref.watch(moduleDDataSourceProvider);
-  return AutocompleteNotifier(ds);
-});
+final autocompleteProvider =
+    StateNotifierProvider<AutocompleteNotifier, List<AutocompleteSuggestion>>((
+      ref,
+    ) {
+      final ds = ref.watch(moduleDDataSourceProvider);
+      return AutocompleteNotifier(ds);
+    });
 
 // -----------------------------------------------------------------------------
 // 5. Notification Center Controller (D04)
@@ -697,9 +887,13 @@ class NotificationCenterState {
       case NotificationTab.all:
         return items;
       case NotificationTab.applications:
-        return items.where((it) => it.type == 'APPLICATION' || it.type == 'CONNECTION').toList();
+        return items
+            .where((it) => it.type == 'APPLICATION' || it.type == 'CONNECTION')
+            .toList();
       case NotificationTab.system:
-        return items.where((it) => it.type == 'SYSTEM' || it.type == 'REVIEW').toList();
+        return items
+            .where((it) => it.type == 'SYSTEM' || it.type == 'REVIEW')
+            .toList();
     }
   }
 
@@ -716,10 +910,12 @@ class NotificationCenterState {
   }
 }
 
-class NotificationCenterNotifier extends StateNotifier<NotificationCenterState> {
+class NotificationCenterNotifier
+    extends StateNotifier<NotificationCenterState> {
   final ModuleDRemoteDataSource _dataSource;
 
-  NotificationCenterNotifier(this._dataSource) : super(const NotificationCenterState()) {
+  NotificationCenterNotifier(this._dataSource)
+    : super(const NotificationCenterState()) {
     loadNotifications();
   }
 
@@ -769,10 +965,13 @@ class NotificationCenterNotifier extends StateNotifier<NotificationCenterState> 
   }
 }
 
-final notificationCenterProvider = StateNotifierProvider<NotificationCenterNotifier, NotificationCenterState>((ref) {
-  final ds = ref.watch(moduleDDataSourceProvider);
-  return NotificationCenterNotifier(ds);
-});
+final notificationCenterProvider =
+    StateNotifierProvider<NotificationCenterNotifier, NotificationCenterState>((
+      ref,
+    ) {
+      final ds = ref.watch(moduleDDataSourceProvider);
+      return NotificationCenterNotifier(ds);
+    });
 
 // -----------------------------------------------------------------------------
 // 6. Quota Tracker Controller (Free Tier 5/day - POP-D02)
@@ -780,7 +979,8 @@ final notificationCenterProvider = StateNotifierProvider<NotificationCenterNotif
 class ConnectionQuotaNotifier extends StateNotifier<int> {
   final ModuleDRemoteDataSource _dataSource;
 
-  ConnectionQuotaNotifier(this._dataSource) : super(ModuleDRemoteDataSource.dailyConnectionsRemaining) {
+  ConnectionQuotaNotifier(this._dataSource)
+    : super(ModuleDRemoteDataSource.dailyConnectionsRemaining) {
     _init();
   }
 
@@ -793,7 +993,10 @@ class ConnectionQuotaNotifier extends StateNotifier<int> {
     if (state <= 0) {
       return false; // Quota ceiling exceeded
     }
-    final success = await _dataSource.sendConnectionRequest(targetUserId, note: note);
+    final success = await _dataSource.sendConnectionRequest(
+      targetUserId,
+      note: note,
+    );
     if (success) {
       state = ModuleDRemoteDataSource.dailyConnectionsRemaining;
     }
@@ -805,24 +1008,31 @@ class ConnectionQuotaNotifier extends StateNotifier<int> {
   }
 }
 
-final connectionQuotaProvider = StateNotifierProvider<ConnectionQuotaNotifier, int>((ref) {
-  final ds = ref.watch(moduleDDataSourceProvider);
-  return ConnectionQuotaNotifier(ds);
-});
+final connectionQuotaProvider =
+    StateNotifierProvider<ConnectionQuotaNotifier, int>((ref) {
+      final ds = ref.watch(moduleDDataSourceProvider);
+      return ConnectionQuotaNotifier(ds);
+    });
 
 // -----------------------------------------------------------------------------
 // 7. Public Profile Controller (Family Provider - D09, D10)
 // -----------------------------------------------------------------------------
-final publicProfileProvider = FutureProvider.family<PublicProfileModel, String>((ref, profileId) async {
-  final ds = ref.watch(moduleDDataSourceProvider);
-  return ds.getPublicProfile(profileId);
-});
+final publicProfileProvider = FutureProvider.family<PublicProfileModel, String>(
+  (ref, profileId) async {
+    final ds = ref.watch(moduleDDataSourceProvider);
+    return ds.getPublicProfile(profileId);
+  },
+);
 
 // -----------------------------------------------------------------------------
 // 8. Rule-based Recommendations Controller (D12 - SOW §13)
 // -----------------------------------------------------------------------------
-final recommendationsProvider = FutureProvider<List<ProfileCardModel>>((ref) async {
+final recommendationsProvider = FutureProvider<List<ProfileCardModel>>((
+  ref,
+) async {
   final ds = ref.watch(moduleDDataSourceProvider);
   final dashState = ref.watch(homeDashboardProvider);
-  return ds.getRecommendations(role: dashState.role.isNotEmpty ? dashState.role : 'CREATOR');
+  return ds.getRecommendations(
+    role: dashState.role.isNotEmpty ? dashState.role : 'CREATOR',
+  );
 });

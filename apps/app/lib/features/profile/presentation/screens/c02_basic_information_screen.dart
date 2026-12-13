@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../portfolio/data/datasources/media_upload_remote_datasource.dart';
 import '../../../portfolio/domain/entities/portfolio_entities.dart';
@@ -16,6 +17,7 @@ import '../bottom_sheets/city_picker_sheet.dart';
 import '../bottom_sheets/multi_select_sheet.dart';
 import '../dialogs/discard_changes_dialog.dart';
 import '../dialogs/city_change_limit_dialog.dart';
+import '../widgets/profile_sync_banner.dart';
 
 class C02BasicInformationScreen extends StatefulWidget {
   final ProfileRepository? repository;
@@ -43,6 +45,8 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
   String? _initialCity;
   bool _isSaving = false;
   bool _isDirty = false;
+  bool _isHydrating = false;
+  String? _saveErrorText;
   bool _isUploadingAvatar = false;
   double _avatarUploadProgress = 0.0;
   String? _avatarStatusText;
@@ -80,7 +84,7 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
   }
 
   void _saveDraft() {
-    if (!mounted) return;
+    if (!mounted || _isHydrating) return;
     _repo.saveBasicInfoDraft(BasicInfoData(
       photoUrl: _photoUrl,
       displayName: _nameCtrl.text.trim(),
@@ -92,9 +96,13 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
     ));
   }
 
-  Future<void> _loadInitialData() async {
+  Future<void> _loadInitialData({bool forceReload = false}) async {
+    if (forceReload) {
+      await _repo.reloadFromBackend();
+    }
     final info = await _repo.getBasicInfo();
     if (!mounted) return;
+    _isHydrating = true;
     setState(() {
       _photoUrl = info.photoUrl;
       _nameCtrl.text = info.displayName;
@@ -106,6 +114,7 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
       _cityLastChangedAt = info.cityLastChangedAt;
       _validateBio(info.bio);
     });
+    _isHydrating = false;
   }
 
   void _validateBio(String text) {
@@ -143,16 +152,27 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
       });
       try {
         await ProfileRemoteDataSource().removeAvatar();
-      } catch (_) {}
-      if (!mounted) return;
-      setState(() {
-        _photoUrl = null;
-        _photoBytes = null;
-        _isUploadingAvatar = false;
-        _avatarStatusText = 'Profile photo removed.';
-        _isDirty = true;
-      });
-      _saveDraft();
+        if (!mounted) return;
+        setState(() {
+          _photoUrl = null;
+          _photoBytes = null;
+          _isUploadingAvatar = false;
+          _avatarStatusText = 'Profile photo removed.';
+          _isDirty = true;
+        });
+        _saveDraft();
+      } catch (e) {
+        if (!mounted) return;
+        setState(() {
+          _isUploadingAvatar = false;
+          _avatarStatusText = null;
+          _avatarErrorText = AppErrorHandler.friendlyMessage(
+            e,
+            context: ErrorUiContext.profileSave,
+            operation: 'profile.removeAvatar',
+          );
+        });
+      }
       return;
     }
 
@@ -258,14 +278,19 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
       }
     } catch (e) {
       if (mounted) {
+        final msg = AppErrorHandler.friendlyMessage(
+          e,
+          context: ErrorUiContext.profileSave,
+          operation: 'profile.uploadAvatar',
+        );
         setState(() {
           _isUploadingAvatar = false;
           _avatarStatusText = null;
-          _avatarErrorText = 'Avatar upload failed: $e';
+          _avatarErrorText = msg;
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Could not update profile photo: $e'),
+            content: Text(msg),
             backgroundColor: const Color(0xFFD32F2F),
           ),
         );
@@ -322,7 +347,10 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
     if (_bioValidationError != null) return;
     if (!_formKey.currentState!.validate()) return;
 
-    setState(() => _isSaving = true);
+    setState(() {
+      _isSaving = true;
+      _saveErrorText = null;
+    });
     try {
       final cityChanged =
           _initialCity != null && _initialCity!.isNotEmpty && _city != _initialCity;
@@ -344,6 +372,7 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
       await _repo.updateBasicInfo(data);
 
       if (mounted) {
+        setState(() => _isDirty = false);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Basic info updated successfully!'),
@@ -355,9 +384,15 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
       }
     } catch (e) {
       if (mounted) {
+        final msg = AppErrorHandler.friendlyMessage(
+          e,
+          context: ErrorUiContext.profileSave,
+          operation: 'profile.saveBasicInfo',
+        );
+        setState(() => _saveErrorText = msg);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Could not save basic info: $e'),
+            content: Text(msg),
             backgroundColor: const Color(0xFFD32F2F),
           ),
         );
@@ -426,6 +461,13 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
                   child: ListView(
                     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                     children: [
+                      ProfileSyncStatusBanner(
+                        fetchFailed: _repo.fetchStatus == ProfileFetchStatus.error,
+                        hasUnsyncedDraft: _repo.unsyncedSections.contains('basic'),
+                        errorMessage: _saveErrorText ?? _repo.lastFetchError,
+                        onRetryLoad: () => _loadInitialData(forceReload: true),
+                        onRetrySave: _isSaving ? null : _saveAndContinue,
+                      ),
                       // Avatar picker
                       Center(
                         child: Stack(

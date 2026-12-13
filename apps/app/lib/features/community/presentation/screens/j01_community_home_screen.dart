@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../domain/entities/community_entities.dart';
 import '../controllers/community_controllers.dart';
+import '../dialogs/dlg_71_hub_limit_dialog.dart';
 import '../dialogs/dlg_75_guidelines_sheet.dart';
 import 'j02_opportunities_screen.dart';
 import 'j03_events_screen.dart';
@@ -10,6 +11,7 @@ import 'j04_member_directory_screen.dart';
 import 'j05_post_detail_screen.dart';
 import 'j06_create_post_screen.dart';
 import 'j08_hubs_screen.dart';
+import 'j09_rules_screen.dart';
 
 /// J01: City Community Home (SCR-038)
 class J01CommunityHomeScreen extends ConsumerStatefulWidget {
@@ -98,6 +100,8 @@ class _J01CommunityHomeScreenState extends ConsumerState<J01CommunityHomeScreen>
   Widget build(BuildContext context) {
     final currentCity = ref.watch(currentHubCityProvider);
     final feedAsync = ref.watch(communityFeedProvider);
+    final followedHubs = ref.watch(followedHubsProvider).value ?? [];
+    final isFollowing = followedHubs.any((h) => h.toLowerCase() == currentCity.toLowerCase());
 
     return Scaffold(
       backgroundColor: AppColors.backgroundPrimary,
@@ -110,7 +114,7 @@ class _J01CommunityHomeScreenState extends ConsumerState<J01CommunityHomeScreen>
           },
           child: CustomScrollView(
             slivers: [
-              // Header: City Selector Pill & Action Buttons
+              // Header: City Selector Pill, Follow Action & Navigation Buttons
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
@@ -120,7 +124,7 @@ class _J01CommunityHomeScreenState extends ConsumerState<J01CommunityHomeScreen>
                       GestureDetector(
                         onTap: _showCityPicker,
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                           decoration: BoxDecoration(
                             color: AppColors.surface,
                             borderRadius: BorderRadius.circular(999),
@@ -152,18 +156,101 @@ class _J01CommunityHomeScreenState extends ConsumerState<J01CommunityHomeScreen>
                                   ),
                                 ],
                               ),
-                              const SizedBox(width: 6),
+                              const SizedBox(width: 4),
                               const Icon(Icons.arrow_drop_down_rounded, size: 18, color: AppColors.textMuted),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+
+                      // Follow / Following Hub Action Pill
+                      GestureDetector(
+                        onTap: () async {
+                          if (isFollowing) {
+                            final unfollowed = await ref.read(followedHubsProvider.notifier).unfollow(currentCity);
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(unfollowed ? 'Unfollowed $currentCity Hub' : 'Failed to unfollow hub'),
+                                  duration: const Duration(seconds: 2),
+                                ),
+                              );
+                            }
+                          } else {
+                            if (followedHubs.length >= 5) {
+                              Dlg71HubLimitDialog.show(
+                                context,
+                                followedHubs: followedHubs,
+                                onUnfollow: (hub) => ref.read(followedHubsProvider.notifier).unfollow(hub),
+                              );
+                              return;
+                            }
+                            final followed = await ref.read(followedHubsProvider.notifier).follow(currentCity);
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(followed ? 'Now following $currentCity Hub' : 'Failed to follow hub'),
+                                  duration: const Duration(seconds: 2),
+                                ),
+                              );
+                            }
+                          }
+                        },
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: isFollowing ? const Color(0xFFE8F8F0) : AppColors.surface,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: isFollowing ? const Color(0xFF52C41A) : AppColors.border,
+                              width: 1.2,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                isFollowing ? Icons.check_circle_rounded : Icons.add_circle_outline_rounded,
+                                size: 13,
+                                color: isFollowing ? const Color(0xFF237804) : AppColors.textPrimary,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                isFollowing ? 'Following' : 'Follow',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: isFollowing ? const Color(0xFF237804) : AppColors.textPrimary,
+                                ),
+                              ),
                             ],
                           ),
                         ),
                       ),
                       const Spacer(),
 
-                      // Member Directory Button
+                      // Hub Rules & About Button (J09)
                       IconButton(
-                        icon: const Icon(Icons.people_outline_rounded, color: AppColors.textPrimary, size: 22),
+                        icon: const Icon(Icons.info_outline_rounded, color: AppColors.textPrimary, size: 20),
+                        tooltip: 'Hub Rules & Governance',
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => J09HubRulesScreen(city: currentCity)),
+                          );
+                        },
+                      ),
+
+                      // Member Directory Button (J04)
+                      IconButton(
+                        icon: const Icon(Icons.people_outline_rounded, color: AppColors.textPrimary, size: 21),
                         tooltip: 'Member Directory',
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
                         onPressed: () {
                           Navigator.push(
                             context,
@@ -172,10 +259,12 @@ class _J01CommunityHomeScreenState extends ConsumerState<J01CommunityHomeScreen>
                         },
                       ),
 
-                      // Hubs Screen
+                      // Hubs Screen (J08)
                       IconButton(
-                        icon: const Icon(Icons.tune_rounded, color: AppColors.textPrimary, size: 20),
-                        tooltip: 'Hub Settings',
+                        icon: const Icon(Icons.tune_rounded, color: AppColors.textPrimary, size: 19),
+                        tooltip: 'My City Hubs',
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
                         onPressed: () {
                           Navigator.push(
                             context,
@@ -183,6 +272,7 @@ class _J01CommunityHomeScreenState extends ConsumerState<J01CommunityHomeScreen>
                           );
                         },
                       ),
+                      const SizedBox(width: 4),
 
                       // Create Post Button
                       ElevatedButton(
@@ -191,10 +281,10 @@ class _J01CommunityHomeScreenState extends ConsumerState<J01CommunityHomeScreen>
                           backgroundColor: AppColors.textPrimary,
                           foregroundColor: Colors.white,
                           elevation: 0,
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
                         ),
-                        child: const Text('+ Post', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12)),
+                        child: const Text('+ Post', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11.5)),
                       ),
                     ],
                   ),

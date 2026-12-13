@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/brand_logo.dart';
+import '../../application/auth_bootstrap_service.dart';
 import '../../domain/repositories/auth_repository.dart';
 import '../../data/repositories/auth_repository_impl.dart';
-import 'onboarding_screen.dart';
 
 class SplashScreen extends StatefulWidget {
   final AuthRepository? authRepository;
@@ -23,6 +23,7 @@ class _SplashScreenState extends State<SplashScreen>
   late final Animation<double> _fadeAnimation;
   late final AuthRepository _authRepository;
   Timer? _navigationTimer;
+  bool _isProceeding = false;
 
   @override
   void initState() {
@@ -34,13 +35,15 @@ class _SplashScreenState extends State<SplashScreen>
       duration: const Duration(milliseconds: 900),
     );
 
-    _scaleAnimation = Tween<double>(begin: 0.85, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOutBack),
-    );
+    _scaleAnimation = Tween<double>(
+      begin: 0.85,
+      end: 1.0,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutBack));
 
-    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeIn),
-    );
+    _fadeAnimation = Tween<double>(
+      begin: 0.0,
+      end: 1.0,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeIn));
 
     _controller.forward();
 
@@ -54,42 +57,27 @@ class _SplashScreenState extends State<SplashScreen>
 
   Future<void> _proceedFromSplash() async {
     _navigationTimer?.cancel();
-    if (!mounted) return;
+    if (!mounted || _isProceeding) return;
+    setState(() => _isProceeding = true);
 
-    // 1. If user is already authenticated (active login/registration session), bypass onboarding & login
     final authRepo = _authRepository;
     if (authRepo.isAuthenticated) {
-      if (authRepo is AuthRepositoryImpl) {
-        try {
-          await authRepo.syncSession();
-        } catch (e) {
-          debugPrint('Splash sync notice: $e');
-        }
-      }
-      if (!mounted) return;
-      Navigator.of(context).pushReplacementNamed('/home');
+      await AuthSessionCoordinator.navigateAfterAuth(
+        context,
+        authRepository: authRepo,
+        isAppLaunch: true,
+      );
       return;
     }
 
-    // 2. If user already completed/saw onboarding or registered previously, go straight to login
-    final hasCompletedOnboarding = await _authRepository.hasCompletedOnboarding();
+    // Mobile launch decision order:
+    // Case B: First launch (onboarding not completed) -> Onboarding carousel -> Login
+    // Case C: Returning signed-out user (onboarding completed) -> Login directly
+    final hasDoneOnboarding = await authRepo.hasCompletedOnboarding();
     if (!mounted) return;
-
-    if (hasCompletedOnboarding) {
-      Navigator.of(context).pushReplacementNamed('/login');
-    } else {
-      // First-time new user -> Onboarding carousel
-      Navigator.of(context).pushReplacement(
-        PageRouteBuilder(
-          pageBuilder: (context, animation, secondaryAnimation) =>
-              const OnboardingScreen(),
-          transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            return FadeTransition(opacity: animation, child: child);
-          },
-          transitionDuration: const Duration(milliseconds: 400),
-        ),
-      );
-    }
+    Navigator.of(
+      context,
+    ).pushReplacementNamed(hasDoneOnboarding ? '/login' : '/onboarding');
   }
 
   @override
@@ -105,7 +93,6 @@ class _SplashScreenState extends State<SplashScreen>
       behavior: HitTestBehavior.opaque,
       onTap: _proceedFromSplash,
       child: Scaffold(
-
         backgroundColor: AppColors.primary,
         body: Stack(
           children: [
@@ -147,9 +134,7 @@ class _SplashScreenState extends State<SplashScreen>
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       // Squircle App Icon
-                      const BrandLogoMark(
-                        size: 96,
-                      ),
+                      const BrandLogoMark(size: 96),
                       const SizedBox(height: 28),
 
                       // Brand Title: Archivo 800
@@ -157,10 +142,7 @@ class _SplashScreenState extends State<SplashScreen>
                         'CreatorConnect',
                         style: AppTypography.displayLarge(
                           color: AppColors.textPrimary,
-                        ).copyWith(
-                          fontSize: 32,
-                          letterSpacing: -1.0,
-                        ),
+                        ).copyWith(fontSize: 32, letterSpacing: -1.0),
                       ),
                       const SizedBox(height: 8),
 
@@ -169,9 +151,7 @@ class _SplashScreenState extends State<SplashScreen>
                         'create together',
                         style: AppTypography.displayAccent(
                           color: AppColors.textPrimary,
-                        ).copyWith(
-                          fontSize: 21,
-                        ),
+                        ).copyWith(fontSize: 21),
                       ),
                     ],
                   ),

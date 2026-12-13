@@ -356,7 +356,7 @@ class _D05DiscoverHomeScreenState extends ConsumerState<D05DiscoverHomeScreen> {
                         : profiles;
                     return SliverToBoxAdapter(
                       child: J12RadarView(
-                        creators: cityFiltered.take(6).toList(),
+                        creators: cityFiltered,
                         city: activeCity,
                         onOpenProfile: _handleOpenProfile,
                         onSayHi: _openSayHi,

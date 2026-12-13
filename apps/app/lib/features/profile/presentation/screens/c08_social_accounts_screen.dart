@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../domain/entities/profile_entities.dart';
 import '../../domain/repositories/profile_repository.dart';
 import '../../data/repositories/profile_repository_impl.dart';
 import '../bottom_sheets/permission_explainer_sheet.dart';
 import '../dialogs/remove_social_account_dialog.dart';
+import '../widgets/profile_sync_banner.dart';
 
 class C08SocialAccountsScreen extends StatefulWidget {
   final ProfileRepository? repository;
@@ -12,33 +14,66 @@ class C08SocialAccountsScreen extends StatefulWidget {
   const C08SocialAccountsScreen({super.key, this.repository});
 
   @override
-  State<C08SocialAccountsScreen> createState() => _C08SocialAccountsScreenState();
+  State<C08SocialAccountsScreen> createState() =>
+      _C08SocialAccountsScreenState();
 }
 
 class _C08SocialAccountsScreenState extends State<C08SocialAccountsScreen> {
   late final ProfileRepository _repo;
   List<SocialPlatformAccount> _accounts = [];
   bool _isLoading = true;
+  bool _connectInProgress = false;
+  String? _authorizingPlatform;
+  String? _loadError;
 
   @override
   void initState() {
     super.initState();
-    _repo = widget.repository ?? ProfileRepositoryImpl();
-    _loadAccounts();
+    _repo = widget.repository ?? ProfileRepositoryImpl.instance;
+    _loadAccounts(refreshVerifications: true);
   }
 
-  Future<void> _loadAccounts() async {
-    setState(() => _isLoading = true);
+  Future<void> _loadAccounts({
+    bool forceReload = false,
+    bool refreshVerifications = false,
+  }) async {
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
     try {
-      final list = await _repo.getSocialAccounts();
+      if (forceReload) {
+        await _repo.reloadFromBackend();
+      }
+      final list = refreshVerifications
+          ? await _tryRefreshSocialAccounts()
+          : await _repo.getSocialAccounts();
       if (mounted) {
         setState(() {
           _accounts = list;
+          _loadError = _repo.lastFetchError;
           _isLoading = false;
         });
       }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _loadError = AppErrorHandler.friendlyMessage(
+            e,
+            context: ErrorUiContext.profileLoad,
+            operation: 'profile.c08Load',
+          );
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  Future<List<SocialPlatformAccount>> _tryRefreshSocialAccounts() async {
+    try {
+      return await _repo.refreshSocialAccounts();
     } catch (_) {
-      if (mounted) setState(() => _isLoading = false);
+      return _repo.getSocialAccounts();
     }
   }
 
@@ -77,7 +112,10 @@ class _C08SocialAccountsScreenState extends State<C08SocialAccountsScreen> {
           children: [
             Text(
               'Enter your $platform username/handle to link:',
-              style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+              style: const TextStyle(
+                fontSize: 13,
+                color: AppColors.textSecondary,
+              ),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -104,7 +142,9 @@ class _C08SocialAccountsScreenState extends State<C08SocialAccountsScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primary,
               elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(999),
+              ),
             ),
             onPressed: () {
               final clean = ctrl.text.trim().replaceFirst(RegExp(r'^@+'), '');
@@ -113,7 +153,10 @@ class _C08SocialAccountsScreenState extends State<C08SocialAccountsScreen> {
             },
             child: const Text(
               'Authorize & Connect',
-              style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
             ),
           ),
         ],
@@ -124,17 +167,61 @@ class _C08SocialAccountsScreenState extends State<C08SocialAccountsScreen> {
   }
 
   Future<void> _handleConnect(SocialPlatformAccount item) async {
-    final confirmed = await PermissionExplainerSheet.show(context, platform: item.platform);
-    if (confirmed != true || !mounted) return;
-    final enteredHandle = await _promptForHandle(item.platform);
-    if (enteredHandle == null || enteredHandle.isEmpty || !mounted) return;
-    final result = await Navigator.pushNamed(
-      context,
-      '/profile/connecting-social',
-      arguments: {'platform': item.platform, 'handle': enteredHandle},
-    );
-    if (result == true) {
-      _loadAccounts();
+    if (_connectInProgress) return;
+    setState(() {
+      _connectInProgress = true;
+    });
+    try {
+      final confirmed = await PermissionExplainerSheet.show(
+        context,
+        platform: item.platform,
+      );
+      if (confirmed != true || !mounted) return;
+
+      final isYouTube = item.platform.toLowerCase() == 'youtube';
+      if (isYouTube) {
+        setState(() => _authorizingPlatform = item.platform);
+        final result = await Navigator.pushNamed(
+          context,
+          '/profile/connecting-social',
+          arguments: {'platform': item.platform, 'repository': _repo},
+        );
+        if (!mounted) return;
+        setState(() => _authorizingPlatform = null);
+        await _loadAccounts(refreshVerifications: true);
+        if (!mounted) return;
+        if (result == true) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('YouTube channel connected and verified.'),
+              backgroundColor: Color(0xFF2E7D32),
+            ),
+          );
+        }
+        return;
+      }
+
+      final enteredHandle = await _promptForHandle(item.platform);
+      if (enteredHandle == null || enteredHandle.isEmpty || !mounted) return;
+      final result = await Navigator.pushNamed(
+        context,
+        '/profile/connecting-social',
+        arguments: {
+          'platform': item.platform,
+          'handle': enteredHandle,
+          'repository': _repo,
+        },
+      );
+      if (result == true) {
+        _loadAccounts();
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _connectInProgress = false;
+          _authorizingPlatform = null;
+        });
+      }
     }
   }
 
@@ -160,7 +247,13 @@ class _C08SocialAccountsScreenState extends State<C08SocialAccountsScreen> {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Could not disconnect ${item.platform}: $e'),
+            content: Text(
+              AppErrorHandler.friendlyMessage(
+                e,
+                context: ErrorUiContext.profileSave,
+                operation: 'profile.disconnectSocial',
+              ),
+            ),
             backgroundColor: const Color(0xFFD32F2F),
           ),
         );
@@ -172,7 +265,7 @@ class _C08SocialAccountsScreenState extends State<C08SocialAccountsScreen> {
     final result = await Navigator.pushNamed(
       context,
       '/profile/social-account-detail',
-      arguments: item,
+      arguments: {'account': item, 'repository': _repo},
     );
     if (result == true) {
       _loadAccounts();
@@ -187,7 +280,10 @@ class _C08SocialAccountsScreenState extends State<C08SocialAccountsScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textPrimary),
+          icon: const Icon(
+            Icons.arrow_back_rounded,
+            color: AppColors.textPrimary,
+          ),
           onPressed: () => Navigator.pop(context),
         ),
         title: const Text(
@@ -202,13 +298,28 @@ class _C08SocialAccountsScreenState extends State<C08SocialAccountsScreen> {
         centerTitle: false,
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
+          ? const Center(
+              child: CircularProgressIndicator(color: AppColors.primary),
+            )
           : RefreshIndicator(
               onRefresh: _loadAccounts,
               color: AppColors.primary,
               child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 12,
+                ),
                 children: [
+                  ProfileSyncStatusBanner(
+                    fetchFailed:
+                        _loadError != null ||
+                        _repo.fetchStatus == ProfileFetchStatus.error,
+                    hasUnsyncedDraft: _repo.unsyncedSections.contains(
+                      'socialAccounts',
+                    ),
+                    errorMessage: _loadError ?? _repo.lastFetchError,
+                    onRetryLoad: () => _loadAccounts(forceReload: true),
+                  ),
                   const Text(
                     'Connect your channels',
                     style: TextStyle(
@@ -221,7 +332,11 @@ class _C08SocialAccountsScreenState extends State<C08SocialAccountsScreen> {
                   const SizedBox(height: 6),
                   const Text(
                     'Connecting accounts verifies your audience size and displays live analytics to verified brands.',
-                    style: TextStyle(fontSize: 14, color: AppColors.textSecondary, height: 1.4),
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: AppColors.textSecondary,
+                      height: 1.4,
+                    ),
                   ),
                   const SizedBox(height: 24),
                   ..._accounts.map(_buildAccountCard),
@@ -237,12 +352,20 @@ class _C08SocialAccountsScreenState extends State<C08SocialAccountsScreen> {
                     child: const Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(Icons.lock_outline_rounded, color: AppColors.textSecondary, size: 20),
+                        Icon(
+                          Icons.lock_outline_rounded,
+                          color: AppColors.textSecondary,
+                          size: 20,
+                        ),
                         SizedBox(width: 12),
                         Expanded(
                           child: Text(
                             'Your credentials are never stored. We connect via official OAuth APIs with read-only permissions.',
-                            style: TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.4),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textSecondary,
+                              height: 1.4,
+                            ),
                           ),
                         ),
                       ],
@@ -256,22 +379,38 @@ class _C08SocialAccountsScreenState extends State<C08SocialAccountsScreen> {
   }
 
   Widget _buildAccountCard(SocialPlatformAccount item) {
-    final isConnected = item.status == SocialPlatformStatus.connected ||
-        item.status == SocialPlatformStatus.verified;
-    final isExpired = item.status == SocialPlatformStatus.expired;
+    final effectiveStatus =
+        (_authorizingPlatform != null &&
+            _authorizingPlatform!.toLowerCase() == item.platform.toLowerCase())
+        ? SocialPlatformStatus.authorizing
+        : item.status;
+    final isConnected =
+        effectiveStatus == SocialPlatformStatus.connected ||
+        effectiveStatus == SocialPlatformStatus.verified;
+    final isExpired = effectiveStatus == SocialPlatformStatus.expired;
+    final isAuthorizing = effectiveStatus == SocialPlatformStatus.authorizing;
+    final isRetryableError =
+        effectiveStatus == SocialPlatformStatus.permissionDenied ||
+        effectiveStatus == SocialPlatformStatus.temporarilyUnavailable;
 
     Color badgeColor;
     Color badgeTextColor;
-    switch (item.status) {
+    switch (effectiveStatus) {
       case SocialPlatformStatus.notConnected:
         badgeColor = const Color(0xFFF5F5F5);
         badgeTextColor = AppColors.textSecondary;
+        break;
+      case SocialPlatformStatus.authorizing:
+        badgeColor = const Color(0xFFE3F2FD);
+        badgeTextColor = const Color(0xFF1565C0);
         break;
       case SocialPlatformStatus.connected:
         badgeColor = const Color(0xFFFFF3CD);
         badgeTextColor = const Color(0xFF8A6D00);
         break;
       case SocialPlatformStatus.expired:
+      case SocialPlatformStatus.permissionDenied:
+      case SocialPlatformStatus.temporarilyUnavailable:
         badgeColor = const Color(0xFFFFEBEE);
         badgeTextColor = const Color(0xFFD32F2F);
         break;
@@ -281,6 +420,22 @@ class _C08SocialAccountsScreenState extends State<C08SocialAccountsScreen> {
         break;
     }
 
+    final isYouTube = item.platform.toLowerCase() == 'youtube';
+    final metricLabel = isYouTube ? 'subscribers' : 'followers';
+    final identitySummary = item.handle != null && item.handle!.isNotEmpty
+        ? [
+            if (item.displayName != null && item.displayName!.trim().isNotEmpty)
+              item.displayName!.trim(),
+            '@${item.handle}',
+            if (item.followersCount != null)
+              '${item.followersCount} $metricLabel',
+          ].join(' · ')
+        : (isRetryableError &&
+              item.rejectionReason != null &&
+              item.rejectionReason!.trim().isNotEmpty)
+        ? item.rejectionReason!.trim()
+        : 'Not linked yet';
+
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
@@ -288,7 +443,9 @@ class _C08SocialAccountsScreenState extends State<C08SocialAccountsScreen> {
         color: AppColors.surfacePure,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: isConnected ? AppColors.primary.withValues(alpha: 0.5) : AppColors.borderLight,
+          color: isConnected
+              ? AppColors.primary.withValues(alpha: 0.5)
+              : AppColors.borderLight,
           width: isConnected ? 1.5 : 1.0,
         ),
       ),
@@ -317,13 +474,16 @@ class _C08SocialAccountsScreenState extends State<C08SocialAccountsScreen> {
                           ),
                         ),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
                           decoration: BoxDecoration(
                             color: badgeColor,
                             borderRadius: BorderRadius.circular(999),
                           ),
                           child: Text(
-                            item.status.label,
+                            effectiveStatus.label,
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
@@ -335,10 +495,11 @@ class _C08SocialAccountsScreenState extends State<C08SocialAccountsScreen> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      item.handle != null
-                          ? '@${item.handle} ${item.followersCount != null ? "· ${item.followersCount} followers" : ""}'
-                          : 'Not linked yet',
-                      style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                      identitySummary,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                   ],
                 ),
@@ -353,26 +514,66 @@ class _C08SocialAccountsScreenState extends State<C08SocialAccountsScreen> {
             children: [
               if (isConnected || isExpired) ...[
                 TextButton(
-                  onPressed: () => _handleDisconnect(item),
+                  onPressed: _connectInProgress
+                      ? null
+                      : () => _handleDisconnect(item),
                   child: const Text(
                     'Disconnect',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFFD32F2F)),
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFFD32F2F),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
               ],
-              if (!isConnected && !isExpired)
+              if (isAuthorizing)
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
                     elevation: 0,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 10,
+                    ),
                   ),
-                  onPressed: () => _handleConnect(item),
+                  onPressed: null,
                   child: const Text(
-                    'Connect',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                    'Authorizing...',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                )
+              else if (!isConnected && !isExpired)
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 10,
+                    ),
+                  ),
+                  onPressed: _connectInProgress
+                      ? null
+                      : () => _handleConnect(item),
+                  child: Text(
+                    effectiveStatus.actionLabel,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
                   ),
                 )
               else if (isExpired)
@@ -380,26 +581,46 @@ class _C08SocialAccountsScreenState extends State<C08SocialAccountsScreen> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
                     elevation: 0,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 10,
+                    ),
                   ),
-                  onPressed: () => _handleConnect(item),
+                  onPressed: _connectInProgress
+                      ? null
+                      : () => _handleConnect(item),
                   child: const Text(
                     'Reconnect',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
                   ),
                 )
               else
                 OutlinedButton(
                   style: OutlinedButton.styleFrom(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(999),
+                    ),
                     side: const BorderSide(color: AppColors.borderLight),
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 10,
+                    ),
                   ),
                   onPressed: () => _handleViewDetail(item),
                   child: const Text(
                     'View metrics',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
                   ),
                 ),
             ],

@@ -6,6 +6,7 @@ import '../../domain/entities/community_entities.dart';
 import '../controllers/community_controllers.dart';
 import 'j05_post_detail_screen.dart';
 import 'j06_create_post_screen.dart';
+import '../dialogs/dlg_73_convert_assignment_dialog.dart';
 
 /// J02: Opportunities & Local Calls (SCR-039)
 class J02OpportunitiesScreen extends ConsumerStatefulWidget {
@@ -230,6 +231,30 @@ class _J02OpportunitiesScreenState extends ConsumerState<J02OpportunitiesScreen>
                 style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
               ),
               const Spacer(),
+              if (post.linkedAssignmentId == null) ...[
+                OutlinedButton(
+                  onPressed: () {
+                    Dlg73ConvertAssignmentDialog.show(
+                      context,
+                      opportunityTitle: post.title,
+                      onConfirmConvert: () {
+                        Navigator.pushNamed(context, '/campaigns/create', arguments: {
+                          'title': post.title,
+                          'description': post.body,
+                          'city': widget.city,
+                        });
+                      },
+                    );
+                  },
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: AppColors.border),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  ),
+                  child: const Text('Convert', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 10.5, color: AppColors.textPrimary)),
+                ),
+                const SizedBox(width: 8),
+              ],
               ElevatedButton(
                 onPressed: () {
                   if (post.linkedAssignmentId != null) {

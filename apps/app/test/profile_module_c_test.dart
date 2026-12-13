@@ -83,7 +83,7 @@ void main() {
       expect(updatedOverview.requiredSections.length, 3);
       expect(updatedOverview.requiredSections.any((s) => s.key == 'basicInfo'), isTrue);
       expect(updatedOverview.requiredSections.any((s) => s.key == 'categorySkills'), isTrue);
-      expect(updatedOverview.requiredSections.any((s) => s.key == 'roleDetails'), isTrue);
+      expect(updatedOverview.requiredSections.any((s) => s.key == 'creatorDetails'), isTrue);
       expect(updatedOverview.verificationSections.any((s) => s.key == 'socialAccounts'), isTrue);
       expect(updatedOverview.verificationSections.any((s) => s.key == 'verification'), isTrue);
 

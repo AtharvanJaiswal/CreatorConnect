@@ -1,14 +1,37 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:flutter/foundation.dart';
+import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/config/env_config.dart';
+import '../../../../core/errors/app_error_handler.dart';
+import '../../../../core/logging/app_logger.dart';
 import '../../../../core/utils/phone_utils.dart';
 
 class IdentityConflictException implements Exception {
   final String message;
   const IdentityConflictException(this.message);
+
+  @override
+  String toString() => message;
+}
+
+class SessionInvalidException implements Exception {
+  final String message;
+  const SessionInvalidException([
+    this.message = 'Your session has expired. Please sign in again.',
+  ]);
+
+  @override
+  String toString() => message;
+}
+
+class AuthTransientConnectionException implements Exception {
+  final String message;
+  const AuthTransientConnectionException([
+    this.message = "We couldn't connect right now. Please try again.",
+  ]);
 
   @override
   String toString() => message;
@@ -36,7 +59,7 @@ class AuthRemoteDataSource {
     }
   }
 
-  /// Checks if an active authenticated Supabase session exists
+  /// Checks if a Supabase session object exists locally (validity/expiry checked via validateSessionToken)
   bool get hasActiveSession {
     try {
       if (_client != null) return _client.auth.currentSession != null;
@@ -44,6 +67,59 @@ class AuthRemoteDataSource {
     } catch (_) {
       return false;
     }
+  }
+
+  /// Validates the current Supabase session, refreshing if expired.
+  /// Returns null when signed out; throws [SessionInvalidException] only when
+  /// Supabase confirms the session/refresh token is invalid/revoked; throws
+  /// [AuthTransientConnectionException] on temporary network/timeout errors so
+  /// a valid session is not cleared prematurely.
+  Future<String?> validateOrRefreshSessionToken([String? customToken]) async {
+    if (customToken != null && customToken.isNotEmpty) return customToken;
+    final Session? session;
+    try {
+      session = _supabase.auth.currentSession;
+    } catch (_) {
+      return null;
+    }
+    if (session == null) return null;
+
+    if (!session.isExpired) {
+      return session.accessToken;
+    }
+
+    try {
+      final refreshed = await _supabase.auth.refreshSession().timeout(_supabaseTimeout);
+      final token = refreshed.session?.accessToken;
+      if (token != null && token.isNotEmpty) {
+        return token;
+      }
+    } on TimeoutException catch (e, st) {
+      AppLogger.logError('auth.refreshSession', e, stackTrace: st);
+      throw const AuthTransientConnectionException();
+    } on SocketException catch (e, st) {
+      AppLogger.logError('auth.refreshSession', e, stackTrace: st);
+      throw const AuthTransientConnectionException();
+    } on http.ClientException catch (e, st) {
+      AppLogger.logError('auth.refreshSession', e, stackTrace: st);
+      throw const AuthTransientConnectionException();
+    } on AuthRetryableFetchException catch (e, st) {
+      AppLogger.logError('auth.refreshSession', e, stackTrace: st);
+      throw const AuthTransientConnectionException();
+    } on AuthException catch (e, st) {
+      AppLogger.logError('auth.refreshSession', e, stackTrace: st);
+    } catch (e, st) {
+      if (AppErrorHandler.isConnectivityError(e)) {
+        AppLogger.logError('auth.refreshSession', e, stackTrace: st);
+        throw const AuthTransientConnectionException();
+      }
+      AppLogger.logError('auth.refreshSession', e, stackTrace: st);
+    }
+
+    await signOut();
+    throw const SessionInvalidException(
+      'Your session has expired. Please sign in again.',
+    );
   }
 
   /// Sends a 6-digit SMS OTP via Supabase GoTrue Auth
@@ -56,14 +132,18 @@ class AuthRemoteDataSource {
             data: role != null ? {'role': role} : null,
           )
           .timeout(_supabaseTimeout);
-    } on TimeoutException {
-      throw 'Request timed out. Please check your internet connection and try again.';
+    } on TimeoutException catch (e, st) {
+      AppLogger.logError('auth.sendPhoneOtp', e, stackTrace: st);
+      throw "We couldn't connect right now. Please try again.";
     } on AuthException catch (e) {
-      debugPrint('Supabase Auth error sending OTP: ${e.message}');
-      throw e.message;
-    } catch (e) {
-      debugPrint('Unexpected error sending OTP: $e');
-      throw 'Unable to send OTP. Please verify your phone number and try again.';
+      throw AppErrorHandler.friendlyMessage(
+        e,
+        context: ErrorUiContext.connection,
+        operation: 'auth.sendPhoneOtp',
+      );
+    } catch (e, st) {
+      AppLogger.logError('auth.sendPhoneOtp', e, stackTrace: st);
+      throw 'Unable to send OTP. Please check your phone number and try again.';
     }
   }
 
@@ -86,13 +166,17 @@ class AuthRemoteDataSource {
         } catch (_) {}
       }
       return response;
-    } on TimeoutException {
-      throw 'Verification timed out. Please check your internet connection and try again.';
+    } on TimeoutException catch (e, st) {
+      AppLogger.logError('auth.verifyPhoneOtp', e, stackTrace: st);
+      throw "We couldn't connect right now. Please try again.";
     } on AuthException catch (e) {
-      debugPrint('Supabase Auth error verifying OTP: ${e.message}');
-      throw e.message;
-    } catch (e) {
-      debugPrint('Unexpected error verifying OTP: $e');
+      throw AppErrorHandler.friendlyMessage(
+        e,
+        context: ErrorUiContext.signIn,
+        operation: 'auth.verifyPhoneOtp',
+      );
+    } catch (e, st) {
+      AppLogger.logError('auth.verifyPhoneOtp', e, stackTrace: st);
       throw 'That code is incorrect or expired. Please check and try again.';
     }
   }
@@ -112,14 +196,18 @@ class AuthRemoteDataSource {
           )
           .timeout(_supabaseTimeout);
       return response;
-    } on TimeoutException {
-      throw 'Registration timed out. Please check your internet connection and try again.';
+    } on TimeoutException catch (e, st) {
+      AppLogger.logError('auth.signUpWithEmail', e, stackTrace: st);
+      throw "We couldn't connect right now. Please try again.";
     } on AuthException catch (e) {
-      debugPrint('Supabase Auth error sign up: ${e.message}');
-      throw e.message;
-    } catch (e) {
-      debugPrint('Unexpected error during sign up: $e');
-      throw 'Could not create account. Please check your credentials.';
+      throw AppErrorHandler.friendlyMessage(
+        e,
+        context: ErrorUiContext.signUp,
+        operation: 'auth.signUpWithEmail',
+      );
+    } catch (e, st) {
+      AppLogger.logError('auth.signUpWithEmail', e, stackTrace: st);
+      throw 'Could not create account. Please check your details and try again.';
     }
   }
 
@@ -131,37 +219,59 @@ class AuthRemoteDataSource {
   }) async {
     final token = customToken ?? _supabase.auth.currentSession?.accessToken;
     if (token == null || token.isEmpty) {
-      debugPrint(
-        'Warning: No Supabase session token available for backend sync',
-      );
+      AppLogger.info('auth.sync', 'No active session token available for backend sync');
       return {'isNewUser': true, 'synced': false};
     }
 
     final url = EnvironmentConfig.normalizeApiUri('/auth/sync');
 
-    final response = await _httpClient
-        .post(
-          url,
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer $token',
-          },
-          body: jsonEncode({'preferredRole': preferredRole}),
-        )
-        .timeout(_syncTimeout);
+    final http.Response response;
+    try {
+      response = await _httpClient
+          .post(
+            url,
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode({'preferredRole': preferredRole}),
+          )
+          .timeout(_syncTimeout);
+    } on TimeoutException catch (e, st) {
+      AppLogger.logError('auth.sync', e, stackTrace: st);
+      throw const AuthTransientConnectionException();
+    } on SocketException catch (e, st) {
+      AppLogger.logError('auth.sync', e, stackTrace: st);
+      throw const AuthTransientConnectionException();
+    } on http.ClientException catch (e, st) {
+      AppLogger.logError('auth.sync', e, stackTrace: st);
+      throw const AuthTransientConnectionException();
+    }
 
     if (response.statusCode >= 200 && response.statusCode < 300) {
       if (response.body.isEmpty) return {'synced': true};
       return jsonDecode(response.body) as Map<String, dynamic>;
+    } else if (response.statusCode == 401) {
+      throw const SessionInvalidException(
+        'Your session has expired. Please sign in again.',
+      );
     } else if (response.statusCode == 409) {
-      debugPrint('Backend sync identity conflict (HTTP 409): ${response.body}');
+      AppLogger.logError(
+        'auth.sync',
+        'Identity conflict during account sync',
+        statusCode: 409,
+        errorCode: 'CONFLICT',
+      );
       throw const IdentityConflictException(
         'An account with this email already exists under another login method.',
       );
     } else {
-      throw Exception(
-        'Backend database synchronization failed (HTTP ${response.statusCode}).',
+      AppLogger.logError(
+        'auth.sync',
+        'Account sync failed',
+        statusCode: response.statusCode,
       );
+      throw const AuthTransientConnectionException();
     }
   }
 
@@ -175,11 +285,12 @@ class AuthRemoteDataSource {
           )
           .timeout(_supabaseTimeout);
       return res;
-    } on TimeoutException {
-      throw 'Google Sign-in timed out. Please try again.';
-    } catch (e) {
-      debugPrint('Google OAuth error: $e');
-      throw 'Google Sign-in could not be completed.';
+    } on TimeoutException catch (e, st) {
+      AppLogger.logError('auth.googleOAuth', e, stackTrace: st);
+      throw "We couldn't connect right now. Please try again.";
+    } catch (e, st) {
+      AppLogger.logError('auth.googleOAuth', e, stackTrace: st);
+      throw 'Google sign-in could not be completed. Please try again.';
     }
   }
 
@@ -204,14 +315,18 @@ class AuthRemoteDataSource {
             .signInWithPassword(phone: fullPhone, password: password)
             .timeout(_supabaseTimeout);
       }
-    } on TimeoutException {
-      throw 'Login timed out. Please check your internet connection and try again.';
+    } on TimeoutException catch (e, st) {
+      AppLogger.logError('auth.signInWithPassword', e, stackTrace: st);
+      throw "We couldn't connect right now. Please try again.";
     } on AuthException catch (e) {
-      debugPrint('Supabase Auth login error: ${e.message}');
-      throw e.message;
-    } catch (e) {
-      debugPrint('Unexpected error during login: $e');
-      throw 'Invalid login credentials. Please check and try again.';
+      throw AppErrorHandler.friendlyMessage(
+        e,
+        context: ErrorUiContext.signIn,
+        operation: 'auth.signInWithPassword',
+      );
+    } catch (e, st) {
+      AppLogger.logError('auth.signInWithPassword', e, stackTrace: st);
+      throw "We couldn't sign you in. Check your details and try again.";
     }
   }
 
@@ -221,13 +336,17 @@ class AuthRemoteDataSource {
       await _supabase.auth
           .resend(type: OtpType.signup, email: email.trim())
           .timeout(_supabaseTimeout);
-    } on TimeoutException {
-      throw 'Resend timed out. Please check your internet connection.';
+    } on TimeoutException catch (e, st) {
+      AppLogger.logError('auth.resendEmail', e, stackTrace: st);
+      throw "We couldn't connect right now. Please try again.";
     } on AuthException catch (e) {
-      debugPrint('Supabase Auth error resending email: ${e.message}');
-      throw e.message;
-    } catch (e) {
-      debugPrint('Unexpected error resending email: $e');
+      throw AppErrorHandler.friendlyMessage(
+        e,
+        context: ErrorUiContext.connection,
+        operation: 'auth.resendEmail',
+      );
+    } catch (e, st) {
+      AppLogger.logError('auth.resendEmail', e, stackTrace: st);
       throw 'Unable to resend verification email. Please try again later.';
     }
   }
@@ -241,13 +360,17 @@ class AuthRemoteDataSource {
             redirectTo: kIsWeb ? null : 'creatorconnect://reset-callback',
           )
           .timeout(_supabaseTimeout);
-    } on TimeoutException {
-      throw 'Password reset request timed out. Please try again.';
+    } on TimeoutException catch (e, st) {
+      AppLogger.logError('auth.resetPasswordEmail', e, stackTrace: st);
+      throw "We couldn't connect right now. Please try again.";
     } on AuthException catch (e) {
-      debugPrint('Supabase Auth reset password error: ${e.message}');
-      throw e.message;
-    } catch (e) {
-      debugPrint('Unexpected error sending reset password: $e');
+      throw AppErrorHandler.friendlyMessage(
+        e,
+        context: ErrorUiContext.connection,
+        operation: 'auth.resetPasswordEmail',
+      );
+    } catch (e, st) {
+      AppLogger.logError('auth.resetPasswordEmail', e, stackTrace: st);
       throw 'Unable to send reset email. Please try again later.';
     }
   }
@@ -259,13 +382,17 @@ class AuthRemoteDataSource {
           .updateUser(UserAttributes(password: newPassword))
           .timeout(_supabaseTimeout);
       return res;
-    } on TimeoutException {
-      throw 'Password update timed out. Please try again.';
+    } on TimeoutException catch (e, st) {
+      AppLogger.logError('auth.updatePassword', e, stackTrace: st);
+      throw "We couldn't connect right now. Please try again.";
     } on AuthException catch (e) {
-      debugPrint('Supabase Auth update password error: ${e.message}');
-      throw e.message;
-    } catch (e) {
-      debugPrint('Unexpected error updating password: $e');
+      throw AppErrorHandler.friendlyMessage(
+        e,
+        context: ErrorUiContext.general,
+        operation: 'auth.updatePassword',
+      );
+    } catch (e, st) {
+      AppLogger.logError('auth.updatePassword', e, stackTrace: st);
       throw 'Could not update password. Please try again.';
     }
   }
@@ -274,8 +401,8 @@ class AuthRemoteDataSource {
   Future<void> signOut() async {
     try {
       await _supabase.auth.signOut();
-    } catch (e) {
-      debugPrint('Error signing out: $e');
+    } catch (e, st) {
+      AppLogger.logError('auth.signOut', e, stackTrace: st);
     }
   }
 }

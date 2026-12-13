@@ -13,6 +13,8 @@ import 'd06_search_results_screen.dart';
 import 'd09_creator_public_profile_screen.dart';
 import 'd10_brand_public_profile_screen.dart';
 import 'd14_search_presearch_screen.dart';
+import '../../../profile/data/repositories/profile_repository_impl.dart';
+import '../../../profile/domain/entities/profile_entities.dart';
 import '../../../profile/presentation/screens/user_profile_screen.dart';
 
 class ModuleDShellScreen extends ConsumerStatefulWidget {
@@ -71,7 +73,8 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
                             MaterialPageRoute(
                               builder: (_) => D06SearchResultsScreen(
                                 initialQuery: q,
-                                onOpenProfile: (pid) => _navigateToProfile(context, pid),
+                                onOpenProfile: (pid) =>
+                                    _navigateToProfile(context, pid),
                               ),
                             ),
                           );
@@ -137,7 +140,11 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
                         ),
                       ],
                     ),
-                    child: const Icon(Icons.add_rounded, size: 28, color: AppColors.textPrimary),
+                    child: const Icon(
+                      Icons.add_rounded,
+                      size: 28,
+                      color: AppColors.textPrimary,
+                    ),
                   ),
                 ),
                 _navItem(
@@ -192,12 +199,14 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
         break;
       case 'role_details':
         final route = switch (dashboardState.role.toUpperCase()) {
-          'BRAND' => FeatureFlags.enableBrandDashboard
-              ? '/profile/company-details'
-              : '/profile/creator-details',
-          'PROFESSIONAL' => FeatureFlags.enableProfessionalRegistration
-              ? '/profile/professional-details'
-              : '/profile/creator-details',
+          'BRAND' =>
+            FeatureFlags.enableBrandDashboard
+                ? '/profile/company-details'
+                : '/profile/creator-details',
+          'PROFESSIONAL' =>
+            FeatureFlags.enableProfessionalRegistration
+                ? '/profile/professional-details'
+                : '/profile/creator-details',
           'PODCASTER' => '/profile/podcast-details',
           _ => '/profile/creator-details',
         };
@@ -252,11 +261,49 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
   }
 
   Widget _buildHomeTab(HomeDashboardState dashboardState) {
+    final fetchStatus = ProfileRepositoryImpl.instance.fetchStatus;
+    if ((dashboardState.isLoading ||
+            fetchStatus == ProfileFetchStatus.loading) &&
+        !dashboardState.hasCachedProfile &&
+        !dashboardState.profileFetchFailed) {
+      return const Scaffold(
+        backgroundColor: AppColors.backgroundPrimary,
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CircularProgressIndicator(color: AppColors.primary),
+              SizedBox(height: 14),
+              Text(
+                'Loading your profile...',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     if (dashboardState.role == 'EMPTY' || !dashboardState.isProfileComplete) {
       return D03EmptyHomeScreen(
         completionPercentage: dashboardState.completionPercentage,
+        isCompletionAvailable: dashboardState.isCompletionAvailable,
+        fetchFailed: dashboardState.profileFetchFailed,
+        bannerDismissed: dashboardState.statusBannerDismissed,
+        onDismissBanner: () =>
+            ref.read(homeDashboardProvider.notifier).dismissStatusBanner(),
+        checklistSections: dashboardState.completionSections,
         roleKey: dashboardState.role,
         selectedCategories: dashboardState.selectedCategories,
+        onRetry: () async {
+          await ref
+              .read(homeDashboardProvider.notifier)
+              .retryProfileAndDashboard();
+        },
         onContinueProfileSetup: () async {
           final nextKey = dashboardState.nextActionKey;
           String route = '/profile';
@@ -264,8 +311,24 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
             case 'basicInfo':
               route = '/profile/basic-info';
               break;
+            case 'categorySkills':
             case 'categories':
               route = '/profile/category-skills';
+              break;
+            case 'roleDetails':
+              switch (dashboardState.role.toUpperCase()) {
+                case 'PROFESSIONAL':
+                  route = '/profile/professional-details';
+                  break;
+                case 'PODCASTER':
+                  route = '/profile/podcast-details';
+                  break;
+                case 'BRAND':
+                  route = '/profile/company-details';
+                  break;
+                default:
+                  route = '/profile/creator-details';
+              }
               break;
             case 'creatorDetails':
               route = '/profile/creator-details';
@@ -290,10 +353,13 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
           }
           await Navigator.pushNamed(context, route);
           if (mounted) {
-            ref.read(homeDashboardProvider.notifier).loadDashboard(dashboardState.role);
+            ref
+                .read(homeDashboardProvider.notifier)
+                .loadDashboard(dashboardState.role);
           }
         },
-        onPickCategories: () => _handleQuickAction('edit_categories', dashboardState),
+        onPickCategories: () =>
+            _handleQuickAction('edit_categories', dashboardState),
         onExploreDiscovery: () {
           setState(() => _currentIndex = 1);
         },
@@ -306,9 +372,14 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
         onNavigateToChat: () => Navigator.pushNamed(context, '/conversations'),
         onOpenProfile: (id) => _navigateToProfile(context, id),
         onManageApplicants: (briefId) {
-          Navigator.pushNamed(context, '/campaigns/manage-applicants', arguments: briefId);
+          Navigator.pushNamed(
+            context,
+            '/campaigns/manage-applicants',
+            arguments: briefId,
+          );
         },
-        onEditCategories: () => _handleQuickAction('edit_categories', dashboardState),
+        onEditCategories: () =>
+            _handleQuickAction('edit_categories', dashboardState),
         onQuickAction: (id) => _handleQuickAction(id, dashboardState),
       );
     }
@@ -320,12 +391,17 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
       onApplyOpportunity: (oppId) {
         if (FeatureFlags.enableCorporateCampaigns &&
             FeatureFlags.enableCorporateApplications) {
-          Navigator.pushNamed(context, '/campaigns/brief-detail', arguments: oppId);
+          Navigator.pushNamed(
+            context,
+            '/campaigns/brief-detail',
+            arguments: oppId,
+          );
         } else {
           Navigator.pushNamed(context, '/conversations');
         }
       },
-      onEditCategories: () => _handleQuickAction('edit_categories', dashboardState),
+      onEditCategories: () =>
+          _handleQuickAction('edit_categories', dashboardState),
       onQuickAction: (id) => _handleQuickAction(id, dashboardState),
       onOpenDiscoverTab: () => setState(() => _currentIndex = 1),
     );
@@ -356,7 +432,9 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
                   child: Icon(
                     icon,
                     size: 24,
-                    color: isSelected ? AppColors.textPrimary : AppColors.textMuted,
+                    color: isSelected
+                        ? AppColors.textPrimary
+                        : AppColors.textMuted,
                   ),
                 ),
                 if (badgeCount > 0)
@@ -371,7 +449,11 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
                       ),
                       child: Text(
                         '$badgeCount',
-                        style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w900),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 8,
+                          fontWeight: FontWeight.w900,
+                        ),
                       ),
                     ),
                   ),
@@ -392,8 +474,15 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
     );
   }
 
-  void _navigateToProfile(BuildContext context, String profileId, [String? role]) {
-    final isBrand = role?.toUpperCase() == 'BRAND' || profileId.startsWith('b-') || profileId == 'brand';
+  void _navigateToProfile(
+    BuildContext context,
+    String profileId, [
+    String? role,
+  ]) {
+    final isBrand =
+        role?.toUpperCase() == 'BRAND' ||
+        profileId.startsWith('b-') ||
+        profileId == 'brand';
     if (isBrand) {
       Navigator.push(
         context,
@@ -465,7 +554,9 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
             'City Community & Regional Hubs',
             style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
           ),
-          subtitle: const Text('Local feeds, calls & gigs, meetups, and member directory'),
+          subtitle: const Text(
+            'Local feeds, calls & gigs, meetups, and member directory',
+          ),
           onTap: () {
             Navigator.pop(ctx);
             Navigator.pushNamed(context, '/community');
@@ -480,7 +571,9 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
             'Customize Content Categories & Skills',
             style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
           ),
-          subtitle: const Text('Tune your niches & skills for better peer collab matches'),
+          subtitle: const Text(
+            'Tune your niches & skills for better peer collab matches',
+          ),
           onTap: () {
             Navigator.pop(ctx);
             Navigator.pushNamed(context, '/profile/category-skills');
@@ -489,13 +582,18 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
         ListTile(
           leading: const CircleAvatar(
             backgroundColor: AppColors.primary,
-            child: Icon(Icons.collections_bookmark_rounded, color: AppColors.textPrimary),
+            child: Icon(
+              Icons.collections_bookmark_rounded,
+              color: AppColors.textPrimary,
+            ),
           ),
           title: const Text(
             'Upload to Media Vault / Portfolio',
             style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
           ),
-          subtitle: const Text('Showcase your reels, lookbooks, and podcast episodes'),
+          subtitle: const Text(
+            'Showcase your reels, lookbooks, and podcast episodes',
+          ),
           onTap: () {
             Navigator.pop(ctx);
             Navigator.pushNamed(context, '/profile');
@@ -504,13 +602,18 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
         ListTile(
           leading: const CircleAvatar(
             backgroundColor: AppColors.accentMint,
-            child: Icon(Icons.chat_bubble_outline_rounded, color: AppColors.textPrimary),
+            child: Icon(
+              Icons.chat_bubble_outline_rounded,
+              color: AppColors.textPrimary,
+            ),
           ),
           title: const Text(
             'Start a Collaboration Chat',
             style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
           ),
-          subtitle: const Text('Message creators and podcasters directly in real time'),
+          subtitle: const Text(
+            'Message creators and podcasters directly in real time',
+          ),
           onTap: () {
             Navigator.pop(ctx);
             Navigator.pushNamed(context, '/conversations');
@@ -526,8 +629,13 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
             backgroundColor: AppColors.primary,
             child: Icon(Icons.campaign_rounded, color: AppColors.textPrimary),
           ),
-          title: const Text('Post Collaboration Brief', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-          subtitle: const Text('Publish a new campaign seeking creators or production pros'),
+          title: const Text(
+            'Post Collaboration Brief',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+          ),
+          subtitle: const Text(
+            'Publish a new campaign seeking creators or production pros',
+          ),
           onTap: () {
             Navigator.pop(ctx);
             Navigator.pushNamed(context, '/campaigns/create');
@@ -536,10 +644,18 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
         ListTile(
           leading: const CircleAvatar(
             backgroundColor: AppColors.accentSky,
-            child: Icon(Icons.work_outline_rounded, color: AppColors.textPrimary),
+            child: Icon(
+              Icons.work_outline_rounded,
+              color: AppColors.textPrimary,
+            ),
           ),
-          title: const Text('Manage Brand Briefs', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-          subtitle: const Text('Review applicants and track campaign pipelines'),
+          title: const Text(
+            'Manage Brand Briefs',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+          ),
+          subtitle: const Text(
+            'Review applicants and track campaign pipelines',
+          ),
           onTap: () {
             Navigator.pop(ctx);
             Navigator.pushNamed(context, '/campaigns/brand-dashboard');
@@ -555,8 +671,13 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
             backgroundColor: AppColors.secondary,
             child: Icon(Icons.videocam_rounded, color: AppColors.textPrimary),
           ),
-          title: const Text('Update Services & Day Rates', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-          subtitle: const Text('Customize equipment, software stack & availability'),
+          title: const Text(
+            'Update Services & Day Rates',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+          ),
+          subtitle: const Text(
+            'Customize equipment, software stack & availability',
+          ),
           onTap: () {
             Navigator.pop(ctx);
             Navigator.pushNamed(context, '/profile/professional-details');
@@ -565,10 +686,18 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
         ListTile(
           leading: const CircleAvatar(
             backgroundColor: AppColors.accentMint,
-            child: Icon(Icons.assignment_turned_in_rounded, color: AppColors.textPrimary),
+            child: Icon(
+              Icons.assignment_turned_in_rounded,
+              color: AppColors.textPrimary,
+            ),
           ),
-          title: const Text('Track Crew Bids & Applications', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-          subtitle: const Text('Check status of submitted production proposals'),
+          title: const Text(
+            'Track Crew Bids & Applications',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+          ),
+          subtitle: const Text(
+            'Check status of submitted production proposals',
+          ),
           onTap: () {
             Navigator.pop(ctx);
             Navigator.pushNamed(context, '/campaigns/my-applications');
@@ -584,8 +713,13 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
             backgroundColor: AppColors.accentMint,
             child: Icon(Icons.podcasts_rounded, color: AppColors.textPrimary),
           ),
-          title: const Text('Update Podcast Show & RSS', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-          subtitle: const Text('Refresh show category, platforms & release cadence'),
+          title: const Text(
+            'Update Podcast Show & RSS',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+          ),
+          subtitle: const Text(
+            'Refresh show category, platforms & release cadence',
+          ),
           onTap: () {
             Navigator.pop(ctx);
             Navigator.pushNamed(context, '/profile/podcast-details');
@@ -596,8 +730,13 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
             backgroundColor: AppColors.primary,
             child: Icon(Icons.bookmark_rounded, color: AppColors.textPrimary),
           ),
-          title: const Text('Saved Sponsor Briefs', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-          subtitle: const Text('Review bookmarked brand sponsorship opportunities'),
+          title: const Text(
+            'Saved Sponsor Briefs',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+          ),
+          subtitle: const Text(
+            'Review bookmarked brand sponsorship opportunities',
+          ),
           onTap: () {
             Navigator.pop(ctx);
             Navigator.pushNamed(context, '/campaigns/saved');
@@ -616,7 +755,9 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
           'City Community & Regional Hubs',
           style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
         ),
-        subtitle: const Text('Local feeds, calls & gigs, meetups, and member directory'),
+        subtitle: const Text(
+          'Local feeds, calls & gigs, meetups, and member directory',
+        ),
         onTap: () {
           Navigator.pop(ctx);
           Navigator.pushNamed(context, '/community');
@@ -627,8 +768,13 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
           backgroundColor: AppColors.secondary,
           child: Icon(Icons.category_rounded, color: AppColors.textPrimary),
         ),
-        title: const Text('Customize Content Categories', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-        subtitle: const Text('Tune your niches & skills for better brief matches'),
+        title: const Text(
+          'Customize Content Categories',
+          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+        ),
+        subtitle: const Text(
+          'Tune your niches & skills for better brief matches',
+        ),
         onTap: () {
           Navigator.pop(ctx);
           Navigator.pushNamed(context, '/profile/category-skills');
@@ -639,8 +785,13 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
           backgroundColor: AppColors.primary,
           child: Icon(Icons.send_rounded, color: AppColors.textPrimary),
         ),
-        title: const Text('My Campaign Applications', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-        subtitle: const Text('Track active pitches and saved brand collaborations'),
+        title: const Text(
+          'My Campaign Applications',
+          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+        ),
+        subtitle: const Text(
+          'Track active pitches and saved brand collaborations',
+        ),
         onTap: () {
           Navigator.pop(ctx);
           Navigator.pushNamed(context, '/campaigns/my-applications');

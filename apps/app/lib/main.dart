@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'features/auth/application/auth_bootstrap_service.dart';
+import 'features/auth/presentation/screens/auth_bootstrap_screen.dart';
 import 'core/config/env_config.dart';
 import 'core/config/feature_flags.dart';
 import 'core/network/api_client.dart';
@@ -19,6 +21,7 @@ import 'features/auth/data/repositories/auth_repository_impl.dart';
 
 // Profile Setup & Verification (Module C)
 import 'features/profile/domain/entities/profile_entities.dart';
+import 'features/profile/domain/repositories/profile_repository.dart';
 import 'features/profile/presentation/screens/c01_profile_completion_screen.dart';
 import 'features/profile/presentation/screens/c02_basic_information_screen.dart';
 import 'features/profile/presentation/screens/c03_category_and_skills_screen.dart';
@@ -101,6 +104,7 @@ import 'features/community/presentation/screens/j05_post_detail_screen.dart';
 import 'features/community/presentation/screens/j06_create_post_screen.dart';
 import 'features/community/presentation/screens/j07_event_detail_screen.dart';
 import 'features/community/presentation/screens/j08_hubs_screen.dart';
+import 'features/community/presentation/screens/j09_rules_screen.dart';
 import 'features/community/presentation/screens/j10_moderator_queue_screen.dart';
 import 'features/discovery/presentation/screens/d05_discover_home_screen.dart';
 import 'features/discovery/presentation/screens/j13_connection_requests_screen.dart';
@@ -129,49 +133,110 @@ Future<void> main() async {
 class CreatorConnectApp extends StatefulWidget {
   const CreatorConnectApp({super.key});
 
-  static final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+  static final GlobalKey<NavigatorState> navigatorKey =
+      GlobalKey<NavigatorState>();
+
+  static bool isInternalDeepLinkCallback(String? raw) {
+    if (raw == null || raw.isEmpty) return false;
+    final lower = raw.toLowerCase();
+    return lower.contains('youtube-callback') ||
+        lower.contains('auth-callback') ||
+        lower.contains('reset-callback');
+  }
 
   @override
   State<CreatorConnectApp> createState() => _CreatorConnectAppState();
 }
 
-class _CreatorConnectAppState extends State<CreatorConnectApp> {
+class _CreatorConnectAppState extends State<CreatorConnectApp>
+    with WidgetsBindingObserver {
   AppEnvironment _currentEnv = EnvironmentConfig.currentEnv;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _setupAuthListeners();
   }
 
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Future<bool> didPushRouteInformation(
+    RouteInformation routeInformation,
+  ) async {
+    final uri = routeInformation.uri;
+    if (CreatorConnectApp.isInternalDeepLinkCallback(uri.toString()) ||
+        CreatorConnectApp.isInternalDeepLinkCallback(uri.host) ||
+        CreatorConnectApp.isInternalDeepLinkCallback(uri.path)) {
+      return true;
+    }
+    return super.didPushRouteInformation(routeInformation);
+  }
+
+  @override
+  Future<bool> didPushRoute(String route) async {
+    if (CreatorConnectApp.isInternalDeepLinkCallback(route)) {
+      return true;
+    }
+    return super.didPushRoute(route);
+  }
+
+  bool _isSessionExpiredDialogOpen = false;
+
   void _setupAuthListeners() {
-    // 1. Session expiry listener from ApiClient interceptor
+    // 1. Session expiry listener from ApiClient / ProfileRemoteDataSource (deduplicated)
     ApiClient.onSessionExpired = () {
+      if (_isSessionExpiredDialogOpen ||
+          AuthSessionCoordinator.isSignOutRedirectInFlight) {
+        return;
+      }
       final ctx = CreatorConnectApp.navigatorKey.currentContext;
       if (ctx != null) {
+        _isSessionExpiredDialogOpen = true;
         SessionExpiredDialog.show(
           ctx,
           onLogin: () {
-            CreatorConnectApp.navigatorKey.currentState?.pushNamedAndRemoveUntil(
-              '/login',
-              (route) => false,
-            );
+            _isSessionExpiredDialogOpen = false;
+            AuthSessionCoordinator.signOutAndRedirect(ctx);
           },
-        );
+        ).whenComplete(() {
+          _isSessionExpiredDialogOpen = false;
+        });
       }
     };
 
-    // 2. Global deep-link auth listener for password recovery
+    // 2. Global auth listener for password recovery and explicit sign-out
     try {
       Supabase.instance.client.auth.onAuthStateChange.listen((data) {
+        final ctx = CreatorConnectApp.navigatorKey.currentContext;
         if (data.event == AuthChangeEvent.passwordRecovery) {
-          CreatorConnectApp.navigatorKey.currentState?.pushNamed('/reset-password');
+          CreatorConnectApp.navigatorKey.currentState?.pushNamed(
+            '/reset-password',
+          );
+        } else if (data.event == AuthChangeEvent.signedOut &&
+            ctx != null &&
+            !AuthSessionCoordinator.isSignOutRedirectInFlight) {
+          AuthSessionCoordinator.invalidateSessionProviders(
+            ProviderScope.containerOf(ctx, listen: false),
+          );
+          CreatorConnectApp.navigatorKey.currentState?.pushNamedAndRemoveUntil(
+            '/login',
+            (route) => false,
+            arguments: 'You have been signed out. Please log in again.',
+          );
         }
       });
     } catch (_) {
       // Supabase may not be initialized in headless unit tests
     }
   }
+
+  Widget _guarded(Widget child) => ProtectedRouteGuard(child: child);
 
   void _onEnvironmentChanged(AppEnvironment newEnv) {
     setState(() {
@@ -202,76 +267,123 @@ class _CreatorConnectAppState extends State<CreatorConnectApp> {
           final role = args is UserRole ? args : UserRole.creator;
           return EmailRegisterScreen(selectedRole: role);
         },
-        '/login': (context) => const LoginScreen(),
+        '/login': (context) {
+          final args = ModalRoute.of(context)?.settings.arguments;
+          return LoginScreen(
+            initialStatusMessage: args is String ? args : null,
+          );
+        },
+        '/bootstrap-error': (context) {
+          final args = ModalRoute.of(context)?.settings.arguments;
+          return AuthBootstrapRetryScreen(
+            initialErrorMessage: args is String ? args : null,
+          );
+        },
         '/forgot-password': (context) => const ForgotPasswordScreen(),
         '/reset-password': (context) => const ResetPasswordScreen(),
         '/dev-home': (context) => AppTemplateHomeScreen(
-              currentEnv: _currentEnv,
-              onEnvironmentChanged: _onEnvironmentChanged,
-            ),
-        // Module C: Profile Setup, Social Accounts & Verification (static routes without args; arg-aware routes below in onGenerateRoute)
-        '/profile/basic-info': (context) => const C02BasicInformationScreen(),
-        '/profile/category-skills': (context) => const C03CategoryAndSkillsScreen(),
-        '/profile/creator-details': (context) => const C04CreatorDetailsScreen(),
-        '/profile/professional-details': (context) => const C05ProfessionalDetailsScreen(),
-        '/profile/podcast-details': (context) => const C06PodcastDetailsScreen(),
-        '/profile/company-details': (context) => const C07CompanyDetailsScreen(),
-        '/profile/social-accounts': (context) => const C08SocialAccountsScreen(),
-        '/profile': (context) => const UserProfileScreen(),
+          currentEnv: _currentEnv,
+          onEnvironmentChanged: _onEnvironmentChanged,
+        ),
+        // Module C: Profile Setup, Social Accounts & Verification (all guarded)
+        '/profile/basic-info': (context) =>
+            _guarded(const C02BasicInformationScreen()),
+        '/profile/category-skills': (context) =>
+            _guarded(const C03CategoryAndSkillsScreen()),
+        '/profile/creator-details': (context) =>
+            _guarded(const C04CreatorDetailsScreen()),
+        '/profile/professional-details': (context) =>
+            _guarded(const C05ProfessionalDetailsScreen()),
+        '/profile/podcast-details': (context) =>
+            _guarded(const C06PodcastDetailsScreen()),
+        '/profile/company-details': (context) =>
+            _guarded(const C07CompanyDetailsScreen()),
+        '/profile/social-accounts': (context) =>
+            _guarded(const C08SocialAccountsScreen()),
+        '/profile': (context) => _guarded(const UserProfileScreen()),
 
         // Module F: Creator Portfolio & Showcase
-        '/portfolio': (context) => const F01PortfolioGridScreen(),
-        '/portfolio/add-link': (context) => const F03AddCloudLinkScreen(),
-        '/portfolio/upload': (context) => const F04DirectMediaUploadScreen(),
-        '/portfolio/banner': (context) => const F09PortfolioBannerScreen(),
+        '/portfolio': (context) => _guarded(const F01PortfolioGridScreen()),
+        '/portfolio/add-link': (context) =>
+            _guarded(const F03AddCloudLinkScreen()),
+        '/portfolio/upload': (context) =>
+            _guarded(const F04DirectMediaUploadScreen()),
+        '/portfolio/banner': (context) =>
+            _guarded(const F09PortfolioBannerScreen()),
 
         // Module E / G / H: Briefs & Campaigns (Gated to Phase 3 unless enabled)
-        '/campaigns/brand-dashboard': (context) => FeatureFlags.enableBrandDashboard
-            ? const E01BrandBriefsDashboardScreen()
-            : const ModuleDShellScreen(),
-        '/campaigns/create': (context) => FeatureFlags.enableCorporateCampaigns
-            ? const E02CreateBriefWizardScreen()
-            : const E01ConversationsListScreen(),
-        '/campaigns/my-applications': (context) => FeatureFlags.enableCorporateApplications
-            ? const E10CreatorMyApplicationsScreen()
-            : const E01ConversationsListScreen(),
-        '/campaigns/saved': (context) => FeatureFlags.enableCorporateCampaigns
-            ? const E12SavedBriefsScreen()
-            : const E01ConversationsListScreen(),
-        '/home': (context) => const ModuleDShellScreen(),
-        '/discover': (context) => const ModuleDShellScreen(),
-        '/notifications': (context) => const D04NotificationCenterScreen(),
-        '/conversations': (context) => const E01ConversationsListScreen(),
-        '/recommendations': (context) => D12RecommendationsScreen(
-              onOpenProfile: (id) => Navigator.pushNamed(context, '/profile/detail', arguments: id),
-            ),
+        '/campaigns/brand-dashboard': (context) => _guarded(
+          FeatureFlags.enableBrandDashboard
+              ? const E01BrandBriefsDashboardScreen()
+              : const ModuleDShellScreen(),
+        ),
+        '/campaigns/create': (context) => _guarded(
+          FeatureFlags.enableCorporateCampaigns
+              ? const E02CreateBriefWizardScreen()
+              : const E01ConversationsListScreen(),
+        ),
+        '/campaigns/my-applications': (context) => _guarded(
+          FeatureFlags.enableCorporateApplications
+              ? const E10CreatorMyApplicationsScreen()
+              : const E01ConversationsListScreen(),
+        ),
+        '/campaigns/saved': (context) => _guarded(
+          FeatureFlags.enableCorporateCampaigns
+              ? const E12SavedBriefsScreen()
+              : const E01ConversationsListScreen(),
+        ),
+        '/home': (context) => _guarded(const ModuleDShellScreen()),
+        '/discover': (context) => _guarded(const ModuleDShellScreen()),
+        '/notifications': (context) =>
+            _guarded(const D04NotificationCenterScreen()),
+        '/conversations': (context) =>
+            _guarded(const E01ConversationsListScreen()),
+        '/recommendations': (context) => _guarded(
+          D12RecommendationsScreen(
+            onOpenProfile: (id) =>
+                Navigator.pushNamed(context, '/profile/detail', arguments: id),
+          ),
+        ),
 
         // Module H: Applications & Direct Invites
-        '/applications/my': (context) => const H02MyApplicationsScreen(),
-        '/invites/inbox': (context) => const H05InvitesInboxScreen(),
-        '/invites/sent': (context) => const H07SentInvitesScreen(),
+        '/applications/my': (context) =>
+            _guarded(const H02MyApplicationsScreen()),
+        '/invites/inbox': (context) => _guarded(const H05InvitesInboxScreen()),
+        '/invites/sent': (context) => _guarded(const H07SentInvitesScreen()),
 
         // Module N: Settings & Account Management
-        '/settings': (context) => const SettingsHomeScreen(),
-        '/settings/account-details': (context) => const AccountDetailsScreen(),
-        '/settings/notifications': (context) => const NotificationPreferencesScreen(),
-        '/settings/privacy': (context) => const PrivacyVisibilityScreen(),
-        '/settings/blocked-users': (context) => const BlockedUsersScreen(),
-        '/settings/roles': (context) => const ManageRolesScreen(),
-        '/settings/security': (context) => const SecurityDevicesScreen(),
-        '/settings/help': (context) => const HelpCenterScreen(),
-        '/settings/support': (context) => const ContactSupportScreen(),
-        '/settings/legal': (context) => const LegalPoliciesScreen(),
-        '/settings/about': (context) => const AboutCreatorConnectScreen(),
-        '/settings/deactivate': (context) => const DeactivateAccountScreen(),
-        '/settings/delete-account': (context) => const DeleteAccountScreen(),
+        '/settings': (context) => _guarded(const SettingsHomeScreen()),
+        '/settings/account-details': (context) =>
+            _guarded(const AccountDetailsScreen()),
+        '/settings/notifications': (context) =>
+            _guarded(const NotificationPreferencesScreen()),
+        '/settings/privacy': (context) =>
+            _guarded(const PrivacyVisibilityScreen()),
+        '/settings/blocked-users': (context) =>
+            _guarded(const BlockedUsersScreen()),
+        '/settings/roles': (context) => _guarded(const ManageRolesScreen()),
+        '/settings/security': (context) =>
+            _guarded(const SecurityDevicesScreen()),
+        '/settings/help': (context) => _guarded(const HelpCenterScreen()),
+        '/settings/support': (context) =>
+            _guarded(const ContactSupportScreen()),
+        '/settings/legal': (context) => _guarded(const LegalPoliciesScreen()),
+        '/settings/about': (context) =>
+            _guarded(const AboutCreatorConnectScreen()),
+        '/settings/deactivate': (context) =>
+            _guarded(const DeactivateAccountScreen()),
+        '/settings/delete-account': (context) =>
+            _guarded(const DeleteAccountScreen()),
 
         // Module J: City Community, Collabs & Radar
-        '/community': (context) => const J01CommunityHomeScreen(),
-        '/community/hubs': (context) => const J08HubsScreen(),
-        '/community/moderator': (context) => const J10ModeratorQueueScreen(),
-        '/radar': (context) => const D05DiscoverHomeScreen(initialMode: DiscoverMode.radar),
-        '/requests': (context) => const J13ConnectionRequestsScreen(),
+        '/community': (context) => _guarded(const J01CommunityHomeScreen()),
+        '/community/hubs': (context) => _guarded(const J08HubsScreen()),
+        '/community/moderator': (context) =>
+            _guarded(const J10ModeratorQueueScreen()),
+        '/radar': (context) => _guarded(
+          const D05DiscoverHomeScreen(initialMode: DiscoverMode.radar),
+        ),
+        '/requests': (context) => _guarded(const J13ConnectionRequestsScreen()),
       },
       onGenerateRoute: (settings) {
         UserRole? extractRole(Object? rawArgs) {
@@ -290,8 +402,8 @@ class _CreatorConnectAppState extends State<CreatorConnectApp> {
           final role = extractRole(settings.arguments);
           return MaterialPageRoute(
             settings: settings,
-            builder: (_) => C01ProfileCompletionScreen(
-              initialRole: role ?? UserRole.creator,
+            builder: (_) => _guarded(
+              C01ProfileCompletionScreen(initialRole: role ?? UserRole.creator),
             ),
           );
         }
@@ -299,8 +411,8 @@ class _CreatorConnectAppState extends State<CreatorConnectApp> {
           final role = extractRole(settings.arguments);
           return MaterialPageRoute(
             settings: settings,
-            builder: (_) => C12VerificationCentreScreen(
-              userRole: role ?? UserRole.creator,
+            builder: (_) => _guarded(
+              C12VerificationCentreScreen(userRole: role ?? UserRole.creator),
             ),
           );
         }
@@ -308,8 +420,8 @@ class _CreatorConnectAppState extends State<CreatorConnectApp> {
           final role = extractRole(settings.arguments);
           return MaterialPageRoute(
             settings: settings,
-            builder: (_) => C15AddAnotherRoleScreen(
-              currentRole: role ?? UserRole.creator,
+            builder: (_) => _guarded(
+              C15AddAnotherRoleScreen(currentRole: role ?? UserRole.creator),
             ),
           );
         }
@@ -323,11 +435,18 @@ class _CreatorConnectAppState extends State<CreatorConnectApp> {
             id = args['id'] as String? ?? 'self';
             role = args['role'] as String?;
           }
-          final isBrand = role?.toUpperCase() == 'BRAND' || id.startsWith('b-') || id == 'brand';
+          final isBrand =
+              role?.toUpperCase() == 'BRAND' ||
+              id.startsWith('b-') ||
+              id == 'brand';
           if (isBrand) {
-            return MaterialPageRoute(builder: (_) => D10BrandPublicProfileScreen(brandId: id));
+            return MaterialPageRoute(
+              builder: (_) => D10BrandPublicProfileScreen(brandId: id),
+            );
           }
-          return MaterialPageRoute(builder: (_) => D09CreatorPublicProfileScreen(profileId: id));
+          return MaterialPageRoute(
+            builder: (_) => D09CreatorPublicProfileScreen(profileId: id),
+          );
         }
         if (settings.name == '/portfolio/detail') {
           final itemId = settings.arguments as String? ?? '';
@@ -361,7 +480,8 @@ class _CreatorConnectAppState extends State<CreatorConnectApp> {
             ),
           );
         }
-        if (settings.name == '/requests/detail' || settings.name == '/invitations/detail') {
+        if (settings.name == '/requests/detail' ||
+            settings.name == '/invitations/detail') {
           final args = settings.arguments;
           String reqId = '';
           CollaborationRequestModel? initialData;
@@ -371,7 +491,8 @@ class _CreatorConnectAppState extends State<CreatorConnectApp> {
             reqId = args.id;
             initialData = args;
           } else if (args is Map) {
-            reqId = (args['id'] as String?) ?? (args['requestId'] as String?) ?? '';
+            reqId =
+                (args['id'] as String?) ?? (args['requestId'] as String?) ?? '';
             if (args['model'] is CollaborationRequestModel) {
               initialData = args['model'] as CollaborationRequestModel;
             }
@@ -386,21 +507,27 @@ class _CreatorConnectAppState extends State<CreatorConnectApp> {
         }
         // Module J: Community onGenerateRoute handlers
         if (settings.name == '/community/opportunities') {
-          final city = (settings.arguments is String) ? settings.arguments as String : 'Noida';
+          final city = (settings.arguments is String)
+              ? settings.arguments as String
+              : 'Noida';
           return MaterialPageRoute(
             settings: settings,
             builder: (_) => J02OpportunitiesScreen(city: city),
           );
         }
         if (settings.name == '/community/events') {
-          final city = (settings.arguments is String) ? settings.arguments as String : 'Noida';
+          final city = (settings.arguments is String)
+              ? settings.arguments as String
+              : 'Noida';
           return MaterialPageRoute(
             settings: settings,
             builder: (_) => J03EventsScreen(city: city),
           );
         }
         if (settings.name == '/community/directory') {
-          final city = (settings.arguments is String) ? settings.arguments as String : 'Noida';
+          final city = (settings.arguments is String)
+              ? settings.arguments as String
+              : 'Noida';
           return MaterialPageRoute(
             settings: settings,
             builder: (_) => J04MemberDirectoryScreen(city: city),
@@ -436,7 +563,8 @@ class _CreatorConnectAppState extends State<CreatorConnectApp> {
           }
           return MaterialPageRoute(
             settings: settings,
-            builder: (_) => J05PostDetailScreen(postId: postId, initialPost: initialPost),
+            builder: (_) =>
+                J05PostDetailScreen(postId: postId, initialPost: initialPost),
           );
         }
         if (settings.name == '/community/event') {
@@ -448,13 +576,26 @@ class _CreatorConnectAppState extends State<CreatorConnectApp> {
             );
           }
         }
+        if (settings.name == '/community/rules') {
+          final city = (settings.arguments is String)
+              ? settings.arguments as String
+              : 'Noida';
+          return MaterialPageRoute(
+            settings: settings,
+            builder: (_) => J09HubRulesScreen(city: city),
+          );
+        }
 
         if (settings.name == '/search') {
           final query = settings.arguments as String?;
           return MaterialPageRoute(
             builder: (_) => D06SearchResultsScreen(
               initialQuery: query,
-              onOpenProfile: (id) => Navigator.pushNamed(context, '/profile/detail', arguments: id),
+              onOpenProfile: (id) => Navigator.pushNamed(
+                context,
+                '/profile/detail',
+                arguments: id,
+              ),
             ),
           );
         }
@@ -462,41 +603,64 @@ class _CreatorConnectAppState extends State<CreatorConnectApp> {
           final args = settings.arguments as Map?;
           final platform = args?['platform'] as String? ?? 'Instagram';
           final handle = args?['handle'] as String?;
+          final repo = args?['repository'] as ProfileRepository?;
           return MaterialPageRoute(
             settings: settings,
-            builder: (_) => C09ConnectingSocialScreen(
-              platform: platform,
-              handle: (handle != null && handle.trim().isNotEmpty)
-                  ? handle.trim()
-                  : 'creator.handle',
+            builder: (_) => _guarded(
+              C09ConnectingSocialScreen(
+                platform: platform,
+                handle: handle,
+                repository: repo,
+              ),
             ),
           );
         }
         if (settings.name == '/profile/social-account-detail') {
-          final account = settings.arguments as SocialPlatformAccount? ??
-              const SocialPlatformAccount(
-                platform: 'Instagram',
-                handle: 'anjana.creates',
-                status: SocialPlatformStatus.connected,
-                followersCount: '24.6k',
-                postsCount: 312,
-              );
+          final args = settings.arguments;
+          SocialPlatformAccount? account;
+          ProfileRepository? repo;
+          if (args is SocialPlatformAccount) {
+            account = args;
+          } else if (args is Map) {
+            account = args['account'] as SocialPlatformAccount?;
+            repo = args['repository'] as ProfileRepository?;
+          }
+          account ??= const SocialPlatformAccount(
+            platform: 'Instagram',
+            handle: 'anjana.creates',
+            status: SocialPlatformStatus.connected,
+            followersCount: '24.6k',
+            postsCount: 312,
+          );
           return MaterialPageRoute(
-            builder: (_) => C10SocialAccountDetailScreen(account: account),
+            builder: (_) => _guarded(
+              C10SocialAccountDetailScreen(account: account!, repository: repo),
+            ),
           );
         }
         if (settings.name == '/profile/connection-error') {
-          final args = settings.arguments as Map<String, dynamic>?;
+          final args = settings.arguments as Map?;
           final platform = args?['platform'] as String? ?? 'Instagram';
+          final handle = args?['handle'] as String?;
+          final errorReason = args?['errorMessage'] as String?;
+          final errorKind = args?['errorKind'] as String?;
           return MaterialPageRoute(
-            builder: (_) => C11ConnectionErrorScreen(platform: platform),
+            builder: (_) => _guarded(
+              C11ConnectionErrorScreen(
+                platform: platform,
+                handle: handle,
+                errorReason: errorReason,
+                errorKind: errorKind,
+              ),
+            ),
           );
         }
         if (settings.name == '/profile/verification-request') {
           final args = settings.arguments as Map<String, dynamic>?;
           final isBrand = args?['isBrand'] as bool? ?? false;
           return MaterialPageRoute(
-            builder: (_) => C13VerificationRequestScreen(isBrand: isBrand),
+            builder: (_) =>
+                _guarded(C13VerificationRequestScreen(isBrand: isBrand)),
           );
         }
         if (settings.name == '/profile/verification-result') {
@@ -507,13 +671,14 @@ class _CreatorConnectAppState extends State<CreatorConnectApp> {
             data = const VerificationData(state: VerificationState.underReview);
           }
           return MaterialPageRoute(
-            builder: (_) => C14VerificationResultScreen(data: data),
+            builder: (_) => _guarded(C14VerificationResultScreen(data: data)),
           );
         }
         if (settings.name == '/chat') {
           final convId = settings.arguments as String? ?? '';
           return MaterialPageRoute(
-            builder: (_) => E04ChatThreadScreen(conversationId: convId),
+            builder: (_) =>
+                _guarded(E04ChatThreadScreen(conversationId: convId)),
           );
         }
         if (settings.name == '/campaigns/manage-applicants') {
@@ -574,7 +739,8 @@ class _CreatorConnectAppState extends State<CreatorConnectApp> {
           return MaterialPageRoute(
             builder: (_) => H01ApplyAssignmentScreen(
               assignmentId: args?['assignmentId'] ?? 'asg-demo-101',
-              assignmentTitle: args?['assignmentTitle'] ?? 'Summer Festive Lookbook Reels',
+              assignmentTitle:
+                  args?['assignmentTitle'] ?? 'Summer Festive Lookbook Reels',
               brandName: args?['brandName'] ?? 'Zara India',
               location: args?['location'] ?? 'Mumbai',
               assignmentBudget: args?['assignmentBudget'] ?? 15000,
@@ -607,6 +773,8 @@ class _CreatorConnectAppState extends State<CreatorConnectApp> {
         }
         return null;
       },
+      onUnknownRoute: (_) =>
+          MaterialPageRoute(builder: (_) => const SplashScreen()),
     );
   }
 }
@@ -622,14 +790,46 @@ class AppTemplateHomeScreen extends StatelessWidget {
   });
 
   final List<Map<String, String>> _services = const [
-    {'name': 'Auth Service', 'path': 'lib/features/auth', 'desc': 'Identity sync, JWT & Supabase auth'},
-    {'name': 'Users & Profile', 'path': 'lib/features/users', 'desc': 'User preferences, profiles & roles'},
-    {'name': 'Campaigns', 'path': 'lib/features/campaigns', 'desc': 'Brand briefs & applications'},
-    {'name': 'Discovery', 'path': 'lib/features/discovery', 'desc': 'Creator search & talent catalog'},
-    {'name': 'Escrow & Payments', 'path': 'lib/features/escrow', 'desc': 'Milestones & Razorpay checkout'},
-    {'name': 'Realtime Chat', 'path': 'lib/features/chat', 'desc': 'Socket.IO direct messaging'},
-    {'name': 'Media Vault', 'path': 'lib/features/media', 'desc': 'Cloudflare R2 presigned uploads'},
-    {'name': 'Notifications', 'path': 'lib/features/notifications', 'desc': 'FCM mobile push & in-app alerts'},
+    {
+      'name': 'Auth Service',
+      'path': 'lib/features/auth',
+      'desc': 'Identity sync, JWT & Supabase auth',
+    },
+    {
+      'name': 'Users & Profile',
+      'path': 'lib/features/users',
+      'desc': 'User preferences, profiles & roles',
+    },
+    {
+      'name': 'Campaigns',
+      'path': 'lib/features/campaigns',
+      'desc': 'Brand briefs & applications',
+    },
+    {
+      'name': 'Discovery',
+      'path': 'lib/features/discovery',
+      'desc': 'Creator search & talent catalog',
+    },
+    {
+      'name': 'Escrow & Payments',
+      'path': 'lib/features/escrow',
+      'desc': 'Milestones & Razorpay checkout',
+    },
+    {
+      'name': 'Realtime Chat',
+      'path': 'lib/features/chat',
+      'desc': 'Socket.IO direct messaging',
+    },
+    {
+      'name': 'Media Vault',
+      'path': 'lib/features/media',
+      'desc': 'Cloudflare R2 presigned uploads',
+    },
+    {
+      'name': 'Notifications',
+      'path': 'lib/features/notifications',
+      'desc': 'FCM mobile push & in-app alerts',
+    },
   ];
 
   @override
@@ -662,12 +862,16 @@ class AppTemplateHomeScreen extends StatelessWidget {
               if (value == 'logout') {
                 await AuthRepositoryImpl().signOut();
                 if (context.mounted) {
-                  Navigator.of(context).pushNamedAndRemoveUntil('/login', (route) => false);
+                  Navigator.of(
+                    context,
+                  ).pushNamedAndRemoveUntil('/login', (route) => false);
                 }
               } else if (value == 'reset_onboarding') {
                 await AuthRepositoryImpl().clearOnboarding();
                 if (context.mounted) {
-                  Navigator.of(context).pushNamedAndRemoveUntil('/splash', (route) => false);
+                  Navigator.of(
+                    context,
+                  ).pushNamedAndRemoveUntil('/splash', (route) => false);
                 }
               }
             },
@@ -706,9 +910,11 @@ class AppTemplateHomeScreen extends StatelessWidget {
               color: Colors.white,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: isSupabaseConfigured ? const Color(0xFF27AE60) : const Color(0xFFE5A100),
+                color: isSupabaseConfigured
+                    ? const Color(0xFF27AE60)
+                    : const Color(0xFFE5A100),
                 width: 1.5,
-              ),  
+              ),
               boxShadow: const [
                 BoxShadow(
                   color: Color(0x06000000),
@@ -732,7 +938,10 @@ class AppTemplateHomeScreen extends StatelessWidget {
                       ),
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
                       decoration: BoxDecoration(
                         color: isSupabaseConfigured
                             ? const Color(0xFFE8F7ED)
@@ -740,7 +949,9 @@ class AppTemplateHomeScreen extends StatelessWidget {
                         borderRadius: BorderRadius.circular(99),
                       ),
                       child: Text(
-                        isSupabaseConfigured ? 'CONNECTED' : 'URL SET • AWAITING ANON KEY',
+                        isSupabaseConfigured
+                            ? 'CONNECTED'
+                            : 'URL SET • AWAITING ANON KEY',
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.bold,
@@ -795,7 +1006,9 @@ class AppTemplateHomeScreen extends StatelessWidget {
                       labelStyle: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
-                        color: isSelected ? const Color(0xFF121212) : const Color(0xFF6E685F),
+                        color: isSelected
+                            ? const Color(0xFF121212)
+                            : const Color(0xFF6E685F),
                       ),
                     );
                   }).toList(),
@@ -839,7 +1052,10 @@ class AppTemplateHomeScreen extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
                       decoration: BoxDecoration(
                         color: const Color(0xFFFFF9E6),
                         borderRadius: BorderRadius.circular(999),
@@ -859,7 +1075,11 @@ class AppTemplateHomeScreen extends StatelessWidget {
                 const SizedBox(height: 6),
                 const Text(
                   'D01–D16: Home (Creator & Brand), Discovery, Search & Autocomplete, Public Profiles, SOW §13 Rule Matching, Quotas & Popups.',
-                  style: TextStyle(fontSize: 13, color: Color(0xFF6E685F), height: 1.3),
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: Color(0xFF6E685F),
+                    height: 1.3,
+                  ),
                 ),
                 const SizedBox(height: 14),
                 SizedBox(
@@ -870,12 +1090,17 @@ class AppTemplateHomeScreen extends StatelessWidget {
                       backgroundColor: const Color(0xFFFFD64A),
                       foregroundColor: const Color(0xFF1A1815),
                       elevation: 0,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(999),
+                      ),
                     ),
                     onPressed: () => Navigator.pushNamed(context, '/home'),
                     child: const Text(
                       'Launch Module D (Home & Discover)',
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ),
@@ -911,7 +1136,10 @@ class AppTemplateHomeScreen extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
                       decoration: BoxDecoration(
                         color: const Color(0xFFE8F5E9),
                         borderRadius: BorderRadius.circular(999),
@@ -930,7 +1158,11 @@ class AppTemplateHomeScreen extends StatelessWidget {
                 const SizedBox(height: 6),
                 const Text(
                   'C01–C15: Checklist, Basic Info, Taxonomy, Rates, Social OAuth Handoff, Bio Code & Document Verification.',
-                  style: TextStyle(fontSize: 13, color: Color(0xFF6E685F), height: 1.3),
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: Color(0xFF6E685F),
+                    height: 1.3,
+                  ),
                 ),
                 const SizedBox(height: 14),
                 SizedBox(
@@ -941,12 +1173,18 @@ class AppTemplateHomeScreen extends StatelessWidget {
                       backgroundColor: const Color(0xFFFFD64A),
                       foregroundColor: const Color(0xFF1A1815),
                       elevation: 0,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(999),
+                      ),
                     ),
-                    onPressed: () => Navigator.pushNamed(context, '/profile/completion'),
+                    onPressed: () =>
+                        Navigator.pushNamed(context, '/profile/completion'),
                     child: const Text(
                       'Open Profile Setup (C01)',
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ),
@@ -982,7 +1220,10 @@ class AppTemplateHomeScreen extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
                       decoration: BoxDecoration(
                         color: const Color(0xFFFFF9E6),
                         borderRadius: BorderRadius.circular(999),
@@ -1002,7 +1243,11 @@ class AppTemplateHomeScreen extends StatelessWidget {
                 const SizedBox(height: 6),
                 const Text(
                   'H01–H07 & DLG-48–DLG-55: Proposals, Rate Quotes, 4-Tab Dashboard, Status Stepper Timeline, Direct Invites with 7-Day Auto-Expiry & Escrow Binding.',
-                  style: TextStyle(fontSize: 13, color: Color(0xFF6E685F), height: 1.3),
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: Color(0xFF6E685F),
+                    height: 1.3,
+                  ),
                 ),
                 const SizedBox(height: 14),
                 Row(
@@ -1013,12 +1258,18 @@ class AppTemplateHomeScreen extends StatelessWidget {
                           backgroundColor: const Color(0xFFFFD64A),
                           foregroundColor: const Color(0xFF1A1815),
                           elevation: 0,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(999),
+                          ),
                         ),
-                        onPressed: () => Navigator.pushNamed(context, '/applications/my'),
+                        onPressed: () =>
+                            Navigator.pushNamed(context, '/applications/my'),
                         child: const Text(
                           'My Applications (H02)',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     ),
@@ -1029,12 +1280,18 @@ class AppTemplateHomeScreen extends StatelessWidget {
                           backgroundColor: const Color(0xFF14110F),
                           foregroundColor: Colors.white,
                           elevation: 0,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(999),
+                          ),
                         ),
-                        onPressed: () => Navigator.pushNamed(context, '/invites/inbox'),
+                        onPressed: () =>
+                            Navigator.pushNamed(context, '/invites/inbox'),
                         child: const Text(
                           'Invites Inbox (H05)',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     ),
@@ -1048,12 +1305,18 @@ class AppTemplateHomeScreen extends StatelessWidget {
                         style: OutlinedButton.styleFrom(
                           foregroundColor: const Color(0xFF14110F),
                           side: const BorderSide(color: Color(0xFFE7E0D5)),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(999),
+                          ),
                         ),
-                        onPressed: () => Navigator.pushNamed(context, '/applications/apply'),
+                        onPressed: () =>
+                            Navigator.pushNamed(context, '/applications/apply'),
                         child: const Text(
                           'Apply (H01)',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ),
@@ -1063,12 +1326,18 @@ class AppTemplateHomeScreen extends StatelessWidget {
                         style: OutlinedButton.styleFrom(
                           foregroundColor: const Color(0xFF14110F),
                           side: const BorderSide(color: Color(0xFFE7E0D5)),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(999),
+                          ),
                         ),
-                        onPressed: () => Navigator.pushNamed(context, '/invites/send'),
+                        onPressed: () =>
+                            Navigator.pushNamed(context, '/invites/send'),
                         child: const Text(
                           'Send Invite (H04)',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ),
@@ -1091,10 +1360,7 @@ class AppTemplateHomeScreen extends StatelessWidget {
           const SizedBox(height: 4),
           const Text(
             'Clean Architecture subfolders ready: data, domain, presentation (screens, dialogs, bottom_sheets, widgets, controllers).',
-            style: TextStyle(
-              fontSize: 12,
-              color: Color(0xFF6E685F),
-            ),
+            style: TextStyle(fontSize: 12, color: Color(0xFF6E685F)),
           ),
           const SizedBox(height: 12),
 
@@ -1111,17 +1377,31 @@ class AppTemplateHomeScreen extends StatelessWidget {
               child: ListTile(
                 leading: const CircleAvatar(
                   backgroundColor: Color(0xFFF3EFE6),
-                  child: Icon(Icons.folder_outlined, color: Color(0xFF121212), size: 20),
+                  child: Icon(
+                    Icons.folder_outlined,
+                    color: Color(0xFF121212),
+                    size: 20,
+                  ),
                 ),
                 title: Text(
                   service['name']!,
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 subtitle: Text(
                   service['desc']!,
-                  style: const TextStyle(fontSize: 12, color: Color(0xFF6E685F)),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Color(0xFF6E685F),
+                  ),
                 ),
-                trailing: const Icon(Icons.arrow_forward_ios_rounded, color: Color(0xFF27AE60), size: 14),
+                trailing: const Icon(
+                  Icons.arrow_forward_ios_rounded,
+                  color: Color(0xFF27AE60),
+                  size: 14,
+                ),
                 onTap: () {
                   if (service['name'] == 'Discovery') {
                     Navigator.pushNamed(context, '/home');

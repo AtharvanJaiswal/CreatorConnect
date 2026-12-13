@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../domain/entities/profile_entities.dart';
 import '../../domain/repositories/profile_repository.dart';
@@ -16,13 +17,16 @@ class C10SocialAccountDetailScreen extends StatefulWidget {
   });
 
   @override
-  State<C10SocialAccountDetailScreen> createState() => _C10SocialAccountDetailScreenState();
+  State<C10SocialAccountDetailScreen> createState() =>
+      _C10SocialAccountDetailScreenState();
 }
 
-class _C10SocialAccountDetailScreenState extends State<C10SocialAccountDetailScreen> {
+class _C10SocialAccountDetailScreenState
+    extends State<C10SocialAccountDetailScreen> {
   late final ProfileRepository _repo;
   late SocialPlatformAccount _account;
   bool _isSyncing = false;
+  bool _isDisconnecting = false;
 
   @override
   void initState() {
@@ -34,28 +38,26 @@ class _C10SocialAccountDetailScreenState extends State<C10SocialAccountDetailScr
   Future<void> _syncMetrics() async {
     setState(() => _isSyncing = true);
     try {
-      await Future.delayed(const Duration(milliseconds: 600));
-      final updated = _account.copyWith(
-        lastSyncedText: 'Just now',
-        followersCount: _account.followersCount ?? '24.9k',
-        postsCount: _account.postsCount ?? 128,
+      final accounts = await _repo.refreshSocialAccounts();
+      final matched = accounts.firstWhere(
+        (a) => a.platform.toLowerCase() == _account.platform.toLowerCase(),
+        orElse: () => _account,
       );
-      final currentList = await _repo.getSocialAccounts();
-      final nextList = currentList
-          .map((a) => a.platform.toLowerCase() == updated.platform.toLowerCase() ? updated : a)
-          .toList();
-      await _repo.saveSocialAccountsDraft(nextList);
 
       if (mounted) {
         setState(() {
-          _account = updated;
+          _account = matched;
           _isSyncing = false;
         });
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Audience metrics updated!'),
-            backgroundColor: Color(0xFF2E7D32),
-            duration: Duration(seconds: 2),
+          SnackBar(
+            content: Text(
+              _account.platform.toLowerCase() == 'youtube'
+                  ? 'Refreshed saved server snapshot. On-demand YouTube API sync is not enabled on the server yet.'
+                  : 'Refreshed latest social account status.',
+            ),
+            backgroundColor: AppColors.textPrimary,
+            duration: const Duration(seconds: 3),
           ),
         );
       }
@@ -64,7 +66,13 @@ class _C10SocialAccountDetailScreenState extends State<C10SocialAccountDetailScr
         setState(() => _isSyncing = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Could not sync metrics: $e'),
+            content: Text(
+              AppErrorHandler.friendlyMessage(
+                e,
+                context: ErrorUiContext.profileLoad,
+                operation: 'profile.c10SyncMetrics',
+              ),
+            ),
             backgroundColor: const Color(0xFFD32F2F),
           ),
         );
@@ -73,21 +81,30 @@ class _C10SocialAccountDetailScreenState extends State<C10SocialAccountDetailScr
   }
 
   Future<void> _disconnect() async {
+    if (_isDisconnecting) return;
     final confirm = await RemoveSocialAccountDialog.show(
       context,
       platform: _account.platform,
       handle: _account.handle,
     );
     if (confirm && mounted) {
+      setState(() => _isDisconnecting = true);
       try {
         await _repo.disconnectSocialAccount(_account.platform);
         if (!mounted) return;
         Navigator.pop(context, true);
       } catch (e) {
         if (!mounted) return;
+        setState(() => _isDisconnecting = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Could not disconnect account: $e'),
+            content: Text(
+              AppErrorHandler.friendlyMessage(
+                e,
+                context: ErrorUiContext.profileSave,
+                operation: 'profile.c10Disconnect',
+              ),
+            ),
             backgroundColor: const Color(0xFFD32F2F),
           ),
         );
@@ -98,14 +115,30 @@ class _C10SocialAccountDetailScreenState extends State<C10SocialAccountDetailScr
   (IconData, Color, Color) _platformVisuals(String platform) {
     switch (platform.toLowerCase()) {
       case 'youtube':
-        return (Icons.play_circle_filled_rounded, const Color(0xFFFFEBEE), const Color(0xFFD32F2F));
+        return (
+          Icons.play_circle_filled_rounded,
+          const Color(0xFFFFEBEE),
+          const Color(0xFFD32F2F),
+        );
       case 'linkedin':
-        return (Icons.business_center_rounded, const Color(0xFFE3F2FD), const Color(0xFF0A66C2));
+        return (
+          Icons.business_center_rounded,
+          const Color(0xFFE3F2FD),
+          const Color(0xFF0A66C2),
+        );
       case 'x':
       case 'twitter':
-        return (Icons.alternate_email_rounded, AppColors.surfaceWarm, AppColors.textPrimary);
+        return (
+          Icons.alternate_email_rounded,
+          AppColors.surfaceWarm,
+          AppColors.textPrimary,
+        );
       default:
-        return (Icons.camera_alt_rounded, const Color(0xFFFFF0F5), const Color(0xFFE1306C));
+        return (
+          Icons.camera_alt_rounded,
+          const Color(0xFFFFF0F5),
+          const Color(0xFFE1306C),
+        );
     }
   }
 
@@ -117,7 +150,10 @@ class _C10SocialAccountDetailScreenState extends State<C10SocialAccountDetailScr
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textPrimary),
+          icon: const Icon(
+            Icons.arrow_back_rounded,
+            color: AppColors.textPrimary,
+          ),
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
@@ -146,36 +182,74 @@ class _C10SocialAccountDetailScreenState extends State<C10SocialAccountDetailScr
               children: [
                 Row(
                   children: [
-                    Builder(builder: (context) {
-                      final visuals = _platformVisuals(_account.platform);
-                      return Container(
-                        width: 52,
-                        height: 52,
-                        decoration: BoxDecoration(
-                          color: visuals.$2,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(visuals.$1, color: visuals.$3, size: 28),
-                      );
-                    }),
+                    Builder(
+                      builder: (context) {
+                        final visuals = _platformVisuals(_account.platform);
+                        return Container(
+                          width: 52,
+                          height: 52,
+                          decoration: BoxDecoration(
+                            color: visuals.$2,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(visuals.$1, color: visuals.$3, size: 28),
+                        );
+                      },
+                    ),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          if (_account.displayName != null &&
+                              _account.displayName!.trim().isNotEmpty) ...[
+                            Text(
+                              _account.displayName!.trim(),
+                              style: const TextStyle(
+                                fontFamily: 'Archivo',
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                          ],
                           Text(
-                            '@${_account.handle ?? "connected_user"}',
-                            style: const TextStyle(
+                            _account.handle != null &&
+                                    _account.handle!.isNotEmpty
+                                ? '@${_account.handle}'
+                                : 'Account not linked',
+                            style: TextStyle(
                               fontFamily: 'Archivo',
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.textPrimary,
+                              fontSize: _account.displayName != null ? 13 : 18,
+                              fontWeight: _account.displayName != null
+                                  ? FontWeight.w600
+                                  : FontWeight.w800,
+                              color: _account.displayName != null
+                                  ? AppColors.textSecondary
+                                  : AppColors.textPrimary,
                             ),
                           ),
+                          if (_account.profileUrl != null &&
+                              _account.profileUrl!.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              _account.profileUrl!,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: AppColors.textSecondary,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
                           const SizedBox(height: 2),
                           Text(
-                            'Last synced: ${_account.lastSyncedText ?? "Recently"}',
-                            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                            'Last synced: ${_account.lastSyncedText ?? "Not synced yet"}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textSecondary,
+                            ),
                           ),
                         ],
                       ),
@@ -185,9 +259,15 @@ class _C10SocialAccountDetailScreenState extends State<C10SocialAccountDetailScr
                           ? const SizedBox(
                               width: 18,
                               height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: AppColors.primary,
+                              ),
                             )
-                          : const Icon(Icons.sync_rounded, color: AppColors.textPrimary),
+                          : const Icon(
+                              Icons.sync_rounded,
+                              color: AppColors.textPrimary,
+                            ),
                       onPressed: _isSyncing ? null : _syncMetrics,
                     ),
                   ],
@@ -197,17 +277,27 @@ class _C10SocialAccountDetailScreenState extends State<C10SocialAccountDetailScr
                   children: [
                     Expanded(
                       child: _MetricTile(
-                        title: 'Followers',
-                        value: _account.followersCount ?? '—',
-                        subtitle: _account.followersCount != null ? 'Live audience' : 'Awaiting sync',
+                        title: _account.platform.toLowerCase() == 'youtube'
+                            ? 'Subscribers'
+                            : 'Followers',
+                        value: _account.followersCount ?? 'Unavailable',
+                        subtitle: _account.followersCount != null
+                            ? 'Server-verified'
+                            : 'Not available',
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: _MetricTile(
-                        title: 'Total Posts',
-                        value: _account.postsCount != null ? '${_account.postsCount}' : '—',
-                        subtitle: 'Public media',
+                        title: _account.platform.toLowerCase() == 'youtube'
+                            ? 'Total Videos'
+                            : 'Total Posts',
+                        value: _account.postsCount != null
+                            ? '${_account.postsCount}'
+                            : 'Unavailable',
+                        subtitle: _account.postsCount != null
+                            ? 'Public media'
+                            : 'Not available',
                       ),
                     ),
                   ],
@@ -218,7 +308,7 @@ class _C10SocialAccountDetailScreenState extends State<C10SocialAccountDetailScr
           const SizedBox(height: 20),
           // Audience Insights
           const Text(
-            'Audience & Engagement',
+            'Audience & Channel Stats',
             style: TextStyle(
               fontFamily: 'Archivo',
               fontSize: 18,
@@ -237,47 +327,59 @@ class _C10SocialAccountDetailScreenState extends State<C10SocialAccountDetailScr
             child: Column(
               children: [
                 _InsightRow(
-                  title: 'Avg. Reel Views',
-                  value: _account.followersCount != null ? '18,450' : 'Pending connection',
+                  title: 'Total Channel Views',
+                  value: _account.viewCount ?? 'Unavailable',
                 ),
                 const Divider(height: 24, color: AppColors.borderLight),
                 _InsightRow(
-                  title: 'Engagement Rate',
-                  value: _account.followersCount != null ? '4.8%' : 'Pending connection',
+                  title: 'Verification Status',
+                  value: _account.verificationMethod == 'OAUTH'
+                      ? '${_account.status.label} (Google OAuth)'
+                      : _account.status.label,
                 ),
                 const Divider(height: 24, color: AppColors.borderLight),
-                _InsightRow(
-                  title: 'Top Location Hub',
-                  value: _account.followersCount != null ? 'Delhi NCR (44%)' : 'Pending connection',
-                ),
-                const Divider(height: 24, color: AppColors.borderLight),
-                _InsightRow(
-                  title: 'Primary Gender',
-                  value: _account.followersCount != null ? 'Women (68%)' : 'Pending connection',
+                const _InsightRow(
+                  title: 'Audience Demographics',
+                  value: 'Unavailable under read-only scope',
                 ),
               ],
             ),
           ),
           const SizedBox(height: 24),
-          // Verification CTA
-          SizedBox(
-            width: double.infinity,
-            height: 52,
-            child: ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                elevation: 0,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-              ),
-              onPressed: () => Navigator.pushNamed(context, '/profile/verification-centre'),
-              icon: const Icon(Icons.verified_rounded, size: 20, color: AppColors.textPrimary),
-              label: const Text(
-                'Verify this account',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+          if (_account.status != SocialPlatformStatus.verified) ...[
+            // Verification CTA
+            SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                onPressed: () => Navigator.pushNamed(
+                  context,
+                  '/profile/verification-centre',
+                ),
+                icon: const Icon(
+                  Icons.verified_rounded,
+                  size: 20,
+                  color: AppColors.textPrimary,
+                ),
+                label: const Text(
+                  'Verify this account',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 12),
+            const SizedBox(height: 12),
+          ],
           SizedBox(
             width: double.infinity,
             height: 48,
@@ -322,7 +424,13 @@ class _MetricTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 12,
+              color: AppColors.textSecondary,
+            ),
+          ),
           const SizedBox(height: 4),
           Text(
             value,
@@ -334,7 +442,10 @@ class _MetricTile extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 2),
-          Text(subtitle, style: const TextStyle(fontSize: 11, color: Color(0xFF2E7D32))),
+          Text(
+            subtitle,
+            style: const TextStyle(fontSize: 11, color: Color(0xFF2E7D32)),
+          ),
         ],
       ),
     );
@@ -350,16 +461,28 @@ class _InsightRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: const TextStyle(fontSize: 14, color: AppColors.textSecondary)),
-        Text(
-          value,
-          style: const TextStyle(
-            fontFamily: 'Archivo',
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
-            color: AppColors.textPrimary,
+        Flexible(
+          child: Text(
+            title,
+            style: const TextStyle(
+              fontSize: 14,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            style: const TextStyle(
+              fontFamily: 'Archivo',
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
+            ),
           ),
         ),
       ],

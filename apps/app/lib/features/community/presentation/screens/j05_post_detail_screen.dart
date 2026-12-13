@@ -5,6 +5,7 @@ import '../../../../core/theme/app_typography.dart';
 import '../../domain/entities/community_entities.dart';
 import '../controllers/community_controllers.dart';
 import '../dialogs/dlg_69_delete_post_dialog.dart';
+import '../dialogs/dlg_70_content_hidden_dialog.dart';
 import '../dialogs/dlg_95_safety_report_dialog.dart';
 import '../dialogs/dlg_a7_moderator_action_dialog.dart';
 import 'j07_event_detail_screen.dart';
@@ -94,6 +95,19 @@ class _J05PostDetailScreenState extends ConsumerState<J05PostDetailScreen> {
               onTap: () {
                 Navigator.pop(ctx);
                 Dlg95SafetyReportDialog.show(context, postId: post.id);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.info_outline_rounded, color: AppColors.warning),
+              title: const Text('Post Status & Hidden Notice (DLG-70)', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+              subtitle: const Text('Review policy compliance and appeal status', style: TextStyle(fontSize: 11, color: AppColors.textMuted)),
+              onTap: () {
+                Navigator.pop(ctx);
+                Dlg70ContentHiddenDialog.show(
+                  context,
+                  postTitle: post.title,
+                  onAppeal: () => Dlg95SafetyReportDialog.show(context, postId: post.id),
+                );
               },
             ),
             ListTile(
@@ -273,6 +287,38 @@ class _J05PostDetailScreenState extends ConsumerState<J05PostDetailScreen> {
                 ],
               ),
               const SizedBox(height: 14),
+
+              if (post.status == 'HIDDEN') ...[
+                Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF9E6),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFFFE082)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.visibility_off_rounded, color: Color(0xFF7A5900), size: 16),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text(
+                          'This post is currently hidden by moderator review under SOW §23.',
+                          style: TextStyle(fontSize: 10.5, color: Color(0xFF7A5900), fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => Dlg70ContentHiddenDialog.show(
+                          context,
+                          postTitle: post.title,
+                          onAppeal: () => Dlg95SafetyReportDialog.show(context, postId: post.id),
+                        ),
+                        child: const Text('Details', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900)),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
 
               // Title
               Text(

@@ -5,6 +5,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/otp_input_field.dart';
+import '../../application/auth_bootstrap_service.dart';
 import '../../data/repositories/auth_repository_impl.dart';
 import '../../domain/entities/user_role.dart';
 import '../../domain/repositories/auth_repository.dart';
@@ -172,9 +173,14 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
             AppButton(
               width: double.infinity,
               text: 'Go to Dashboard',
-              onPressed: () {
+              onPressed: () async {
                 Navigator.of(context).pop();
-                Navigator.of(context).pushNamedAndRemoveUntil('/home', (route) => false);
+                if (!mounted) return;
+                await AuthSessionCoordinator.navigateAfterAuth(
+                  this.context,
+                  authRepository: _authRepository,
+                  preferredRole: widget.selectedRole,
+                );
               },
             ),
           ],

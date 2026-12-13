@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/animations/app_animations.dart';
+import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/config/feature_flags.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../auth/domain/entities/user_role.dart';
@@ -8,6 +9,7 @@ import '../../domain/repositories/profile_repository.dart';
 import '../../data/repositories/profile_repository_impl.dart';
 import '../bottom_sheets/complete_profile_nudge_sheet.dart';
 import '../bottom_sheets/verification_required_gate_sheet.dart';
+import '../widgets/profile_sync_banner.dart';
 
 class C01ProfileCompletionScreen extends StatefulWidget {
   final ProfileRepository? repository;
@@ -29,12 +31,38 @@ class _C01ProfileCompletionScreenState extends State<C01ProfileCompletionScreen>
   ProfileOverviewData? _overview;
   bool _isLoading = true;
   bool _hasInitialized = false;
+  String? _loadError;
+  late final VoidCallback _revisionListener;
 
   @override
   void initState() {
     super.initState();
-    _repo = widget.repository ?? ProfileRepositoryImpl();
+    _repo = widget.repository ?? ProfileRepositoryImpl.instance;
     _currentRole = widget.initialRole;
+    _revisionListener = () {
+      if (mounted && _hasInitialized && !_isLoading) {
+        _refreshOverviewQuietly();
+      }
+    };
+    ProfileRepositoryImpl.stateRevision.addListener(_revisionListener);
+  }
+
+  @override
+  void dispose() {
+    ProfileRepositoryImpl.stateRevision.removeListener(_revisionListener);
+    super.dispose();
+  }
+
+  Future<void> _refreshOverviewQuietly() async {
+    try {
+      final data = await _repo.getProfileOverview(role: _currentRole);
+      if (mounted) {
+        setState(() {
+          _overview = data;
+          _loadError = data.errorMessage;
+        });
+      }
+    } catch (_) {}
   }
 
   @override
@@ -57,11 +85,17 @@ class _C01ProfileCompletionScreenState extends State<C01ProfileCompletionScreen>
     return null;
   }
 
-  Future<void> _loadOverview({UserRole? routeRole}) async {
+  Future<void> _loadOverview({UserRole? routeRole, bool forceReload = false}) async {
     if (!_isLoading && mounted) {
-      setState(() => _isLoading = true);
+      setState(() {
+        _isLoading = true;
+        _loadError = null;
+      });
     }
     try {
+      if (forceReload) {
+        await _repo.reloadFromBackend();
+      }
       final resolved = routeRole ??
           (widget.initialRole != UserRole.creator
               ? widget.initialRole
@@ -71,12 +105,20 @@ class _C01ProfileCompletionScreenState extends State<C01ProfileCompletionScreen>
       if (mounted) {
         setState(() {
           _overview = data;
+          _loadError = data.fetchFailed ? (data.errorMessage ?? _repo.lastFetchError) : null;
           _isLoading = false;
         });
       }
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
-        setState(() => _isLoading = false);
+        setState(() {
+          _loadError = AppErrorHandler.friendlyMessage(
+            e,
+            context: ErrorUiContext.profileLoad,
+            operation: 'profile.c01Load',
+          );
+          _isLoading = false;
+        });
       }
     }
   }
@@ -157,7 +199,17 @@ class _C01ProfileCompletionScreenState extends State<C01ProfileCompletionScreen>
         await Navigator.pushNamed(context, '/profile/basic-info');
         break;
       case 'categorySkills':
+      case 'categories':
         await Navigator.pushNamed(context, '/profile/category-skills');
+        break;
+      case 'creatorDetails':
+        await Navigator.pushNamed(context, '/profile/creator-details');
+        break;
+      case 'professionalDetails':
+        await Navigator.pushNamed(context, '/profile/professional-details');
+        break;
+      case 'podcastDetails':
+        await Navigator.pushNamed(context, '/profile/podcast-details');
         break;
       case 'roleDetails':
         if (_currentRole == UserRole.creator) {
@@ -166,6 +218,8 @@ class _C01ProfileCompletionScreenState extends State<C01ProfileCompletionScreen>
           await Navigator.pushNamed(context, '/profile/professional-details');
         } else if (_currentRole == UserRole.podcaster) {
           await Navigator.pushNamed(context, '/profile/podcast-details');
+        } else if (_currentRole == UserRole.brand) {
+          await Navigator.pushNamed(context, '/profile/company-details');
         }
         break;
       case 'companyDetails':
@@ -244,11 +298,20 @@ class _C01ProfileCompletionScreenState extends State<C01ProfileCompletionScreen>
       body: _isLoading
           ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
           : RefreshIndicator(
-              onRefresh: _loadOverview,
+              onRefresh: () => _loadOverview(forceReload: true),
               color: AppColors.primary,
               child: ListView(
                 padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                 children: [
+                  ProfileSyncStatusBanner(
+                    fetchFailed: _loadError != null ||
+                        _repo.fetchStatus == ProfileFetchStatus.error,
+                    hasUnsyncedDraft: (_overview?.unsyncedSections ??
+                            _repo.unsyncedSections)
+                        .isNotEmpty,
+                    errorMessage: _loadError ?? _repo.lastFetchError,
+                    onRetryLoad: () => _loadOverview(forceReload: true),
+                  ),
                   _buildProgressCard(),
                   const SizedBox(height: 24),
                   _buildSectionHeader('REQUIRED FOR LEVEL 1'),
@@ -284,17 +347,23 @@ class _C01ProfileCompletionScreenState extends State<C01ProfileCompletionScreen>
           height: 48,
           child: ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: (_overview?.isLevel1 ?? false) || (_overview?.completionPercentage ?? 0) >= 80
-                  ? AppColors.primary
-                  : AppColors.textPrimary,
-              foregroundColor: (_overview?.isLevel1 ?? false) || (_overview?.completionPercentage ?? 0) >= 80
+              backgroundColor: (_overview?.fetchFailed == true || _overview?.isScoreAvailable == false)
                   ? AppColors.textPrimary
-                  : Colors.white,
+                  : ((_overview?.isLevel1 ?? false)
+                      ? AppColors.primary
+                      : AppColors.textPrimary),
+              foregroundColor: (_overview?.fetchFailed == true || _overview?.isScoreAvailable == false)
+                  ? Colors.white
+                  : ((_overview?.isLevel1 ?? false)
+                      ? AppColors.textPrimary
+                      : Colors.white),
               elevation: 0,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
             ),
             onPressed: () {
-              if ((_overview?.isLevel1 ?? false) || (_overview?.completionPercentage ?? 0) >= 80) {
+              if (_overview?.fetchFailed == true || _overview?.isScoreAvailable == false) {
+                _loadOverview(forceReload: true);
+              } else if (_overview?.isLevel1 ?? false) {
                 _showCompletionCelebrationAndLaunch();
               } else if (_overview?.nextActionKey.isNotEmpty == true) {
                 _navigateToSection(_overview!.nextActionKey);
@@ -303,11 +372,13 @@ class _C01ProfileCompletionScreenState extends State<C01ProfileCompletionScreen>
               }
             },
             child: Text(
-              (_overview?.completionPercentage ?? 0) == 100
-                  ? 'Launch Dashboard 🚀'
-                  : ((_overview?.isLevel1 ?? false) || (_overview?.completionPercentage ?? 0) >= 80)
-                      ? 'Review & Launch Dashboard ➔'
-                      : 'Continue: ${_overview?.nextActionTitle ?? 'Complete Profile'} ➔',
+              (_overview?.fetchFailed == true || _overview?.isScoreAvailable == false)
+                  ? 'Retry Loading Profile'
+                  : (_overview?.completionPercentage ?? 0) == 100
+                      ? 'Launch Dashboard 🚀'
+                      : (_overview?.isLevel1 ?? false)
+                          ? 'Review & Launch Dashboard ➔'
+                          : 'Continue: ${_overview?.nextActionTitle ?? 'Complete Profile'} ➔',
               style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
             ),
           ),
@@ -389,8 +460,11 @@ class _C01ProfileCompletionScreenState extends State<C01ProfileCompletionScreen>
   }
 
   Widget _buildProgressCard() {
+    final unavailable =
+        _overview == null || _overview!.fetchFailed || !_overview!.isScoreAvailable;
     final pct = _overview?.completionPercentage ?? 0;
     final isL1 = _overview?.isLevel1 ?? false;
+    final tips = _overview?.validationTips ?? const <String>[];
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -422,7 +496,7 @@ class _C01ProfileCompletionScreenState extends State<C01ProfileCompletionScreen>
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(
-                        '$pct% completed',
+                        unavailable ? 'Completion unavailable' : '$pct% completed',
                         style: const TextStyle(
                           fontFamily: 'Archivo',
                           fontSize: 22,
@@ -430,46 +504,87 @@ class _C01ProfileCompletionScreenState extends State<C01ProfileCompletionScreen>
                           color: AppColors.textPrimary,
                         ),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: isL1 ? const Color(0xFFE8F5E9) : const Color(0xFFFFF3CD),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          isL1 ? 'Level 1 Active' : 'Level 0',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: isL1 ? const Color(0xFF2E7D32) : const Color(0xFF8A6D00),
+                      if (!unavailable)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: isL1 ? const Color(0xFFE8F5E9) : const Color(0xFFFFF3CD),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            isL1 ? 'Level 1 Active' : 'Level 0',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: isL1 ? const Color(0xFF2E7D32) : const Color(0xFF8A6D00),
+                            ),
                           ),
                         ),
-                      ),
                     ],
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    isL1 ? 'Unlocked for collaborations' : 'Complete required fields to unlock search',
+                    unavailable
+                        ? 'Unable to verify server profile completion right now. Tap Retry to sync.'
+                        : (isL1
+                            ? 'Unlocked for collaborations'
+                            : 'Complete required fields to unlock search'),
                     style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
                   ),
+                  if (!unavailable &&
+                      _overview!.scoreSource ==
+                          CompletionScoreSource.clientDerivedFromServer) ...[
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Derived from saved server fields (no dedicated role completion endpoint on backend yet)',
+                      style: TextStyle(fontSize: 11, color: AppColors.textTertiary),
+                    ),
+                  ],
                 ],
               ),
             ),
           ],
         ),
-          const SizedBox(height: 16),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: LinearProgressIndicator(
-              value: (pct / 100).clamp(0.0, 1.0),
-              minHeight: 10,
-              backgroundColor: AppColors.surfaceWarm,
-              valueColor: AlwaysStoppedAnimation<Color>(
-                pct == 100 ? const Color(0xFF2E7D32) : AppColors.primary,
+          if (!unavailable) ...[
+            const SizedBox(height: 16),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                value: (pct / 100).clamp(0.0, 1.0),
+                minHeight: 10,
+                backgroundColor: AppColors.surfaceWarm,
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  pct == 100 ? const Color(0xFF2E7D32) : AppColors.primary,
+                ),
               ),
             ),
-          ),
-          if (_overview?.nextActionKey.isNotEmpty == true && pct < 100) ...[
+          ],
+          if (!unavailable && tips.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            ...tips.take(3).map(
+                  (tip) => Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(Icons.tips_and_updates_outlined,
+                            size: 14, color: AppColors.textSecondary),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            tip,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+          ],
+          if (!unavailable && _overview?.nextActionKey.isNotEmpty == true && pct < 100) ...[
             const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,

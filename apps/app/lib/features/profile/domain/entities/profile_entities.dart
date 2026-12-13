@@ -1,19 +1,28 @@
 enum SocialPlatformStatus {
   notConnected,
+  authorizing,
   connected,
   expired,
-  verified;
+  verified,
+  permissionDenied,
+  temporarilyUnavailable;
 
   String get label {
     switch (this) {
       case SocialPlatformStatus.notConnected:
         return 'Not connected';
+      case SocialPlatformStatus.authorizing:
+        return 'Authorization in progress';
       case SocialPlatformStatus.connected:
         return 'Connected · not verified';
       case SocialPlatformStatus.expired:
-        return 'Connection expired';
+        return 'Reconnect required';
       case SocialPlatformStatus.verified:
         return 'Verified';
+      case SocialPlatformStatus.permissionDenied:
+        return 'Permission denied';
+      case SocialPlatformStatus.temporarilyUnavailable:
+        return 'Temporarily unavailable';
     }
   }
 
@@ -21,22 +30,22 @@ enum SocialPlatformStatus {
     switch (this) {
       case SocialPlatformStatus.notConnected:
         return 'Connect';
+      case SocialPlatformStatus.authorizing:
+        return 'Authorizing...';
       case SocialPlatformStatus.connected:
-        return 'Verify';
+        return 'View';
       case SocialPlatformStatus.expired:
         return 'Reconnect';
       case SocialPlatformStatus.verified:
         return 'View';
+      case SocialPlatformStatus.permissionDenied:
+      case SocialPlatformStatus.temporarilyUnavailable:
+        return 'Retry';
     }
   }
 }
 
-enum VerificationState {
-  notStarted,
-  underReview,
-  approved,
-  changesNeeded;
-}
+enum VerificationState { notStarted, underReview, approved, changesNeeded }
 
 enum AvailabilityStatus {
   availableNow('Available now'),
@@ -105,32 +114,34 @@ class BasicInfoData {
   }
 
   Map<String, dynamic> toJson() => {
-        'photoUrl': photoUrl,
-        'displayName': displayName,
-        'bio': bio,
-        'city': city,
-        'hubName': hubName,
-        'languages': languages,
-        'cityLastChangedAt': cityLastChangedAt?.toIso8601String(),
-      };
+    'photoUrl': photoUrl,
+    'displayName': displayName,
+    'bio': bio,
+    'city': city,
+    'hubName': hubName,
+    'languages': languages,
+    'cityLastChangedAt': cityLastChangedAt?.toIso8601String(),
+  };
 
   factory BasicInfoData.fromJson(Map<String, dynamic> json) => BasicInfoData(
-        photoUrl: json['photoUrl'] as String?,
-        displayName: json['displayName'] as String? ?? '',
-        bio: json['bio'] as String? ?? '',
-        city: json['city'] as String? ?? '',
-        hubName: json['hubName'] as String? ?? '',
-        languages: (json['languages'] as List<dynamic>?)
-                ?.map((e) => e.toString())
-                .toList() ??
-            const [],
-        cityLastChangedAt: json['cityLastChangedAt'] != null
-            ? DateTime.tryParse(json['cityLastChangedAt'] as String)
-            : null,
-      );
+    photoUrl: json['photoUrl'] as String?,
+    displayName: json['displayName'] as String? ?? '',
+    bio: json['bio'] as String? ?? '',
+    city: json['city'] as String? ?? '',
+    hubName: json['hubName'] as String? ?? '',
+    languages:
+        (json['languages'] as List<dynamic>?)
+            ?.map((e) => e.toString())
+            .toList() ??
+        const [],
+    cityLastChangedAt: json['cityLastChangedAt'] != null
+        ? DateTime.tryParse(json['cityLastChangedAt'] as String)
+        : null,
+  );
 }
 
 class CreatorDetailsData {
+  final String tagline;
   final List<String> contentTypes;
   final int? minRate;
   final int? maxRate;
@@ -139,6 +150,7 @@ class CreatorDetailsData {
   final AvailabilityStatus availability;
 
   const CreatorDetailsData({
+    this.tagline = '',
     this.contentTypes = const [],
     this.minRate,
     this.maxRate,
@@ -148,6 +160,7 @@ class CreatorDetailsData {
   });
 
   CreatorDetailsData copyWith({
+    String? tagline,
     List<String>? contentTypes,
     int? minRate,
     int? maxRate,
@@ -156,6 +169,7 @@ class CreatorDetailsData {
     AvailabilityStatus? availability,
   }) {
     return CreatorDetailsData(
+      tagline: tagline ?? this.tagline,
       contentTypes: contentTypes ?? this.contentTypes,
       minRate: minRate ?? this.minRate,
       maxRate: maxRate ?? this.maxRate,
@@ -166,17 +180,20 @@ class CreatorDetailsData {
   }
 
   Map<String, dynamic> toJson() => {
-        'contentTypes': contentTypes,
-        'minRate': minRate,
-        'maxRate': maxRate,
-        'rateUnit': rateUnit.name,
-        'showRateOnProfile': showRateOnProfile,
-        'availability': availability.name,
-      };
+    'tagline': tagline,
+    'contentTypes': contentTypes,
+    'minRate': minRate,
+    'maxRate': maxRate,
+    'rateUnit': rateUnit.name,
+    'showRateOnProfile': showRateOnProfile,
+    'availability': availability.name,
+  };
 
   factory CreatorDetailsData.fromJson(Map<String, dynamic> json) =>
       CreatorDetailsData(
-        contentTypes: (json['contentTypes'] as List<dynamic>?)
+        tagline: json['tagline'] as String? ?? '',
+        contentTypes:
+            (json['contentTypes'] as List<dynamic>?)
                 ?.map((e) => e.toString())
                 .toList() ??
             const [],
@@ -234,21 +251,21 @@ class ProfessionalDetailsData {
   }
 
   Map<String, dynamic> toJson() => {
-        'professionalType': professionalType,
-        'experience': experience,
-        'tools': tools,
-        'minRate': minRate,
-        'maxRate': maxRate,
-        'rateUnit': rateUnit.name,
-        'hasPortfolioSample': hasPortfolioSample,
-      };
+    'professionalType': professionalType,
+    'experience': experience,
+    'tools': tools,
+    'minRate': minRate,
+    'maxRate': maxRate,
+    'rateUnit': rateUnit.name,
+    'hasPortfolioSample': hasPortfolioSample,
+  };
 
   factory ProfessionalDetailsData.fromJson(Map<String, dynamic> json) =>
       ProfessionalDetailsData(
-        professionalType:
-            json['professionalType'] as String? ?? 'Video editor',
+        professionalType: json['professionalType'] as String? ?? 'Video editor',
         experience: json['experience'] as String? ?? '3–5 years',
-        tools: (json['tools'] as List<dynamic>?)
+        tools:
+            (json['tools'] as List<dynamic>?)
                 ?.map((e) => e.toString())
                 .toList() ??
             const [],
@@ -294,20 +311,20 @@ class PodcastDetailsData {
   }
 
   Map<String, dynamic> toJson() => {
-        'showName': showName,
-        'category': category,
-        'description': description,
-        'platformLinks': platformLinks,
-        'frequency': frequency.name,
-      };
+    'showName': showName,
+    'category': category,
+    'description': description,
+    'platformLinks': platformLinks,
+    'frequency': frequency.name,
+  };
 
   factory PodcastDetailsData.fromJson(Map<String, dynamic> json) =>
       PodcastDetailsData(
         showName: json['showName'] as String? ?? '',
-        category:
-            json['category'] as String? ?? 'Business & Creator economy',
+        category: json['category'] as String? ?? 'Business & Creator economy',
         description: json['description'] as String? ?? '',
-        platformLinks: (json['platformLinks'] as List<dynamic>?)
+        platformLinks:
+            (json['platformLinks'] as List<dynamic>?)
                 ?.map((e) => e.toString())
                 .toList() ??
             const [],
@@ -358,14 +375,14 @@ class CompanyDetailsData {
   }
 
   Map<String, dynamic> toJson() => {
-        'companyName': companyName,
-        'description': description,
-        'businessCategory': businessCategory,
-        'city': city,
-        'teamSize': teamSize,
-        'websiteUrl': websiteUrl,
-        'gstNumber': gstNumber,
-      };
+    'companyName': companyName,
+    'description': description,
+    'businessCategory': businessCategory,
+    'city': city,
+    'teamSize': teamSize,
+    'websiteUrl': websiteUrl,
+    'gstNumber': gstNumber,
+  };
 
   factory CompanyDetailsData.fromJson(Map<String, dynamic> json) =>
       CompanyDetailsData(
@@ -379,66 +396,153 @@ class CompanyDetailsData {
       );
 }
 
+class YouTubeOAuthInitiation {
+  final String platform;
+  final String authorizationUrl;
+  final String state;
+  final int expiresInSeconds;
+
+  const YouTubeOAuthInitiation({
+    required this.platform,
+    required this.authorizationUrl,
+    required this.state,
+    required this.expiresInSeconds,
+  });
+}
+
 class SocialPlatformAccount {
   final String platform;
+  final String? backendId;
+  final String? platformUserId;
   final String? handle;
+  final String? displayName;
+  final String? avatarUrl;
   final SocialPlatformStatus status;
   final String? followersCount;
   final int? postsCount;
+  final String? viewCount;
   final String? lastSyncedText;
+  final String? lastSyncedAtIso;
+  final String? tokenExpiresAtIso;
+  final String? verificationMethod;
+  final String? backendVerificationStatus;
+  final String? rejectionReason;
+  final bool hasOAuthToken;
+  final bool isBackendConfirmed;
   final String? profileUrl;
 
   const SocialPlatformAccount({
     required this.platform,
+    this.backendId,
+    this.platformUserId,
     this.handle,
+    this.displayName,
+    this.avatarUrl,
     this.status = SocialPlatformStatus.notConnected,
     this.followersCount,
     this.postsCount,
+    this.viewCount,
     this.lastSyncedText,
+    this.lastSyncedAtIso,
+    this.tokenExpiresAtIso,
+    this.verificationMethod,
+    this.backendVerificationStatus,
+    this.rejectionReason,
+    this.hasOAuthToken = false,
+    this.isBackendConfirmed = false,
     this.profileUrl,
   });
 
   SocialPlatformAccount copyWith({
     String? platform,
+    String? backendId,
+    String? platformUserId,
     String? handle,
+    String? displayName,
+    String? avatarUrl,
     SocialPlatformStatus? status,
     String? followersCount,
     int? postsCount,
+    String? viewCount,
     String? lastSyncedText,
+    String? lastSyncedAtIso,
+    String? tokenExpiresAtIso,
+    String? verificationMethod,
+    String? backendVerificationStatus,
+    String? rejectionReason,
+    bool? hasOAuthToken,
+    bool? isBackendConfirmed,
     String? profileUrl,
   }) {
     return SocialPlatformAccount(
       platform: platform ?? this.platform,
+      backendId: backendId ?? this.backendId,
+      platformUserId: platformUserId ?? this.platformUserId,
       handle: handle ?? this.handle,
+      displayName: displayName ?? this.displayName,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
       status: status ?? this.status,
       followersCount: followersCount ?? this.followersCount,
       postsCount: postsCount ?? this.postsCount,
+      viewCount: viewCount ?? this.viewCount,
       lastSyncedText: lastSyncedText ?? this.lastSyncedText,
+      lastSyncedAtIso: lastSyncedAtIso ?? this.lastSyncedAtIso,
+      tokenExpiresAtIso: tokenExpiresAtIso ?? this.tokenExpiresAtIso,
+      verificationMethod: verificationMethod ?? this.verificationMethod,
+      backendVerificationStatus:
+          backendVerificationStatus ?? this.backendVerificationStatus,
+      rejectionReason: rejectionReason ?? this.rejectionReason,
+      hasOAuthToken: hasOAuthToken ?? this.hasOAuthToken,
+      isBackendConfirmed: isBackendConfirmed ?? this.isBackendConfirmed,
       profileUrl: profileUrl ?? this.profileUrl,
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'platform': platform,
-        'handle': handle,
-        'status': status.name,
-        'followersCount': followersCount,
-        'postsCount': postsCount,
-        'lastSyncedText': lastSyncedText,
-        'profileUrl': profileUrl,
-      };
+    'platform': platform,
+    'backendId': backendId,
+    'platformUserId': platformUserId,
+    'handle': handle,
+    'displayName': displayName,
+    'avatarUrl': avatarUrl,
+    'status': status.name,
+    'followersCount': followersCount,
+    'postsCount': postsCount,
+    'viewCount': viewCount,
+    'lastSyncedText': lastSyncedText,
+    'lastSyncedAtIso': lastSyncedAtIso,
+    'tokenExpiresAtIso': tokenExpiresAtIso,
+    'verificationMethod': verificationMethod,
+    'backendVerificationStatus': backendVerificationStatus,
+    'rejectionReason': rejectionReason,
+    'hasOAuthToken': hasOAuthToken,
+    'isBackendConfirmed': isBackendConfirmed,
+    'profileUrl': profileUrl,
+  };
 
   factory SocialPlatformAccount.fromJson(Map<String, dynamic> json) =>
       SocialPlatformAccount(
         platform: json['platform'] as String? ?? 'Instagram',
+        backendId: json['backendId'] as String?,
+        platformUserId: json['platformUserId'] as String?,
         handle: json['handle'] as String?,
+        displayName: json['displayName'] as String?,
+        avatarUrl: json['avatarUrl'] as String?,
         status: SocialPlatformStatus.values.firstWhere(
           (e) => e.name == json['status'],
           orElse: () => SocialPlatformStatus.notConnected,
         ),
         followersCount: json['followersCount'] as String?,
         postsCount: (json['postsCount'] as num?)?.toInt(),
+        viewCount: json['viewCount'] as String?,
         lastSyncedText: json['lastSyncedText'] as String?,
+        lastSyncedAtIso: json['lastSyncedAtIso'] as String?,
+        tokenExpiresAtIso: json['tokenExpiresAtIso'] as String?,
+        verificationMethod: json['verificationMethod'] as String?,
+        backendVerificationStatus: json['backendVerificationStatus'] as String?,
+        rejectionReason: json['rejectionReason'] as String?,
+        hasOAuthToken: json['hasOAuthToken'] as bool? ?? false,
+        isBackendConfirmed: json['isBackendConfirmed'] as bool? ?? false,
         profileUrl: json['profileUrl'] as String?,
       );
 }
@@ -487,15 +591,15 @@ class VerificationData {
   }
 
   Map<String, dynamic> toJson() => {
-        'state': state.name,
-        'submittedAccount': submittedAccount,
-        'oneTimeCode': oneTimeCode,
-        'submittedDate': submittedDate,
-        'feedbackReason': feedbackReason,
-        'adminNote': adminNote,
-        'attemptsRemaining': attemptsRemaining,
-        'brandDocumentNames': brandDocumentNames,
-      };
+    'state': state.name,
+    'submittedAccount': submittedAccount,
+    'oneTimeCode': oneTimeCode,
+    'submittedDate': submittedDate,
+    'feedbackReason': feedbackReason,
+    'adminNote': adminNote,
+    'attemptsRemaining': attemptsRemaining,
+    'brandDocumentNames': brandDocumentNames,
+  };
 
   factory VerificationData.fromJson(Map<String, dynamic> json) =>
       VerificationData(
@@ -509,7 +613,8 @@ class VerificationData {
         feedbackReason: json['feedbackReason'] as String?,
         adminNote: json['adminNote'] as String?,
         attemptsRemaining: (json['attemptsRemaining'] as num?)?.toInt() ?? 3,
-        brandDocumentNames: (json['brandDocumentNames'] as List<dynamic>?)
+        brandDocumentNames:
+            (json['brandDocumentNames'] as List<dynamic>?)
                 ?.map((e) => e.toString())
                 .toList() ??
             const [],
@@ -536,6 +641,23 @@ class ProfileSectionItem {
   });
 }
 
+enum CompletionScoreSource {
+  serverAuthoritative,
+  clientDerivedFromServer,
+  unavailable,
+}
+
+enum ProfileFetchStatus { idle, loading, loaded, error }
+
+enum ProfileLoadOutcome {
+  idle,
+  loading,
+  loaded,
+  missingProfile,
+  transientError,
+  unauthorized,
+}
+
 class ProfileOverviewData {
   final int completionPercentage;
   final bool isLevel1;
@@ -544,6 +666,15 @@ class ProfileOverviewData {
   final String nextActionKey;
   final List<ProfileSectionItem> requiredSections;
   final List<ProfileSectionItem> verificationSections;
+  final bool isScoreAvailable;
+  final CompletionScoreSource scoreSource;
+  final bool fetchFailed;
+  final String? errorMessage;
+  final List<String> validationTips;
+  final bool hasServerProfile;
+  final bool hasCachedData;
+  final ProfileLoadOutcome loadOutcome;
+  final Set<String> unsyncedSections;
 
   const ProfileOverviewData({
     required this.completionPercentage,
@@ -553,5 +684,14 @@ class ProfileOverviewData {
     required this.nextActionKey,
     required this.requiredSections,
     required this.verificationSections,
+    this.isScoreAvailable = true,
+    this.scoreSource = CompletionScoreSource.clientDerivedFromServer,
+    this.fetchFailed = false,
+    this.errorMessage,
+    this.validationTips = const [],
+    this.hasServerProfile = false,
+    this.hasCachedData = false,
+    this.loadOutcome = ProfileLoadOutcome.idle,
+    this.unsyncedSections = const {},
   });
 }

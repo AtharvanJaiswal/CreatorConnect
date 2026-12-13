@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:creatorconnect/core/config/feature_flags.dart';
 import 'package:creatorconnect/features/auth/data/datasources/auth_local_datasource.dart';
 import 'package:creatorconnect/features/discovery/data/datasources/module_d_remote_datasource.dart';
@@ -8,6 +11,7 @@ import 'package:creatorconnect/features/discovery/presentation/screens/d03_empty
 import 'package:creatorconnect/features/discovery/presentation/screens/module_d_shell_screen.dart';
 import 'package:creatorconnect/features/discovery/presentation/widgets/dashboard_category_strip.dart';
 import 'package:creatorconnect/features/discovery/presentation/widgets/offline_banner_widget.dart';
+import 'package:creatorconnect/features/profile/data/datasources/profile_remote_datasource.dart';
 import 'package:creatorconnect/features/profile/data/repositories/profile_repository_impl.dart';
 import 'package:creatorconnect/features/profile/domain/entities/profile_entities.dart';
 import 'package:flutter/material.dart';
@@ -429,10 +433,44 @@ void main() {
       expect(pickCatCalled, isTrue);
     });
 
-    testWidgets('ModuleDShellScreen falls back BRAND role to D01CreatorHomeScreen and shows Phase 1 FAB actions', (tester) async {
+    testWidgets('ModuleDShellScreen routes complete BRAND role to D02BrandHomeScreen and respects Phase 1 FAB actions', (tester) async {
       FeatureFlags.resetToPhase1Defaults();
       final authLocal = AuthLocalDataSource();
       await authLocal.saveSelectedRole('BRAND');
+
+      final profileHttp = MockClient((req) async {
+        final p = req.url.path;
+        if (p.endsWith('/users/me')) {
+          return http.Response(
+            jsonEncode({'id': 'u_brand_shell', 'roles': ['BRAND'], 'fullName': 'Acme Apparel'}),
+            200,
+          );
+        }
+        if (p.endsWith('/profiles/me')) {
+          return http.Response(
+            jsonEncode({
+              'user': {'id': 'u_brand_shell', 'fullName': 'Acme Apparel', 'roles': ['BRAND']},
+              'brand': {
+                'companyName': 'Acme Apparel',
+                'bio': 'Direct-to-consumer streetwear brand creating campaigns.',
+                'industry': 'D2C & Retail',
+                'companySize': '11-50',
+                'websiteUrl': 'https://acmeapparel.in',
+              },
+            }),
+            200,
+          );
+        }
+        if (p.endsWith('/profiles/verification/status')) {
+          return http.Response(jsonEncode({'state': 'notStarted'}), 200);
+        }
+        return http.Response(jsonEncode([]), 200);
+      });
+      final profileRepo = ProfileRepositoryImpl(
+        remoteDataSource: ProfileRemoteDataSource(httpClient: profileHttp),
+      );
+      ProfileRepositoryImpl.setMockInstanceForTesting(profileRepo);
+      await profileRepo.reloadFromBackend();
 
       final mockDs = _MockDashboardRemoteDataSource(
         responseOverride: {
@@ -457,10 +495,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Brand dashboard is gated in Phase 1 -> cleanly renders Creator Home fallback
-      expect(find.byType(D02BrandHomeScreen), findsNothing);
-      expect(find.byType(D01CreatorHomeScreen), findsOneWidget);
-      expect(find.text('COLLAB CALLS'), findsOneWidget);
+      // Authoritative BRAND role with completed server profile routes to D02BrandHomeScreen
+      expect(find.byType(D02BrandHomeScreen), findsOneWidget);
+      expect(find.byType(D01CreatorHomeScreen), findsNothing);
 
       // Tap central '+' FAB -> shows Phase 1 creator-friendly actions only
       await tester.tap(find.byIcon(Icons.add_rounded));

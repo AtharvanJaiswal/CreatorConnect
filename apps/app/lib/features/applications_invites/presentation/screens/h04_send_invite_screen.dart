@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../data/repositories/applications_invites_repository.dart';
@@ -132,7 +133,15 @@ class _H04SendInviteScreenState extends ConsumerState<H04SendInviteScreen> {
       if (mounted) {
         setState(() => _isSubmitting = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error sending invite: $e')),
+          SnackBar(
+            content: Text(
+              AppErrorHandler.friendlyMessage(
+                e,
+                context: ErrorUiContext.general,
+                operation: 'invite.send',
+              ),
+            ),
+          ),
         );
       }
     }

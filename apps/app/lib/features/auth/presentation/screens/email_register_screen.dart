@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_text_field.dart';
+import '../../application/auth_bootstrap_service.dart';
 import '../../data/repositories/auth_repository_impl.dart';
 import '../../domain/entities/user_role.dart';
 import '../../domain/repositories/auth_repository.dart';
@@ -120,9 +122,11 @@ class _EmailRegisterScreenState extends State<EmailRegisterScreen> {
       setState(() => _isLoading = false);
 
       if (response.session != null) {
-        Navigator.of(context).pushNamedAndRemoveUntil(
-          '/home',
-          (route) => false,
+        await AuthSessionCoordinator.navigateAfterAuth(
+          context,
+          authRepository: _authRepository,
+          preferredRole: widget.selectedRole,
+          customToken: response.session?.accessToken,
         );
       } else {
         Navigator.of(context).pushReplacement(
@@ -160,7 +164,11 @@ class _EmailRegisterScreenState extends State<EmailRegisterScreen> {
 
       setState(() {
         _isLoading = false;
-        _errorMessage = e.toString();
+        _errorMessage = AppErrorHandler.friendlyMessage(
+          e,
+          context: ErrorUiContext.signUp,
+          operation: 'auth.emailRegister',
+        );
       });
     }
   }

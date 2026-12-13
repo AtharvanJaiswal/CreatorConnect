@@ -93,57 +93,10 @@ class AppErrorDialog extends StatelessWidget {
                 color: AppColors.textSecondary,
               ),
             ),
-            const SizedBox(height: 14),
-
-            // Technical Details Badge (RFC 7807 metadata)
-            if (exception.statusCode != null || exception.code != null || exception.requestId != null)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8F9FA),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFE9ECEF)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (exception.statusCode != null)
-                      Text(
-                        'HTTP Status: ${exception.statusCode}',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textMuted,
-                          fontFamily: 'monospace',
-                        ),
-                      ),
-                    if (exception.code != null && exception.code!.isNotEmpty)
-                      Text(
-                        'Error Code: ${exception.code}',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textMuted,
-                          fontFamily: 'monospace',
-                        ),
-                      ),
-                    if (exception.requestId != null && exception.requestId!.isNotEmpty)
-                      Text(
-                        'Request ID: ${exception.requestId}',
-                        style: const TextStyle(
-                          fontSize: 10.5,
-                          color: AppColors.textMuted,
-                          fontFamily: 'monospace',
-                        ),
-                      ),
-                  ],
-                ),
-              ),
 
             const SizedBox(height: 20),
 
-            // Action Buttons: Retry and Close
+            // Action Buttons: Retry and OK/Dismiss
             Row(
               children: [
                 Expanded(
@@ -157,9 +110,9 @@ class AppErrorDialog extends StatelessWidget {
                       side: const BorderSide(color: AppColors.border),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
                     ),
-                    child: const Text(
-                      'Dismiss',
-                      style: TextStyle(
+                    child: Text(
+                      onRetry != null ? 'OK' : 'Dismiss',
+                      style: const TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
                         color: AppColors.textPrimary,

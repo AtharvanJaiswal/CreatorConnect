@@ -51,6 +51,55 @@ void main() {
     );
   }
 
+  ProfileRepositoryImpl buildSuccessRemoteRepo({
+    List<String> roles = const ['CREATOR', 'BRAND'],
+  }) {
+    Map<String, dynamic>? savedBrand;
+    Map<String, dynamic>? savedPro;
+    Map<String, dynamic>? savedPod;
+
+    final okHttp = MockClient((request) async {
+      final path = request.url.path;
+      if (path.endsWith('/users/me')) {
+        return http.Response(
+          jsonEncode({
+            'id': 'u_reg_1',
+            'roles': roles,
+            'fullName': 'Seed User',
+          }),
+          200,
+        );
+      }
+      if (path.endsWith('/profiles/brand') && request.method == 'PUT') {
+        savedBrand = jsonDecode(request.body) as Map<String, dynamic>;
+        return http.Response(jsonEncode(savedBrand), 200);
+      }
+      if (path.endsWith('/profiles/professional') && request.method == 'PUT') {
+        savedPro = jsonDecode(request.body) as Map<String, dynamic>;
+        return http.Response(jsonEncode(savedPro), 200);
+      }
+      if (path.endsWith('/profiles/podcaster') && request.method == 'PUT') {
+        savedPod = jsonDecode(request.body) as Map<String, dynamic>;
+        return http.Response(jsonEncode(savedPod), 200);
+      }
+      if (path.endsWith('/profiles/me')) {
+        return http.Response(
+          jsonEncode({
+            'user': {'id': 'u_reg_1', 'fullName': 'Seed User', 'roles': roles},
+            if (savedBrand != null) 'brand': savedBrand,
+            if (savedPro != null) 'professional': savedPro,
+            if (savedPod != null) 'podcaster': savedPod,
+          }),
+          200,
+        );
+      }
+      return http.Response(jsonEncode({'ok': true}), 200);
+    });
+    return ProfileRepositoryImpl(
+      remoteDataSource: ProfileRemoteDataSource(httpClient: okHttp),
+    );
+  }
+
   group('Module C Regression Fixes', () {
     test('Remote taxonomy falls back to canonical categories & skills on HTTP 500', () async {
       final repo = buildFailingRemoteRepo();
@@ -64,48 +113,66 @@ void main() {
       expect(skills.any((s) => s.name == 'Video Editing'), isTrue);
     });
 
-    test('Local-first writes succeed and persist even when remote API returns 500', () async {
+    test('Failed remote writes preserve local unsynced drafts on disk and rethrow errors cleanly', () async {
       final failingRepo = buildFailingRemoteRepo();
       ProfileRepositoryImpl.setMockInstanceForTesting(failingRepo);
 
-      await failingRepo.updateBasicInfo(const BasicInfoData(
-        displayName: 'Anjana Creates',
-        bio: 'Short-form filmmaker',
-        city: 'Mumbai',
-        hubName: 'Andheri West',
-        languages: ['English', 'Hindi'],
-      ));
-
-      await failingRepo.updateUserSkills(
-        const [
-          UserSkillSelection(
-            skillId: '018f0002-0000-7000-8000-000000000001',
-            name: 'Video Editing',
-            proficiency: SkillProficiencyLevel.expert,
-          ),
-        ],
-        const ['018f0001-0000-7000-8000-000000000001'],
+      await expectLater(
+        failingRepo.updateBasicInfo(const BasicInfoData(
+          displayName: 'Anjana Creates',
+          bio: 'Short-form filmmaker',
+          city: 'Mumbai',
+          hubName: 'Andheri West',
+          languages: ['English', 'Hindi'],
+        )),
+        throwsA(isA<ProfileRemoteException>()),
       );
 
-      await failingRepo.updateCreatorDetails(const CreatorDetailsData(
-        contentTypes: ['Reels / Shorts'],
-        minRate: 12000,
-        rateUnit: RateUnit.perPost,
-        availability: AvailabilityStatus.availableNow,
-      ));
+      await expectLater(
+        failingRepo.updateUserSkills(
+          const [
+            UserSkillSelection(
+              skillId: '018f0002-0000-7000-8000-000000000001',
+              name: 'Video Editing',
+              proficiency: SkillProficiencyLevel.expert,
+            ),
+          ],
+          const ['018f0001-0000-7000-8000-000000000001'],
+        ),
+        throwsA(isA<ProfileRemoteException>()),
+      );
 
-      await failingRepo.connectSocialAccount('YouTube', '@anjanacuts');
-      await failingRepo.submitCreatorVerification('YouTube', 'anjanacuts', 'CC-42424');
-      await failingRepo.addSecondaryRole(UserRole.professional);
+      await expectLater(
+        failingRepo.updateCreatorDetails(const CreatorDetailsData(
+          contentTypes: ['Reels / Shorts'],
+          minRate: 12000,
+          rateUnit: RateUnit.perPost,
+          availability: AvailabilityStatus.availableNow,
+        )),
+        throwsA(isA<ProfileRemoteException>()),
+      );
+
+      await expectLater(
+        failingRepo.connectSocialAccount('YouTube', '@anjanacuts'),
+        throwsA(isA<ProfileRemoteException>()),
+      );
+
+      await expectLater(
+        failingRepo.submitCreatorVerification('YouTube', 'anjanacuts', 'CC-42424'),
+        throwsA(isA<ProfileRemoteException>()),
+      );
+
+      await expectLater(
+        failingRepo.addSecondaryRole(UserRole.professional),
+        throwsA(isA<ProfileRemoteException>()),
+      );
 
       final resolvedRole = await failingRepo.resolveActiveRole();
-      expect(resolvedRole, UserRole.professional);
+      expect(resolvedRole, UserRole.creator);
+      expect(failingRepo.unsyncedSections, contains('basic'));
+      expect(failingRepo.unsyncedSections, contains('creator'));
 
-      final ver = await failingRepo.getVerificationData();
-      expect(ver.state, VerificationState.underReview);
-      expect(ver.submittedAccount, 'YouTube @anjanacuts');
-
-      // Re-instantiate repository with failing HTTP client to verify disk persistence
+      // Re-instantiate repository with failing HTTP client to verify disk draft survival
       final reloadedRepo = buildFailingRemoteRepo();
       final loadedBasic = await reloadedRepo.getBasicInfo();
       final loadedSocials = await reloadedRepo.getSocialAccounts();
@@ -118,9 +185,10 @@ void main() {
     });
 
     testWidgets('Brand UserProfileScreen renders Company Details without ParentData crash', (tester) async {
-      await AuthLocalDataSource().saveSelectedRole('BRAND');
-      final repo = buildFailingRemoteRepo();
+      final repo = buildSuccessRemoteRepo(roles: const ['BRAND']);
       ProfileRepositoryImpl.setMockInstanceForTesting(repo);
+      await AuthLocalDataSource().saveCurrentUserId('u_reg_1');
+      await AuthLocalDataSource().saveSelectedRole('BRAND', userId: 'u_reg_1');
       await repo.updateCompanyDetails(const CompanyDetailsData(
         companyName: 'Acme Apparel',
         description: 'Direct-to-consumer streetwear brand',
@@ -169,11 +237,13 @@ void main() {
       expect(find.text('Fashion & Lifestyle'), findsOneWidget);
       expect(find.text('0 of 10'), findsOneWidget);
       expect(find.widgetWithText(TextField, 'Search skills'), findsOneWidget);
+      await tester.tap(find.text('Fashion & Lifestyle'));
+      await tester.pumpAndSettle();
       expect(find.text('Subcategories'), findsOneWidget);
     });
 
     testWidgets('C05, C06, C07 safely ignore out-of-list dropdown values and show C05 portfolio card', (tester) async {
-      final repo = buildFailingRemoteRepo();
+      final repo = buildSuccessRemoteRepo();
       await repo.updateProfessionalDetails(const ProfessionalDetailsData(
         professionalType: 'Custom Unlisted Role',
         experience: 'Custom Tier',

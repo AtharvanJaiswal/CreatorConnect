@@ -106,11 +106,17 @@ class D02BrandHomeScreen extends ConsumerWidget {
                                 ),
                                 const SizedBox(width: 6),
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
                                   decoration: BoxDecoration(
                                     color: const Color(0xFFEBF3FE),
                                     borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(color: const Color(0xFFA6CCF7), width: 1),
+                                    border: Border.all(
+                                      color: const Color(0xFFA6CCF7),
+                                      width: 1,
+                                    ),
                                   ),
                                   child: const Text(
                                     'Brand Scale',
@@ -181,12 +187,19 @@ class D02BrandHomeScreen extends ConsumerWidget {
                 ),
               ),
 
-              if (state.isOfflineFallback)
+              if ((state.profileFetchFailed || state.isOfflineFallback) &&
+                  !state.statusBannerDismissed)
                 SliverToBoxAdapter(
                   child: OfflineBannerWidget(
+                    message: state.profileFetchFailed
+                        ? (state.hasCachedProfile
+                              ? 'Could not refresh your profile. Showing saved info.'
+                              : "Your profile couldn't be loaded right now.")
+                        : 'Offline mode — Showing cached data.',
+                    onDismiss: notifier.dismissStatusBanner,
                     onRetry: () async {
                       await ApiClient.probeBestLocalHost();
-                      notifier.loadDashboard('BRAND');
+                      await notifier.retryProfileAndDashboard();
                     },
                   ),
                 ),
@@ -265,27 +278,47 @@ class D02BrandHomeScreen extends ConsumerWidget {
                             ),
                             const SizedBox(height: 12),
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
                               decoration: BoxDecoration(
                                 color: Colors.white.withOpacity(0.08),
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
                                 children: [
                                   Row(
                                     children: [
-                                      const Icon(Icons.account_balance_wallet_outlined, size: 16, color: AppColors.primary),
+                                      const Icon(
+                                        Icons.account_balance_wallet_outlined,
+                                        size: 16,
+                                        color: AppColors.primary,
+                                      ),
                                       const SizedBox(width: 6),
                                       Text(
                                         'Budget: ₹${state.stats['allocatedBudget'] ?? '45,000'} (₹${state.stats['escrowLockup'] ?? '15,000'} in escrow)',
-                                        style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w600),
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                        ),
                                       ),
                                     ],
                                   ),
                                   InkWell(
-                                    onTap: () => onManageApplicants('active-brief-1'),
-                                    child: const Text('Review →', style: TextStyle(color: AppColors.primary, fontSize: 11.5, fontWeight: FontWeight.w800)),
+                                    onTap: () =>
+                                        onManageApplicants('active-brief-1'),
+                                    child: const Text(
+                                      'Review →',
+                                      style: TextStyle(
+                                        color: AppColors.primary,
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
                                   ),
                                 ],
                               ),

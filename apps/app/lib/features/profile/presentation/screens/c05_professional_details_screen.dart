@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../domain/entities/profile_entities.dart';
 import '../../domain/repositories/profile_repository.dart';
 import '../../data/repositories/profile_repository_impl.dart';
 import '../bottom_sheets/multi_select_sheet.dart';
 import '../dialogs/discard_changes_dialog.dart';
+import '../widgets/profile_sync_banner.dart';
 
 class C05ProfessionalDetailsScreen extends StatefulWidget {
   final ProfileRepository? repository;
@@ -30,6 +32,8 @@ class _C05ProfessionalDetailsScreenState extends State<C05ProfessionalDetailsScr
 
   bool _isSaving = false;
   bool _isDirty = false;
+  bool _isHydrating = false;
+  String? _saveErrorText;
 
   static const List<String> _proTypes = [
     'Video editor',
@@ -76,7 +80,7 @@ class _C05ProfessionalDetailsScreenState extends State<C05ProfessionalDetailsScr
   }
 
   void _saveDraft() {
-    if (!mounted) return;
+    if (!mounted || _isHydrating) return;
     final minR = int.tryParse(_minRateCtrl.text.trim());
     final maxR = int.tryParse(_maxRateCtrl.text.trim());
     _repo.saveProfessionalDetailsDraft(ProfessionalDetailsData(
@@ -90,9 +94,13 @@ class _C05ProfessionalDetailsScreenState extends State<C05ProfessionalDetailsScr
     ));
   }
 
-  Future<void> _loadInitialData() async {
+  Future<void> _loadInitialData({bool forceReload = false}) async {
+    if (forceReload) {
+      await _repo.reloadFromBackend();
+    }
     final details = await _repo.getProfessionalDetails();
     if (!mounted) return;
+    _isHydrating = true;
     setState(() {
       _proType = details.professionalType;
       _experience = details.experience;
@@ -102,6 +110,7 @@ class _C05ProfessionalDetailsScreenState extends State<C05ProfessionalDetailsScr
       _rateUnit = details.rateUnit;
       _hasPortfolioSample = details.hasPortfolioSample;
     });
+    _isHydrating = false;
   }
 
   Future<void> _pickTools() async {
@@ -148,7 +157,10 @@ class _C05ProfessionalDetailsScreenState extends State<C05ProfessionalDetailsScr
       return;
     }
 
-    setState(() => _isSaving = true);
+    setState(() {
+      _isSaving = true;
+      _saveErrorText = null;
+    });
     try {
       final data = ProfessionalDetailsData(
         professionalType: _proType,
@@ -163,6 +175,7 @@ class _C05ProfessionalDetailsScreenState extends State<C05ProfessionalDetailsScr
       await _repo.updateProfessionalDetails(data);
 
       if (mounted) {
+        setState(() => _isDirty = false);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Professional details saved!'),
@@ -173,9 +186,15 @@ class _C05ProfessionalDetailsScreenState extends State<C05ProfessionalDetailsScr
       }
     } catch (e) {
       if (mounted) {
+        final msg = AppErrorHandler.friendlyMessage(
+          e,
+          context: ErrorUiContext.profileSave,
+          operation: 'profile.saveProfessional',
+        );
+        setState(() => _saveErrorText = msg);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Could not save professional details: $e'),
+            content: Text(msg),
             backgroundColor: const Color(0xFFD32F2F),
           ),
         );
@@ -244,6 +263,13 @@ class _C05ProfessionalDetailsScreenState extends State<C05ProfessionalDetailsScr
                   child: ListView(
                     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                     children: [
+                      ProfileSyncStatusBanner(
+                        fetchFailed: _repo.fetchStatus == ProfileFetchStatus.error,
+                        hasUnsyncedDraft: _repo.unsyncedSections.contains('professional'),
+                        errorMessage: _saveErrorText ?? _repo.lastFetchError,
+                        onRetryLoad: () => _loadInitialData(forceReload: true),
+                        onRetrySave: _isSaving ? null : _saveAndContinue,
+                      ),
                       const Text(
                         'Creative Role',
                         style: TextStyle(

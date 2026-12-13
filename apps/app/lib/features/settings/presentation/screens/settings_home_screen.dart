@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../auth/application/auth_bootstrap_service.dart';
 import '../../../discovery/presentation/controllers/module_d_controllers.dart';
+import '../../../profile/data/repositories/profile_repository_impl.dart';
 import '../dialogs/logout_confirmation_dialog.dart';
 import '../widgets/settings_components.dart';
 
@@ -22,9 +24,15 @@ class SettingsHomeScreen extends ConsumerWidget {
     }
     final displayName = dashState.greeting.isNotEmpty && dashState.greeting.contains(',')
         ? dashState.greeting.split(',').last.replaceAll('👋', '').trim()
-        : (user?.userMetadata?['name'] as String? ?? 'Priya Sharma');
-    final email = user?.email ?? 'priya@creatorconnect.in';
+        : ((user?.userMetadata?['name'] as String?) ??
+            (user?.email?.split('@').first ?? 'Account'));
+    final email = user?.email ?? '';
     final roleName = dashState.role.isNotEmpty ? dashState.role : 'CREATOR';
+    final serverRoles = ProfileRepositoryImpl.instance.authoritativeRoles;
+    final secondaryRoles = serverRoles
+        .where((r) => r.apiValue != roleName.toUpperCase())
+        .toList();
+    final activeRoleCount = serverRoles.isNotEmpty ? serverRoles.length : 1;
 
     return Scaffold(
       backgroundColor: AppColors.backgroundPrimary,
@@ -119,8 +127,8 @@ class SettingsHomeScreen extends ConsumerWidget {
                           spacing: 6,
                           children: [
                             _buildRoleBadge(roleName, AppColors.primary),
-                            if (roleName.toUpperCase() != 'BRAND')
-                              _buildRoleBadge('Pro Editor', AppColors.secondary.withOpacity(0.6)),
+                            for (final extraRole in secondaryRoles)
+                              _buildRoleBadge(extraRole.title, AppColors.secondary.withValues(alpha: 0.6)),
                           ],
                         ),
                       ],
@@ -149,7 +157,7 @@ class SettingsHomeScreen extends ConsumerWidget {
                 SettingsNavTile(
                   leading: const Text('🎭', style: TextStyle(fontSize: 20)),
                   title: 'Manage Roles',
-                  trailingText: '2 Active',
+                  trailingText: '$activeRoleCount Active',
                   onTap: () => Navigator.pushNamed(context, '/settings/roles'),
                 ),
                 const Divider(height: 1, color: AppColors.backgroundSecondary),
@@ -230,12 +238,7 @@ class SettingsHomeScreen extends ConsumerWidget {
                 onPressed: () async {
                   final confirmed = await LogoutConfirmationDialog.show(context);
                   if (confirmed == true && context.mounted) {
-                    try {
-                      await Supabase.instance.client.auth.signOut();
-                    } catch (_) {}
-                    if (context.mounted) {
-                      Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
-                    }
+                    await AuthSessionCoordinator.signOutAndRedirect(context);
                   }
                 },
                 style: OutlinedButton.styleFrom(

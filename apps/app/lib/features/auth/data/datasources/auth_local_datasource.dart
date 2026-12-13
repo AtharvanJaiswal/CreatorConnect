@@ -7,6 +7,9 @@ class AuthLocalDataSource {
   static const String _savedRoleKey = 'cc_saved_user_role';
   static const String _userIdKey = 'cc_authenticated_user_id';
   static const String _userStatusKey = 'cc_authenticated_user_status';
+  static const String _backendRolesKey = 'cc_authenticated_user_roles';
+
+  static String _scopedRoleKey(String userId) => 'cc_saved_user_role_$userId';
 
   final SharedPreferences? _prefs;
 
@@ -42,21 +45,62 @@ class AuthLocalDataSource {
     } catch (_) {}
   }
 
-  /// Saves the last selected persona role
-  Future<void> saveSelectedRole(String roleApiValue) async {
+  /// Saves the last selected persona role (and scopes it to userId when known)
+  Future<void> saveSelectedRole(String roleApiValue, {String? userId}) async {
     try {
       final prefs = await _getPrefs();
-      await prefs.setString(_savedRoleKey, roleApiValue);
+      final normalized = roleApiValue.trim().toUpperCase();
+      await prefs.setString(_savedRoleKey, normalized);
+      final uid = userId ?? prefs.getString(_userIdKey);
+      if (uid != null && uid.isNotEmpty) {
+        await prefs.setString(_scopedRoleKey(uid), normalized);
+      }
     } catch (_) {}
   }
 
   /// Retrieves the last selected persona role
-  Future<String?> getSelectedRole() async {
+  Future<String?> getSelectedRole({String? userId}) async {
     try {
       final prefs = await _getPrefs();
+      final uid = userId ?? prefs.getString(_userIdKey);
+      if (uid != null && uid.isNotEmpty) {
+        final scoped = prefs.getString(_scopedRoleKey(uid));
+        if (scoped != null && scoped.isNotEmpty) return scoped;
+        // Do NOT trust global _savedRoleKey across different accounts when userId is known
+        return null;
+      }
       return prefs.getString(_savedRoleKey);
     } catch (_) {
       return null;
+    }
+  }
+
+  /// Saves authoritative backend roles for the current session
+  Future<void> saveBackendRoles(List<String> roles, {String? userId}) async {
+    try {
+      final prefs = await _getPrefs();
+      final normalized = roles.map((r) => r.trim().toUpperCase()).where((r) => r.isNotEmpty).toList();
+      await prefs.setStringList(_backendRolesKey, normalized);
+      final uid = userId ?? prefs.getString(_userIdKey);
+      if (uid != null && uid.isNotEmpty) {
+        await prefs.setStringList('cc_backend_roles_$uid', normalized);
+      }
+    } catch (_) {}
+  }
+
+  /// Retrieves cached authoritative backend roles for the current account
+  Future<List<String>> getBackendRoles({String? userId}) async {
+    try {
+      final prefs = await _getPrefs();
+      final uid = userId ?? prefs.getString(_userIdKey);
+      if (uid != null && uid.isNotEmpty) {
+        return prefs.getStringList('cc_backend_roles_$uid') ??
+            prefs.getStringList(_backendRolesKey) ??
+            const [];
+      }
+      return prefs.getStringList(_backendRolesKey) ?? const [];
+    } catch (_) {
+      return const [];
     }
   }
 
@@ -114,13 +158,15 @@ class AuthLocalDataSource {
     }
   }
 
-  /// Clears only user-specific session state (user ID, role, status) without wiping onboarding-completed flag
+  /// Clears only user-specific session pointers (user ID, active role, roles, status)
+  /// without wiping onboarding flag or per-user saved profile drafts.
   Future<void> clearUserSession() async {
     try {
       final prefs = await _getPrefs();
       await prefs.remove(_userIdKey);
       await prefs.remove(_savedRoleKey);
       await prefs.remove(_userStatusKey);
+      await prefs.remove(_backendRolesKey);
     } catch (_) {}
   }
 }

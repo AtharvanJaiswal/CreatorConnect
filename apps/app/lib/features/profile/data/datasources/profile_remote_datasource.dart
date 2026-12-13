@@ -1,18 +1,46 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/config/env_config.dart';
+import '../../../../core/errors/app_error_handler.dart';
+import '../../../../core/logging/app_logger.dart';
+import '../../../../core/network/api_client.dart';
+import '../../../auth/data/datasources/auth_local_datasource.dart';
 import '../../domain/entities/taxonomy_data.dart';
 
+class ProfileRemoteException implements Exception {
+  final int? statusCode;
+  final String? code;
+  final String message;
+  final bool isNetworkError;
+
+  const ProfileRemoteException({
+    this.statusCode,
+    this.code,
+    required this.message,
+    this.isNetworkError = false,
+  });
+
+  bool get isUnauthorized => statusCode == 401;
+  bool get isNotFound => statusCode == 404;
+
+  @override
+  String toString() => message;
+}
+
 class ProfileRemoteDataSource {
-  static const Duration _requestTimeout = Duration(seconds: 5);
+  static const Duration _requestTimeout = Duration(seconds: 6);
 
   final http.Client _httpClient;
 
   ProfileRemoteDataSource({http.Client? httpClient})
     : _httpClient = httpClient ?? http.Client();
 
-  String? get _bearerToken {
+  Future<String?> _getValidToken([String? customToken]) async {
+    if (customToken != null && customToken.isNotEmpty) return customToken;
+    final token = await ApiClient.getValidAccessToken();
+    if (token != null && token.isNotEmpty) return token;
     try {
       return Supabase.instance.client.auth.currentSession?.accessToken;
     } catch (_) {
@@ -20,8 +48,7 @@ class ProfileRemoteDataSource {
     }
   }
 
-  Map<String, String> _headers([String? customToken]) {
-    final token = customToken ?? _bearerToken;
+  Map<String, String> _buildHeaders(String? token) {
     return {
       'Content-Type': 'application/json',
       'Accept': 'application/json',
@@ -31,6 +58,139 @@ class ProfileRemoteDataSource {
 
   Uri _buildUri(String path) {
     return EnvironmentConfig.normalizeApiUri(path);
+  }
+
+  ProfileRemoteException _toException(http.Response response, String fallback) {
+    String? code;
+    String? requestId;
+    String message = fallback;
+    try {
+      if (response.body.isNotEmpty) {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map<String, dynamic>) {
+          code = decoded['code'] as String? ?? decoded['error'] as String?;
+          requestId = decoded['requestId']?.toString();
+          final candidate =
+              (decoded['detail'] as String?) ??
+              (decoded['message'] as String?) ??
+              (decoded['title'] as String?);
+          if (candidate != null &&
+              response.statusCode < 500 &&
+              AppErrorHandler.isSafeUserText(candidate)) {
+            message = candidate.trim();
+          }
+        }
+      }
+    } catch (_) {}
+    if (response.statusCode == 401) {
+      message = 'Your session has expired. Please sign in again.';
+    } else if (response.statusCode >= 500) {
+      message = fallback;
+    }
+    AppLogger.logError(
+      'profile.api',
+      'Request failed with status ${response.statusCode}',
+      statusCode: response.statusCode,
+      errorCode: code,
+      requestId: requestId,
+    );
+    return ProfileRemoteException(
+      statusCode: response.statusCode,
+      code: code,
+      message: message,
+    );
+  }
+
+  Future<http.Response> _sendRequest(
+    Future<http.Response> Function(Map<String, String> headers) requestFn, {
+    String? customToken,
+    Duration? timeout,
+  }) async {
+    final effectiveTimeout = timeout ?? _requestTimeout;
+    try {
+      var token = await _getValidToken(customToken);
+      var response = await requestFn(
+        _buildHeaders(token),
+      ).timeout(effectiveTimeout);
+
+      if (response.statusCode == 401 && customToken == null) {
+        final bodyStr = response.body;
+        if (bodyStr.contains('IDENTITY_NOT_SYNCED') &&
+            token != null &&
+            token.isNotEmpty) {
+          try {
+            final savedRole = await AuthLocalDataSource().getSelectedRole();
+            await _httpClient
+                .post(
+                  _buildUri('/auth/sync'),
+                  headers: _buildHeaders(token),
+                  body: jsonEncode({
+                    'preferredRole': (savedRole != null && savedRole.isNotEmpty)
+                        ? savedRole.toUpperCase()
+                        : 'CREATOR',
+                  }),
+                )
+                .timeout(_requestTimeout);
+            response = await requestFn(
+              _buildHeaders(token),
+            ).timeout(effectiveTimeout);
+          } catch (_) {}
+        } else {
+          try {
+            final session = Supabase.instance.client.auth.currentSession;
+            if (session != null) {
+              final refreshed = await Supabase.instance.client.auth
+                  .refreshSession();
+              final newToken = refreshed.session?.accessToken;
+              if (newToken != null &&
+                  newToken.isNotEmpty &&
+                  newToken != token) {
+                response = await requestFn(
+                  _buildHeaders(newToken),
+                ).timeout(effectiveTimeout);
+              }
+            }
+          } catch (_) {}
+        }
+
+        if (response.statusCode == 401) {
+          final bodyLower = response.body.toLowerCase();
+          final isNotSynced =
+              bodyLower.contains('identity_not_synced') ||
+              bodyLower.contains('not synchronized');
+          final isTokenInvalid =
+              !isNotSynced &&
+              (bodyLower.contains('auth_invalid_token') ||
+                  bodyLower.contains('auth_token_expired') ||
+                  bodyLower.contains('expired') ||
+                  bodyLower.contains('invalid') ||
+                  bodyLower.contains('unauthorized'));
+          if (isTokenInvalid) {
+            try {
+              await AuthLocalDataSource().clearUserSession();
+              await Supabase.instance.client.auth.signOut();
+            } catch (_) {}
+            ApiClient.onSessionExpired?.call();
+          }
+        }
+      }
+
+      return response;
+    } on TimeoutException catch (e, st) {
+      AppLogger.logError('profile.network', e, stackTrace: st);
+      throw const ProfileRemoteException(
+        message: "We couldn't connect right now. Please try again.",
+        isNetworkError: true,
+      );
+    } on ProfileRemoteException {
+      rethrow;
+    } catch (e, st) {
+      AppLogger.logError('profile.network', e, stackTrace: st);
+      throw const ProfileRemoteException(
+        message: "We couldn't connect right now. Please try again.",
+        isNetworkError: true,
+      );
+    }
   }
 
   /// Direct Supabase Auth user metadata synchronization
@@ -63,15 +223,87 @@ class ProfileRemoteDataSource {
     }
   }
 
+  /// GET /api/v1/users/me - Authoritative authenticated backend user record & roles
+  Future<Map<String, dynamic>?> getCurrentUser() async {
+    final response = await _sendRequest(
+      (headers) => _httpClient.get(_buildUri('/users/me'), headers: headers),
+    );
+    if (response.statusCode == 200) {
+      if (response.body.isEmpty) return null;
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic> &&
+          (decoded.containsKey('id') || decoded.containsKey('roles'))) {
+        return decoded;
+      }
+      return null;
+    }
+    throw _toException(
+      response,
+      "Your profile couldn't be loaded. Retry or continue later.",
+    );
+  }
+
   /// GET /api/v1/profiles/me - Aggregated user profile across all roles
   Future<Map<String, dynamic>> getMeProfiles() async {
-    final response = await _httpClient
-        .get(_buildUri('/profiles/me'), headers: _headers())
-        .timeout(_requestTimeout);
-    if (response.statusCode == 200) {
-      return jsonDecode(response.body) as Map<String, dynamic>;
+    final response = await _sendRequest(
+      (headers) => _httpClient.get(_buildUri('/profiles/me'), headers: headers),
+    );
+    if (response.statusCode == 404) {
+      return const {
+        'creator': null,
+        'professional': null,
+        'brand': null,
+        'podcaster': null,
+        'skills': <dynamic>[],
+        '_notFound': true,
+      };
     }
-    return {};
+    if (response.statusCode == 200) {
+      if (response.body.isEmpty) {
+        throw const ProfileRemoteException(
+          statusCode: 200,
+          message: 'Server returned an empty profile response.',
+        );
+      }
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) {
+        return decoded;
+      }
+      throw const ProfileRemoteException(
+        statusCode: 200,
+        message: 'Invalid profile response format from server.',
+      );
+    }
+    throw _toException(
+      response,
+      "Your profile couldn't be loaded. Retry or continue later.",
+    );
+  }
+
+  /// GET /api/v1/profiles/creator/completion - Authoritative Creator completion breakdown
+  Future<Map<String, dynamic>?> getCreatorCompletion() async {
+    final response = await _sendRequest(
+      (headers) => _httpClient.get(
+        _buildUri('/profiles/creator/completion'),
+        headers: headers,
+      ),
+    );
+    if (response.statusCode == 404) {
+      return null;
+    }
+    if (response.statusCode == 200) {
+      if (response.body.isEmpty) return null;
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic> &&
+          decoded.containsKey('completionScore')) {
+        return decoded;
+      }
+      return null;
+    }
+    throw _toException(
+      response,
+      "Your profile couldn't be loaded. Retry or continue later.",
+    );
   }
 
   /// PATCH /api/v1/users/me - Updates basic user info (name, avatarMediaId)
@@ -99,16 +331,17 @@ class ProfileRemoteDataSource {
     };
     if (payload.isEmpty) return null;
 
-    final response = await _httpClient
-        .patch(
-          _buildUri('/users/me'),
-          headers: _headers(),
-          body: jsonEncode(payload),
-        )
-        .timeout(_requestTimeout);
+    final response = await _sendRequest(
+      (headers) => _httpClient.patch(
+        _buildUri('/users/me'),
+        headers: headers,
+        body: jsonEncode(payload),
+      ),
+    );
     if (response.statusCode >= 400) {
-      throw Exception(
-        'Failed to update user info: ${response.statusCode} - ${response.body}',
+      throw _toException(
+        response,
+        "Your changes haven't been saved yet. Retry.",
       );
     }
     if (response.body.isNotEmpty) {
@@ -118,82 +351,113 @@ class ProfileRemoteDataSource {
   }
 
   /// DELETE /api/v1/users/me/avatar - Idempotently clears the profile avatar
-  Future<void> removeAvatar() async {
-    final response = await _httpClient
-        .delete(
-          _buildUri('/users/me/avatar'),
-          headers: _headers(),
-        )
-        .timeout(_requestTimeout);
+  Future<Map<String, dynamic>?> removeAvatar() async {
+    final response = await _sendRequest(
+      (headers) =>
+          _httpClient.delete(_buildUri('/users/me/avatar'), headers: headers),
+    );
     if (response.statusCode >= 400) {
-      throw Exception(
-        'Failed to remove avatar: ${response.statusCode} - ${response.body}',
+      throw _toException(
+        response,
+        "Your changes haven't been saved yet. Retry.",
       );
     }
+    if (response.body.isNotEmpty) {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    }
+    return null;
   }
 
   /// PUT /api/v1/profiles/creator - Updates creator details and social links
-  Future<void> updateCreatorProfile(Map<String, dynamic> body) async {
-    final response = await _httpClient
-        .put(
-          _buildUri('/profiles/creator'),
-          headers: _headers(),
-          body: jsonEncode(body),
-        )
-        .timeout(_requestTimeout);
+  Future<Map<String, dynamic>?> updateCreatorProfile(
+    Map<String, dynamic> body,
+  ) async {
+    final response = await _sendRequest(
+      (headers) => _httpClient.put(
+        _buildUri('/profiles/creator'),
+        headers: headers,
+        body: jsonEncode(body),
+      ),
+    );
     if (response.statusCode >= 400) {
-      throw Exception(
-        'Failed to update creator profile: ${response.statusCode} - ${response.body}',
+      throw _toException(
+        response,
+        "Your changes haven't been saved yet. Retry.",
       );
     }
+    if (response.body.isNotEmpty) {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    }
+    return null;
   }
 
   /// PUT /api/v1/profiles/professional - Updates pro details
-  Future<void> updateProfessionalProfile(Map<String, dynamic> body) async {
-    final response = await _httpClient
-        .put(
-          _buildUri('/profiles/professional'),
-          headers: _headers(),
-          body: jsonEncode(body),
-        )
-        .timeout(_requestTimeout);
+  Future<Map<String, dynamic>?> updateProfessionalProfile(
+    Map<String, dynamic> body,
+  ) async {
+    final response = await _sendRequest(
+      (headers) => _httpClient.put(
+        _buildUri('/profiles/professional'),
+        headers: headers,
+        body: jsonEncode(body),
+      ),
+    );
     if (response.statusCode >= 400) {
-      throw Exception(
-        'Failed to update professional profile: ${response.statusCode} - ${response.body}',
+      throw _toException(
+        response,
+        "Your changes haven't been saved yet. Retry.",
       );
     }
+    if (response.body.isNotEmpty) {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    }
+    return null;
   }
 
   /// PUT /api/v1/profiles/brand - Updates brand company details
-  Future<void> updateBrandProfile(Map<String, dynamic> body) async {
-    final response = await _httpClient
-        .put(
-          _buildUri('/profiles/brand'),
-          headers: _headers(),
-          body: jsonEncode(body),
-        )
-        .timeout(_requestTimeout);
+  Future<Map<String, dynamic>?> updateBrandProfile(
+    Map<String, dynamic> body,
+  ) async {
+    final response = await _sendRequest(
+      (headers) => _httpClient.put(
+        _buildUri('/profiles/brand'),
+        headers: headers,
+        body: jsonEncode(body),
+      ),
+    );
     if (response.statusCode >= 400) {
-      throw Exception(
-        'Failed to update brand profile: ${response.statusCode} - ${response.body}',
+      throw _toException(
+        response,
+        "Your changes haven't been saved yet. Retry.",
       );
     }
+    if (response.body.isNotEmpty) {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    }
+    return null;
   }
 
   /// PUT /api/v1/profiles/podcaster - Updates podcast details
-  Future<void> updatePodcasterProfile(Map<String, dynamic> body) async {
-    final response = await _httpClient
-        .put(
-          _buildUri('/profiles/podcaster'),
-          headers: _headers(),
-          body: jsonEncode(body),
-        )
-        .timeout(_requestTimeout);
+  Future<Map<String, dynamic>?> updatePodcasterProfile(
+    Map<String, dynamic> body,
+  ) async {
+    final response = await _sendRequest(
+      (headers) => _httpClient.put(
+        _buildUri('/profiles/podcaster'),
+        headers: headers,
+        body: jsonEncode(body),
+      ),
+    );
     if (response.statusCode >= 400) {
-      throw Exception(
-        'Failed to update podcaster profile: ${response.statusCode} - ${response.body}',
+      throw _toException(
+        response,
+        "Your changes haven't been saved yet. Retry.",
       );
     }
+    if (response.body.isNotEmpty) {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    }
+    return null;
   }
 
   static final List<Map<String, dynamic>> _fallbackCategoriesJson = [
@@ -298,9 +562,12 @@ class ProfileRemoteDataSource {
   /// GET /api/v1/discovery/categories - Returns live taxonomy categories from DB, falling back to canonical taxonomy offline
   Future<List<CategoryItem>> getCategories() async {
     try {
-      final response = await _httpClient
-          .get(_buildUri('/discovery/categories'), headers: _headers())
-          .timeout(_requestTimeout);
+      final response = await _sendRequest(
+        (headers) => _httpClient.get(
+          _buildUri('/discovery/categories'),
+          headers: headers,
+        ),
+      );
       if (response.statusCode == 200) {
         final list = jsonDecode(response.body) as List<dynamic>;
         final items = list
@@ -317,9 +584,10 @@ class ProfileRemoteDataSource {
   /// GET /api/v1/discovery/skills - Returns live taxonomy skills from DB, falling back to canonical taxonomy offline
   Future<List<SkillItem>> getSkills() async {
     try {
-      final response = await _httpClient
-          .get(_buildUri('/discovery/skills'), headers: _headers())
-          .timeout(_requestTimeout);
+      final response = await _sendRequest(
+        (headers) =>
+            _httpClient.get(_buildUri('/discovery/skills'), headers: headers),
+      );
       if (response.statusCode == 200) {
         final list = jsonDecode(response.body) as List<dynamic>;
         final items = list
@@ -351,25 +619,26 @@ class ProfileRemoteDataSource {
 
   /// PUT /api/v1/profiles/skills - Updates user skills with proficiency levels
   Future<void> updateUserSkills(List<UserSkillSelection> skills) async {
-    final response = await _httpClient
-        .put(
-          _buildUri('/profiles/skills'),
-          headers: _headers(),
-          body: jsonEncode({
-            'skills': skills
-                .map(
-                  (s) => {
-                    'skillId': ensureValidSkillUuid(s.skillId, s.name),
-                    'proficiency': s.proficiency.apiValue,
-                  },
-                )
-                .toList(),
-          }),
-        )
-        .timeout(_requestTimeout);
+    final response = await _sendRequest(
+      (headers) => _httpClient.put(
+        _buildUri('/profiles/skills'),
+        headers: headers,
+        body: jsonEncode({
+          'skills': skills
+              .map(
+                (s) => {
+                  'skillId': ensureValidSkillUuid(s.skillId, s.name),
+                  'proficiency': s.proficiency.apiValue,
+                },
+              )
+              .toList(),
+        }),
+      ),
+    );
     if (response.statusCode >= 400) {
-      throw Exception(
-        'Failed to update user skills: ${response.statusCode} - ${response.body}',
+      throw _toException(
+        response,
+        "Your changes haven't been saved yet. Retry.",
       );
     }
   }
@@ -380,20 +649,21 @@ class ProfileRemoteDataSource {
     String handle,
     String code,
   ) async {
-    final response = await _httpClient
-        .post(
-          _buildUri('/profiles/verification/creator'),
-          headers: _headers(),
-          body: jsonEncode({
-            'platform': platform,
-            'handle': handle,
-            'code': code,
-          }),
-        )
-        .timeout(_requestTimeout);
+    final response = await _sendRequest(
+      (headers) => _httpClient.post(
+        _buildUri('/profiles/verification/creator'),
+        headers: headers,
+        body: jsonEncode({
+          'platform': platform,
+          'handle': handle,
+          'code': code,
+        }),
+      ),
+    );
     if (response.statusCode >= 400) {
-      throw Exception(
-        'Failed to submit creator verification: ${response.statusCode} - ${response.body}',
+      throw _toException(
+        response,
+        "Your changes haven't been saved yet. Retry.",
       );
     }
   }
@@ -405,49 +675,183 @@ class ProfileRemoteDataSource {
     required String person,
     required List<String> documents,
   }) async {
-    final response = await _httpClient
-        .post(
-          _buildUri('/profiles/verification/brand'),
-          headers: _headers(),
-          body: jsonEncode({
-            'businessName': businessName,
-            'regNumber': regNumber,
-            'person': person,
-            'documents': documents,
-          }),
-        )
-        .timeout(_requestTimeout);
+    final response = await _sendRequest(
+      (headers) => _httpClient.post(
+        _buildUri('/profiles/verification/brand'),
+        headers: headers,
+        body: jsonEncode({
+          'businessName': businessName,
+          'regNumber': regNumber,
+          'person': person,
+          'documents': documents,
+        }),
+      ),
+    );
     if (response.statusCode >= 400) {
-      throw Exception(
-        'Failed to submit brand verification: ${response.statusCode} - ${response.body}',
+      throw _toException(
+        response,
+        "Your changes haven't been saved yet. Retry.",
       );
     }
   }
 
   /// GET /api/v1/profiles/verification/status - Retrieves real verification state from PostgreSQL
   Future<Map<String, dynamic>?> getVerificationStatus() async {
-    final response = await _httpClient
-        .get(_buildUri('/profiles/verification/status'), headers: _headers())
-        .timeout(_requestTimeout);
+    final response = await _sendRequest(
+      (headers) => _httpClient.get(
+        _buildUri('/profiles/verification/status'),
+        headers: headers,
+      ),
+    );
     if (response.statusCode == 200) {
+      if (response.body.isEmpty) return null;
       return jsonDecode(response.body) as Map<String, dynamic>;
     }
-    return null;
+    throw _toException(
+      response,
+      "Your profile couldn't be loaded. Retry or continue later.",
+    );
+  }
+
+  /// GET /api/v1/social-verifications - Authoritative OAuth & Bio-verified accounts
+  Future<Map<String, dynamic>> getSocialVerifications() async {
+    final response = await _sendRequest(
+      (headers) =>
+          _httpClient.get(_buildUri('/social-verifications'), headers: headers),
+    );
+    if (response.statusCode == 200) {
+      if (response.body.isEmpty) {
+        return const {
+          'accounts': <dynamic>[],
+          'verifications': <dynamic>[],
+          'isCreatorVerified': false,
+        };
+      }
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) {
+        return decoded;
+      }
+      throw const ProfileRemoteException(
+        statusCode: 200,
+        message: 'Unexpected social account response from server.',
+      );
+    }
+    throw _toException(
+      response,
+      "We couldn't load your social accounts right now. Please try again.",
+    );
+  }
+
+  /// POST /api/v1/social-verifications/oauth/initiate
+  Future<Map<String, dynamic>> initiateSocialOAuth({
+    required String platform,
+    String? redirectUri,
+  }) async {
+    final response = await _sendRequest(
+      (headers) => _httpClient.post(
+        _buildUri('/social-verifications/oauth/initiate'),
+        headers: headers,
+        body: jsonEncode({
+          'platform': platform.trim().toUpperCase(),
+          if (redirectUri != null && redirectUri.trim().isNotEmpty)
+            'redirectUri': redirectUri.trim(),
+        }),
+      ),
+      timeout: const Duration(seconds: 20),
+    );
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic> &&
+          decoded['authorizationUrl'] is String &&
+          decoded['state'] is String) {
+        return decoded;
+      }
+      throw const ProfileRemoteException(
+        statusCode: 502,
+        message: 'YouTube authorization could not be initialized.',
+      );
+    }
+    throw _toException(
+      response,
+      "We couldn't start YouTube authorization right now. Please try again.",
+    );
+  }
+
+  /// POST /api/v1/social-verifications/oauth/callback
+  Future<Map<String, dynamic>> completeSocialOAuth({
+    required String platform,
+    required String code,
+    required String state,
+    String? redirectUri,
+  }) async {
+    final response = await _sendRequest(
+      (headers) => _httpClient.post(
+        _buildUri('/social-verifications/oauth/callback'),
+        headers: headers,
+        body: jsonEncode({
+          'platform': platform.trim().toUpperCase(),
+          'code': code,
+          'state': state,
+          if (redirectUri != null && redirectUri.trim().isNotEmpty)
+            'redirectUri': redirectUri.trim(),
+        }),
+      ),
+      timeout: const Duration(seconds: 20),
+    );
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic> && decoded['account'] is Map) {
+        return decoded;
+      }
+      throw const ProfileRemoteException(
+        statusCode: 502,
+        message: 'Could not confirm YouTube channel connection.',
+      );
+    }
+    throw _toException(
+      response,
+      "We couldn't complete YouTube connection. Please try again.",
+    );
+  }
+
+  /// DELETE /api/v1/social-verifications/:id
+  Future<Map<String, dynamic>?> disconnectSocialVerificationAccount(
+    String accountId,
+  ) async {
+    final response = await _sendRequest(
+      (headers) => _httpClient.delete(
+        _buildUri('/social-verifications/$accountId'),
+        headers: headers,
+      ),
+    );
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      if (response.body.isEmpty) return null;
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    }
+    throw _toException(
+      response,
+      "Couldn't disconnect account right now. Please try again.",
+    );
   }
 
   /// POST /api/v1/auth/sync - Synchronize secondary role
-  Future<void> syncSecondaryRole(String roleApiValue) async {
-    final response = await _httpClient
-        .post(
-          _buildUri('/auth/sync'),
-          headers: _headers(),
-          body: jsonEncode({'preferredRole': roleApiValue}),
-        )
-        .timeout(_requestTimeout);
+  Future<Map<String, dynamic>?> syncSecondaryRole(String roleApiValue) async {
+    final response = await _sendRequest(
+      (headers) => _httpClient.post(
+        _buildUri('/auth/sync'),
+        headers: headers,
+        body: jsonEncode({'preferredRole': roleApiValue}),
+      ),
+    );
     if (response.statusCode >= 400) {
-      throw Exception(
-        'Failed to sync secondary role: ${response.statusCode} - ${response.body}',
+      throw _toException(
+        response,
+        "We couldn't switch your role right now. Please try again.",
       );
     }
+    if (response.body.isNotEmpty) {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    }
+    return null;
   }
 }
