@@ -116,6 +116,54 @@ export class AdminModerationService {
         where: { id: report.targetId },
         select: { id: true, title: true, status: true, brandId: true },
       });
+    } else if (report.targetType === 'COMMUNITY_POST') {
+      targetDetails = await this.prisma.communityPost.findUnique({
+        where: { id: report.targetId },
+        select: {
+          id: true,
+          communityId: true,
+          authorId: true,
+          title: true,
+          type: true,
+          status: true,
+          city: true,
+        },
+      });
+    } else if (report.targetType === 'COMMUNITY_COMMENT') {
+      targetDetails = await this.prisma.communityComment.findUnique({
+        where: { id: report.targetId },
+        select: {
+          id: true,
+          postId: true,
+          authorId: true,
+          content: true,
+          status: true,
+        },
+      });
+    } else if (report.targetType === 'COMMUNITY_EVENT') {
+      targetDetails = await this.prisma.communityEvent.findUnique({
+        where: { id: report.targetId },
+        select: {
+          id: true,
+          communityId: true,
+          organizerId: true,
+          title: true,
+          city: true,
+          status: true,
+        },
+      });
+    } else if (report.targetType === 'COMMUNITY') {
+      targetDetails = await this.prisma.community.findUnique({
+        where: { id: report.targetId },
+        select: {
+          id: true,
+          slug: true,
+          name: true,
+          city: true,
+          visibility: true,
+          status: true,
+        },
+      });
     }
 
     return {

@@ -41,6 +41,10 @@ export const ReportTargetTypeSchema = Type.Union([
   Type.Literal('USER'),
   Type.Literal('MESSAGE'),
   Type.Literal('ASSIGNMENT'),
+  Type.Literal('COMMUNITY_POST'),
+  Type.Literal('COMMUNITY_COMMENT'),
+  Type.Literal('COMMUNITY_EVENT'),
+  Type.Literal('COMMUNITY'),
 ]);
 export type ReportTargetType = Static<typeof ReportTargetTypeSchema>;
 

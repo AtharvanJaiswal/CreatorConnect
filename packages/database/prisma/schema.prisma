@@ -290,13 +290,17 @@ model User {
   messageRequestsSent       MessageRequest[]          @relation("MessageRequestsSent")
   messageRequestsReceived   MessageRequest[]          @relation("MessageRequestsReceived")
 
-  // Phase 3A: Community Hub Relations
-  communityPosts            CommunityPost[]
-  communityComments         CommunityComment[]
-  communityPostApplauds     CommunityPostApplaud[]
-  communityEventsOrganized  CommunityEvent[]
-  communityEventRsvps       CommunityEventRsvp[]
-  communityHubFollows       CommunityHubFollow[]
+  // Phase 3A & Module J: Community Hub & Managed Communities Relations
+  communityPosts              CommunityPost[]
+  communityComments           CommunityComment[]
+  communityPostApplauds       CommunityPostApplaud[]
+  communityCommentReactions   CommunityCommentReaction[]
+  communityEventsOrganized    CommunityEvent[]
+  communityEventRsvps         CommunityEventRsvp[]
+  communityHubFollows         CommunityHubFollow[]
+  communitiesCreated          Community[]           @relation("CommunitiesCreated")
+  communityMemberships        CommunityMembership[] @relation("UserCommunityMemberships")
+  communityMembershipsDecided CommunityMembership[] @relation("DecidedCommunityMemberships")
 
   // Phase 3B: Support Ticketing Relations
   supportTicketsRequested   SupportTicket[]           @relation("RequesterTickets")
@@ -594,6 +598,7 @@ model MediaAsset {
   disputeEvidence        DisputeEvidence[]
   supportTicketMessages  SupportTicketMessage[]
   socialVerificationProofs SocialVerification[]         @relation("SocialVerificationProofMedia")
+  communitiesCover       Community[]                    @relation("CommunityCoverMedia")
 
   @@index([userId])
   @@index([status])
@@ -1576,8 +1581,51 @@ model MessageRequest {
 }
 
 // ==============================================================================
-// Phase 3A Enums & Models: Community Hub, Events & Moderation
 // ==============================================================================
+// Phase 3A & Module J Enums & Models: Managed Communities, Feeds, Events & Moderation
+// ==============================================================================
+
+enum CommunityVisibility {
+  PUBLIC
+  PRIVATE
+}
+
+enum CommunityJoinPolicy {
+  OPEN
+  APPROVAL_REQUIRED
+}
+
+enum CommunityStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+enum CommunityType {
+  CITY
+  INTEREST
+  HYBRID
+}
+
+enum CommunityMemberRole {
+  MEMBER
+  MODERATOR
+  COMMUNITY_ADMIN
+}
+
+enum CommunityMemberStatus {
+  PENDING
+  ACTIVE
+  REJECTED
+  LEFT
+  BANNED
+}
+
+enum CommunityCommentStatus {
+  ACTIVE
+  HIDDEN
+  DELETED
+}
 
 enum CommunityPostType {
   ANNOUNCEMENT
@@ -1605,8 +1653,75 @@ enum EventRsvpStatus {
   CANCELLED
 }
 
+model Community {
+  id             String              @id @db.Uuid
+  slug           String              @unique @db.VarChar(120)
+  name           String              @db.VarChar(120)
+  description    String              @db.Text
+  rules          String?             @db.Text
+  communityType  CommunityType       @default(CITY) @map("community_type")
+  category       String?             @db.VarChar(64)
+  city           String              @db.VarChar(80)
+  normalizedCity String              @map("normalized_city") @db.VarChar(80)
+  state          String?             @db.VarChar(80)
+  country        String              @default("IN") @db.VarChar(2)
+  visibility     CommunityVisibility @default(PUBLIC)
+  joinPolicy     CommunityJoinPolicy @default(OPEN) @map("join_policy")
+  status         CommunityStatus     @default(DRAFT)
+  isDiscoverable Boolean             @default(true) @map("is_discoverable")
+  isOfficial     Boolean             @default(true) @map("is_official")
+  coverMediaId   String?             @map("cover_media_id") @db.Uuid
+  createdById    String?             @map("created_by_id") @db.Uuid
+  membersCount   Int                 @default(0) @map("members_count")
+  postsCount     Int                 @default(0) @map("posts_count")
+  publishedAt    DateTime?           @map("published_at")
+  archivedAt     DateTime?           @map("archived_at")
+  createdAt      DateTime            @default(now()) @map("created_at")
+  updatedAt      DateTime            @updatedAt @map("updated_at")
+
+  coverMedia  MediaAsset?           @relation("CommunityCoverMedia", fields: [coverMediaId], references: [id], onDelete: SetNull)
+  createdBy   User?                 @relation("CommunitiesCreated", fields: [createdById], references: [id], onDelete: SetNull)
+  memberships CommunityMembership[]
+  posts       CommunityPost[]
+  events      CommunityEvent[]
+
+  @@index([status, visibility, isDiscoverable, normalizedCity])
+  @@index([normalizedCity, category, status])
+  @@index([communityType, status])
+  @@map("communities")
+}
+
+model CommunityMembership {
+  id               String                @id @db.Uuid
+  communityId      String                @map("community_id") @db.Uuid
+  userId           String                @map("user_id") @db.Uuid
+  role             CommunityMemberRole   @default(MEMBER)
+  status           CommunityMemberStatus @default(ACTIVE)
+  requestNote      String?               @map("request_note") @db.VarChar(500)
+  moderationReason String?               @map("moderation_reason") @db.VarChar(500)
+  decidedById      String?               @map("decided_by_id") @db.Uuid
+  requestedAt      DateTime              @default(now()) @map("requested_at")
+  joinedAt         DateTime?             @map("joined_at")
+  approvedAt       DateTime?             @map("approved_at")
+  leftAt           DateTime?             @map("left_at")
+  bannedAt         DateTime?             @map("banned_at")
+  createdAt        DateTime              @default(now()) @map("created_at")
+  updatedAt        DateTime              @updatedAt @map("updated_at")
+
+  community Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  user      User      @relation("UserCommunityMemberships", fields: [userId], references: [id], onDelete: Cascade)
+  decidedBy User?     @relation("DecidedCommunityMemberships", fields: [decidedById], references: [id], onDelete: SetNull)
+
+  @@unique([communityId, userId])
+  @@index([communityId, status, createdAt(sort: Desc)])
+  @@index([userId, status, createdAt(sort: Desc)])
+  @@index([communityId, role, status])
+  @@map("community_memberships")
+}
+
 model CommunityPost {
   id                 String              @id @db.Uuid
+  communityId        String?             @map("community_id") @db.Uuid
   authorId           String              @map("author_id") @db.Uuid
   type               CommunityPostType   @default(DISCUSSION)
   title              String              @db.VarChar(200)
@@ -1619,16 +1734,20 @@ model CommunityPost {
   linkedEventId      String?             @map("linked_event_id") @db.Uuid
   applaudsCount      Int                 @default(0) @map("applauds_count")
   commentsCount      Int                 @default(0) @map("comments_count")
+  editedAt           DateTime?           @map("edited_at")
   deletedAt          DateTime?           @map("deleted_at")
   createdAt          DateTime            @default(now()) @map("created_at")
   updatedAt          DateTime            @updatedAt @map("updated_at")
 
+  community        Community?             @relation(fields: [communityId], references: [id], onDelete: SetNull)
   author           User                   @relation(fields: [authorId], references: [id], onDelete: Cascade)
   linkedAssignment Assignment?            @relation(fields: [linkedAssignmentId], references: [id], onDelete: SetNull)
   linkedEvent      CommunityEvent?        @relation(fields: [linkedEventId], references: [id], onDelete: SetNull)
   comments         CommunityComment[]
   applauds         CommunityPostApplaud[]
 
+  @@index([communityId, status, isPinned, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([communityId, type, status, createdAt(sort: Desc), id(sort: Desc)])
   @@index([city, status, isPinned, createdAt(sort: Desc)])
   @@index([authorId, status, createdAt(sort: Desc)])
   @@index([type, city, status])
@@ -1636,21 +1755,44 @@ model CommunityPost {
 }
 
 model CommunityComment {
-  id            String    @id @db.Uuid
-  postId        String    @map("post_id") @db.Uuid
-  authorId      String    @map("author_id") @db.Uuid
-  content       String    @db.Text
-  applaudsCount Int       @default(0) @map("applauds_count")
-  deletedAt     DateTime? @map("deleted_at")
-  createdAt     DateTime  @default(now()) @map("created_at")
-  updatedAt     DateTime  @updatedAt @map("updated_at")
+  id              String                 @id @db.Uuid
+  postId          String                 @map("post_id") @db.Uuid
+  parentCommentId String?                @map("parent_comment_id") @db.Uuid
+  authorId        String                 @map("author_id") @db.Uuid
+  content         String                 @db.Text
+  status          CommunityCommentStatus @default(ACTIVE)
+  applaudsCount   Int                    @default(0) @map("applauds_count")
+  editedAt        DateTime?              @map("edited_at")
+  deletedAt       DateTime?              @map("deleted_at")
+  createdAt       DateTime               @default(now()) @map("created_at")
+  updatedAt       DateTime               @updatedAt @map("updated_at")
 
-  post   CommunityPost @relation(fields: [postId], references: [id], onDelete: Cascade)
-  author User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  post          CommunityPost              @relation(fields: [postId], references: [id], onDelete: Cascade)
+  parentComment CommunityComment?          @relation("CommunityCommentReplies", fields: [parentCommentId], references: [id], onDelete: SetNull)
+  replies       CommunityComment[]         @relation("CommunityCommentReplies")
+  author        User                       @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  reactions     CommunityCommentReaction[]
 
+  @@index([postId, status, createdAt(sort: Asc), id(sort: Asc)])
+  @@index([parentCommentId, createdAt(sort: Asc), id(sort: Asc)])
   @@index([postId, createdAt(sort: Asc)])
   @@index([authorId])
   @@map("community_comments")
+}
+
+model CommunityCommentReaction {
+  id           String   @id @db.Uuid
+  commentId    String   @map("comment_id") @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  reactionType String   @default("APPLAUD") @map("reaction_type") @db.VarChar(24)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  comment CommunityComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  user    User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([commentId, userId, reactionType])
+  @@index([userId])
+  @@map("community_comment_reactions")
 }
 
 model CommunityPostApplaud {
@@ -1668,25 +1810,31 @@ model CommunityPostApplaud {
 }
 
 model CommunityEvent {
-  id          String               @id @db.Uuid
-  organizerId String               @map("organizer_id") @db.Uuid
-  title       String               @db.VarChar(200)
-  description String               @db.Text
-  city        String               @default("Mumbai") @db.VarChar(50)
-  venue       String               @db.VarChar(255)
-  eventDate   DateTime             @map("event_date")
-  endDate     DateTime?            @map("end_date")
-  isOfficial  Boolean              @default(false) @map("is_official")
-  capacity    Int?
-  rsvpCount   Int                  @default(0) @map("rsvp_count")
-  status      CommunityEventStatus @default(UPCOMING)
-  createdAt   DateTime             @default(now()) @map("created_at")
-  updatedAt   DateTime             @updatedAt @map("updated_at")
+  id                 String               @id @db.Uuid
+  communityId        String?              @map("community_id") @db.Uuid
+  organizerId        String               @map("organizer_id") @db.Uuid
+  title              String               @db.VarChar(200)
+  description        String               @db.Text
+  city               String               @default("Mumbai") @db.VarChar(50)
+  venue              String               @db.VarChar(255)
+  timezone           String               @default("Asia/Kolkata") @db.VarChar(64)
+  eventDate          DateTime             @map("event_date")
+  endDate            DateTime?            @map("end_date")
+  isOfficial         Boolean              @default(false) @map("is_official")
+  capacity           Int?
+  rsvpCount          Int                  @default(0) @map("rsvp_count")
+  status             CommunityEventStatus @default(UPCOMING)
+  cancellationReason String?              @map("cancellation_reason") @db.VarChar(500)
+  cancelledAt        DateTime?            @map("cancelled_at")
+  createdAt          DateTime             @default(now()) @map("created_at")
+  updatedAt          DateTime             @updatedAt @map("updated_at")
 
+  community Community?           @relation(fields: [communityId], references: [id], onDelete: SetNull)
   organizer User                 @relation(fields: [organizerId], references: [id], onDelete: Cascade)
   rsvps     CommunityEventRsvp[]
   posts     CommunityPost[]
 
+  @@index([communityId, status, eventDate(sort: Asc), id(sort: Asc)])
   @@index([city, status, eventDate(sort: Asc)])
   @@index([organizerId])
   @@map("community_events")

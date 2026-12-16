@@ -1,119 +1,802 @@
-import { type CommunityPostType, EventRsvpStatus } from '@creatorconnect/database';
+import {
+  CommunityMemberRole,
+  CommunityMemberStatus,
+  type CommunityPostType,
+  EventRsvpStatus,
+  MediaAssetStatus,
+} from '@creatorconnect/database';
+import type {
+  AdminCommunityListQuery,
+  CommunityListQuery,
+  CommunityMemberListQuery,
+  CreateCommunityInput,
+  ModerateMembershipDecisionInput,
+  UpdateCommunityCommentInput,
+  UpdateCommunityEventInput,
+  UpdateCommunityInput,
+  UpdateCommunityPostInput,
+} from '@creatorconnect/contracts';
+import {
+  CommunityMembershipRequiredError,
+  CommunityModerationUnauthorizedError,
+  CommunityNotFoundError,
+  CommunityPostNotFoundError,
+  CommunityEventNotFoundError,
+  CommunityCommentNotFoundError,
+} from '../../errors/app-error.js';
+import { mediaService, MediaService } from '../media/media.service.js';
+import { mapCommunityItem, mapMembershipRecord } from './community.mappers.js';
+import {
+  CommunityAccessPolicy,
+  normalizeCityName,
+  type MembershipPolicyContext,
+  type ViewerMembershipStatus,
+} from './community.policy.js';
 import {
   CommunityRepository,
   communityRepository,
-  type ListPostsOptions,
-  type ListEventsOptions,
   type ListCommentsOptions,
+  type ListEventsOptions,
+  type ListPostsOptions,
 } from './community.repository.js';
-import { CommunityModerationUnauthorizedError } from '../../errors/app-error.js';
+
+const PRESIGNED_COVER_TTL_SECONDS = 900;
+
+export interface CommunityViewerContext {
+  userId?: string | undefined;
+  isPlatformAdmin?: boolean | undefined;
+  isPlatformModerator?: boolean | undefined;
+}
 
 export class CommunityService {
-  constructor(private readonly repo: CommunityRepository = communityRepository) {}
+  constructor(
+    private readonly repo: CommunityRepository = communityRepository,
+    private readonly mediaSvc: MediaService = mediaService,
+  ) {}
 
-  async listPosts(options: ListPostsOptions) {
-    return await this.repo.listPosts(options);
+  private async resolveCoverUrl(coverMedia: any): Promise<string | null> {
+    if (
+      !coverMedia?.storageKey ||
+      coverMedia.deletedAt ||
+      coverMedia.status !== MediaAssetStatus.ACTIVE
+    ) {
+      return null;
+    }
+    try {
+      return await this.mediaSvc.getSignedReadUrl(
+        coverMedia.storageKey,
+        PRESIGNED_COVER_TTL_SECONDS,
+        true,
+      );
+    } catch {
+      return null;
+    }
   }
 
-  async getPostById(
+  private async toMembershipContext(
+    communityId: string,
+    userId?: string,
+  ): Promise<{ raw: any | null; ctx: MembershipPolicyContext }> {
+    const raw = userId ? await this.repo.core.getViewerMembership(communityId, userId) : null;
+    return {
+      raw,
+      ctx: {
+        status: (raw?.status as ViewerMembershipStatus | undefined) ?? 'NONE',
+        role: (raw?.role as CommunityMemberRole | undefined) ?? null,
+      },
+    };
+  }
+
+  private async resolveCommunityOrThrow(idOrSlug: string, viewer: CommunityViewerContext = {}) {
+    const community = await this.repo.core.findCommunityByIdOrSlug(idOrSlug);
+    if (!community) {
+      throw new CommunityNotFoundError();
+    }
+    const { raw, ctx } = await this.toMembershipContext(community.id, viewer.userId);
+    const isAdmin = Boolean(viewer.isPlatformAdmin || viewer.isPlatformModerator);
+
+    // Hide DRAFT / ARCHIVED / unlisted PRIVATE communities with 404 to prevent enumeration
+    if (!CommunityAccessPolicy.canViewPrivateCommunityDetail(community, ctx.status, isAdmin)) {
+      throw new CommunityNotFoundError();
+    }
+
+    return { community, membershipRaw: raw, membershipCtx: ctx };
+  }
+
+  // ==============================================================================
+  // Managed Communities Discovery & Membership
+  // ==============================================================================
+
+  public async listCommunities(query: CommunityListQuery, viewer: CommunityViewerContext = {}) {
+    const res = await this.repo.core.listCommunities(query, {
+      viewerUserId: viewer.userId,
+      isAdminView: false,
+    });
+
+    const mapped = await Promise.all(
+      res.items.map(async (c: any) => {
+        const viewerMembership =
+          Array.isArray(c.memberships) && c.memberships[0] ? c.memberships[0] : null;
+        const coverUrl = await this.resolveCoverUrl(c.coverMedia);
+        return mapCommunityItem(c, viewerMembership, coverUrl);
+      }),
+    );
+
+    return {
+      items: mapped,
+      nextCursor: res.nextCursor,
+      hasMore: res.hasMore,
+      total: res.total,
+    };
+  }
+
+  public async adminListCommunities(query: AdminCommunityListQuery, adminUserId: string) {
+    const res = await this.repo.core.listCommunities(query as any, {
+      viewerUserId: adminUserId,
+      isAdminView: true,
+    });
+
+    const mapped = await Promise.all(
+      res.items.map(async (c: any) => {
+        const viewerMembership =
+          Array.isArray(c.memberships) && c.memberships[0] ? c.memberships[0] : null;
+        const coverUrl = await this.resolveCoverUrl(c.coverMedia);
+        return mapCommunityItem(c, viewerMembership, coverUrl);
+      }),
+    );
+
+    return {
+      items: mapped,
+      nextCursor: res.nextCursor,
+      hasMore: res.hasMore,
+      total: res.total,
+    };
+  }
+
+  public async getCommunityByIdOrSlug(idOrSlug: string, viewer: CommunityViewerContext = {}) {
+    const { community, membershipRaw } = await this.resolveCommunityOrThrow(idOrSlug, viewer);
+    const coverUrl = await this.resolveCoverUrl(community.coverMedia);
+    return mapCommunityItem(
+      community,
+      membershipRaw ? { status: membershipRaw.status, role: membershipRaw.role } : null,
+      coverUrl,
+    );
+  }
+
+  public async createCommunity(adminUserId: string, input: CreateCommunityInput) {
+    const created = await this.repo.core.createCommunity(adminUserId, input);
+    const coverUrl = await this.resolveCoverUrl(created.coverMedia);
+    return mapCommunityItem(created, null, coverUrl);
+  }
+
+  public async updateCommunity(
+    communityId: string,
+    adminUserId: string,
+    input: UpdateCommunityInput,
+  ) {
+    const updated = await this.repo.core.updateCommunity(communityId, adminUserId, input);
+    const coverUrl = await this.resolveCoverUrl(updated.coverMedia);
+    return mapCommunityItem(updated, null, coverUrl);
+  }
+
+  public async joinCommunity(communityIdOrSlug: string, userId: string, note?: string) {
+    const community = await this.repo.core.findCommunityByIdOrSlug(communityIdOrSlug);
+    if (!community) {
+      throw new CommunityNotFoundError();
+    }
+    const existing = await this.repo.core.getViewerMembership(community.id, userId);
+    const status = (existing?.status as ViewerMembershipStatus | undefined) ?? 'NONE';
+    if (
+      community.status !== 'ACTIVE' ||
+      (community.visibility === 'PRIVATE' && !community.isDiscoverable && status === 'NONE')
+    ) {
+      // Allow explicit join if discoverable or previously interacted, else 404 on hidden private communities
+      if (community.visibility === 'PRIVATE' && !community.isDiscoverable && status === 'NONE') {
+        throw new CommunityNotFoundError();
+      }
+    }
+
+    return await this.repo.core.applyUserMembershipAction({
+      communityId: community.id,
+      userId,
+      action: 'JOIN',
+      note,
+    });
+  }
+
+  public async leaveCommunity(communityIdOrSlug: string, userId: string) {
+    const community = await this.repo.core.findCommunityByIdOrSlug(communityIdOrSlug);
+    if (!community) {
+      throw new CommunityNotFoundError();
+    }
+    return await this.repo.core.applyUserMembershipAction({
+      communityId: community.id,
+      userId,
+      action: 'LEAVE',
+    });
+  }
+
+  public async getViewerMembership(communityIdOrSlug: string, userId: string) {
+    const community = await this.repo.core.findCommunityByIdOrSlug(communityIdOrSlug);
+    if (!community) {
+      throw new CommunityNotFoundError();
+    }
+    const existing = await this.repo.core.getViewerMembership(community.id, userId);
+    if (
+      community.status !== 'ACTIVE' ||
+      (community.visibility === 'PRIVATE' && !community.isDiscoverable && !existing)
+    ) {
+      throw new CommunityNotFoundError();
+    }
+
+    return {
+      communityId: community.id,
+      status: (existing?.status as CommunityMemberStatus | undefined) ?? ('NONE' as const),
+      membership: existing ? mapMembershipRecord(existing) : null,
+    };
+  }
+
+  public async listCommunityMembers(
+    communityIdOrSlug: string,
+    query: CommunityMemberListQuery,
+    viewer: CommunityViewerContext = {},
+  ) {
+    const { community, membershipCtx } = await this.resolveCommunityOrThrow(
+      communityIdOrSlug,
+      viewer,
+    );
+    const isAdmin = Boolean(viewer.isPlatformAdmin || viewer.isPlatformModerator);
+    CommunityAccessPolicy.assertCanReadContent(community, membershipCtx.status, isAdmin);
+
+    const canManage = CommunityAccessPolicy.canModerateCommunity(
+      membershipCtx,
+      Boolean(viewer.isPlatformModerator || viewer.isPlatformAdmin),
+    );
+
+    const effectiveStatus =
+      query.status && query.status !== 'ACTIVE' && !canManage
+        ? CommunityMemberStatus.ACTIVE
+        : query.status;
+
+    const { status: _ignoredStatus, ...restQuery } = query;
+    return await this.repo.core.listMemberships(community.id, {
+      ...restQuery,
+      ...(effectiveStatus !== undefined ? { status: effectiveStatus } : {}),
+    });
+  }
+
+  public async decideMembership(params: {
+    communityIdOrSlug: string;
+    targetUserId: string;
+    actorId: string;
+    input: ModerateMembershipDecisionInput;
+    isPlatformAdmin: boolean;
+  }) {
+    const community = await this.repo.core.findCommunityByIdOrSlug(params.communityIdOrSlug);
+    if (!community) {
+      throw new CommunityNotFoundError();
+    }
+
+    const { ctx } = await this.toMembershipContext(community.id, params.actorId);
+    const canModerate = CommunityAccessPolicy.canModerateCommunity(ctx, params.isPlatformAdmin);
+    if (!canModerate) {
+      throw new CommunityModerationUnauthorizedError(
+        'Requires platform admin or community moderator permissions.',
+      );
+    }
+
+    if (
+      params.input.action === 'SET_ROLE' &&
+      !params.isPlatformAdmin &&
+      ctx.role !== CommunityMemberRole.COMMUNITY_ADMIN
+    ) {
+      throw new CommunityModerationUnauthorizedError(
+        'Only platform administrators or community admins can assign community roles.',
+      );
+    }
+
+    return await this.repo.core.decideMembership({
+      communityId: community.id,
+      targetUserId: params.targetUserId,
+      actorId: params.actorId,
+      input: params.input,
+    });
+  }
+
+  // ==============================================================================
+  // Posts & Feeds
+  // ==============================================================================
+
+  public async listCommunityPosts(
+    communityIdOrSlug: string,
+    options: Omit<ListPostsOptions, 'communityId'>,
+    viewer: CommunityViewerContext = {},
+  ) {
+    const { community, membershipCtx } = await this.resolveCommunityOrThrow(
+      communityIdOrSlug,
+      viewer,
+    );
+    const isMod = Boolean(viewer.isPlatformAdmin || viewer.isPlatformModerator);
+    CommunityAccessPolicy.assertCanReadContent(community, membershipCtx.status, isMod);
+
+    const canViewHidden = CommunityAccessPolicy.canModerateCommunity(membershipCtx, isMod);
+    return await this.repo.feed.listPosts({
+      ...options,
+      communityId: community.id,
+      currentUserId: viewer.userId,
+      includeHidden: Boolean(options.includeHidden && canViewHidden),
+    });
+  }
+
+  public async listPosts(options: ListPostsOptions, viewer: CommunityViewerContext = {}) {
+    if (options.communityId) {
+      return await this.listCommunityPosts(options.communityId, options, viewer);
+    }
+    return await this.repo.feed.listPosts({
+      ...options,
+      currentUserId: viewer.userId ?? options.currentUserId,
+      excludePrivateNonMemberForUserId: viewer.userId ?? options.currentUserId,
+    });
+  }
+
+  public async getPostById(
     id: string,
     currentUserId?: string,
     _userRoles: string[] = [],
     canViewHidden = false,
   ) {
-    return await this.repo.getPostById(id, currentUserId, canViewHidden);
+    const raw = await this.repo.feed.findPostRaw(id);
+    if (!raw || raw.deletedAt) {
+      throw new CommunityPostNotFoundError();
+    }
+
+    let isModerator = canViewHidden;
+    if (raw.community) {
+      const { ctx } = await this.toMembershipContext(raw.community.id, currentUserId);
+      if (
+        !CommunityAccessPolicy.canReadCommunityContent(raw.community, ctx.status, canViewHidden)
+      ) {
+        // Avoid enumerating hidden/private posts
+        throw new CommunityPostNotFoundError();
+      }
+      isModerator = CommunityAccessPolicy.canModerateCommunity(ctx, canViewHidden);
+    }
+
+    return await this.repo.feed.getPostById(id, currentUserId, isModerator);
   }
 
-  async createPost(
+  public async createPost(
     authorId: string,
     data: {
       title: string;
       body: string;
       type?: CommunityPostType;
+      communityId?: string;
       city?: string;
       tags?: string[];
       linkedAssignmentId?: string | null;
       linkedEventId?: string | null;
     },
+    viewer: CommunityViewerContext = {},
   ) {
-    return await this.repo.createPost({
+    let targetCommunity: any = null;
+
+    if (data.communityId) {
+      targetCommunity = await this.repo.core.findCommunityByIdOrSlug(data.communityId);
+      if (!targetCommunity) {
+        throw new CommunityNotFoundError();
+      }
+    } else if (data.city) {
+      targetCommunity = await this.repo.core.findDefaultCityCommunity(data.city);
+    } else {
+      targetCommunity = await this.repo.core.findDefaultCityCommunity('Mumbai');
+    }
+
+    const isAdmin = Boolean(viewer.isPlatformAdmin || viewer.isPlatformModerator);
+
+    if (targetCommunity) {
+      const { ctx } = await this.toMembershipContext(targetCommunity.id, authorId);
+      if (
+        !CommunityAccessPolicy.canViewPrivateCommunityDetail(targetCommunity, ctx.status, isAdmin)
+      ) {
+        throw new CommunityNotFoundError();
+      }
+      CommunityAccessPolicy.assertCanWriteContent(targetCommunity, ctx, {
+        isPlatformAdmin: isAdmin,
+        ...(data.type !== undefined ? { postType: data.type } : {}),
+      });
+    } else {
+      if (data.type === 'ANNOUNCEMENT' && !isAdmin) {
+        throw new CommunityMembershipRequiredError(
+          'Only platform administrators or community moderators can publish announcements.',
+        );
+      }
+    }
+
+    const displayCity = targetCommunity
+      ? targetCommunity.city
+      : data.city
+        ? normalizeCityName(data.city).displayCity
+        : 'Mumbai';
+
+    return await this.repo.feed.createPost({
+      communityId: targetCommunity?.id ?? null,
+      communityVisibility: targetCommunity?.visibility ?? null,
       authorId,
-      ...data,
+      isAdmin,
+      title: data.title,
+      body: data.body,
+      type: data.type,
+      city: displayCity,
+      tags: data.tags,
+      linkedAssignmentId: data.linkedAssignmentId,
+      linkedEventId: data.linkedEventId,
     });
   }
 
-  async applaudPost(postId: string, userId: string) {
-    return await this.repo.applaudPost(postId, userId);
+  public async updatePost(
+    postId: string,
+    actorId: string,
+    input: UpdateCommunityPostInput,
+    isPlatformModerator = false,
+  ) {
+    const raw = await this.repo.feed.findPostRaw(postId);
+    if (!raw || raw.deletedAt) throw new CommunityPostNotFoundError();
+
+    let canModerate = isPlatformModerator;
+    if (raw.community) {
+      const { ctx } = await this.toMembershipContext(raw.community.id, actorId);
+      CommunityAccessPolicy.assertCanReadContent(raw.community, ctx.status, isPlatformModerator);
+      canModerate = CommunityAccessPolicy.canModerateCommunity(ctx, isPlatformModerator);
+    }
+    return await this.repo.feed.updatePost(postId, actorId, input, canModerate);
   }
 
-  async createComment(postId: string, authorId: string, content: string) {
-    return await this.repo.createComment(postId, authorId, content);
+  public async deletePost(postId: string, actorId: string, isPlatformModerator = false) {
+    const raw = await this.repo.feed.findPostRaw(postId);
+    if (!raw || raw.deletedAt) throw new CommunityPostNotFoundError();
+
+    let canModerate = isPlatformModerator;
+    if (raw.community) {
+      const { ctx } = await this.toMembershipContext(raw.community.id, actorId);
+      CommunityAccessPolicy.assertCanReadContent(raw.community, ctx.status, isPlatformModerator);
+      canModerate = CommunityAccessPolicy.canModerateCommunity(ctx, isPlatformModerator);
+    }
+    return await this.repo.feed.softDeletePost(postId, actorId, canModerate);
   }
 
-  async listComments(postId: string, options: ListCommentsOptions) {
-    return await this.repo.listComments(postId, options);
+  public async pinPost(
+    communityIdOrSlug: string,
+    postId: string,
+    actorId: string,
+    isPinned: boolean,
+    reason: string,
+    isPlatformModerator = false,
+  ) {
+    const community = await this.repo.core.findCommunityByIdOrSlug(communityIdOrSlug);
+    if (!community) throw new CommunityNotFoundError();
+
+    const { ctx } = await this.toMembershipContext(community.id, actorId);
+    if (!CommunityAccessPolicy.canModerateCommunity(ctx, isPlatformModerator)) {
+      throw new CommunityModerationUnauthorizedError();
+    }
+    const post = await this.repo.feed.findPostRaw(postId);
+    if (!post || post.communityId !== community.id) {
+      throw new CommunityPostNotFoundError();
+    }
+
+    return await this.repo.feed.pinPost(postId, actorId, isPinned, reason);
   }
 
-  async listEvents(options: ListEventsOptions) {
-    return await this.repo.listEvents(options);
+  public async applaudPost(postId: string, userId: string, isPlatformAdmin = false) {
+    const raw = await this.repo.feed.findPostRaw(postId);
+    if (!raw || raw.deletedAt || raw.status !== 'ACTIVE') {
+      throw new CommunityPostNotFoundError();
+    }
+    if (raw.community) {
+      const { ctx } = await this.toMembershipContext(raw.community.id, userId);
+      if (
+        !CommunityAccessPolicy.canReadCommunityContent(raw.community, ctx.status, isPlatformAdmin)
+      ) {
+        throw new CommunityPostNotFoundError();
+      }
+      CommunityAccessPolicy.assertCanWriteContent(raw.community, ctx, { isPlatformAdmin });
+    }
+    return await this.repo.feed.applaudPost(postId, userId);
   }
 
-  async getEventById(id: string, currentUserId?: string) {
-    return await this.repo.getEventById(id, currentUserId);
+  // ==============================================================================
+  // Comments & Replies
+  // ==============================================================================
+
+  public async createComment(
+    postId: string,
+    authorId: string,
+    content: string,
+    parentCommentId?: string,
+    isPlatformAdmin = false,
+  ) {
+    const raw = await this.repo.feed.findPostRaw(postId);
+    if (!raw || raw.deletedAt || raw.status !== 'ACTIVE') {
+      throw new CommunityPostNotFoundError();
+    }
+    if (raw.community) {
+      const { ctx } = await this.toMembershipContext(raw.community.id, authorId);
+      if (
+        !CommunityAccessPolicy.canReadCommunityContent(raw.community, ctx.status, isPlatformAdmin)
+      ) {
+        throw new CommunityPostNotFoundError();
+      }
+      CommunityAccessPolicy.assertCanWriteContent(raw.community, ctx, { isPlatformAdmin });
+    }
+    return await this.repo.feed.createComment(postId, authorId, content, parentCommentId);
   }
 
-  async createEvent(
+  public async listComments(
+    postId: string,
+    options: ListCommentsOptions,
+    viewer: CommunityViewerContext = {},
+  ) {
+    const raw = await this.repo.feed.findPostRaw(postId);
+    if (!raw || raw.deletedAt) {
+      throw new CommunityPostNotFoundError();
+    }
+    const isAdmin = Boolean(viewer.isPlatformAdmin || viewer.isPlatformModerator);
+    let includeModeratorContent = isAdmin;
+    if (raw.community) {
+      const { ctx } = await this.toMembershipContext(raw.community.id, viewer.userId);
+      if (!CommunityAccessPolicy.canReadCommunityContent(raw.community, ctx.status, isAdmin)) {
+        throw new CommunityPostNotFoundError();
+      }
+      includeModeratorContent = CommunityAccessPolicy.canModerateCommunity(ctx, isAdmin);
+    }
+
+    return await this.repo.feed.listComments(postId, {
+      ...options,
+      currentUserId: viewer.userId,
+      includeModeratorContent,
+    });
+  }
+
+  public async updateComment(
+    commentId: string,
+    actorId: string,
+    input: UpdateCommunityCommentInput,
+    isPlatformModerator = false,
+  ) {
+    const raw = await this.repo.feed.findCommentWithPost(commentId);
+    if (!raw || !raw.post || raw.deletedAt) {
+      throw new CommunityCommentNotFoundError();
+    }
+    let canModerate = isPlatformModerator;
+    if (raw.post.community) {
+      const { ctx } = await this.toMembershipContext(raw.post.community.id, actorId);
+      CommunityAccessPolicy.assertCanReadContent(
+        raw.post.community,
+        ctx.status,
+        isPlatformModerator,
+      );
+      canModerate = CommunityAccessPolicy.canModerateCommunity(ctx, isPlatformModerator);
+    }
+    return await this.repo.feed.updateComment(commentId, actorId, input, canModerate);
+  }
+
+  public async deleteComment(commentId: string, actorId: string, isPlatformModerator = false) {
+    const raw = await this.repo.feed.findCommentWithPost(commentId);
+    if (!raw || !raw.post || raw.deletedAt) {
+      throw new CommunityCommentNotFoundError();
+    }
+    let canModerate = isPlatformModerator;
+    if (raw.post.community) {
+      const { ctx } = await this.toMembershipContext(raw.post.community.id, actorId);
+      CommunityAccessPolicy.assertCanReadContent(
+        raw.post.community,
+        ctx.status,
+        isPlatformModerator,
+      );
+      canModerate = CommunityAccessPolicy.canModerateCommunity(ctx, isPlatformModerator);
+    }
+    return await this.repo.feed.softDeleteComment(commentId, actorId, canModerate);
+  }
+
+  public async applaudComment(commentId: string, userId: string, isPlatformAdmin = false) {
+    const raw = await this.repo.feed.findCommentWithPost(commentId);
+    if (!raw || !raw.post || raw.deletedAt || raw.status !== 'ACTIVE') {
+      throw new CommunityCommentNotFoundError();
+    }
+    if (raw.post.community) {
+      const { ctx } = await this.toMembershipContext(raw.post.community.id, userId);
+      if (
+        !CommunityAccessPolicy.canReadCommunityContent(
+          raw.post.community,
+          ctx.status,
+          isPlatformAdmin,
+        )
+      ) {
+        throw new CommunityCommentNotFoundError();
+      }
+      CommunityAccessPolicy.assertCanWriteContent(raw.post.community, ctx, { isPlatformAdmin });
+    }
+    return await this.repo.feed.applaudComment(commentId, userId);
+  }
+
+  // ==============================================================================
+  // Events & RSVPs
+  // ==============================================================================
+
+  public async listCommunityEvents(
+    communityIdOrSlug: string,
+    options: Omit<ListEventsOptions, 'communityId'>,
+    viewer: CommunityViewerContext = {},
+  ) {
+    const { community, membershipCtx } = await this.resolveCommunityOrThrow(
+      communityIdOrSlug,
+      viewer,
+    );
+    const isAdmin = Boolean(viewer.isPlatformAdmin || viewer.isPlatformModerator);
+    CommunityAccessPolicy.assertCanReadContent(community, membershipCtx.status, isAdmin);
+
+    return await this.repo.events.listEvents({
+      ...options,
+      communityId: community.id,
+      currentUserId: viewer.userId,
+    });
+  }
+
+  public async listEvents(options: ListEventsOptions, viewer: CommunityViewerContext = {}) {
+    if (options.communityId) {
+      return await this.listCommunityEvents(options.communityId, options, viewer);
+    }
+    return await this.repo.events.listEvents({
+      ...options,
+      currentUserId: viewer.userId ?? options.currentUserId,
+      excludePrivateNonMemberForUserId: viewer.userId ?? options.currentUserId,
+    });
+  }
+
+  public async getEventById(id: string, currentUserId?: string, isPlatformAdmin = false) {
+    const raw = await this.repo.events.findEventRaw(id);
+    if (!raw) throw new CommunityEventNotFoundError();
+
+    if (raw.community) {
+      const { ctx } = await this.toMembershipContext(raw.community.id, currentUserId);
+      if (
+        !CommunityAccessPolicy.canReadCommunityContent(raw.community, ctx.status, isPlatformAdmin)
+      ) {
+        throw new CommunityEventNotFoundError();
+      }
+    }
+    return await this.repo.events.getEventById(id, currentUserId);
+  }
+
+  public async createEvent(
     organizerId: string,
     data: {
+      communityId?: string | undefined;
       title: string;
       description: string;
-      city: string;
+      city?: string | undefined;
       venue: string;
+      timezone?: string | undefined;
       eventDate: string;
       endDate?: string | null | undefined;
       capacity?: number | null | undefined;
       isOfficial?: boolean | undefined;
     },
+    viewer: CommunityViewerContext = {},
   ) {
-    const eventDate = new Date(data.eventDate);
-    const endDate = data.endDate ? new Date(data.endDate) : null;
+    let targetCommunity: any = null;
+    if (data.communityId) {
+      targetCommunity = await this.repo.core.findCommunityByIdOrSlug(data.communityId);
+      if (!targetCommunity) throw new CommunityNotFoundError();
+    } else if (data.city) {
+      targetCommunity = await this.repo.core.findDefaultCityCommunity(data.city);
+    } else {
+      targetCommunity = await this.repo.core.findDefaultCityCommunity('Mumbai');
+    }
 
-    return await this.repo.createEvent({
+    const isAdminOrMod = Boolean(viewer.isPlatformAdmin || viewer.isPlatformModerator);
+    let canCreateOfficial = isAdminOrMod;
+
+    if (targetCommunity) {
+      const { ctx } = await this.toMembershipContext(targetCommunity.id, organizerId);
+      if (
+        !CommunityAccessPolicy.canViewPrivateCommunityDetail(
+          targetCommunity,
+          ctx.status,
+          isAdminOrMod,
+        )
+      ) {
+        throw new CommunityNotFoundError();
+      }
+      CommunityAccessPolicy.assertCanWriteContent(targetCommunity, ctx, {
+        isPlatformAdmin: isAdminOrMod,
+      });
+      canCreateOfficial = CommunityAccessPolicy.canManageOfficialEvent(ctx, isAdminOrMod);
+    }
+
+    const displayCity = targetCommunity
+      ? targetCommunity.city
+      : data.city
+        ? normalizeCityName(data.city).displayCity
+        : 'Mumbai';
+
+    return await this.repo.events.createEvent({
+      communityId: targetCommunity?.id ?? null,
       organizerId,
       title: data.title,
       description: data.description,
-      city: data.city,
+      city: displayCity,
       venue: data.venue,
-      eventDate,
-      endDate,
+      timezone: data.timezone?.trim() || 'Asia/Kolkata',
+      eventDate: new Date(data.eventDate),
+      endDate: data.endDate ? new Date(data.endDate) : null,
       capacity: data.capacity ?? null,
-      isOfficial: data.isOfficial ?? false,
+      // Only platform admins or community moderators can set isOfficial: true
+      isOfficial: canCreateOfficial ? Boolean(data.isOfficial) : false,
     });
   }
 
-  async rsvpEvent(
+  public async updateEvent(
+    eventId: string,
+    actorId: string,
+    input: UpdateCommunityEventInput,
+    isPlatformModerator = false,
+  ) {
+    const raw = await this.repo.events.findEventRaw(eventId);
+    if (!raw) throw new CommunityEventNotFoundError();
+    let canModerate = isPlatformModerator;
+    if (raw.community) {
+      const { ctx } = await this.toMembershipContext(raw.community.id, actorId);
+      canModerate = CommunityAccessPolicy.canModerateCommunity(ctx, isPlatformModerator);
+    }
+    return await this.repo.events.updateEvent(eventId, actorId, input, canModerate);
+  }
+
+  public async cancelEvent(
+    eventId: string,
+    actorId: string,
+    reason: string,
+    isPlatformModerator = false,
+  ) {
+    const raw = await this.repo.events.findEventRaw(eventId);
+    if (!raw) throw new CommunityEventNotFoundError();
+    let canModerate = isPlatformModerator;
+    if (raw.community) {
+      const { ctx } = await this.toMembershipContext(raw.community.id, actorId);
+      canModerate = CommunityAccessPolicy.canModerateCommunity(ctx, isPlatformModerator);
+    }
+    return await this.repo.events.cancelEvent(eventId, actorId, reason, canModerate);
+  }
+
+  public async rsvpEvent(
     eventId: string,
     userId: string,
     status: 'CONFIRMED' | 'CANCELLED' = 'CONFIRMED',
+    isPlatformAdmin = false,
   ) {
     const targetStatus =
       status === 'CANCELLED' ? EventRsvpStatus.CANCELLED : EventRsvpStatus.CONFIRMED;
-    return await this.repo.rsvpEvent(eventId, userId, targetStatus);
+    return await this.repo.events.rsvpEvent(eventId, userId, targetStatus, { isPlatformAdmin });
   }
 
-  async followHub(userId: string, city: string) {
-    return await this.repo.followHub(userId, city);
+  // ==============================================================================
+  // Hub Following & Moderation
+  // ==============================================================================
+
+  public async followHub(userId: string, city: string) {
+    return await this.repo.core.followHub(userId, city);
   }
 
-  async unfollowHub(userId: string, city: string) {
-    return await this.repo.unfollowHub(userId, city);
+  public async unfollowHub(userId: string, city: string) {
+    return await this.repo.core.unfollowHub(userId, city);
   }
 
-  async getUserFollowedHubs(userId: string) {
-    return await this.repo.getUserFollowedHubs(userId);
+  public async getUserFollowedHubs(userId: string) {
+    return await this.repo.core.getUserFollowedHubs(userId);
   }
 
-  async moderatePost(
+  public async moderatePost(
     postId: string,
     moderatorId: string,
     _userRoles: string[],
@@ -121,9 +804,17 @@ export class CommunityService {
     isAuthorizedModerator = false,
   ) {
     if (!isAuthorizedModerator) {
-      throw new CommunityModerationUnauthorizedError();
+      const raw = await this.repo.feed.findPostRaw(postId);
+      if (raw?.communityId) {
+        const { ctx } = await this.toMembershipContext(raw.communityId, moderatorId);
+        if (!CommunityAccessPolicy.canModerateCommunity(ctx, false)) {
+          throw new CommunityModerationUnauthorizedError();
+        }
+      } else {
+        throw new CommunityModerationUnauthorizedError();
+      }
     }
-    return await this.repo.moderatePost(postId, moderatorId, data.action, data.reason);
+    return await this.repo.feed.moderatePost(postId, moderatorId, data.action, data.reason);
   }
 }
 

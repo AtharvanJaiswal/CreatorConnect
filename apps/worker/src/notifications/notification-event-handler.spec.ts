@@ -457,4 +457,163 @@ describe('NotificationEventHandler Unit Tests', () => {
       }
     });
   });
+
+  describe('Module J Managed Community Outbox Notifications', () => {
+    it('delivers membership request & approval notifications idempotently', async () => {
+      const communityId = generateUuidV7();
+      const modUserId = generateUuidV7();
+      const requesterId = generateUuidV7();
+      const membershipId = generateUuidV7();
+
+      fakePrisma.communityMembership = {
+        findMany: async () => [{ userId: modUserId }],
+        findUnique: async ({ where }: any) => {
+          if (where?.communityId_userId?.userId === requesterId) {
+            return { status: 'ACTIVE' };
+          }
+          return null;
+        },
+      };
+
+      const reqEvent: ClaimedOutboxEvent = {
+        id: generateUuidV7(),
+        eventType: 'community.membership.requested.v1',
+        aggregateType: 'CommunityMembership',
+        aggregateId: membershipId,
+        payload: {
+          membershipId,
+          communityId,
+          communityName: 'Delhi Filmmakers',
+          requesterId,
+          createdAt: new Date().toISOString(),
+        },
+        attempts: 1,
+        createdAt: new Date(),
+        claimToken: { eventId: generateUuidV7(), attempt: 1 },
+      };
+
+      expect((await handler.dispatch(reqEvent)).success).toBe(true);
+      // Duplicate delivery is deduplicated by eventId
+      expect((await handler.dispatch(reqEvent)).success).toBe(true);
+      expect(fakeRepo.notifications.filter((n) => n.userId === modUserId)).toHaveLength(1);
+
+      const appEvent: ClaimedOutboxEvent = {
+        id: generateUuidV7(),
+        eventType: 'community.membership.approved.v1',
+        aggregateType: 'CommunityMembership',
+        aggregateId: membershipId,
+        payload: {
+          membershipId,
+          communityId,
+          communityName: 'Delhi Filmmakers',
+          communitySlug: 'delhi-filmmakers',
+          userId: requesterId,
+          decidedById: modUserId,
+          createdAt: new Date().toISOString(),
+        },
+        attempts: 1,
+        createdAt: new Date(),
+        claimToken: { eventId: generateUuidV7(), attempt: 1 },
+      };
+
+      expect((await handler.dispatch(appEvent)).success).toBe(true);
+      expect(
+        fakeRepo.notifications.some(
+          (n) => n.userId === requesterId && n.title === 'Community Membership Approved',
+        ),
+      ).toBe(true);
+    });
+
+    it('suppresses private community comment notifications for non-members and blocked users', async () => {
+      const communityId = generateUuidV7();
+      const postId = generateUuidV7();
+      const commentId = generateUuidV7();
+      const postAuthorId = generateUuidV7();
+      const nonMemberParentId = generateUuidV7();
+      const commenterId = generateUuidV7();
+
+      fakePrisma.communityPost = {
+        findUnique: async () => ({
+          authorId: postAuthorId,
+          communityId,
+          community: { visibility: 'PRIVATE' },
+        }),
+      };
+      fakePrisma.communityMembership = {
+        findUnique: async ({ where }: any) => {
+          if (where?.communityId_userId?.userId === postAuthorId) {
+            return { status: 'ACTIVE' };
+          }
+          return { status: 'LEFT' };
+        },
+      };
+      fakePrisma.userBlock = {
+        findFirst: async () => null,
+      };
+
+      const commentEvent: ClaimedOutboxEvent = {
+        id: generateUuidV7(),
+        eventType: 'community.comment.created.v1',
+        aggregateType: 'CommunityComment',
+        aggregateId: commentId,
+        payload: {
+          commentId,
+          postId,
+          communityId,
+          parentCommentId: generateUuidV7(),
+          postAuthorId,
+          parentAuthorId: nonMemberParentId,
+          authorId: commenterId,
+          createdAt: new Date().toISOString(),
+        },
+        attempts: 1,
+        createdAt: new Date(),
+        claimToken: { eventId: generateUuidV7(), attempt: 1 },
+      };
+
+      expect((await handler.dispatch(commentEvent)).success).toBe(true);
+      // Active member post author gets notified, non-member does not
+      expect(fakeRepo.notifications.some((n) => n.userId === postAuthorId)).toBe(true);
+      expect(fakeRepo.notifications.some((n) => n.userId === nonMemberParentId)).toBe(false);
+    });
+
+    it('handles RSVP changed and post moderated events safely', async () => {
+      const organizerId = generateUuidV7();
+      const rsvpUserId = generateUuidV7();
+      const eventUuid = generateUuidV7();
+
+      fakePrisma.communityEvent = {
+        findUnique: async () => ({
+          organizerId,
+          communityId: null,
+          title: 'Noida Meet',
+          community: null,
+        }),
+      };
+
+      const rsvpEvent: ClaimedOutboxEvent = {
+        id: generateUuidV7(),
+        eventType: 'community.event.rsvp_changed.v1',
+        aggregateType: 'CommunityEvent',
+        aggregateId: eventUuid,
+        payload: {
+          eventId: eventUuid,
+          organizerId,
+          userId: rsvpUserId,
+          status: 'CONFIRMED',
+          rsvpCount: 1,
+        },
+        attempts: 1,
+        createdAt: new Date(),
+        claimToken: { eventId: generateUuidV7(), attempt: 1 },
+      };
+
+      expect((await handler.dispatch(rsvpEvent)).success).toBe(true);
+      expect(
+        fakeRepo.notifications.some(
+          (n) => n.userId === organizerId && n.title === 'New Event RSVP',
+        ),
+      ).toBe(true);
+    });
+  });
 });
