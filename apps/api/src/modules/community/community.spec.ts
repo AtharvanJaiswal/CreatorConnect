@@ -115,6 +115,21 @@ describe('Phase 3A: Community Hub, Events & Moderation Integration Endpoints', (
         },
       },
     });
+
+    // Join default Mumbai Creators managed community for creator & member fixtures
+    const mumbaiHub = await prisma.community.findUnique({ where: { slug: 'mumbai-creators' } });
+    if (mumbaiHub) {
+      await app.inject({
+        method: 'POST',
+        url: `/api/v1/communities/${mumbaiHub.id}/join`,
+        headers: { authorization: `Bearer ${creatorToken}` },
+      });
+      await app.inject({
+        method: 'POST',
+        url: `/api/v1/communities/${mumbaiHub.id}/join`,
+        headers: { authorization: `Bearer ${memberToken}` },
+      });
+    }
   });
 
   afterAll(async () => {
@@ -278,11 +293,11 @@ describe('Phase 3A: Community Hub, Events & Moderation Integration Endpoints', (
     expect(replyBody.author.name).toBe('Priya Sharma');
     expect(replyBody.content).toContain('Ronin 4D 4-lens set');
 
-    // Verify outbox
+    // Verify outbox (Module J canonical event name or legacy reply event name)
     const replyOutbox = await prisma.outboxEvent.findFirst({
       where: {
         aggregateId: replyBody.id,
-        eventType: 'community.reply.created.v1',
+        eventType: { in: ['community.comment.created.v1', 'community.reply.created.v1'] },
       },
     });
     expect(replyOutbox).not.toBeNull();

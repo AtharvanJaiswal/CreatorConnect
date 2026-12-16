@@ -1311,6 +1311,105 @@ export class MessagingRepository implements IMessagingRepository {
       if (!assignment) {
         throw new ReportTargetNotFoundError('Target assignment was not found.');
       }
+    } else if (targetType === 'COMMUNITY_POST') {
+      const post = await this.prisma.communityPost.findUnique({
+        where: { id: targetId },
+        select: {
+          id: true,
+          authorId: true,
+          deletedAt: true,
+          communityId: true,
+          community: { select: { visibility: true, status: true } },
+        },
+      });
+      if (!post || post.deletedAt) {
+        throw new ReportTargetNotFoundError('Target community post was not found.');
+      }
+      if (post.authorId === reporterId) {
+        throw new SelfReportNotAllowedError('You cannot report your own community post.');
+      }
+      if (post.communityId && post.community?.visibility === 'PRIVATE') {
+        const member = await this.prisma.communityMembership.findUnique({
+          where: { communityId_userId: { communityId: post.communityId, userId: reporterId } },
+          select: { status: true },
+        });
+        if (!member || member.status !== 'ACTIVE') {
+          throw new ReportTargetNotFoundError('Target community post was not found.');
+        }
+      }
+    } else if (targetType === 'COMMUNITY_COMMENT') {
+      const comment = await this.prisma.communityComment.findUnique({
+        where: { id: targetId },
+        select: {
+          id: true,
+          authorId: true,
+          deletedAt: true,
+          post: {
+            select: {
+              communityId: true,
+              community: { select: { visibility: true } },
+            },
+          },
+        },
+      });
+      if (!comment || comment.deletedAt) {
+        throw new ReportTargetNotFoundError('Target community comment was not found.');
+      }
+      if (comment.authorId === reporterId) {
+        throw new SelfReportNotAllowedError('You cannot report your own comment.');
+      }
+      const cid = comment.post?.communityId;
+      if (cid && comment.post?.community?.visibility === 'PRIVATE') {
+        const member = await this.prisma.communityMembership.findUnique({
+          where: { communityId_userId: { communityId: cid, userId: reporterId } },
+          select: { status: true },
+        });
+        if (!member || member.status !== 'ACTIVE') {
+          throw new ReportTargetNotFoundError('Target community comment was not found.');
+        }
+      }
+    } else if (targetType === 'COMMUNITY_EVENT') {
+      const event = await this.prisma.communityEvent.findUnique({
+        where: { id: targetId },
+        select: {
+          id: true,
+          organizerId: true,
+          communityId: true,
+          community: { select: { visibility: true } },
+        },
+      });
+      if (!event) {
+        throw new ReportTargetNotFoundError('Target community event was not found.');
+      }
+      if (event.organizerId === reporterId) {
+        throw new SelfReportNotAllowedError('You cannot report your own event.');
+      }
+      if (event.communityId && event.community?.visibility === 'PRIVATE') {
+        const member = await this.prisma.communityMembership.findUnique({
+          where: { communityId_userId: { communityId: event.communityId, userId: reporterId } },
+          select: { status: true },
+        });
+        if (!member || member.status !== 'ACTIVE') {
+          throw new ReportTargetNotFoundError('Target community event was not found.');
+        }
+      }
+    } else if (targetType === 'COMMUNITY') {
+      const community = await this.prisma.community.findUnique({
+        where: { id: targetId },
+        select: { id: true, visibility: true, status: true },
+      });
+      if (!community || community.status === 'DRAFT') {
+        throw new ReportTargetNotFoundError('Target community was not found.');
+      }
+      if (community.visibility === 'PRIVATE') {
+        const member = await this.prisma.communityMembership.findUnique({
+          where: { communityId_userId: { communityId: community.id, userId: reporterId } },
+          select: { status: true },
+        });
+        if (!member || member.status !== 'ACTIVE') {
+          throw new ReportTargetNotFoundError('Target community was not found.');
+        }
+      }
     }
 
     // 3. Atomically check for duplicate pending report and create within transaction

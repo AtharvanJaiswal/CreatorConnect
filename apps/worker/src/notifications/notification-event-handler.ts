@@ -121,6 +121,37 @@ export class NotificationEventHandler implements IEventDispatcher {
         return await this.handleInvitationWithdrawn(event);
       }
 
+      if (eventType === 'community.membership.requested.v1') {
+        return await this.handleCommunityMembershipRequested(event);
+      }
+
+      if (eventType === 'community.membership.approved.v1') {
+        return await this.handleCommunityMembershipApproved(event);
+      }
+
+      if (eventType === 'community.post.created.v1') {
+        return await this.handleCommunityPostCreated(event);
+      }
+
+      if (
+        eventType === 'community.comment.created.v1' ||
+        eventType === 'community.reply.created.v1'
+      ) {
+        return await this.handleCommunityCommentCreated(event);
+      }
+
+      if (
+        eventType === 'community.event.rsvp_changed.v1' ||
+        eventType === 'community.event.rsvp.v1' ||
+        eventType === 'community.event.rsvp_cancelled.v1'
+      ) {
+        return await this.handleCommunityEventRsvpChanged(event);
+      }
+
+      if (eventType === 'community.post.moderated.v1') {
+        return await this.handleCommunityPostModerated(event);
+      }
+
       // Safely ignore unrecognized event types
       return { success: true };
     } catch (err: unknown) {
@@ -841,6 +872,313 @@ export class NotificationEventHandler implements IEventDispatcher {
       data: {
         invitationId: invitation.id,
         projectId: invitation.projectId,
+      },
+    });
+
+    return { success: true };
+  }
+
+  // ==============================================================================
+  // Module J: Managed Community Notification Consumers (Idempotent & Block-Safe)
+  // ==============================================================================
+
+  private async isCommunityPeerBlocked(userA: string, userB: string): Promise<boolean> {
+    if (!this.prisma.userBlock?.findFirst) return false;
+    const block = await this.prisma.userBlock.findFirst({
+      where: {
+        OR: [
+          { blockerId: userA, blockedId: userB },
+          { blockerId: userB, blockedId: userA },
+        ],
+      },
+      select: { id: true },
+    });
+    return Boolean(block);
+  }
+
+  private async canDeliverCommunityNotification(params: {
+    recipientId: string;
+    actorId?: string | undefined;
+    communityId?: string | null | undefined;
+    requireActiveMembership?: boolean | undefined;
+  }): Promise<boolean> {
+    if (!params.recipientId || params.recipientId === params.actorId) return false;
+
+    const recipient = await this.prisma.user.findUnique({
+      where: { id: params.recipientId },
+      select: { status: true },
+    });
+    if (!recipient || recipient.status !== 'ACTIVE') return false;
+
+    if (params.actorId && (await this.isCommunityPeerBlocked(params.actorId, params.recipientId))) {
+      return false;
+    }
+
+    if (params.requireActiveMembership && params.communityId) {
+      const member = await (this.prisma as any).communityMembership?.findUnique?.({
+        where: {
+          communityId_userId: {
+            communityId: params.communityId,
+            userId: params.recipientId,
+          },
+        },
+        select: { status: true },
+      });
+      if (!member || member.status !== 'ACTIVE') return false;
+    }
+
+    return await this.notificationRepo.isChannelEnabled(
+      params.recipientId,
+      'SYSTEM_ANNOUNCEMENT',
+      'IN_APP',
+    );
+  }
+
+  private async handleCommunityMembershipRequested(
+    event: ClaimedOutboxEvent,
+  ): Promise<DispatchResult> {
+    const payload = event.payload as any;
+    if (!payload?.communityId || !payload?.requesterId) return { success: true };
+
+    const moderators =
+      (await (this.prisma as any).communityMembership?.findMany?.({
+        where: {
+          communityId: payload.communityId,
+          status: 'ACTIVE',
+          role: { in: ['COMMUNITY_ADMIN', 'MODERATOR'] },
+        },
+        select: { userId: true },
+        take: 25,
+      })) ?? [];
+
+    for (const mod of moderators) {
+      const ok = await this.canDeliverCommunityNotification({
+        recipientId: mod.userId,
+        actorId: payload.requesterId,
+      });
+      if (!ok) continue;
+
+      await this.notificationRepo.createNotification({
+        userId: mod.userId,
+        eventId: event.id,
+        type: 'SYSTEM_ANNOUNCEMENT',
+        title: 'New Membership Request',
+        body: `A user requested to join ${payload.communityName || 'your community'}.`,
+        data: {
+          communityId: payload.communityId,
+          membershipId: payload.membershipId,
+          kind: 'community.membership.requested',
+        },
+      });
+    }
+
+    return { success: true };
+  }
+
+  private async handleCommunityMembershipApproved(
+    event: ClaimedOutboxEvent,
+  ): Promise<DispatchResult> {
+    const payload = event.payload as any;
+    if (!payload?.userId || !payload?.communityId) return { success: true };
+
+    const ok = await this.canDeliverCommunityNotification({
+      recipientId: payload.userId,
+      actorId: payload.decidedById,
+      communityId: payload.communityId,
+      requireActiveMembership: true,
+    });
+    if (!ok) return { success: true };
+
+    await this.notificationRepo.createNotification({
+      userId: payload.userId,
+      eventId: event.id,
+      type: 'SYSTEM_ANNOUNCEMENT',
+      title: 'Community Membership Approved',
+      body: `You are now an active member of ${payload.communityName || 'the community'}.`,
+      data: {
+        communityId: payload.communityId,
+        communitySlug: payload.communitySlug ?? null,
+        kind: 'community.membership.approved',
+      },
+    });
+
+    return { success: true };
+  }
+
+  private async handleCommunityPostCreated(event: ClaimedOutboxEvent): Promise<DispatchResult> {
+    const payload = event.payload as any;
+    if (!payload?.postId || !payload?.communityId || payload?.type !== 'ANNOUNCEMENT') {
+      return { success: true };
+    }
+
+    const activeMembers =
+      (await (this.prisma as any).communityMembership?.findMany?.({
+        where: {
+          communityId: payload.communityId,
+          status: 'ACTIVE',
+        },
+        select: { userId: true },
+        take: 100,
+      })) ?? [];
+
+    const isPrivate = payload.visibility === 'PRIVATE';
+    for (const member of activeMembers) {
+      const ok = await this.canDeliverCommunityNotification({
+        recipientId: member.userId,
+        actorId: payload.authorId,
+        communityId: payload.communityId,
+        requireActiveMembership: isPrivate,
+      });
+      if (!ok) continue;
+
+      await this.notificationRepo.createNotification({
+        userId: member.userId,
+        eventId: event.id,
+        type: 'SYSTEM_ANNOUNCEMENT',
+        title: 'Community Announcement',
+        body: isPrivate
+          ? 'A new announcement was posted in your private community.'
+          : `New announcement in ${payload.city || 'Community'}: ${String(payload.title || '').slice(0, 80)}`,
+        data: {
+          postId: payload.postId,
+          communityId: payload.communityId,
+          kind: 'community.post.created',
+        },
+      });
+    }
+
+    return { success: true };
+  }
+
+  private async handleCommunityCommentCreated(event: ClaimedOutboxEvent): Promise<DispatchResult> {
+    const payload = event.payload as any;
+    if (!payload?.postId || !payload?.authorId) return { success: true };
+
+    const post = await (this.prisma as any).communityPost?.findUnique?.({
+      where: { id: payload.postId },
+      select: {
+        authorId: true,
+        communityId: true,
+        community: { select: { visibility: true } },
+      },
+    });
+
+    const recipientCandidates = new Set<string>();
+    const postAuthorId = payload.postAuthorId || post?.authorId;
+    if (postAuthorId) recipientCandidates.add(postAuthorId);
+    if (payload.parentAuthorId) recipientCandidates.add(payload.parentAuthorId);
+
+    const communityId = payload.communityId ?? post?.communityId ?? null;
+    const isPrivate = post?.community?.visibility === 'PRIVATE';
+
+    for (const recipientId of recipientCandidates) {
+      const ok = await this.canDeliverCommunityNotification({
+        recipientId,
+        actorId: payload.authorId,
+        communityId,
+        requireActiveMembership: isPrivate,
+      });
+      if (!ok) continue;
+
+      await this.notificationRepo.createNotification({
+        userId: recipientId,
+        eventId: event.id,
+        type: 'SYSTEM_ANNOUNCEMENT',
+        title: payload.parentCommentId ? 'New Reply to Your Comment' : 'New Comment on Your Post',
+        body: payload.parentCommentId
+          ? 'A community member replied to your comment.'
+          : 'A community member commented on your post.',
+        data: {
+          postId: payload.postId,
+          commentId: payload.commentId,
+          communityId,
+          kind: 'community.comment.created',
+        },
+      });
+    }
+
+    return { success: true };
+  }
+
+  private async handleCommunityEventRsvpChanged(
+    event: ClaimedOutboxEvent,
+  ): Promise<DispatchResult> {
+    const payload = event.payload as any;
+    if (!payload?.eventId || !payload?.userId) return { success: true };
+
+    const commEvent = await (this.prisma as any).communityEvent?.findUnique?.({
+      where: { id: payload.eventId },
+      select: {
+        organizerId: true,
+        communityId: true,
+        title: true,
+        community: { select: { visibility: true } },
+      },
+    });
+
+    const organizerId = payload.organizerId || commEvent?.organizerId;
+    if (!organizerId) return { success: true };
+
+    const communityId = payload.communityId ?? commEvent?.communityId ?? null;
+    const ok = await this.canDeliverCommunityNotification({
+      recipientId: organizerId,
+      actorId: payload.userId,
+      communityId,
+      requireActiveMembership: commEvent?.community?.visibility === 'PRIVATE',
+    });
+    if (!ok) return { success: true };
+
+    const isCancelled =
+      payload.status === 'CANCELLED' ||
+      (event.eventType ?? (event as any).event_type) === 'community.event.rsvp_cancelled.v1';
+
+    await this.notificationRepo.createNotification({
+      userId: organizerId,
+      eventId: event.id,
+      type: 'SYSTEM_ANNOUNCEMENT',
+      title: isCancelled ? 'Event RSVP Cancelled' : 'New Event RSVP',
+      body: isCancelled
+        ? 'An attendee cancelled their RSVP for your community event.'
+        : 'A community member confirmed their RSVP for your event.',
+      data: {
+        eventId: payload.eventId,
+        communityId,
+        status: isCancelled ? 'CANCELLED' : 'CONFIRMED',
+        kind: 'community.event.rsvp_changed',
+      },
+    });
+
+    return { success: true };
+  }
+
+  private async handleCommunityPostModerated(event: ClaimedOutboxEvent): Promise<DispatchResult> {
+    const payload = event.payload as any;
+    if (!payload?.postId || !payload?.action) return { success: true };
+
+    const post = await (this.prisma as any).communityPost?.findUnique?.({
+      where: { id: payload.postId },
+      select: { authorId: true, communityId: true },
+    });
+    const authorId = payload.authorId || post?.authorId;
+    if (!authorId) return { success: true };
+
+    const ok = await this.canDeliverCommunityNotification({
+      recipientId: authorId,
+      actorId: payload.moderatorId,
+    });
+    if (!ok) return { success: true };
+
+    await this.notificationRepo.createNotification({
+      userId: authorId,
+      eventId: event.id,
+      type: 'SYSTEM_ANNOUNCEMENT',
+      title: 'Community Post Moderation Update',
+      body: `Your community post status was updated (${payload.action}).`,
+      data: {
+        postId: payload.postId,
+        communityId: payload.communityId ?? post?.communityId ?? null,
+        action: payload.action,
+        kind: 'community.post.moderated',
       },
     });
 

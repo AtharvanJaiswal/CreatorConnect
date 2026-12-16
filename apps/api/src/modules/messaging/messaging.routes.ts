@@ -489,9 +489,13 @@ export const messagingRoutes: FastifyPluginAsync<MessagingRoutesOptions> = async
   fastify.post<{ Body: CreateReportInput }>(
     '/api/v1/reports',
     {
-      preHandler: [fastify.authenticate],
+      preHandler: [
+        fastify.authenticate,
+        fastify.rateLimit({ endpoint: 'create-abuse-report', max: 15, windowSeconds: 60 }),
+      ],
       schema: {
-        description: 'Submits an abuse report against a user, message, or assignment',
+        description:
+          'Submits an abuse report against a user, message, assignment, community, post, comment, or event',
         tags: ['Moderation'],
         security: [{ bearerAuth: [] }],
         body: CreateReportInputSchema,

@@ -626,13 +626,85 @@ export class CommunityEventNotFoundError extends AppError {
 
 export class CommunityEventCapacityExceededError extends AppError {
   constructor(detail = 'This event has reached maximum RSVP capacity.') {
-    super(400, 'COMMUNITY_EVENT_CAPACITY_EXCEEDED', 'Event Capacity Exceeded', detail);
+    super(409, 'EVENT_CAPACITY_FULL', 'Event Capacity Full', detail);
   }
 }
 
 export class CommunityModerationUnauthorizedError extends AppError {
   constructor(detail = 'You must be an administrator or moderator to perform this action.') {
     super(403, 'COMMUNITY_MODERATION_UNAUTHORIZED', 'Moderation Unauthorized', detail);
+  }
+}
+
+export class CommunityNotFoundError extends AppError {
+  constructor(detail = 'Community not found.') {
+    super(404, 'COMMUNITY_NOT_FOUND', 'Community Not Found', detail);
+  }
+}
+
+export class CommunitySlugConflictError extends AppError {
+  constructor(detail = 'A community with this slug already exists.') {
+    super(409, 'COMMUNITY_SLUG_CONFLICT', 'Community Slug Conflict', detail);
+  }
+}
+
+export class CommunityArchivedError extends AppError {
+  constructor(detail = 'This community is archived or not accepting this action.') {
+    super(409, 'COMMUNITY_ARCHIVED', 'Community Unavailable', detail);
+  }
+}
+
+export class CommunityMembershipRequiredError extends AppError {
+  constructor(detail = 'Active community membership is required for this action.') {
+    super(403, 'COMMUNITY_MEMBERSHIP_REQUIRED', 'Community Membership Required', detail);
+  }
+}
+
+export class CommunityMemberBannedError extends AppError {
+  constructor(detail = 'You are banned from participating in this community.') {
+    super(403, 'COMMUNITY_MEMBER_BANNED', 'Community Member Banned', detail);
+  }
+}
+
+export class CommunityInvalidTransitionError extends AppError {
+  constructor(detail = 'Requested community or membership state transition is not permitted.') {
+    super(409, 'COMMUNITY_INVALID_TRANSITION', 'Invalid Community Transition', detail);
+  }
+}
+
+export class CommunityCommentNotFoundError extends AppError {
+  constructor(detail = 'Community comment not found.') {
+    super(404, 'COMMUNITY_COMMENT_NOT_FOUND', 'Community Comment Not Found', detail);
+  }
+}
+
+export class CommunityCommentForbiddenError extends AppError {
+  constructor(detail = 'You do not have permission to modify or delete this comment.') {
+    super(403, 'COMMUNITY_COMMENT_FORBIDDEN', 'Community Comment Forbidden', detail);
+  }
+}
+
+export class CommunityEventForbiddenError extends AppError {
+  constructor(detail = 'You do not have permission to modify or cancel this event.') {
+    super(403, 'COMMUNITY_EVENT_FORBIDDEN', 'Community Event Forbidden', detail);
+  }
+}
+
+export class CommunityEventCancelledError extends AppError {
+  constructor(detail = 'This community event has been cancelled or completed.') {
+    super(409, 'COMMUNITY_EVENT_CANCELLED', 'Community Event Closed', detail);
+  }
+}
+
+export class InvalidCommunityCursorError extends AppError {
+  constructor(detail = 'The provided pagination cursor is malformed or invalid.') {
+    super(400, 'VALIDATION_ERROR', 'Invalid Pagination Cursor', detail);
+  }
+}
+
+export class InvalidCommunityLinkError extends AppError {
+  constructor(detail = 'The linked assignment or event is invalid for this community post.') {
+    super(400, 'INVALID_COMMUNITY_LINK', 'Invalid Linked Resource', detail);
   }
 }
 
