@@ -23,6 +23,9 @@ import {
   EditMessageInputSchema,
   AttachmentDownloadParamsSchema,
   AttachmentDownloadResponseSchema,
+  DeclineConversationInputSchema,
+  BulkPresenceQuerySchema,
+  BulkPresenceResponseSchema,
   type CreateDirectConversationInput,
   type ListConversationsQuery,
   type ListMessagesQuery,
@@ -35,6 +38,8 @@ import {
   type CreateReportInput,
   type EditMessageInput,
   type AttachmentDownloadParams,
+  type DeclineConversationInput,
+  type BulkPresenceQuery,
 } from '@creatorconnect/contracts';
 import {
   IdParamSchema,
@@ -190,6 +195,7 @@ export const messagingRoutes: FastifyPluginAsync<MessagingRoutesOptions> = async
         params: IdParamSchema,
         body: SendMessageInputSchema,
         response: {
+          200: MessageResponseSchema,
           201: MessageResponseSchema,
           400: ProblemDetailsSchema,
           401: ProblemDetailsSchema,
@@ -202,8 +208,109 @@ export const messagingRoutes: FastifyPluginAsync<MessagingRoutesOptions> = async
     },
     async (request, reply) => {
       // Note: Sender identity is exclusively derived from request.user.id
-      const result = await service.sendMessage(request.params.id, request.user.id, request.body);
-      return reply.status(201).send(result);
+      const { message, isIdempotentReplay } = await service.sendMessageWithStatus(
+        request.params.id,
+        request.user.id,
+        request.body,
+      );
+      return reply.status(isIdempotentReplay ? 200 : 201).send(message);
+    },
+  );
+
+  // ==============================================================================
+  // 5a. POST /api/v1/conversations/:id/accept & /decline — Conversation Request State Machine
+  // ==============================================================================
+  fastify.post<{ Params: IdParam }>(
+    '/api/v1/conversations/:id/accept',
+    {
+      preHandler: [fastify.authenticate],
+      schema: {
+        description: 'Accepts an incoming REQUEST_PENDING direct conversation',
+        tags: ['Messaging'],
+        security: [{ bearerAuth: [] }],
+        params: IdParamSchema,
+        response: {
+          200: DirectConversationResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          404: ProblemDetailsSchema,
+          409: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const result = await service.acceptConversation(request.params.id, request.user.id);
+      return reply.status(200).send(result);
+    },
+  );
+
+  fastify.post<{ Params: IdParam; Body: DeclineConversationInput }>(
+    '/api/v1/conversations/:id/decline',
+    {
+      preValidation: async (request) => {
+        if (!request.body) {
+          (request as any).body = {};
+        }
+      },
+      preHandler: [fastify.authenticate],
+      schema: {
+        description: 'Declines an incoming REQUEST_PENDING direct conversation (optionally blocks)',
+        tags: ['Messaging'],
+        security: [{ bearerAuth: [] }],
+        params: IdParamSchema,
+        body: DeclineConversationInputSchema,
+        response: {
+          200: DirectConversationResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          404: ProblemDetailsSchema,
+          409: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const result = await service.declineConversation(
+        request.params.id,
+        request.user.id,
+        request.body,
+      );
+      return reply.status(200).send(result);
+    },
+  );
+
+  // ==============================================================================
+  // 5b. GET /api/v1/presence — Contact-Authorized Online Presence Query
+  // ==============================================================================
+  fastify.get<{ Querystring: BulkPresenceQuery }>(
+    '/api/v1/presence',
+    {
+      preHandler: [
+        fastify.authenticate,
+        fastify.rateLimit({
+          endpoint: 'presence-lookup',
+          max: 60,
+          windowSeconds: 60,
+          onRedisFailure: 'bounded-fallback',
+        }),
+      ],
+      schema: {
+        description: 'Retrieves online status and lastSeenAt for authorized conversation contacts',
+        tags: ['Messaging'],
+        security: [{ bearerAuth: [] }],
+        querystring: BulkPresenceQuerySchema,
+        response: {
+          200: BulkPresenceResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          429: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const result = await service.getBulkPresence(request.user.id, request.query.userIds);
+      return reply.status(200).send(result);
     },
   );
 

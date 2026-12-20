@@ -152,6 +152,10 @@ export class NotificationEventHandler implements IEventDispatcher {
         return await this.handleCommunityPostModerated(event);
       }
 
+      if (eventType === 'conversation.request_updated.v1') {
+        return await this.handleConversationRequestUpdated(event);
+      }
+
       // Safely ignore unrecognized event types
       return { success: true };
     } catch (err: unknown) {
@@ -199,13 +203,20 @@ export class NotificationEventHandler implements IEventDispatcher {
       .map((p) => p.userId)
       .filter((userId) => userId !== payload.senderId);
 
+    const isPendingRequest = payload.requestStatus === 'REQUEST_PENDING';
+    const notifType = isPendingRequest ? 'MESSAGE_REQUEST_RECEIVED' : 'MESSAGE_RECEIVED';
+    const notifTitle = isPendingRequest ? 'New Message Request' : 'New Message';
+    const notifBody = isPendingRequest
+      ? 'Someone sent you a chat request.'
+      : payload.lastMessagePreview || 'You received a new message.';
+
     for (const recipientId of recipientIds) {
       const eligible = await this.isRecipientEligible(recipientId, payload.senderId);
       if (!eligible) continue;
 
       const isEnabled = await this.notificationRepo.isChannelEnabled(
         recipientId,
-        'MESSAGE_RECEIVED',
+        notifType,
         'IN_APP',
       );
       if (!isEnabled) continue;
@@ -213,9 +224,9 @@ export class NotificationEventHandler implements IEventDispatcher {
       await this.notificationRepo.createNotification({
         userId: recipientId,
         eventId: event.id,
-        type: 'MESSAGE_RECEIVED',
-        title: 'New Message',
-        body: 'You received a new message.',
+        type: notifType,
+        title: notifTitle,
+        body: notifBody,
         data: {
           conversationId: payload.conversationId,
           messageId: payload.messageId,
@@ -224,6 +235,49 @@ export class NotificationEventHandler implements IEventDispatcher {
       });
     }
 
+    return { success: true };
+  }
+
+  private async handleConversationRequestUpdated(
+    event: ClaimedOutboxEvent,
+  ): Promise<DispatchResult> {
+    const payload = event.payload as any;
+    if (!payload?.conversationId || !payload?.initiatedById || !payload?.actorId) {
+      return { success: true };
+    }
+    if (payload.requestStatus !== 'ACCEPTED' && payload.requestStatus !== 'DECLINED') {
+      return { success: true };
+    }
+    const eligible = await this.isRecipientEligible(payload.initiatedById, payload.actorId);
+    if (!eligible) return { success: true };
+
+    const notifType =
+      payload.requestStatus === 'ACCEPTED'
+        ? 'MESSAGE_REQUEST_ACCEPTED'
+        : 'MESSAGE_REQUEST_DECLINED';
+    const isEnabled = await this.notificationRepo.isChannelEnabled(
+      payload.initiatedById,
+      notifType,
+      'IN_APP',
+    );
+    if (!isEnabled) return { success: true };
+
+    await this.notificationRepo.createNotification({
+      userId: payload.initiatedById,
+      eventId: event.id,
+      type: notifType,
+      title:
+        payload.requestStatus === 'ACCEPTED' ? 'Chat Request Accepted' : 'Chat Request Declined',
+      body:
+        payload.requestStatus === 'ACCEPTED'
+          ? 'Your chat request was accepted.'
+          : 'Your chat request was declined.',
+      data: {
+        conversationId: payload.conversationId,
+        actorId: payload.actorId,
+        requestStatus: payload.requestStatus,
+      },
+    });
     return { success: true };
   }
 

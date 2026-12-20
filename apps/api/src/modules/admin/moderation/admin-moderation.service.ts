@@ -74,6 +74,7 @@ export class AdminModerationService {
       reporterEmail: r.reporter.email,
       targetType: r.targetType,
       targetId: r.targetId,
+      conversationId: r.conversationId ?? null,
       category: r.category,
       details: r.details,
       status: r.status,
@@ -164,6 +165,39 @@ export class AdminModerationService {
           status: true,
         },
       });
+    } else if (report.targetType === 'MESSAGE') {
+      const msg = await this.prisma.message.findUnique({
+        where: { id: report.targetId },
+        select: {
+          id: true,
+          conversationId: true,
+          sequence: true,
+          content: true,
+          deletedAt: true,
+          createdAt: true,
+          sender: {
+            select: {
+              id: true,
+              email: true,
+              firstName: true,
+              lastName: true,
+            },
+          },
+          _count: { select: { attachments: true } },
+        },
+      });
+      if (msg) {
+        targetDetails = {
+          id: msg.id,
+          conversationId: msg.conversationId,
+          sequence: msg.sequence.toString(),
+          content: msg.content,
+          sender: msg.sender,
+          attachmentsCount: msg._count.attachments,
+          deletedAt: msg.deletedAt ? msg.deletedAt.toISOString() : null,
+          createdAt: msg.createdAt.toISOString(),
+        };
+      }
     }
 
     return {
@@ -281,6 +315,7 @@ export class AdminModerationService {
         reporterEmail: updatedReport.reporter.email,
         targetType: updatedReport.targetType,
         targetId: updatedReport.targetId,
+        conversationId: updatedReport.conversationId ?? null,
         category: updatedReport.category,
         details: updatedReport.details,
         status: updatedReport.status,
@@ -335,6 +370,7 @@ export class AdminModerationService {
       reporterEmail: updated.reporter.email,
       targetType: updated.targetType,
       targetId: updated.targetId,
+      conversationId: updated.conversationId ?? null,
       category: updated.category,
       details: updated.details,
       status: updated.status,

@@ -6,6 +6,12 @@ import {
   type MessageDeletedV1Payload,
   MessageUpdatedV1PayloadSchema,
   type MessageUpdatedV1Payload,
+  ConversationDeliveredV1PayloadSchema,
+  type ConversationDeliveredV1Payload,
+  ConversationReadV1PayloadSchema,
+  type ConversationReadV1Payload,
+  ConversationRequestUpdatedV1PayloadSchema,
+  type ConversationRequestUpdatedV1Payload,
   MessageRequestCreatedV1PayloadSchema,
   type MessageRequestCreatedV1Payload,
   MessageRequestAcceptedV1PayloadSchema,
@@ -104,6 +110,14 @@ export class SocketIoEventDispatcher implements IEventDispatcher {
       return this.dispatchMessageRequestEvent(event, eventType, aggregateId);
     }
 
+    if (
+      eventType === 'conversation.delivered.v1' ||
+      eventType === 'conversation.read.v1' ||
+      eventType === 'conversation.request_updated.v1'
+    ) {
+      return this.dispatchConversationControlEvent(event, eventType);
+    }
+
     // 1. Verify event type support
     if (
       eventType !== 'message.created.v1' &&
@@ -125,6 +139,7 @@ export class SocketIoEventDispatcher implements IEventDispatcher {
     let livePayload: Record<string, unknown>;
     let actorId: string;
     let conversationId: string;
+    let extraUserRooms: string[] = [];
 
     if (eventType === 'message.created.v1') {
       if (!Value.Check(MessageCreatedV1PayloadSchema, event.payload)) {
@@ -141,6 +156,7 @@ export class SocketIoEventDispatcher implements IEventDispatcher {
       actorId = payload.senderId;
       room = `conversation:${payload.conversationId}`;
       socketEvent = 'message:created';
+      extraUserRooms = (payload.recipientIds || []).map((uid) => `user:${uid}`);
       livePayload = {
         eventId: event.id,
         eventType,
@@ -152,6 +168,8 @@ export class SocketIoEventDispatcher implements IEventDispatcher {
         clientMessageId: payload.clientMessageId,
         content: payload.content,
         attachmentCount: payload.attachmentCount,
+        ...(payload.requestStatus ? { requestStatus: payload.requestStatus } : {}),
+        ...(payload.lastMessagePreview ? { lastMessagePreview: payload.lastMessagePreview } : {}),
         createdAt: payload.createdAt,
       };
     } else if (eventType === 'message.deleted.v1') {
@@ -246,11 +264,18 @@ export class SocketIoEventDispatcher implements IEventDispatcher {
       }
     }
 
-    // 3. Emit to conversation room through Socket.IO / Redis adapter
+    // 3. Emit to conversation room (and user inbox rooms when applicable) through Socket.IO / Redis adapter
     try {
       const emitResult = this.emitter.to(room).emit(socketEvent, livePayload);
       if (emitResult && typeof (emitResult as Promise<unknown>).then === 'function') {
         await emitResult;
+      }
+
+      for (const userRoom of Array.from(new Set(extraUserRooms))) {
+        const inboxRes = this.emitter.to(userRoom).emit(socketEvent, livePayload);
+        if (inboxRes && typeof (inboxRes as Promise<unknown>).then === 'function') {
+          await inboxRes;
+        }
       }
 
       if (this.logger) {
@@ -507,6 +532,98 @@ export class SocketIoEventDispatcher implements IEventDispatcher {
       return {
         success: false,
         error: err?.message || 'Socket.IO user room transport dispatch failed',
+        isTransient: true,
+      };
+    }
+  }
+
+  private async dispatchConversationControlEvent(
+    event: ClaimedOutboxEvent,
+    eventType: string,
+  ): Promise<DispatchResult> {
+    try {
+      if (eventType === 'conversation.delivered.v1') {
+        if (!Value.Check(ConversationDeliveredV1PayloadSchema, event.payload)) {
+          return {
+            success: false,
+            error: 'Invalid conversation.delivered.v1 payload schema',
+            isTransient: false,
+          };
+        }
+        const p = event.payload as ConversationDeliveredV1Payload;
+        const rooms = Array.from(
+          new Set([
+            `conversation:${p.conversationId}`,
+            ...(p.notifyUserIds || []).map((id) => `user:${id}`),
+          ]),
+        );
+        const body = {
+          conversationId: p.conversationId,
+          userId: p.userId,
+          sequence: p.sequence,
+          deliveredAt: p.deliveredAt,
+        };
+        for (const r of rooms) {
+          const res = this.emitter.to(r).emit('message:delivered', body);
+          if (res && typeof (res as Promise<unknown>).then === 'function') await res;
+        }
+        return { success: true };
+      }
+
+      if (eventType === 'conversation.read.v1') {
+        if (!Value.Check(ConversationReadV1PayloadSchema, event.payload)) {
+          return {
+            success: false,
+            error: 'Invalid conversation.read.v1 payload schema',
+            isTransient: false,
+          };
+        }
+        const p = event.payload as ConversationReadV1Payload;
+        if (p.suppressBroadcast) {
+          return { success: true };
+        }
+        const rooms = Array.from(
+          new Set([
+            `conversation:${p.conversationId}`,
+            ...(p.notifyUserIds || []).map((id) => `user:${id}`),
+          ]),
+        );
+        const body = {
+          conversationId: p.conversationId,
+          userId: p.userId,
+          sequence: p.sequence,
+          readAt: p.readAt,
+        };
+        for (const r of rooms) {
+          const res = this.emitter.to(r).emit('message:read', body);
+          if (res && typeof (res as Promise<unknown>).then === 'function') await res;
+        }
+        return { success: true };
+      }
+
+      if (!Value.Check(ConversationRequestUpdatedV1PayloadSchema, event.payload)) {
+        return {
+          success: false,
+          error: 'Invalid conversation.request_updated.v1 payload schema',
+          isTransient: false,
+        };
+      }
+      const p = event.payload as ConversationRequestUpdatedV1Payload;
+      const rooms = Array.from(
+        new Set([
+          `conversation:${p.conversationId}`,
+          ...(p.notifyUserIds || []).map((id) => `user:${id}`),
+        ]),
+      );
+      for (const r of rooms) {
+        const res = this.emitter.to(r).emit('conversation:request_updated', p);
+        if (res && typeof (res as Promise<unknown>).then === 'function') await res;
+      }
+      return { success: true };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: err?.message || 'Socket.IO conversation control dispatch failed',
         isTransient: true,
       };
     }

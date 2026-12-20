@@ -9,6 +9,8 @@ import { normalizeRedisTarget } from '@creatorconnect/utils';
 import { createSocketAuthMiddleware } from './auth/socket-auth.middleware.js';
 import { registerConversationHandlers } from './handlers/conversation.handler.js';
 import { BlockEvictionService } from './services/block-eviction.service.js';
+import { RealtimePresenceService } from './services/realtime-presence.service.js';
+import type { IPresenceRedisClient } from '@creatorconnect/utils';
 
 export interface RealtimeServerOptions {
   port?: number | undefined;
@@ -90,6 +92,16 @@ export async function createRealtimeServer(options: RealtimeServerOptions = {}) 
 
   let pubClient: Redis | null = null;
   let subClient: Redis | null = null;
+
+  const presenceService = new RealtimePresenceService({
+    io,
+    getRedisClient: () =>
+      pubClient && (pubClient.status === 'ready' || pubClient.status === 'connect')
+        ? (pubClient as unknown as IPresenceRedisClient)
+        : null,
+    prisma: options.prisma,
+    logger,
+  });
   let hasConnectedOnce = false;
   let lastReconciledAt: string | null = null;
   let isReconciling = false;
@@ -204,26 +216,34 @@ export async function createRealtimeServer(options: RealtimeServerOptions = {}) 
   // 2. Connection and Room Management Lifecycle
   io.on('connection', async (socket) => {
     const userId = socket.data?.user?.id;
-    if (userId) {
-      // Automatically join personal user room for targeted notifications and cluster-wide eviction
-      await socket.join(`user:${userId}`);
-    }
-    logger.debug({ socketId: socket.id, userId }, 'Socket client authenticated and connected');
 
-    // Register room joining and conversation handlers
+    // Register room & messaging handlers synchronously before async room/presence work
+    // so early client events emitted immediately on 'connect' are never missed.
     registerConversationHandlers(socket, io, {
       authService: options.authService,
       prisma: options.prisma,
+      presenceService,
       logger,
     });
 
     socket.on('disconnect', (reason) => {
+      if (userId) {
+        void presenceService.handleDisconnect(userId, socket.id);
+      }
       logger.debug({ socketId: socket.id, userId, reason }, 'Socket client disconnected');
     });
+
+    if (userId) {
+      // Automatically join personal user room for targeted notifications and cluster-wide eviction
+      await socket.join(`user:${userId}`);
+      void presenceService.handleConnect(userId, socket.id);
+    }
+    logger.debug({ socketId: socket.id, userId }, 'Socket client authenticated and connected');
   });
 
   async function close() {
     logger.info('Closing Realtime service...');
+    await presenceService.shutdown();
     blockEvictionService.shutdown();
     await new Promise<void>((resolve) => io.close(() => resolve()));
     if (pubClient) await pubClient.quit();
@@ -232,5 +252,5 @@ export async function createRealtimeServer(options: RealtimeServerOptions = {}) 
     logger.info('Realtime service closed cleanly');
   }
 
-  return { app, io, close, logger, pubClient, subClient, blockEvictionService };
+  return { app, io, close, logger, pubClient, subClient, blockEvictionService, presenceService };
 }

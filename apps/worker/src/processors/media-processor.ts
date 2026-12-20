@@ -10,10 +10,15 @@ import { fileTypeFromBuffer } from 'file-type';
 import sharp from 'sharp';
 import { PDFDocument } from 'pdf-lib';
 import { getPrismaClient, type MediaUploadPurpose } from '@creatorconnect/database';
-import { buildProcessedDestinationKeys, resolveMimePolicy } from '@creatorconnect/utils';
+import {
+  buildProcessedDestinationKeys,
+  resolveImageCompressionProfile,
+  resolveMimePolicy,
+} from '@creatorconnect/utils';
 import type { Job } from 'bullmq';
 import type { Logger } from 'pino';
 import { createWorkerS3Client } from '../config.js';
+import { ImageCompressionService } from './image-compression.service.js';
 import {
   type IMalwareScanner,
   MockMalwareScanner,
@@ -39,53 +44,26 @@ function encodeCopySource(bucket: string, key: string): string {
     .join('/')}`;
 }
 
-async function reencodeRasterImageStrippingMetadata(
-  buffer: Buffer,
-  mimeType: string,
-): Promise<{ cleanBuffer: Buffer; width: number | null; height: number | null }> {
-  // .rotate() normalizes orientation prior to Sharp stripping all EXIF/GPS/XMP tags
-  const pipeline = sharp(buffer, { limitInputPixels: 40_000_000 }).rotate();
-  const metadata = await pipeline.metadata();
-  const width = metadata.width ?? null;
-  const height = metadata.height ?? null;
-
-  let cleanBuffer: Buffer;
-  if (mimeType === 'image/jpeg') {
-    cleanBuffer = await sharp(buffer, { limitInputPixels: 40_000_000 })
-      .rotate()
-      .jpeg({ quality: 88, mozjpeg: true })
-      .toBuffer();
-  } else if (mimeType === 'image/png') {
-    cleanBuffer = await sharp(buffer, { limitInputPixels: 40_000_000 })
-      .rotate()
-      .png({ compressionLevel: 9 })
-      .toBuffer();
-  } else if (mimeType === 'image/webp') {
-    cleanBuffer = await sharp(buffer, { limitInputPixels: 40_000_000 })
-      .rotate()
-      .webp({ quality: 88 })
-      .toBuffer();
-  } else {
-    cleanBuffer = await pipeline.toBuffer();
-  }
-
-  return { cleanBuffer, width, height };
-}
-
 export class MediaProcessor {
   private s3: S3Client;
   private bucket: string;
   private prisma = getPrismaClient();
   private scanner: IMalwareScanner;
+  private compressionService: ImageCompressionService;
 
   constructor(
     private logger: Logger,
     scanner?: IMalwareScanner,
-    options?: { s3Client?: S3Client; bucket?: string },
+    options?: {
+      s3Client?: S3Client;
+      bucket?: string;
+      compressionService?: ImageCompressionService;
+    },
   ) {
     this.scanner =
       scanner ||
       (process.env.NODE_ENV === 'test' ? new MockMalwareScanner() : new ClamAvDaemonScanner());
+    this.compressionService = options?.compressionService || new ImageCompressionService();
 
     if (options?.s3Client) {
       this.s3 = options.s3Client;
@@ -103,7 +81,10 @@ export class MediaProcessor {
   }
 
   private async markRejected(assetId: string, purpose?: MediaUploadPurpose, reason?: string) {
-    const isStructuredPurpose = purpose === 'PROFILE_AVATAR' || purpose === 'PORTFOLIO_IMAGE';
+    const isStructuredPurpose =
+      purpose === 'PROFILE_AVATAR' ||
+      purpose === 'PORTFOLIO_IMAGE' ||
+      purpose === 'CHAT_ATTACHMENT';
     await this.prisma.mediaAsset.update({
       where: { id: assetId },
       data: isStructuredPurpose
@@ -217,30 +198,52 @@ export class MediaProcessor {
       return { success: false, status: 'REJECTED_INVALID' };
     }
 
-    // 4. Re-encode / Strip EXIF/GPS & generate derivatives (strategy-driven)
+    // 4. Re-encode / Strip EXIF/GPS, compress oversized images to budget, & generate derivatives
     let width: number | null = null;
     let height: number | null = null;
     const durationSec: number | null = null;
     let thumbnailKey: string | null = null;
     let previewKey: string | null = null;
-
-    const destination = buildProcessedDestinationKeys(job.data);
-    const publicDestinationKey = destination.originalKey;
-    const isReencodedPurposeImage = destination.reencodeRasterImage;
+    let outputMimeType = mimeType;
+    let processedByteSize = buffer.length;
+    let originalByteSize: number | null = null;
+    let wasCompressed = false;
+    let destination = buildProcessedDestinationKeys(job.data);
+    let publicDestinationKey = destination.originalKey;
+    let uploadedProcessedImage = false;
 
     try {
       if (mediaType === 'IMAGE') {
-        const {
-          cleanBuffer,
-          width: w,
-          height: h,
-        } = await reencodeRasterImageStrippingMetadata(buffer, mimeType);
-        width = w;
-        height = h;
+        const compressionProfile = resolveImageCompressionProfile(purpose);
+        if (buffer.length > compressionProfile.rawMaxBytes) {
+          throw new Error(
+            `Image exceeds raw upload ceiling (${compressionProfile.rawMaxBytes} bytes).`,
+          );
+        }
+
+        const compressed = await this.compressionService.compressToBudget(buffer, {
+          mimeType,
+          purpose,
+          profile: compressionProfile,
+        });
+
+        width = compressed.width;
+        height = compressed.height;
+        outputMimeType = compressed.mimeType;
+        processedByteSize = compressed.byteSize;
+        wasCompressed = compressed.wasCompressed;
+        originalByteSize = compressed.wasCompressed ? compressed.originalByteSize : null;
+
+        destination = buildProcessedDestinationKeys({
+          ...job.data,
+          mimeType: outputMimeType,
+          wasCompressed,
+        });
+        publicDestinationKey = destination.originalKey;
 
         if (destination.thumbKey) {
           // Generate 256x256 square WebP thumbnail (metadata-free)
-          const thumbBuffer = await sharp(cleanBuffer)
+          const thumbBuffer = await sharp(compressed.buffer)
             .resize(256, 256, { fit: 'cover' })
             .webp({ quality: 80 })
             .toBuffer();
@@ -261,7 +264,7 @@ export class MediaProcessor {
             purpose === 'PROFILE_AVATAR'
               ? { width: 512, height: 512 }
               : { width: 640, height: 360 };
-          const previewBuffer = await sharp(cleanBuffer)
+          const previewBuffer = await sharp(compressed.buffer)
             .resize(previewDimensions.width, previewDimensions.height, { fit: 'cover' })
             .webp({ quality: 85 })
             .toBuffer();
@@ -276,16 +279,17 @@ export class MediaProcessor {
           );
         }
 
-        if (isReencodedPurposeImage) {
-          // Upload metadata-stripped re-encoded original rather than raw untrusted upload bytes
+        if (destination.reencodeRasterImage || wasCompressed) {
+          // Upload metadata-stripped (and compressed, if oversized) image rather than raw bytes
           await this.s3.send(
             new PutObjectCommand({
               Bucket: this.bucket,
               Key: publicDestinationKey,
-              Body: cleanBuffer,
-              ContentType: mimeType,
+              Body: compressed.buffer,
+              ContentType: outputMimeType,
             }),
           );
+          uploadedProcessedImage = true;
         }
       } else if (mediaType === 'VIDEO') {
         if (destination.thumbKey && destination.previewKey) {
@@ -329,8 +333,8 @@ export class MediaProcessor {
         }
       }
 
-      // 5. Idempotent copy promotion for non-reencoded assets (e.g. PDFs, videos, audio, general)
-      if (!isReencodedPurposeImage) {
+      // 5. Idempotent copy promotion for non-reencoded assets (e.g. PDFs, videos, audio, uncompressed general)
+      if (!uploadedProcessedImage) {
         let destinationExists = false;
         try {
           await this.s3.send(
@@ -372,6 +376,10 @@ export class MediaProcessor {
               status: 'ACTIVE',
               processingStage: 'READY',
               storageKey: publicDestinationKey,
+              mimeType: outputMimeType,
+              byteSize: processedByteSize,
+              wasCompressed,
+              originalByteSize,
               width,
               height,
               durationSec,
@@ -443,6 +451,10 @@ export class MediaProcessor {
             processingStage: 'READY' as const,
             failureReason: null,
             storageKey: publicDestinationKey,
+            mimeType: outputMimeType,
+            byteSize: processedByteSize,
+            wasCompressed,
+            originalByteSize,
             width,
             height,
             durationSec,

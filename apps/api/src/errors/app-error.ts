@@ -278,6 +278,9 @@ export {
   MessageRequestLimitExceededError,
   InvalidMessageRequestInputError,
   MessageRequestRequiredError,
+  ChatRequestPendingError,
+  ChatRequestDeclinedError,
+  InvalidConversationTransitionError,
 } from '@creatorconnect/database';
 
 export class SelfReportNotAllowedError extends AppError {

@@ -35,6 +35,7 @@ import {
   type MediaValidationService,
 } from './media-validation.service.js';
 import { legalHoldService, LegalHoldService } from '../lifecycle/legal-hold.service.js';
+import { conversationAuthorizationService } from '../../services/conversation-authorization.service.js';
 import { redisCache } from '../../services/redis-cache.js';
 import { loggerConfig } from '../../plugins/logger.js';
 import {
@@ -428,7 +429,7 @@ export class MediaService {
           storageKey: asset.storageKey,
           mimeType: asset.mimeType,
           mediaType: asset.mediaType,
-          byteSize: asset.byteSize,
+          byteSize: verifiedByteSize,
           purpose: asset.purpose,
           originalName: asset.originalName,
           targetEntityId: asset.targetEntityId ?? undefined,
@@ -517,6 +518,24 @@ export class MediaService {
 
     if (isDeliverableParticipant) {
       return this.mapToResponse(asset, true, true);
+    }
+
+    if (asset.messageAttachments && asset.messageAttachments.length > 0) {
+      for (const att of asset.messageAttachments) {
+        if (!att.message || att.message.deletedAt !== null) continue;
+        const membership = await conversationAuthorizationService.checkMembership(
+          att.message.conversationId,
+          callerUserId,
+        );
+        if (membership.isParticipant) {
+          const blocked =
+            asset.userId !== callerUserId &&
+            (await conversationAuthorizationService.isBlocked(callerUserId, asset.userId));
+          if (!blocked) {
+            return this.mapToResponse(asset, true, true);
+          }
+        }
+      }
     }
 
     if (!asset.portfolioMedia || asset.portfolioMedia.length === 0) {
@@ -707,6 +726,8 @@ export class MediaService {
       width: asset.width,
       height: asset.height,
       durationSec: asset.durationSec,
+      wasCompressed: asset.wasCompressed ?? false,
+      originalByteSize: asset.originalByteSize ?? null,
       url: urlTarget?.url ?? null,
       thumbnailUrl: thumbTarget?.url ?? null,
       previewUrl: previewTarget?.url ?? null,

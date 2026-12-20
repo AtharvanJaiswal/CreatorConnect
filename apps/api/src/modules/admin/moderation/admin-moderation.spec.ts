@@ -550,4 +550,74 @@ describe('Admin Trust, Safety & Support Administration (Milestone 5)', () => {
     expect(publicReply).toBeDefined();
     expect(publicReply.body).toContain('Our team has identified');
   });
+
+  it('fetches MESSAGE targetDetails preview and conversationId on GET /api/v1/admin/reports/:id', async () => {
+    const convId = generateUuidV7();
+    const msgId = generateUuidV7();
+    const msgReportId = generateUuidV7();
+    createdReportIds.push(msgReportId);
+
+    await prisma.conversation.create({
+      data: {
+        id: convId,
+        type: 'DIRECT',
+        currentSequence: 1n,
+        participants: {
+          create: [
+            { id: generateUuidV7(), userId: reporterUser.id, role: 'MEMBER' },
+            { id: generateUuidV7(), userId: reportedUser.id, role: 'MEMBER' },
+          ],
+        },
+      },
+    });
+
+    await prisma.message.create({
+      data: {
+        id: msgId,
+        conversationId: convId,
+        senderId: reportedUser.id,
+        sequence: 1n,
+        clientMessageId: generateUuidV7(),
+        content: 'Harassing message reported to trust and safety.',
+      },
+    });
+
+    await prisma.report.create({
+      data: {
+        id: msgReportId,
+        reporterId: reporterUser.id,
+        targetType: 'MESSAGE',
+        targetId: msgId,
+        conversationId: convId,
+        category: ReportCategory.HARASSMENT,
+        details: 'Abusive chat message details for admin preview.',
+        status: ReportStatus.PENDING,
+      },
+    });
+
+    try {
+      const res = await app.inject({
+        method: 'GET',
+        url: `/api/v1/admin/reports/${msgReportId}`,
+        headers: { authorization: `Bearer ${trustSafetyAdminToken}` },
+      });
+      expect(res.statusCode).toBe(200);
+      const body = res.json();
+      expect(body.conversationId).toBe(convId);
+      expect(body.targetDetails).toMatchObject({
+        id: msgId,
+        conversationId: convId,
+        sequence: '1',
+        content: 'Harassing message reported to trust and safety.',
+        attachmentsCount: 0,
+      });
+    } finally {
+      await prisma.report.deleteMany({ where: { id: msgReportId } }).catch(() => {});
+      await prisma.message.deleteMany({ where: { id: msgId } }).catch(() => {});
+      await prisma.conversationParticipant
+        .deleteMany({ where: { conversationId: convId } })
+        .catch(() => {});
+      await prisma.conversation.deleteMany({ where: { id: convId } }).catch(() => {});
+    }
+  });
 });

@@ -330,7 +330,7 @@ describe('Messaging & Notifications End-to-End Vertical Slice Journey', () => {
       },
     });
 
-    expect(replayRes.statusCode).toBe(201);
+    expect(replayRes.statusCode).toBe(200);
     const replayed = replayRes.json();
     expect(replayed.id).toBe(sentMessageId);
     expect(replayed.sequence).toBe('1'); // Does not advance sequence

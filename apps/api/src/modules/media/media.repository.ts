@@ -61,7 +61,15 @@ export type MediaAssetWithParents = Prisma.MediaAssetGetPayload<{
       select: { id: true };
     };
     messageAttachments: {
-      select: { id: true };
+      select: {
+        id: true;
+        message: {
+          select: {
+            conversationId: true;
+            deletedAt: true;
+          };
+        };
+      };
     };
   };
 }>;
@@ -134,7 +142,15 @@ export class MediaRepository {
           select: { id: true },
         },
         messageAttachments: {
-          select: { id: true },
+          select: {
+            id: true,
+            message: {
+              select: {
+                conversationId: true,
+                deletedAt: true,
+              },
+            },
+          },
         },
       },
     });

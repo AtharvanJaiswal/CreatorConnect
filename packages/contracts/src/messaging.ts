@@ -8,6 +8,68 @@ import { UuidSchema, IsoDateTimeSchema, SequenceStringSchema } from '@creatorcon
 export const ConversationTypeSchema = Type.Union([Type.Literal('DIRECT'), Type.Literal('GROUP')]);
 export type ConversationType = Static<typeof ConversationTypeSchema>;
 
+export const ConversationRequestStatusSchema = Type.Union([
+  Type.Literal('NONE'),
+  Type.Literal('REQUEST_PENDING'),
+  Type.Literal('ACCEPTED'),
+  Type.Literal('DECLINED'),
+]);
+export type ConversationRequestStatus = Static<typeof ConversationRequestStatusSchema>;
+
+export const ConversationBucketSchema = Type.Union([
+  Type.Literal('inbox'),
+  Type.Literal('requests'),
+  Type.Literal('all'),
+]);
+export type ConversationBucket = Static<typeof ConversationBucketSchema>;
+
+export const MessageDeliveryStatusSchema = Type.Union([
+  Type.Literal('SENT'),
+  Type.Literal('DELIVERED'),
+  Type.Literal('READ'),
+]);
+export type MessageDeliveryStatus = Static<typeof MessageDeliveryStatusSchema>;
+
+export const PresenceStatusSchema = Type.Object({
+  userId: UuidSchema,
+  isOnline: Type.Boolean(),
+  lastSeenAt: Type.Union([IsoDateTimeSchema, Type.Null()]),
+});
+export type PresenceStatus = Static<typeof PresenceStatusSchema>;
+
+export const BulkPresenceQuerySchema = Type.Object({
+  userIds: Type.String({
+    minLength: 36,
+    maxLength: 2048,
+    description: 'Comma-separated list of target user UUIDs (max 50)',
+  }),
+});
+export type BulkPresenceQuery = Static<typeof BulkPresenceQuerySchema>;
+
+export const BulkPresenceResponseSchema = Type.Object({
+  items: Type.Array(PresenceStatusSchema),
+});
+export type BulkPresenceResponse = Static<typeof BulkPresenceResponseSchema>;
+
+export const UpdateMessagingPrivacyInputSchema = Type.Object({
+  showOnlineStatus: Type.Optional(Type.Boolean()),
+  readReceiptsEnabled: Type.Optional(Type.Boolean()),
+});
+export type UpdateMessagingPrivacyInput = Static<typeof UpdateMessagingPrivacyInputSchema>;
+
+export const MessagingPrivacyResponseSchema = Type.Object({
+  userId: UuidSchema,
+  showOnlineStatus: Type.Boolean(),
+  readReceiptsEnabled: Type.Boolean(),
+});
+export type MessagingPrivacyResponse = Static<typeof MessagingPrivacyResponseSchema>;
+
+export const DeclineConversationInputSchema = Type.Object({
+  reason: Type.Optional(Type.String({ maxLength: 255 })),
+  block: Type.Optional(Type.Boolean()),
+});
+export type DeclineConversationInput = Static<typeof DeclineConversationInputSchema>;
+
 export const ParticipantRoleSchema = Type.Union([Type.Literal('MEMBER'), Type.Literal('ADMIN')]);
 export type ParticipantRole = Static<typeof ParticipantRoleSchema>;
 
@@ -153,6 +215,8 @@ export const ConversationParticipantResponseSchema = Type.Object({
   role: ParticipantRoleSchema,
   lastReadSequence: SequenceStringSchema,
   lastDeliveredSequence: Type.Optional(SequenceStringSchema),
+  lastDeliveredAt: Type.Optional(Type.Union([IsoDateTimeSchema, Type.Null()])),
+  lastReadAt: Type.Optional(Type.Union([IsoDateTimeSchema, Type.Null()])),
   mutedUntil: Type.Union([IsoDateTimeSchema, Type.Null()]),
   leftAt: Type.Union([IsoDateTimeSchema, Type.Null()]),
   joinedAt: IsoDateTimeSchema,
@@ -168,6 +232,14 @@ export const DirectConversationResponseSchema = Type.Object({
   assignmentId: Type.Union([UuidSchema, Type.Null()]),
   applicationId: Type.Union([UuidSchema, Type.Null()]),
   currentSequence: SequenceStringSchema,
+  lastMessageAt: Type.Optional(Type.Union([IsoDateTimeSchema, Type.Null()])),
+  lastMessagePreview: Type.Optional(Type.Union([Type.String({ maxLength: 200 }), Type.Null()])),
+  lastMessageSenderId: Type.Optional(Type.Union([UuidSchema, Type.Null()])),
+  requestStatus: Type.Optional(ConversationRequestStatusSchema),
+  initiatedById: Type.Optional(Type.Union([UuidSchema, Type.Null()])),
+  respondedAt: Type.Optional(Type.Union([IsoDateTimeSchema, Type.Null()])),
+  requestMessageCount: Type.Optional(Type.Integer({ minimum: 0 })),
+  peerPresence: Type.Optional(Type.Union([PresenceStatusSchema, Type.Null()])),
   participants: Type.Array(ConversationParticipantResponseSchema),
   unreadCount: Type.Optional(Type.Integer({ minimum: 0 })),
   createdAt: IsoDateTimeSchema,
@@ -176,6 +248,7 @@ export const DirectConversationResponseSchema = Type.Object({
 export type DirectConversationResponse = Static<typeof DirectConversationResponseSchema>;
 
 export const ListConversationsQuerySchema = Type.Object({
+  bucket: Type.Optional(ConversationBucketSchema),
   limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 50, default: 20 })),
   cursor: Type.Optional(Type.String({ minLength: 1, maxLength: 512 })),
 });
@@ -196,15 +269,42 @@ export const MessageAttachmentResponseSchema = Type.Object({
   id: UuidSchema,
   messageId: UuidSchema,
   mediaAssetId: UuidSchema,
+  position: Type.Optional(Type.Integer({ minimum: 0 })),
+  mediaType: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  mimeType: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  fileName: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  sizeBytes: Type.Optional(Type.Union([Type.Integer(), Type.Null()])),
+  width: Type.Optional(Type.Union([Type.Integer(), Type.Null()])),
+  height: Type.Optional(Type.Union([Type.Integer(), Type.Null()])),
+  durationMs: Type.Optional(Type.Union([Type.Integer(), Type.Null()])),
+  downloadUrl: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  thumbnailUrl: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  previewUrl: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  expiresInSeconds: Type.Optional(Type.Union([Type.Integer(), Type.Null()])),
   createdAt: IsoDateTimeSchema,
 });
 export type MessageAttachmentResponse = Static<typeof MessageAttachmentResponseSchema>;
 
-export const SendMessageInputSchema = Type.Object({
-  clientMessageId: UuidSchema,
-  content: Type.String({ minLength: 1, maxLength: 5000 }),
-  mediaAssetIds: Type.Optional(Type.Array(UuidSchema, { maxItems: 10 })),
-});
+export const SendMessageInputSchema = Type.Union([
+  Type.Object({
+    clientMessageId: UuidSchema,
+    content: Type.String({ minLength: 1, maxLength: 5000 }),
+    mediaAssetIds: Type.Optional(Type.Array(UuidSchema, { maxItems: 5 })),
+    attachmentIds: Type.Optional(Type.Array(UuidSchema, { maxItems: 5 })),
+  }),
+  Type.Object({
+    clientMessageId: UuidSchema,
+    content: Type.Optional(Type.String({ maxLength: 5000 })),
+    mediaAssetIds: Type.Array(UuidSchema, { minItems: 1, maxItems: 5 }),
+    attachmentIds: Type.Optional(Type.Array(UuidSchema, { maxItems: 5 })),
+  }),
+  Type.Object({
+    clientMessageId: UuidSchema,
+    content: Type.Optional(Type.String({ maxLength: 5000 })),
+    mediaAssetIds: Type.Optional(Type.Array(UuidSchema, { maxItems: 5 })),
+    attachmentIds: Type.Array(UuidSchema, { minItems: 1, maxItems: 5 }),
+  }),
+]);
 export type SendMessageInput = Static<typeof SendMessageInputSchema>;
 
 export const EditMessageInputSchema = Type.Object({
@@ -220,6 +320,7 @@ export const MessageResponseSchema = Type.Object({
   clientMessageId: Type.String({ minLength: 1, maxLength: 64 }),
   content: Type.String(),
   status: MessageStatusSchema,
+  deliveryStatus: Type.Optional(MessageDeliveryStatusSchema),
   attachments: Type.Array(MessageAttachmentResponseSchema),
   deletedAt: Type.Union([IsoDateTimeSchema, Type.Null()]),
   createdAt: IsoDateTimeSchema,
@@ -298,8 +399,9 @@ export type RecipientSearchResponse = Static<typeof RecipientSearchResponseSchem
 export const SocketMessageSendPayloadSchema = Type.Object({
   conversationId: UuidSchema,
   clientMessageId: UuidSchema,
-  content: Type.String({ minLength: 1, maxLength: 5000 }),
-  mediaAssetIds: Type.Optional(Type.Array(UuidSchema, { maxItems: 10 })),
+  content: Type.Optional(Type.String({ maxLength: 5000 })),
+  mediaAssetIds: Type.Optional(Type.Array(UuidSchema, { maxItems: 5 })),
+  attachmentIds: Type.Optional(Type.Array(UuidSchema, { maxItems: 5 })),
 });
 export type SocketMessageSendPayload = Static<typeof SocketMessageSendPayloadSchema>;
 
@@ -349,6 +451,11 @@ export type SocketTypingBroadcast = Static<typeof SocketTypingBroadcastSchema>;
 // User Blocks
 // ==============================================================================
 
+export const UserBlockBodyInputSchema = Type.Object({
+  reason: Type.Optional(Type.String({ minLength: 1, maxLength: 255 })),
+});
+export type UserBlockBodyInput = Static<typeof UserBlockBodyInputSchema>;
+
 export const CreateBlockInputSchema = Type.Object({
   targetUserId: UuidSchema,
   reason: Type.Optional(Type.String({ minLength: 1, maxLength: 255 })),
@@ -384,8 +491,10 @@ export type ListBlocksResponse = Static<typeof ListBlocksResponseSchema>;
 export const CreateReportInputSchema = Type.Object({
   targetType: ReportTargetTypeSchema,
   targetId: UuidSchema,
+  conversationId: Type.Optional(UuidSchema),
   category: ReportCategorySchema,
   details: Type.String({ minLength: 10, maxLength: 5000 }),
+  blockUser: Type.Optional(Type.Boolean()),
 });
 export type CreateReportInput = Static<typeof CreateReportInputSchema>;
 
@@ -394,9 +503,11 @@ export const ReportResponseSchema = Type.Object({
   reporterId: UuidSchema,
   targetType: ReportTargetTypeSchema,
   targetId: UuidSchema,
+  conversationId: Type.Optional(Type.Union([UuidSchema, Type.Null()])),
   category: ReportCategorySchema,
   details: Type.String(),
   status: ReportStatusSchema,
+  blockedUser: Type.Optional(Type.Boolean()),
   createdAt: IsoDateTimeSchema,
   updatedAt: IsoDateTimeSchema,
 });
@@ -435,9 +546,43 @@ export const MessageCreatedV1PayloadSchema = Type.Object({
   clientMessageId: Type.String({ minLength: 1, maxLength: 64 }),
   content: Type.String(),
   attachmentCount: Type.Integer({ minimum: 0 }),
+  requestStatus: Type.Optional(ConversationRequestStatusSchema),
+  lastMessagePreview: Type.Optional(Type.String()),
+  recipientIds: Type.Optional(Type.Array(UuidSchema)),
   createdAt: IsoDateTimeSchema,
 });
 export type MessageCreatedV1Payload = Static<typeof MessageCreatedV1PayloadSchema>;
+
+export const ConversationDeliveredV1PayloadSchema = Type.Object({
+  conversationId: UuidSchema,
+  userId: UuidSchema,
+  sequence: SequenceStringSchema,
+  deliveredAt: IsoDateTimeSchema,
+  notifyUserIds: Type.Optional(Type.Array(UuidSchema)),
+});
+export type ConversationDeliveredV1Payload = Static<typeof ConversationDeliveredV1PayloadSchema>;
+
+export const ConversationReadV1PayloadSchema = Type.Object({
+  conversationId: UuidSchema,
+  userId: UuidSchema,
+  sequence: SequenceStringSchema,
+  readAt: IsoDateTimeSchema,
+  notifyUserIds: Type.Optional(Type.Array(UuidSchema)),
+  suppressBroadcast: Type.Optional(Type.Boolean()),
+});
+export type ConversationReadV1Payload = Static<typeof ConversationReadV1PayloadSchema>;
+
+export const ConversationRequestUpdatedV1PayloadSchema = Type.Object({
+  conversationId: UuidSchema,
+  actorId: UuidSchema,
+  initiatedById: Type.Union([UuidSchema, Type.Null()]),
+  requestStatus: ConversationRequestStatusSchema,
+  respondedAt: IsoDateTimeSchema,
+  notifyUserIds: Type.Optional(Type.Array(UuidSchema)),
+});
+export type ConversationRequestUpdatedV1Payload = Static<
+  typeof ConversationRequestUpdatedV1PayloadSchema
+>;
 
 export const MessageDeletedV1PayloadSchema = Type.Object({
   messageId: UuidSchema,
@@ -636,6 +781,9 @@ export const MessagingErrorCode = {
   MESSAGE_REQUEST_LIMIT_EXCEEDED: 'MESSAGE_REQUEST_LIMIT_EXCEEDED',
   MESSAGE_REQUEST_REQUIRED: 'MESSAGE_REQUEST_REQUIRED',
   INVALID_MESSAGE_REQUEST_INPUT: 'INVALID_MESSAGE_REQUEST_INPUT',
+  CHAT_REQUEST_PENDING: 'CHAT_REQUEST_PENDING',
+  CHAT_REQUEST_DECLINED: 'CHAT_REQUEST_DECLINED',
+  INVALID_CONVERSATION_TRANSITION: 'INVALID_CONVERSATION_TRANSITION',
 } as const;
 
 export type MessagingErrorCode = (typeof MessagingErrorCode)[keyof typeof MessagingErrorCode];

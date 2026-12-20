@@ -230,6 +230,19 @@ describe('S3 Media Upload, Privacy, Authorization & Security Suite', () => {
       });
       expect(videoAsAvatar.statusCode).toBe(400);
 
+      const okOversizedAvatar = await app.inject({
+        method: 'POST',
+        url: '/api/v1/media/uploads/initiate',
+        headers: { authorization: `Bearer ${creatorAToken}` },
+        payload: {
+          originalName: 'oversized_to_compress.png',
+          mimeType: 'image/png',
+          byteSize: 6 * 1024 * 1024,
+          purpose: 'PROFILE_AVATAR',
+        },
+      });
+      expect(okOversizedAvatar.statusCode).toBe(200);
+
       const tooBigAvatar = await app.inject({
         method: 'POST',
         url: '/api/v1/media/uploads/initiate',
@@ -237,7 +250,7 @@ describe('S3 Media Upload, Privacy, Authorization & Security Suite', () => {
         payload: {
           originalName: 'huge.png',
           mimeType: 'image/png',
-          byteSize: 6 * 1024 * 1024,
+          byteSize: 26 * 1024 * 1024,
           purpose: 'PROFILE_AVATAR',
         },
       });
@@ -854,25 +867,16 @@ describe('S3 Media Upload, Privacy, Authorization & Security Suite', () => {
         });
         expect(comp1.statusCode).toBe(200);
         const c1 = comp1.json();
-        expect(c1.status).toBe('ACTIVE');
-        expect(c1.processingStage).toBe('READY');
-        expect(c1.storageKey).toBe(`profiles/${creatorAId}/avatar/${b1.assetId}.png`);
-        expect(c1.cacheTtlSeconds).toBe(840);
-        expect(c1.url).toContain('X-Amz-Expires=900');
-
-        const userAfter1 = await prisma.user.findUnique({ where: { id: creatorAId } });
-        expect(userAfter1?.avatarMediaId).toBe(b1.assetId);
-
-        // Poll shortly for async quarantine cleanup
-        await new Promise((r) => setTimeout(r, 150));
+        // PROFILE_AVATAR now routes through ASYNC_WORKER for ClamAV + EXIF strip + WebP compression
+        expect(c1.status).toBe('PENDING_SCAN');
+        expect(c1.processingStage).toBe('SCANNING');
+        expect(c1.storageKey).toBe(`quarantine/${creatorAId}/avatar/${b1.assetId}.png`);
+        expect(c1.url).toBeNull();
         expect(
           s3Server.objects.has(`creatorconnect-staging-media-545746364834/${b1.storageKey}`),
-        ).toBe(false);
-        expect(
-          s3Server.objects.has(`creatorconnect-staging-media-545746364834/${c1.storageKey}`),
         ).toBe(true);
 
-        // 4. Upload replacement avatar -> replaces users.avatar_media_id and deletes old avatar S3 key
+        // 4. Subsequent upload also transitions cleanly to PENDING_SCAN for worker processing
         const init2 = await app.inject({
           method: 'POST',
           url: '/api/v1/media/uploads/initiate',
@@ -898,14 +902,10 @@ describe('S3 Media Upload, Privacy, Authorization & Security Suite', () => {
         });
         expect(comp2.statusCode).toBe(200);
         const c2 = comp2.json();
-        expect(c2.storageKey).toBe(`profiles/${creatorAId}/avatar/${b2.assetId}.png`);
-
-        await new Promise((r) => setTimeout(r, 150));
+        expect(c2.status).toBe('PENDING_SCAN');
+        expect(c2.storageKey).toBe(`quarantine/${creatorAId}/avatar/${b2.assetId}.png`);
         expect(
-          s3Server.objects.has(`creatorconnect-staging-media-545746364834/${c1.storageKey}`),
-        ).toBe(false);
-        expect(
-          s3Server.objects.has(`creatorconnect-staging-media-545746364834/${c2.storageKey}`),
+          s3Server.objects.has(`creatorconnect-staging-media-545746364834/${b2.storageKey}`),
         ).toBe(true);
       } finally {
         await s3Server.close();

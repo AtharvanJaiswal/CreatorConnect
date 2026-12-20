@@ -1173,5 +1173,43 @@ describe('Realtime Service & Authenticated Messaging (Increment 8)', () => {
       expect(broadcast.isTyping).toBe(true);
       expect(typeof broadcast.timestamp).toBe('string');
     });
+
+    it('rejects message:delivered, message:read, and conversation:typing with USER_BLOCKED when users are blocked', async () => {
+      await prisma.userBlock.upsert({
+        where: { blockerId_blockedId: { blockerId: userA.id, blockedId: userBlocked.id } },
+        create: { id: crypto.randomUUID(), blockerId: userA.id, blockedId: userBlocked.id },
+        update: {},
+      });
+
+      const blockedAckDelivered: any = await new Promise((resolve) => {
+        clientA.emit(
+          'message:delivered',
+          { conversationId: conversationBlocked, sequence: '1' },
+          (res: any) => resolve(res),
+        );
+      });
+      expect(blockedAckDelivered.success).toBe(false);
+      expect(blockedAckDelivered.error.code).toBe('USER_BLOCKED');
+
+      const blockedAckRead: any = await new Promise((resolve) => {
+        clientA.emit(
+          'message:read',
+          { conversationId: conversationBlocked, sequence: '1' },
+          (res: any) => resolve(res),
+        );
+      });
+      expect(blockedAckRead.success).toBe(false);
+      expect(blockedAckRead.error.code).toBe('USER_BLOCKED');
+
+      const blockedAckTyping: any = await new Promise((resolve) => {
+        clientA.emit(
+          'conversation:typing',
+          { conversationId: conversationBlocked, isTyping: true },
+          (res: any) => resolve(res),
+        );
+      });
+      expect(blockedAckTyping.success).toBe(false);
+      expect(blockedAckTyping.error.code).toBe('USER_BLOCKED');
+    });
   });
 });

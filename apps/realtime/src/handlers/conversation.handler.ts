@@ -8,11 +8,13 @@ import {
   getPrismaClient,
 } from '@creatorconnect/database';
 import type { Logger } from 'pino';
+import type { RealtimePresenceService } from '../services/realtime-presence.service.js';
 
 export interface ConversationHandlerOptions {
   authService?: ConversationAuthorizationService | undefined;
   messagingRepo?: IMessagingRepository | undefined;
   prisma?: PrismaClient | undefined;
+  presenceService?: RealtimePresenceService | undefined;
   logger?: Logger | undefined;
 }
 
@@ -52,6 +54,7 @@ export function registerConversationHandlers(
   const authService = options.authService || conversationAuthorizationService;
   const repo = options.messagingRepo || messagingRepository;
   const prisma = options.prisma || getPrismaClient();
+  const presenceService = options.presenceService;
   const logger = options.logger;
 
   const user = socket.data.user;
@@ -238,8 +241,9 @@ export function registerConversationHandlers(
         }
 
         // Verify participation
+        let accessRes: { conversation: any };
         try {
-          await authService.assertCanAccessConversation(conversationId, userId);
+          accessRes = await authService.assertCanAccessConversation(conversationId, userId);
         } catch {
           if (typeof ack === 'function') {
             ack({
@@ -288,6 +292,7 @@ export function registerConversationHandlers(
           take: 100,
           include: {
             attachments: {
+              orderBy: { position: 'asc' },
               include: {
                 mediaAsset: true,
               },
@@ -307,9 +312,11 @@ export function registerConversationHandlers(
           attachments: m.attachments.map((a) => ({
             id: a.id,
             mediaAssetId: a.mediaAssetId,
+            position: a.position,
+            mediaType: a.mediaType ?? a.mediaAsset?.mediaType ?? null,
             fileName: a.mediaAsset?.originalName || '',
-            fileSize: a.mediaAsset?.byteSize || 0,
-            mimeType: a.mediaAsset?.mimeType || '',
+            fileSize: a.sizeBytes ?? a.mediaAsset?.byteSize ?? 0,
+            mimeType: a.mimeType ?? a.mediaAsset?.mimeType ?? '',
           })),
         }));
 
@@ -317,6 +324,28 @@ export function registerConversationHandlers(
           messages.length > 0
             ? messages[messages.length - 1]!.sequence.toString()
             : sinceSequence || '0';
+
+        // Auto-advance delivered watermark for incoming messages on ACCEPTED chats
+        if (
+          messages.some((m) => m.senderId !== userId) &&
+          (accessRes.conversation?.requestStatus ?? 'ACCEPTED') === 'ACCEPTED'
+        ) {
+          try {
+            const delivRes = await repo.markConversationDelivered(
+              conversationId,
+              userId,
+              latestSeq,
+            );
+            socket.to(`conversation:${conversationId}`).emit('message:delivered', {
+              conversationId,
+              userId,
+              sequence: delivRes.lastDeliveredSequence,
+              deliveredAt: delivRes.updatedAt,
+            });
+          } catch {
+            // Non-critical delivery watermark bump
+          }
+        }
 
         if (typeof ack === 'function') {
           ack({
@@ -350,7 +379,8 @@ export function registerConversationHandlers(
         return;
       }
 
-      const { conversationId, clientMessageId, content, mediaAssetIds } = payload as any;
+      const { conversationId, clientMessageId, content, mediaAssetIds, attachmentIds } =
+        payload as any;
       if (
         !conversationId ||
         typeof conversationId !== 'string' ||
@@ -367,16 +397,36 @@ export function registerConversationHandlers(
         return;
       }
 
+      const mergedAssets = [
+        ...(Array.isArray(mediaAssetIds) ? mediaAssetIds : []),
+        ...(Array.isArray(attachmentIds) ? attachmentIds : []),
+      ];
+      const safeContent = typeof content === 'string' ? content : '';
+
       if (
-        !content ||
-        typeof content !== 'string' ||
-        content.trim().length === 0 ||
-        content.length > 5000
+        (safeContent.trim().length === 0 && mergedAssets.length === 0) ||
+        safeContent.length > 5000
       ) {
         if (typeof ack === 'function') {
           ack({
             success: false,
-            error: { code: 'BAD_REQUEST', message: 'Message content must be 1-5000 characters.' },
+            error: {
+              code: 'BAD_REQUEST',
+              message: 'Message content (1-5000 chars) or at least one attachment is required.',
+            },
+          });
+        }
+        return;
+      }
+
+      if (mergedAssets.length > 5) {
+        if (typeof ack === 'function') {
+          ack({
+            success: false,
+            error: {
+              code: 'MESSAGE_ATTACHMENT_LIMIT_EXCEEDED',
+              message: 'Exceeded maximum allowed attachments per message (limit: 5).',
+            },
           });
         }
         return;
@@ -401,8 +451,8 @@ export function registerConversationHandlers(
         conversationId,
         senderId: userId,
         clientMessageId,
-        content,
-        ...(Array.isArray(mediaAssetIds) ? { mediaAssetIds } : {}),
+        content: safeContent,
+        ...(mergedAssets.length > 0 ? { mediaAssetIds: mergedAssets } : {}),
       });
 
       if (logger) {
@@ -431,7 +481,10 @@ export function registerConversationHandlers(
       if (typeof ack === 'function') {
         ack({
           success: false,
-          error: { code: 'INTERNAL_ERROR', message: 'Failed to send message.' },
+          error: {
+            code: err?.code || 'INTERNAL_ERROR',
+            message: err?.detail || err?.message || 'Failed to send message.',
+          },
         });
       }
     }
@@ -468,8 +521,9 @@ export function registerConversationHandlers(
           return;
         }
 
+        let accessRes: { conversation: any };
         try {
-          await authService.assertCanAccessConversation(conversationId, userId);
+          accessRes = await authService.assertCanAccessConversation(conversationId, userId);
         } catch {
           if (typeof ack === 'function') {
             ack({
@@ -480,16 +534,34 @@ export function registerConversationHandlers(
           return;
         }
 
+        if (
+          typeof authService.hasBlockedPeerInConversation === 'function' &&
+          (await authService.hasBlockedPeerInConversation(conversationId, userId))
+        ) {
+          if (typeof ack === 'function') {
+            ack({
+              success: false,
+              error: {
+                code: 'USER_BLOCKED',
+                message: 'Cannot acknowledge delivery with a blocked user.',
+              },
+            });
+          }
+          return;
+        }
+
         const res = await repo.markConversationDelivered(conversationId, userId, String(sequence));
 
-        // Broadcast delivery receipt to the room
-        const roomName = `conversation:${conversationId}`;
-        socket.to(roomName).emit('message:delivered', {
-          conversationId,
-          userId,
-          sequence: res.lastDeliveredSequence,
-          deliveredAt: res.updatedAt,
-        });
+        // Broadcast delivery receipt only on accepted conversations
+        if ((accessRes.conversation?.requestStatus ?? 'ACCEPTED') === 'ACCEPTED') {
+          const roomName = `conversation:${conversationId}`;
+          socket.to(roomName).emit('message:delivered', {
+            conversationId,
+            userId,
+            sequence: res.lastDeliveredSequence,
+            deliveredAt: res.updatedAt,
+          });
+        }
 
         if (typeof ack === 'function') {
           ack({ success: true, data: res });
@@ -534,8 +606,9 @@ export function registerConversationHandlers(
         return;
       }
 
+      let accessRes: { conversation: any };
       try {
-        await authService.assertCanAccessConversation(conversationId, userId);
+        accessRes = await authService.assertCanAccessConversation(conversationId, userId);
       } catch {
         if (typeof ack === 'function') {
           ack({ success: false, error: { code: 'NOT_FOUND', message: 'Conversation not found.' } });
@@ -543,16 +616,40 @@ export function registerConversationHandlers(
         return;
       }
 
+      if (
+        typeof authService.hasBlockedPeerInConversation === 'function' &&
+        (await authService.hasBlockedPeerInConversation(conversationId, userId))
+      ) {
+        if (typeof ack === 'function') {
+          ack({
+            success: false,
+            error: {
+              code: 'USER_BLOCKED',
+              message: 'Cannot acknowledge read state with a blocked user.',
+            },
+          });
+        }
+        return;
+      }
+
       const res = await repo.markConversationRead(conversationId, userId, String(sequence));
 
-      // Broadcast read receipt to the room
-      const roomName = `conversation:${conversationId}`;
-      socket.to(roomName).emit('message:read', {
-        conversationId,
-        userId,
-        sequence: res.lastReadSequence,
-        readAt: res.updatedAt,
-      });
+      // Broadcast read receipt only when conversation is ACCEPTED and caller allows read receipts
+      if ((accessRes.conversation?.requestStatus ?? 'ACCEPTED') === 'ACCEPTED') {
+        const caller = await prisma.user.findUnique({
+          where: { id: userId },
+          select: { readReceiptsEnabled: true },
+        });
+        if (caller?.readReceiptsEnabled !== false) {
+          const roomName = `conversation:${conversationId}`;
+          socket.to(roomName).emit('message:read', {
+            conversationId,
+            userId,
+            sequence: res.lastReadSequence,
+            readAt: res.updatedAt,
+          });
+        }
+      }
 
       if (typeof ack === 'function') {
         ack({ success: true, data: res });
@@ -596,8 +693,9 @@ export function registerConversationHandlers(
           return;
         }
 
+        let accessRes: { conversation: any };
         try {
-          await authService.assertCanAccessConversation(conversationId, userId);
+          accessRes = await authService.assertCanAccessConversation(conversationId, userId);
         } catch {
           if (typeof ack === 'function') {
             ack({
@@ -608,13 +706,31 @@ export function registerConversationHandlers(
           return;
         }
 
-        const roomName = `conversation:${conversationId}`;
-        socket.to(roomName).emit('conversation:typing', {
-          conversationId,
-          userId,
-          isTyping: Boolean(isTyping),
-          timestamp: new Date().toISOString(),
-        });
+        if (
+          typeof authService.hasBlockedPeerInConversation === 'function' &&
+          (await authService.hasBlockedPeerInConversation(conversationId, userId))
+        ) {
+          if (typeof ack === 'function') {
+            ack({
+              success: false,
+              error: {
+                code: 'USER_BLOCKED',
+                message: 'Cannot send typing indicators to a blocked user.',
+              },
+            });
+          }
+          return;
+        }
+
+        if ((accessRes.conversation?.requestStatus ?? 'ACCEPTED') === 'ACCEPTED') {
+          const roomName = `conversation:${conversationId}`;
+          socket.to(roomName).emit('conversation:typing', {
+            conversationId,
+            userId,
+            isTyping: Boolean(isTyping),
+            timestamp: new Date().toISOString(),
+          });
+        }
 
         if (typeof ack === 'function') {
           ack({ success: true, data: { conversationId, isTyping: Boolean(isTyping) } });
@@ -624,6 +740,64 @@ export function registerConversationHandlers(
           ack({
             success: false,
             error: { code: 'INTERNAL_ERROR', message: 'Failed to emit typing.' },
+          });
+        }
+      }
+    },
+  );
+
+  /**
+   * Handle Redis TTL heartbeat for multi-device presence.
+   */
+  socket.on(
+    'presence:heartbeat',
+    async (_payload: unknown, ack?: (res: RoomAckResponse<any>) => void) => {
+      try {
+        if (!presenceService) {
+          if (typeof ack === 'function')
+            ack({ success: true, data: { isOnline: true, activeCount: 1 } });
+          return;
+        }
+        const status = await presenceService.handleHeartbeat(userId, socket.id);
+        if (typeof ack === 'function') {
+          ack({ success: true, data: status });
+        }
+      } catch {
+        if (typeof ack === 'function') {
+          ack({ success: false, error: { code: 'INTERNAL_ERROR', message: 'Heartbeat failed.' } });
+        }
+      }
+    },
+  );
+
+  /**
+   * Subscribe socket to presence updates for authorized contacts.
+   */
+  socket.on(
+    'presence:subscribe',
+    async (payload: unknown, ack?: (res: RoomAckResponse<any>) => void) => {
+      try {
+        const userIds =
+          payload && typeof payload === 'object' && Array.isArray((payload as any).userIds)
+            ? ((payload as any).userIds as unknown[]).filter(
+                (id): id is string => typeof id === 'string' && UUID_REGEX.test(id),
+              )
+            : [];
+
+        if (!presenceService) {
+          if (typeof ack === 'function') ack({ success: true, data: { items: [] } });
+          return;
+        }
+
+        const items = await presenceService.subscribeToContacts(socket, userId, userIds);
+        if (typeof ack === 'function') {
+          ack({ success: true, data: { items } });
+        }
+      } catch {
+        if (typeof ack === 'function') {
+          ack({
+            success: false,
+            error: { code: 'INTERNAL_ERROR', message: 'Failed to subscribe to presence.' },
           });
         }
       }

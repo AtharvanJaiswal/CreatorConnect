@@ -22,6 +22,7 @@ export const MediaUploadPurposeSchema = Type.Union([
   Type.Literal('PROFILE_AVATAR'),
   Type.Literal('PORTFOLIO_IMAGE'),
   Type.Literal('DELIVERABLE'),
+  Type.Literal('CHAT_ATTACHMENT'),
   Type.Literal('GENERAL'),
 ]);
 export type MediaUploadPurpose = Static<typeof MediaUploadPurposeSchema>;
@@ -154,6 +155,8 @@ export const MediaAssetResponseSchema = Type.Object({
   width: Type.Union([Type.Integer(), Type.Null()]),
   height: Type.Union([Type.Integer(), Type.Null()]),
   durationSec: Type.Union([Type.Integer(), Type.Null()]),
+  wasCompressed: Type.Optional(Type.Boolean()),
+  originalByteSize: Type.Optional(Type.Union([Type.Integer(), Type.Null()])),
   url: Type.Union([Type.String(), Type.Null()]),
   thumbnailUrl: Type.Union([Type.String(), Type.Null()]),
   previewUrl: Type.Union([Type.String(), Type.Null()]),

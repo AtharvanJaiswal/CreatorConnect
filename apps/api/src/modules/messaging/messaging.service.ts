@@ -36,16 +36,24 @@ import type {
   AcceptMessageRequestResponse,
   ListMessageRequestsQuery,
   ListMessageRequestsResponse,
+  ConversationBucket,
+  DeclineConversationInput,
+  PresenceStatus,
 } from '@creatorconnect/contracts';
 import {
   MessageRequestNotFoundError,
   InvalidMessageRequestInputError,
+  MessagingError,
 } from '@creatorconnect/database';
 import {
   S3StorageService,
   MockStorageService,
+  PRESIGNED_READ_TTL_SECONDS,
   type IStorageService,
 } from '../media/storage.service.js';
+import { presenceService, PresenceService } from '../../services/presence.service.js';
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export class MessagingService {
   constructor(
@@ -55,43 +63,160 @@ export class MessagingService {
     public storage: IStorageService = process.env.NODE_ENV === 'test'
       ? new MockStorageService()
       : new S3StorageService(),
+    private presenceSvc: PresenceService = presenceService,
   ) {}
+
+  private async enrichConversationsWithPresence(
+    viewerUserId: string,
+    conversations: DirectConversationResponse[],
+  ): Promise<DirectConversationResponse[]> {
+    if (conversations.length === 0) return conversations;
+    const peerIds = conversations
+      .map((c) => c.participants.find((p) => p.userId !== viewerUserId && !p.leftAt)?.userId)
+      .filter((id): id is string => Boolean(id));
+    if (peerIds.length === 0) return conversations;
+
+    const presenceMap = await this.presenceSvc
+      .getPresenceForContacts(viewerUserId, peerIds)
+      .catch(() => new Map<string, PresenceStatus>());
+
+    return conversations.map((c) => {
+      const peer = c.participants.find((p) => p.userId !== viewerUserId && !p.leftAt);
+      const peerPresence = peer ? (presenceMap.get(peer.userId) ?? null) : null;
+      return {
+        ...c,
+        peerPresence: c.requestStatus === 'ACCEPTED' || !c.requestStatus ? peerPresence : null,
+      };
+    });
+  }
+
+  private async attachSignedUrlsToMessages(
+    messages: MessageResponse[],
+  ): Promise<MessageResponse[]> {
+    const assetIds = Array.from(
+      new Set(messages.flatMap((m) => m.attachments.map((a) => a.mediaAssetId))),
+    );
+    if (assetIds.length === 0) return messages;
+
+    const assets = await this.prisma.mediaAsset.findMany({
+      where: { id: { in: assetIds }, status: 'ACTIVE' },
+      select: {
+        id: true,
+        storageKey: true,
+        thumbnailKey: true,
+        previewKey: true,
+        originalName: true,
+      },
+    });
+    if (assets.length === 0) return messages;
+
+    const signedByAssetId = new Map<
+      string,
+      {
+        downloadUrl: string | null;
+        thumbnailUrl: string | null;
+        previewUrl: string | null;
+        fileName: string;
+      }
+    >();
+
+    await Promise.all(
+      assets.map(async (asset) => {
+        try {
+          const [downloadUrl, thumbnailUrl, previewUrl] = await Promise.all([
+            this.storage.getDownloadUrl(asset.storageKey, PRESIGNED_READ_TTL_SECONDS, true),
+            asset.thumbnailKey
+              ? this.storage.getDownloadUrl(asset.thumbnailKey, PRESIGNED_READ_TTL_SECONDS, true)
+              : Promise.resolve(null),
+            asset.previewKey
+              ? this.storage.getDownloadUrl(asset.previewKey, PRESIGNED_READ_TTL_SECONDS, true)
+              : Promise.resolve(null),
+          ]);
+          signedByAssetId.set(asset.id, {
+            downloadUrl,
+            thumbnailUrl,
+            previewUrl,
+            fileName: asset.originalName,
+          });
+        } catch {
+          // Keep attachment metadata even if signing fails for one asset
+        }
+      }),
+    );
+
+    return messages.map((m) => ({
+      ...m,
+      attachments: m.attachments.map((att) => {
+        const signed = signedByAssetId.get(att.mediaAssetId);
+        if (!signed) return att;
+        return {
+          ...att,
+          fileName: att.fileName ?? signed.fileName,
+          downloadUrl: signed.downloadUrl,
+          thumbnailUrl: signed.thumbnailUrl,
+          previewUrl: signed.previewUrl,
+          expiresInSeconds: PRESIGNED_READ_TTL_SECONDS,
+        };
+      }),
+    }));
+  }
 
   /**
    * Creates or retrieves a direct conversation between the authenticated user and a recipient.
+   * Cold DMs without prior relationship/consent start in REQUEST_PENDING.
    */
   public async createOrGetDirectConversation(
     initiatorUserId: string,
     input: CreateDirectConversationInput,
   ): Promise<DirectConversationResponse> {
-    await this.authService.assertCanStartDirectConversation(initiatorUserId, input.recipientId);
+    let requestStatus: 'ACCEPTED' | 'REQUEST_PENDING' = 'ACCEPTED';
+    if (typeof (this.authService as any).resolveDirectConversationStartPolicy === 'function') {
+      const policy = await (this.authService as any).resolveDirectConversationStartPolicy(
+        initiatorUserId,
+        input.recipientId,
+      );
+      requestStatus = policy.requestStatus;
+    } else {
+      await this.authService.assertCanStartDirectConversation(initiatorUserId, input.recipientId);
+    }
 
-    const context: { assignmentId?: string; applicationId?: string } = {};
+    const context: {
+      assignmentId?: string;
+      applicationId?: string;
+      requestStatus?: 'ACCEPTED' | 'REQUEST_PENDING';
+    } = { requestStatus };
     if (input.assignmentId !== undefined) context.assignmentId = input.assignmentId;
     if (input.applicationId !== undefined) context.applicationId = input.applicationId;
 
-    return await this.repo.createOrGetDirectConversation(
+    const conv = await this.repo.createOrGetDirectConversation(
       initiatorUserId,
       input.recipientId,
-      Object.keys(context).length > 0 ? context : undefined,
+      context,
     );
+    const [enriched] = await this.enrichConversationsWithPresence(initiatorUserId, [conv]);
+    return enriched || conv;
   }
 
   /**
-   * Lists the authenticated user's active conversations.
+   * Lists the authenticated user's active conversations filtered by bucket.
    */
   public async listUserConversations(
     userId: string,
     query?: ListConversationsQuery,
   ): Promise<ListConversationsResponse> {
-    const params: { limit?: number; cursor?: string } = {};
+    const params: { bucket?: ConversationBucket; limit?: number; cursor?: string } = {};
+    if (query?.bucket !== undefined) params.bucket = query.bucket;
     if (query?.limit !== undefined) params.limit = query.limit;
     if (query?.cursor !== undefined) params.cursor = query.cursor;
 
-    return await this.repo.listUserConversations(
+    const res = await this.repo.listUserConversations(
       userId,
       Object.keys(params).length > 0 ? params : undefined,
     );
+    return {
+      ...res,
+      items: await this.enrichConversationsWithPresence(userId, res.items),
+    };
   }
 
   /**
@@ -102,11 +227,40 @@ export class MessagingService {
     userId: string,
   ): Promise<DirectConversationResponse> {
     await this.authService.assertCanAccessConversation(conversationId, userId);
-    return await this.repo.getConversationById(conversationId, userId);
+    const conv = await this.repo.getConversationById(conversationId, userId);
+    const [enriched] = await this.enrichConversationsWithPresence(userId, [conv]);
+    return enriched || conv;
   }
 
   /**
-   * Retrieves paginated messages for an active conversation participant.
+   * Accepts an incoming REQUEST_PENDING conversation.
+   */
+  public async acceptConversation(
+    conversationId: string,
+    userId: string,
+  ): Promise<DirectConversationResponse> {
+    await this.authService.assertCanAccessConversation(conversationId, userId);
+    const conv = await this.repo.acceptConversation(conversationId, userId);
+    const [enriched] = await this.enrichConversationsWithPresence(userId, [conv]);
+    return enriched || conv;
+  }
+
+  /**
+   * Declines an incoming REQUEST_PENDING conversation (and optionally blocks the initiator).
+   */
+  public async declineConversation(
+    conversationId: string,
+    userId: string,
+    input?: DeclineConversationInput,
+  ): Promise<DirectConversationResponse> {
+    await this.authService.assertCanAccessConversation(conversationId, userId);
+    const conv = await this.repo.declineConversation(conversationId, userId, input);
+    const [enriched] = await this.enrichConversationsWithPresence(userId, [conv]);
+    return enriched || conv;
+  }
+
+  /**
+   * Retrieves paginated messages for an active conversation participant with signed attachment URLs.
    */
   public async listMessages(
     conversationId: string,
@@ -129,18 +283,27 @@ export class MessagingService {
     if (query?.limit !== undefined) params.limit = query.limit;
     if (query?.direction !== undefined) params.direction = query.direction;
 
-    return await this.repo.listMessages(params);
+    const res = await this.repo.listMessages(params);
+    return {
+      ...res,
+      items: await this.attachSignedUrlsToMessages(res.items),
+    };
   }
 
   /**
-   * Sends a message within a conversation with client-side idempotency.
+   * Sends a message within a conversation with client-side idempotency,
+   * returning whether this call was an idempotent replay (200) or new insert (201).
    */
-  public async sendMessage(
+  public async sendMessageWithStatus(
     conversationId: string,
     senderId: string,
     input: SendMessageInput,
-  ): Promise<MessageResponse> {
+  ): Promise<{ message: MessageResponse; isIdempotentReplay: boolean }> {
     await this.authService.assertCanSendMessage(conversationId, senderId);
+
+    const mergedAssetIds = Array.from(
+      new Set([...(input.mediaAssetIds || []), ...(input.attachmentIds || [])]),
+    );
 
     const params: {
       conversationId: string;
@@ -152,13 +315,63 @@ export class MessagingService {
       conversationId,
       senderId,
       clientMessageId: input.clientMessageId,
-      content: input.content,
+      content: input.content ?? '',
     };
-    if (input.mediaAssetIds !== undefined) {
-      params.mediaAssetIds = input.mediaAssetIds;
+    if (mergedAssetIds.length > 0) {
+      params.mediaAssetIds = mergedAssetIds;
     }
 
-    return await this.repo.sendMessage(params);
+    const res =
+      typeof (this.repo as any).sendMessageWithStatus === 'function'
+        ? await (this.repo as any).sendMessageWithStatus(params)
+        : { message: await this.repo.sendMessage(params), isIdempotentReplay: false };
+
+    const [enriched] = await this.attachSignedUrlsToMessages([res.message]);
+    return {
+      message: enriched || res.message,
+      isIdempotentReplay: res.isIdempotentReplay,
+    };
+  }
+
+  /**
+   * Sends a message within a conversation with client-side idempotency.
+   */
+  public async sendMessage(
+    conversationId: string,
+    senderId: string,
+    input: SendMessageInput,
+  ): Promise<MessageResponse> {
+    const { message } = await this.sendMessageWithStatus(conversationId, senderId, input);
+    return message;
+  }
+
+  /**
+   * Returns contact-authorized online/lastSeenAt status for up to 50 user IDs.
+   */
+  public async getBulkPresence(
+    viewerUserId: string,
+    rawUserIds: string,
+  ): Promise<{ items: PresenceStatus[] }> {
+    const ids = rawUserIds
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    if (ids.length === 0 || ids.length > 50 || ids.some((id) => !UUID_REGEX.test(id))) {
+      throw new MessagingError(
+        400,
+        'BAD_REQUEST',
+        'Invalid User IDs',
+        'userIds must contain between 1 and 50 comma-separated valid UUIDs.',
+      );
+    }
+
+    const presenceMap = await this.presenceSvc.getPresenceForContacts(viewerUserId, ids);
+    return {
+      items: ids.map(
+        (id) => presenceMap.get(id) ?? { userId: id, isOnline: false, lastSeenAt: null },
+      ),
+    };
   }
 
   /**

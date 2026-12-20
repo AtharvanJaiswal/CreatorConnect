@@ -57,7 +57,7 @@ export class AttachmentNotActiveError extends MessagingError {
 }
 
 export class AttachmentLimitExceededError extends MessagingError {
-  constructor(detail = 'Exceeded maximum allowed attachments per message (limit: 10).') {
+  constructor(detail = 'Exceeded maximum allowed attachments per message (limit: 5).') {
     super(400, 'MESSAGE_ATTACHMENT_LIMIT_EXCEEDED', 'Attachment Limit Exceeded', detail);
   }
 }
@@ -181,6 +181,26 @@ export class MessageRequestRequiredError extends MessagingError {
     detail = 'Direct conversation requires an accepted message request or a qualifying commercial relationship.',
   ) {
     super(403, 'MESSAGE_REQUEST_REQUIRED', 'Message Request Required', detail);
+  }
+}
+
+export class ChatRequestPendingError extends MessagingError {
+  constructor(
+    detail = 'You can only send one introductory message until the recipient accepts your chat request.',
+  ) {
+    super(403, 'CHAT_REQUEST_PENDING', 'Chat Request Pending', detail);
+  }
+}
+
+export class ChatRequestDeclinedError extends MessagingError {
+  constructor(detail = 'This chat request was declined.') {
+    super(403, 'CHAT_REQUEST_DECLINED', 'Chat Request Declined', detail);
+  }
+}
+
+export class InvalidConversationTransitionError extends MessagingError {
+  constructor(detail = 'The requested conversation state transition is not permitted.') {
+    super(409, 'INVALID_CONVERSATION_TRANSITION', 'Invalid Conversation Transition', detail);
   }
 }
 

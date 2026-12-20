@@ -271,18 +271,25 @@ describe('Phase 5 Messaging Contracts & Validation', () => {
       ).toBe(false);
     });
 
-    it('validates media attachments array boundaries (max 10 items)', () => {
+    it('validates media attachments array boundaries (max 5 items) and optional empty caption with attachments', () => {
       const withAttachments = {
         clientMessageId: VALID_UUID,
         content: 'Check these files',
-        mediaAssetIds: Array.from({ length: 10 }, () => VALID_UUID),
+        mediaAssetIds: Array.from({ length: 5 }, () => VALID_UUID),
       };
       expect(Value.Check(SendMessageInputSchema, withAttachments)).toBe(true);
+
+      const mediaOnly = {
+        clientMessageId: VALID_UUID,
+        content: '',
+        attachmentIds: [VALID_UUID],
+      };
+      expect(Value.Check(SendMessageInputSchema, mediaOnly)).toBe(true);
 
       const exceedingAttachments = {
         clientMessageId: VALID_UUID,
         content: 'Check these files',
-        mediaAssetIds: Array.from({ length: 11 }, () => VALID_UUID),
+        mediaAssetIds: Array.from({ length: 6 }, () => VALID_UUID),
       };
       expect(Value.Check(SendMessageInputSchema, exceedingAttachments)).toBe(false);
     });
