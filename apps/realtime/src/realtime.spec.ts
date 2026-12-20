@@ -751,6 +751,9 @@ describe('Realtime Service & Authenticated Messaging (Increment 8)', () => {
     clientA.disconnect();
     clientB.disconnect();
     clientC.disconnect();
+
+    await prisma.conversationParticipant.deleteMany({ where: { conversationId: convMulti.id } });
+    await prisma.conversation.deleteMany({ where: { id: convMulti.id } });
   });
 
   // 19. Blocks conversation:sync for blocked peers
@@ -887,7 +890,11 @@ describe('Realtime Service & Authenticated Messaging (Increment 8)', () => {
     });
 
     const blockedPromiseB = new Promise<any>((resolve) => {
-      clientB.on('conversation:blocked', (data) => resolve(data));
+      clientB.on('conversation:blocked', (data) => {
+        if (data?.conversationId === conversationAB) {
+          resolve(data);
+        }
+      });
     });
 
     const dispatcher = new BlockEvictionDispatcher({
@@ -914,8 +921,13 @@ describe('Realtime Service & Authenticated Messaging (Increment 8)', () => {
     const res = await dispatcher.dispatch(outboxEvent);
     expect(res.success).toBe(true);
 
-    const blockedData = await blockedPromiseB;
-    expect(blockedData.conversationId).toBe(conversationAB);
+    const blockedData = await Promise.race([
+      blockedPromiseB,
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('Timeout waiting for dispatcher eviction')), 3000),
+      ),
+    ]);
+    expect((blockedData as any).conversationId).toBe(conversationAB);
 
     clientA.disconnect();
     clientB.disconnect();
@@ -989,7 +1001,11 @@ describe('Realtime Service & Authenticated Messaging (Increment 8)', () => {
       ]);
 
       const blockedPromiseB = new Promise<any>((resolve) => {
-        clientB.on('conversation:blocked', (data) => resolve(data));
+        clientB.on('conversation:blocked', (data) => {
+          if (data?.conversationId === conversationAB) {
+            resolve(data);
+          }
+        });
       });
 
       // Trigger eviction on inst1!
