@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/safe_image.dart';
 import '../../domain/entities/discovery_entities.dart';
 
 /// J12 Radar Canvas: CustomPainter with enlarged responsive layout,
@@ -22,28 +23,64 @@ class J12RadarCanvas extends StatefulWidget {
 }
 
 class _J12RadarCanvasState extends State<J12RadarCanvas>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _sweepController;
   late final AnimationController _pulseController;
+  bool _appResumed = true;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // Restrained, slow rotating sweep (8 seconds full rotation)
     _sweepController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 8),
-    )..repeat();
+    );
 
     // Subtle breathing pulse for concentric rings and selected marker (3 seconds)
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 3000),
-    )..repeat(reverse: true);
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncAnimationState();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _appResumed = state == AppLifecycleState.resumed;
+    _syncAnimationState();
+  }
+
+  void _syncAnimationState() {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final tickerEnabled = TickerMode.of(context);
+    final shouldAnimate = !reduceMotion && tickerEnabled && _appResumed;
+    if (shouldAnimate) {
+      if (!_sweepController.isAnimating) {
+        _sweepController.repeat();
+      }
+      if (!_pulseController.isAnimating) {
+        _pulseController.repeat(reverse: true);
+      }
+    } else {
+      if (_sweepController.isAnimating) {
+        _sweepController.stop();
+      }
+      if (_pulseController.isAnimating) {
+        _pulseController.stop();
+      }
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _sweepController.dispose();
     _pulseController.dispose();
     super.dispose();
@@ -80,14 +117,15 @@ class _J12RadarCanvasState extends State<J12RadarCanvas>
 
   @override
   Widget build(BuildContext context) {
-    final reducedMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        // Redesigned to target 320-360px on common phones, adaptive for smaller screens
-        final maxAvailable = constraints.maxWidth;
-        final targetDimension = maxAvailable.clamp(280.0, 360.0);
-        final size = math.min(maxAvailable, targetDimension);
+        // Fill available width cleanly on 320–430dp screens while keeping a square aspect ratio.
+        final maxAvailable = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : 320.0;
+        final size = maxAvailable.clamp(240.0, 360.0);
         final radius = (size / 2) - 24;
         final positions = _computePositions(radius);
 
@@ -272,10 +310,10 @@ class _RadarMarkerWidget extends StatelessWidget {
               ),
               child: ClipOval(
                 child: hasPhoto
-                    ? Image.network(
-                        creator.avatarUrl,
+                    ? SafeImage(
+                        url: creator.avatarUrl,
                         fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => _buildInitials(initials),
+                        errorWidget: _buildInitials(initials),
                       )
                     : _buildInitials(initials),
               ),

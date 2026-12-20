@@ -26,7 +26,9 @@ class Dlg70ContentHiddenDialog extends StatelessWidget {
       context: context,
       builder: (ctx) => Dlg70ContentHiddenDialog(
         postTitle: postTitle,
-        reason: reason ?? 'Flagged under SOW §23 for review of community standards.',
+        reason:
+            reason ??
+            'Flagged under SOW §23 for review of community standards.',
         onAppeal: onAppeal,
       ),
     );
@@ -39,7 +41,11 @@ class Dlg70ContentHiddenDialog extends StatelessWidget {
       backgroundColor: AppColors.surface,
       title: const Row(
         children: [
-          Icon(Icons.visibility_off_rounded, color: AppColors.warning, size: 22),
+          Icon(
+            Icons.visibility_off_rounded,
+            color: AppColors.warning,
+            size: 22,
+          ),
           SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -55,7 +61,11 @@ class Dlg70ContentHiddenDialog extends StatelessWidget {
         children: [
           Text(
             'Your post "$postTitle" is currently not visible in the city community feed.',
-            style: const TextStyle(fontSize: 12, color: AppColors.textPrimary, height: 1.4),
+            style: const TextStyle(
+              fontSize: 12,
+              color: AppColors.textPrimary,
+              height: 1.4,
+            ),
           ),
           const SizedBox(height: 10),
           Container(
@@ -70,12 +80,20 @@ class Dlg70ContentHiddenDialog extends StatelessWidget {
               children: [
                 const Text(
                   'Reason given:',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 10.5, color: Color(0xFF7A5900)),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 10.5,
+                    color: Color(0xFF7A5900),
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   reason,
-                  style: const TextStyle(fontSize: 11, color: Color(0xFF7A5900), height: 1.35),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: Color(0xFF7A5900),
+                    height: 1.35,
+                  ),
                 ),
               ],
             ),
@@ -83,7 +101,11 @@ class Dlg70ContentHiddenDialog extends StatelessWidget {
           const SizedBox(height: 10),
           const Text(
             'If you believe this action was made in error, you may file an appeal with the trust and safety team.',
-            style: TextStyle(fontSize: 11, color: AppColors.textMuted, height: 1.35),
+            style: TextStyle(
+              fontSize: 11,
+              color: AppColors.textMuted,
+              height: 1.35,
+            ),
           ),
         ],
       ),
@@ -93,9 +115,17 @@ class Dlg70ContentHiddenDialog extends StatelessWidget {
           onPressed: () => Navigator.pop(context),
           style: OutlinedButton.styleFrom(
             side: const BorderSide(color: AppColors.border),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(999),
+            ),
           ),
-          child: const Text('Close', style: TextStyle(color: AppColors.textSecondary, fontWeight: FontWeight.w700)),
+          child: const Text(
+            'Close',
+            style: TextStyle(
+              color: AppColors.textSecondary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
         ),
         ElevatedButton(
           onPressed: () {
@@ -106,9 +136,14 @@ class Dlg70ContentHiddenDialog extends StatelessWidget {
             backgroundColor: AppColors.primary,
             foregroundColor: AppColors.textPrimary,
             elevation: 0,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(999),
+            ),
           ),
-          child: const Text('Submit Appeal', style: TextStyle(fontWeight: FontWeight.w900)),
+          child: const Text(
+            'Submit Appeal',
+            style: TextStyle(fontWeight: FontWeight.w900),
+          ),
         ),
       ],
     );

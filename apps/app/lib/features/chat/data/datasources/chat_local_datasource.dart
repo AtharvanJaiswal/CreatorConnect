@@ -14,21 +14,43 @@ class ChatLocalDataSource {
     return _prefs ?? await SharedPreferences.getInstance();
   }
 
-  Future<void> saveCachedMessages(String conversationId, List<ChatMessage> messages) async {
+  String _scopedMessagesKey(String conversationId, {String? userId}) {
+    final uid = (userId ?? '').trim();
+    return uid.isEmpty
+        ? '$_messagesPrefix$conversationId'
+        : '$_messagesPrefix${uid}_$conversationId';
+  }
+
+  Future<void> saveCachedMessages(
+    String conversationId,
+    List<ChatMessage> messages, {
+    String? userId,
+  }) async {
     try {
       final prefs = await _getPrefs();
       final list = messages.map((m) => m.toJson()).toList();
-      await prefs.setString('$_messagesPrefix$conversationId', jsonEncode(list));
+      await prefs.setString(
+        _scopedMessagesKey(conversationId, userId: userId),
+        jsonEncode(list),
+      );
     } catch (_) {}
   }
 
-  Future<List<ChatMessage>?> getCachedMessages(String conversationId) async {
+  Future<List<ChatMessage>?> getCachedMessages(
+    String conversationId, {
+    String? userId,
+  }) async {
     try {
       final prefs = await _getPrefs();
-      final raw = prefs.getString('$_messagesPrefix$conversationId');
+      final raw = prefs.getString(
+        _scopedMessagesKey(conversationId, userId: userId),
+      );
       if (raw != null && raw.isNotEmpty) {
         final list = jsonDecode(raw) as List<dynamic>;
-        return list.map((e) => ChatMessage.fromJson(e as Map<String, dynamic>)).toList();
+        return list
+            .whereType<Map>()
+            .map((e) => ChatMessage.fromJson(Map<String, dynamic>.from(e)))
+            .toList();
       }
     } catch (_) {}
     return null;
@@ -38,6 +60,25 @@ class ChatLocalDataSource {
     try {
       final prefs = await _getPrefs();
       await prefs.setBool('$_readPrefix$conversationId', true);
+    } catch (_) {}
+  }
+
+  /// Clears all local chat caches on sign-out or account switch to prevent
+  /// cross-account leakage of messages and read states.
+  Future<void> clearAllCaches() async {
+    try {
+      final prefs = await _getPrefs();
+      final keysToRemove = prefs
+          .getKeys()
+          .where(
+            (k) =>
+                k.startsWith(_messagesPrefix) ||
+                k.startsWith(_readPrefix),
+          )
+          .toList();
+      for (final key in keysToRemove) {
+        await prefs.remove(key);
+      }
     } catch (_) {}
   }
 }

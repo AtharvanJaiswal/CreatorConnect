@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../module_g/presentation/widgets/authorized_assignment_guard.dart';
 import '../../domain/entities/campaign_entities.dart';
 import '../controllers/campaign_controllers.dart';
 import '../widgets/brief_card_widget.dart';
@@ -11,6 +12,12 @@ class E01BrandBriefsDashboardScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    return AuthorizedBrandWorkspaceGuard(
+      builder: (_) => _buildAuthorized(context, ref),
+    );
+  }
+
+  Widget _buildAuthorized(BuildContext context, WidgetRef ref) {
     final state = ref.watch(brandBriefsProvider);
     final notifier = ref.read(brandBriefsProvider.notifier);
 
@@ -20,14 +27,14 @@ class E01BrandBriefsDashboardScreen extends ConsumerWidget {
         backgroundColor: Colors.white,
         elevation: 0,
         title: Text(
-          'Brand Campaigns & Briefs',
+          'Manage Paid Briefs',
           style: AppTypography.headingMedium(color: AppColors.textPrimary),
         ),
         actions: [
           IconButton(
             icon: const Icon(Icons.add_circle_rounded, color: AppColors.primaryDark, size: 28),
             onPressed: () => Navigator.pushNamed(context, '/campaigns/create'),
-            tooltip: 'Create Brief',
+            tooltip: 'Post Paid Brief',
           ),
         ],
       ),
@@ -83,7 +90,7 @@ class E01BrandBriefsDashboardScreen extends ConsumerWidget {
                                   elevation: 0,
                                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
                                 ),
-                                child: const Text('Post Collaboration Brief', style: TextStyle(fontWeight: FontWeight.w800)),
+                                child: const Text('Post Paid Brief', style: TextStyle(fontWeight: FontWeight.w800)),
                               ),
                             ],
                           ),
@@ -115,7 +122,7 @@ class E01BrandBriefsDashboardScreen extends ConsumerWidget {
         backgroundColor: AppColors.primary,
         foregroundColor: AppColors.textPrimary,
         icon: const Icon(Icons.add_rounded),
-        label: const Text('Create Brief', style: TextStyle(fontWeight: FontWeight.w800)),
+        label: const Text('Post Paid Brief', style: TextStyle(fontWeight: FontWeight.w800)),
       ),
     );
   }

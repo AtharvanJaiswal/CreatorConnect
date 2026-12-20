@@ -1,12 +1,7 @@
 import 'package:flutter/foundation.dart'
     show kIsWeb, kDebugMode, defaultTargetPlatform, TargetPlatform;
 
-enum AppEnvironment {
-  local,
-  dev,
-  staging,
-  prod,
-}
+enum AppEnvironment { local, dev, staging, prod }
 
 class EnvironmentConfig {
   final AppEnvironment environment;
@@ -24,7 +19,8 @@ class EnvironmentConfig {
   });
 
   static const String defaultProjectRef = 'jlmbsosbmhyafjlqvbgl';
-  static const String defaultSupabaseUrl = 'https://$defaultProjectRef.supabase.co';
+  static const String defaultSupabaseUrl =
+      'https://$defaultProjectRef.supabase.co';
   static const String defaultSupabaseAnonKey =
       'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpsbWJzb3NibWh5YWZqbHF2YmdsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk0MTk5NTcsImV4cCI6MjEwNDk5NTk1N30.10Bc9jUdHW0wpQ0kvCfryaAK9jtmIk-tBpkFiHmxYc0';
 
@@ -70,7 +66,9 @@ class EnvironmentConfig {
     // Default to 127.0.0.1 so 'adb reverse tcp:3000 tcp:3000' works seamlessly over USB.
     // ApiClient.probeBestLocalHost() and NetworkConnectivityService also dynamically probe
     // 127.0.0.1, 192.168.1.119 (current Wi-Fi LAN IP), 192.168.1.121, and 10.0.2.2.
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) return '127.0.0.1';
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      return '127.0.0.1';
+    }
     return '127.0.0.1';
   }
 
@@ -80,8 +78,9 @@ class EnvironmentConfig {
       defaultValue: '',
     );
 
-    final resolvedAnonKey =
-        envAnonKey.isNotEmpty ? envAnonKey : defaultSupabaseAnonKey;
+    final resolvedAnonKey = envAnonKey.isNotEmpty
+        ? envAnonKey
+        : defaultSupabaseAnonKey;
 
     const customApiBaseUrl = String.fromEnvironment(
       'API_BASE_URL',
@@ -133,11 +132,14 @@ class EnvironmentConfig {
   /// Normalizes any endpoint path cleanly against apiBaseUrl, avoiding
   /// both double-prefixing (e.g. /api/v1/api/v1/...) and missing prefix (e.g. /...)
   static String normalizeApiUrl(String path) {
+    var cleanPath = path.trim();
+    if (cleanPath.startsWith('http://') || cleanPath.startsWith('https://')) {
+      return cleanPath;
+    }
     var base = current.apiBaseUrl.trim();
     while (base.endsWith('/')) {
       base = base.substring(0, base.length - 1);
     }
-    var cleanPath = path.trim();
     if (!cleanPath.startsWith('/')) {
       cleanPath = '/$cleanPath';
     }

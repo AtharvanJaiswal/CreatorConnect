@@ -49,5 +49,17 @@
 	<string>CreatorPeep requires access to the photo library to choose profile photos and upload documents.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>creatorconnect</string>
+				<string>creatorpeep</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -28,7 +29,8 @@ class EmailSentScreen extends StatefulWidget {
   State<EmailSentScreen> createState() => _EmailSentScreenState();
 }
 
-class _EmailSentScreenState extends State<EmailSentScreen> {
+class _EmailSentScreenState extends State<EmailSentScreen>
+    with WidgetsBindingObserver {
   Timer? _resendTimer;
   StreamSubscription<AuthState>? _authSub;
   int _secondsRemaining = 60;
@@ -38,25 +40,53 @@ class _EmailSentScreenState extends State<EmailSentScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _startCooldown();
     _listenForEmailConfirmation();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkExistingSession();
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _checkExistingSession();
+    }
+  }
+
+  Future<void> _handleConfirmedSession(Session session) async {
+    if (_handledConfirmation || !mounted) return;
+    _handledConfirmation = true;
+    await AuthSessionCoordinator.navigateAfterAuth(
+      context,
+      authRepository: widget.authRepository,
+      preferredRole: widget.selectedRole,
+      customToken: session.accessToken,
+    );
+  }
+
+  Future<void> _checkExistingSession() async {
+    if (_handledConfirmation || !mounted) return;
+    try {
+      final session = Supabase.instance.client.auth.currentSession;
+      if (session != null) {
+        await _handleConfirmedSession(session);
+      }
+    } catch (_) {
+      // Supabase may not be initialized in unit/widget tests
+    }
   }
 
   void _listenForEmailConfirmation() {
     try {
-      _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((data) async {
+      _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((
+        data,
+      ) async {
         if ((data.event == AuthChangeEvent.signedIn ||
                 data.event == AuthChangeEvent.tokenRefreshed) &&
-            data.session != null &&
-            !_handledConfirmation &&
-            mounted) {
-          _handledConfirmation = true;
-          await AuthSessionCoordinator.navigateAfterAuth(
-            context,
-            authRepository: widget.authRepository,
-            preferredRole: widget.selectedRole,
-            customToken: data.session!.accessToken,
-          );
+            data.session != null) {
+          await _handleConfirmedSession(data.session!);
         }
       });
     } catch (_) {
@@ -78,12 +108,23 @@ class _EmailSentScreenState extends State<EmailSentScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _authSub?.cancel();
     _resendTimer?.cancel();
     super.dispose();
   }
 
-  void _onOpenEmailApp() {
+  Future<void> _onOpenEmailApp() async {
+    final mailUri = Uri(scheme: 'mailto');
+    try {
+      final launched = await launchUrl(
+        mailUri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (launched || !mounted) return;
+    } catch (_) {}
+
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         backgroundColor: AppColors.textPrimary,
@@ -144,7 +185,8 @@ class _EmailSentScreenState extends State<EmailSentScreen> {
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.close_rounded, size: 24),
-          onPressed: () => Navigator.of(context).popUntil((route) => route.isFirst),
+          onPressed: () =>
+              Navigator.of(context).popUntil((route) => route.isFirst),
         ),
       ),
       body: SafeArea(
@@ -197,7 +239,9 @@ class _EmailSentScreenState extends State<EmailSentScreen> {
                   RichText(
                     text: TextSpan(
                       text: "We've sent a verification link to\n",
-                      style: AppTypography.bodyMedium(color: AppColors.textSecondary),
+                      style: AppTypography.bodyMedium(
+                        color: AppColors.textSecondary,
+                      ),
                       children: [
                         TextSpan(
                           text: widget.email,
@@ -212,7 +256,10 @@ class _EmailSentScreenState extends State<EmailSentScreen> {
 
                   // 24-Hour Expiry Badge
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
                       color: AppColors.backgroundSecondary,
                       borderRadius: BorderRadius.circular(AppRadii.chip),
@@ -221,13 +268,17 @@ class _EmailSentScreenState extends State<EmailSentScreen> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.schedule_rounded, size: 14, color: AppColors.textSecondary),
+                        const Icon(
+                          Icons.schedule_rounded,
+                          size: 14,
+                          color: AppColors.textSecondary,
+                        ),
                         const SizedBox(width: 6),
                         Text(
                           'Link expires in 24 hours',
-                          style: AppTypography.caption(color: AppColors.textSecondary).copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
+                          style: AppTypography.caption(
+                            color: AppColors.textSecondary,
+                          ).copyWith(fontWeight: FontWeight.w600),
                         ),
                       ],
                     ),
@@ -249,20 +300,21 @@ class _EmailSentScreenState extends State<EmailSentScreen> {
                     child: _secondsRemaining > 0
                         ? Text(
                             'Resend email in 00:${_secondsRemaining.toString().padLeft(2, '0')}',
-                            style: AppTypography.caption(color: AppColors.textSecondary).copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
+                            style: AppTypography.caption(
+                              color: AppColors.textSecondary,
+                            ).copyWith(fontWeight: FontWeight.w600),
                           )
                         : TextButton(
                             onPressed: _isResending ? null : _onResendEmail,
                             child: Text(
                               'Resend email',
-                              style: AppTypography.buttonLarge(
-                                color: AppColors.textPrimary,
-                              ).copyWith(
-                                fontSize: 14,
-                                decoration: TextDecoration.underline,
-                              ),
+                              style:
+                                  AppTypography.buttonLarge(
+                                    color: AppColors.textPrimary,
+                                  ).copyWith(
+                                    fontSize: 14,
+                                    decoration: TextDecoration.underline,
+                                  ),
                             ),
                           ),
                   ),
@@ -283,9 +335,9 @@ class _EmailSentScreenState extends State<EmailSentScreen> {
                       },
                       child: Text(
                         'Wrong address? Change email',
-                        style: AppTypography.caption(color: AppColors.textSecondary).copyWith(
-                          decoration: TextDecoration.underline,
-                        ),
+                        style: AppTypography.caption(
+                          color: AppColors.textSecondary,
+                        ).copyWith(decoration: TextDecoration.underline),
                       ),
                     ),
                   ),
@@ -295,16 +347,19 @@ class _EmailSentScreenState extends State<EmailSentScreen> {
                   Center(
                     child: TextButton(
                       onPressed: () {
-                        Navigator.of(context).pushNamedAndRemoveUntil('/login', (route) => false);
+                        Navigator.of(
+                          context,
+                        ).pushNamedAndRemoveUntil('/login', (route) => false);
                       },
                       child: Text(
                         'Already verified? Log in to Dashboard',
-                        style: AppTypography.buttonLarge(
-                          color: AppColors.textPrimary,
-                        ).copyWith(
-                          fontSize: 13,
-                          decoration: TextDecoration.underline,
-                        ),
+                        style:
+                            AppTypography.buttonLarge(
+                              color: AppColors.textPrimary,
+                            ).copyWith(
+                              fontSize: 13,
+                              decoration: TextDecoration.underline,
+                            ),
                       ),
                     ),
                   ),

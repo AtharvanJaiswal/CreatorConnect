@@ -238,9 +238,10 @@ class ApiClient {
             if (uri != null) {
               const candidates = [
                 '127.0.0.1',
+                '192.168.1.134',
+                '192.168.137.1',
                 '192.168.1.116',
                 '192.168.1.137',
-                '192.168.137.1',
                 '192.168.1.119',
                 '192.168.1.121',
                 '10.0.2.2',
@@ -348,6 +349,8 @@ class MutationDeduplicationInterceptor extends Interceptor {
     }
 
     final completer = Completer<Response>();
+    // Prevent Dart unhandled async error logs when a single-flight mutation has no secondary waiter
+    completer.future.ignore();
     _inFlightMutations[key] = completer;
     options.extra['mutation_fingerprint'] = key;
 

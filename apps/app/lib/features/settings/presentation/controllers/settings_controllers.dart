@@ -1,4 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../chat/presentation/controllers/chat_controllers.dart';
+import '../../../discovery/presentation/controllers/module_d_controllers.dart';
 import '../../data/datasources/settings_remote_datasource.dart';
 import '../../data/repositories/settings_repository_impl.dart';
 import '../../domain/entities/settings_entities.dart';
@@ -37,8 +39,10 @@ class BlockedUsersState {
 
 class BlockedUsersNotifier extends StateNotifier<BlockedUsersState> {
   final SettingsRepository _repository;
+  final Ref? _ref;
 
-  BlockedUsersNotifier(this._repository) : super(const BlockedUsersState()) {
+  BlockedUsersNotifier(this._repository, [this._ref])
+      : super(const BlockedUsersState()) {
     loadBlockedUsers();
   }
 
@@ -46,8 +50,17 @@ class BlockedUsersNotifier extends StateNotifier<BlockedUsersState> {
     state = state.copyWith(isLoading: true, error: null);
     try {
       final list = await _repository.getBlockedUsers();
+      if (!mounted) return;
       state = state.copyWith(users: list, isLoading: false);
+      final ref = _ref;
+      if (ref != null) {
+        ref.read(blockedUserIdsProvider.notifier).state = {
+          for (final u in list)
+            if (u.blockedUserId.isNotEmpty) u.blockedUserId,
+        };
+      }
     } catch (e) {
+      if (!mounted) return;
       state = state.copyWith(error: e.toString(), isLoading: false);
     }
   }
@@ -55,10 +68,28 @@ class BlockedUsersNotifier extends StateNotifier<BlockedUsersState> {
   Future<bool> unblockUser(String blockIdOrUserId) async {
     try {
       await _repository.unblockUser(blockIdOrUserId);
-      final updated = state.users.where((u) => u.id != blockIdOrUserId && u.blockedUserId != blockIdOrUserId).toList();
+      final removed = state.users
+          .where((u) => u.id == blockIdOrUserId || u.blockedUserId == blockIdOrUserId)
+          .toList();
+      final updated = state.users
+          .where((u) => u.id != blockIdOrUserId && u.blockedUserId != blockIdOrUserId)
+          .toList();
+      if (!mounted) return true;
       state = state.copyWith(users: updated);
+      final ref = _ref;
+      if (ref != null) {
+        final nextIds = Set<String>.from(ref.read(blockedUserIdsProvider));
+        nextIds.remove(blockIdOrUserId);
+        for (final u in removed) {
+          nextIds.remove(u.blockedUserId);
+        }
+        ref.read(blockedUserIdsProvider.notifier).state = nextIds;
+        ref.read(blockSyncRevisionProvider.notifier).state++;
+        ref.invalidate(conversationsProvider);
+      }
       return true;
     } catch (e) {
+      if (!mounted) return false;
       state = state.copyWith(error: e.toString());
       return false;
     }
@@ -67,7 +98,7 @@ class BlockedUsersNotifier extends StateNotifier<BlockedUsersState> {
 
 final blockedUsersProvider = StateNotifierProvider<BlockedUsersNotifier, BlockedUsersState>((ref) {
   final repo = ref.watch(settingsRepositoryProvider);
-  return BlockedUsersNotifier(repo);
+  return BlockedUsersNotifier(repo, ref);
 });
 
 // -----------------------------------------------------------------------------
@@ -197,9 +228,22 @@ class PrivacySettingsNotifier extends StateNotifier<PrivacySettingsState> {
     }
   }
 
-  void updateSettings(PrivacySettingsModel updated) {
-    state = state.copyWith(settings: updated);
-    _repository.updatePrivacySettings(updated);
+  Future<bool> updateSettings(PrivacySettingsModel updated) async {
+    state = state.copyWith(isSaving: true, error: null, message: null);
+    try {
+      await _repository.updatePrivacySettings(updated);
+      if (!mounted) return true;
+      state = state.copyWith(
+        settings: updated,
+        isSaving: false,
+        message: 'Privacy settings saved.',
+      );
+      return true;
+    } catch (e) {
+      if (!mounted) return false;
+      state = state.copyWith(isSaving: false, error: e.toString());
+      rethrow;
+    }
   }
 }
 

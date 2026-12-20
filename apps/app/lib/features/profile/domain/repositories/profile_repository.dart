@@ -27,6 +27,8 @@ abstract class ProfileRepository {
   Future<BasicInfoData> getBasicInfo();
   Future<void> updateBasicInfo(BasicInfoData data);
   Future<void> saveBasicInfoDraft(BasicInfoData data);
+  Future<void> syncUploadedAvatar({required String avatarUrl}) async {}
+  Future<void> clearUploadedAvatar() async {}
 
   /// Taxonomy & User Skills (C03)
   Future<List<CategoryItem>> getCategories();

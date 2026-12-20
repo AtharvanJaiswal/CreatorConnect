@@ -1,8 +1,14 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:creatorconnect/core/config/feature_flags.dart';
+import 'package:creatorconnect/features/auth/data/datasources/auth_remote_datasource.dart';
+import 'package:creatorconnect/main.dart';
 import 'package:creatorconnect/features/auth/domain/entities/user_role.dart';
 import 'package:creatorconnect/features/auth/domain/repositories/auth_repository.dart';
 import 'package:creatorconnect/features/auth/presentation/screens/account_type_screen.dart';
@@ -13,6 +19,23 @@ import 'package:creatorconnect/features/auth/presentation/screens/email_sent_scr
 import 'package:creatorconnect/features/auth/presentation/screens/google_auth_screen.dart';
 import 'package:creatorconnect/core/widgets/role_card.dart';
 import 'package:creatorconnect/core/widgets/app_button.dart';
+
+class _MemoryGotrueAsyncStorage extends GotrueAsyncStorage {
+  final Map<String, String> _store = {};
+
+  @override
+  Future<String?> getItem({required String key}) async => _store[key];
+
+  @override
+  Future<void> setItem({required String key, required String value}) async {
+    _store[key] = value;
+  }
+
+  @override
+  Future<void> removeItem({required String key}) async {
+    _store.remove(key);
+  }
+}
 
 class MockAuthRepository implements AuthRepository {
   bool otpSent = false;
@@ -114,7 +137,7 @@ class MockAuthRepository implements AuthRepository {
   Future<void> signOut() async {}
 
   @override
-  bool get isAuthenticated => false;
+  bool get isAuthenticated => otpVerified;
 
   @override
   Future<bool> hasCompletedOnboarding() async => false;
@@ -133,50 +156,92 @@ void main() {
     GoogleFonts.config.allowRuntimeFetching = false;
   });
 
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   group('SCR-05: Account Type Selection Tests', () {
-    testWidgets('Renders Phase 1 roles (Creator & Podcaster), hides gated roles, and enables Continue on selection', (
-      WidgetTester tester,
-    ) async {
-      FeatureFlags.resetToPhase1Defaults();
-      tester.view.physicalSize = const Size(800, 1200);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() => tester.view.resetPhysicalSize());
+    testWidgets(
+      'Renders all 4 profiles by default and allows Brand registration',
+      (WidgetTester tester) async {
+        FeatureFlags.enableAllDefaults();
+        tester.view.physicalSize = const Size(800, 1200);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
 
-      await tester.pumpWidget(
-        const MaterialApp(home: AccountTypeScreen()),
-      );
-      await tester.pump(const Duration(milliseconds: 300));
+        await tester.pumpWidget(const MaterialApp(home: AccountTypeScreen()));
+        await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.textContaining('How will you'), findsOneWidget);
-      expect(find.byType(RoleCard), findsNWidgets(2));
+        expect(find.textContaining('How will you'), findsOneWidget);
+        expect(find.byType(RoleCard), findsNWidgets(4));
 
-      // Phase 1 active roles
-      expect(find.text('Creator / Influencer'), findsOneWidget);
-      expect(find.text('Podcaster'), findsOneWidget);
+        expect(find.text('Creator / Influencer'), findsOneWidget);
+        expect(find.text('Production Professional'), findsOneWidget);
+        expect(find.text('Podcaster'), findsOneWidget);
+        expect(find.text('Brand'), findsOneWidget);
 
-      // Phase 2 & 3 roles gated
-      expect(find.text('Production Professional'), findsNothing);
-      expect(find.text('Brand'), findsNothing);
+        await tester.tap(find.text('Brand'));
+        await tester.pumpAndSettle();
 
-      // Continue starts disabled
-      final continueBtnFinder = find.widgetWithText(AppButton, 'Continue');
-      expect(continueBtnFinder, findsOneWidget);
-      final initialButton = tester.widget<AppButton>(continueBtnFinder);
-      expect(initialButton.onPressed, isNull);
+        final continueBtnFinder = find.widgetWithText(AppButton, 'Continue');
+        expect(
+          tester.widget<AppButton>(continueBtnFinder).onPressed,
+          isNotNull,
+        );
 
-      // Select Creator role
-      await tester.tap(find.text('Creator / Influencer'));
-      await tester.pumpAndSettle();
+        await tester.tap(continueBtnFinder);
+        await tester.pumpAndSettle();
 
-      final activeBtn = tester.widget<AppButton>(continueBtnFinder);
-      expect(activeBtn.onPressed, isNotNull);
+        final registerScreen = tester.widget<MobileRegisterScreen>(
+          find.byType(MobileRegisterScreen),
+        );
+        expect(registerScreen.selectedRole, UserRole.brand);
+      },
+    );
 
-      // Tap Continue
-      await tester.tap(continueBtnFinder);
-      await tester.pumpAndSettle();
+    testWidgets(
+      'Renders Phase 1 roles (Creator & Podcaster), hides gated roles, and enables Continue on selection',
+      (WidgetTester tester) async {
+        FeatureFlags.resetToPhase1Defaults();
+        addTearDown(FeatureFlags.enableAllDefaults);
+        tester.view.physicalSize = const Size(800, 1200);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
 
-      expect(find.byType(MobileRegisterScreen), findsOneWidget);
-    });
+        await tester.pumpWidget(const MaterialApp(home: AccountTypeScreen()));
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(find.textContaining('How will you'), findsOneWidget);
+        expect(find.byType(RoleCard), findsNWidgets(2));
+
+        // Phase 1 active roles
+        expect(find.text('Creator / Influencer'), findsOneWidget);
+        expect(find.text('Podcaster'), findsOneWidget);
+
+        // Phase 2 & 3 roles gated
+        expect(find.text('Production Professional'), findsNothing);
+        expect(find.text('Brand'), findsNothing);
+
+        // Continue starts disabled
+        final continueBtnFinder = find.widgetWithText(AppButton, 'Continue');
+        expect(continueBtnFinder, findsOneWidget);
+        final initialButton = tester.widget<AppButton>(continueBtnFinder);
+        expect(initialButton.onPressed, isNull);
+
+        // Select Creator role
+        await tester.tap(find.text('Creator / Influencer'));
+        await tester.pumpAndSettle();
+
+        final activeBtn = tester.widget<AppButton>(continueBtnFinder);
+        expect(activeBtn.onPressed, isNotNull);
+
+        // Tap Continue
+        await tester.tap(continueBtnFinder);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(MobileRegisterScreen), findsOneWidget);
+      },
+    );
   });
 
   group('SCR-06: Mobile Registration Tests', () {
@@ -223,28 +288,29 @@ void main() {
   });
 
   group('SCR-07: OTP Verification Tests', () {
-    testWidgets('Renders OTP screen with attempts, resend cooldown, and handles success', (
-      WidgetTester tester,
-    ) async {
-      final mockRepo = MockAuthRepository();
+    testWidgets(
+      'Renders OTP screen with attempts, resend cooldown, and handles success',
+      (WidgetTester tester) async {
+        final mockRepo = MockAuthRepository();
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: OtpVerificationScreen(
-            fullPhoneNumber: '+919876543210',
-            displayPhone: '+91 98765 43210',
-            selectedRole: UserRole.creator,
-            authRepository: mockRepo,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: OtpVerificationScreen(
+              fullPhoneNumber: '+919876543210',
+              displayPhone: '+91 98765 43210',
+              selectedRole: UserRole.creator,
+              authRepository: mockRepo,
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.textContaining('Verify your'), findsOneWidget);
-      expect(find.textContaining('+91 98765 43210'), findsOneWidget);
-      expect(find.text('Change'), findsOneWidget);
-      expect(find.textContaining('Resend code in 00:'), findsOneWidget);
-    });
+        expect(find.textContaining('Verify your'), findsOneWidget);
+        expect(find.textContaining('+91 98765 43210'), findsOneWidget);
+        expect(find.text('Change'), findsOneWidget);
+        expect(find.textContaining('Resend code in 00:'), findsOneWidget);
+      },
+    );
 
     testWidgets('Shows attempt counter when verification fails (SCR-07b)', (
       WidgetTester tester,
@@ -276,40 +342,42 @@ void main() {
       expect(find.textContaining('2 attempts remaining'), findsOneWidget);
     });
 
-    testWidgets('Entering 6-digit OTP verifies and navigates to /home on Go to Dashboard', (
-      WidgetTester tester,
-    ) async {
-      final mockRepo = MockAuthRepository();
+    testWidgets(
+      'Entering 6-digit OTP verifies and navigates to /home on Go to Dashboard',
+      (WidgetTester tester) async {
+        final mockRepo = MockAuthRepository();
 
-      await tester.pumpWidget(
-        MaterialApp(
-          routes: {
-            '/home': (context) => const Scaffold(body: Text('Verified Home Screen')),
-          },
-          home: OtpVerificationScreen(
-            fullPhoneNumber: '+919876543210',
-            displayPhone: '+91 98765 43210',
-            selectedRole: UserRole.brand,
-            authRepository: mockRepo,
+        await tester.pumpWidget(
+          MaterialApp(
+            routes: {
+              '/home': (context) =>
+                  const Scaffold(body: Text('Verified Home Screen')),
+            },
+            home: OtpVerificationScreen(
+              fullPhoneNumber: '+919876543210',
+              displayPhone: '+91 98765 43210',
+              selectedRole: UserRole.brand,
+              authRepository: mockRepo,
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      final textFields = find.byType(TextField);
-      for (int i = 0; i < 6; i++) {
-        await tester.enterText(textFields.at(i), '${i + 1}');
-      }
-      await tester.pumpAndSettle();
+        final textFields = find.byType(TextField);
+        for (int i = 0; i < 6; i++) {
+          await tester.enterText(textFields.at(i), '${i + 1}');
+        }
+        await tester.pumpAndSettle();
 
-      expect(find.text('Verified Successfully!'), findsOneWidget);
-      expect(find.textContaining('Brand'), findsOneWidget);
+        expect(find.text('Verified Successfully!'), findsOneWidget);
+        expect(find.textContaining('Brand'), findsOneWidget);
 
-      await tester.tap(find.widgetWithText(AppButton, 'Go to Dashboard'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(AppButton, 'Go to Dashboard'));
+        await tester.pumpAndSettle();
 
-      expect(find.text('Verified Home Screen'), findsOneWidget);
-    });
+        expect(find.text('Verified Home Screen'), findsOneWidget);
+      },
+    );
   });
 
   group('SCR-08: Email Registration Tests', () {
@@ -384,18 +452,95 @@ void main() {
       expect(find.text('Wrong address? Change email'), findsOneWidget);
     });
 
-    testWidgets('SCR-10 Google sign-in handoff renders connecting message and Cancel', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: GoogleAuthScreen(),
-        ),
-      );
-      await tester.pump(const Duration(milliseconds: 200));
+    test(
+      'signUpWithEmail and resendEmailVerification use predefined creatorconnect://auth-callback deep link',
+      () async {
+        final capturedRequests = <Uri>[];
+        final mockHttp = MockClient((request) async {
+          capturedRequests.add(request.url);
+          if (request.url.path.endsWith('/signup')) {
+            return http.Response(
+              jsonEncode({
+                'id': 'user-123',
+                'email': 'brand@creatorconnect.in',
+                'user_metadata': {'role': 'BRAND'},
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          if (request.url.path.endsWith('/resend')) {
+            return http.Response(
+              jsonEncode({'message_id': 'msg-123'}),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          return http.Response('{}', 200);
+        });
 
-      expect(find.text('Connecting to Google…'), findsOneWidget);
-      expect(find.text('Cancel'), findsOneWidget);
-    });
+        final supabaseClient = SupabaseClient(
+          'https://example.supabase.co',
+          'anon-key',
+          httpClient: mockHttp,
+          authOptions: AuthClientOptions(
+            pkceAsyncStorage: _MemoryGotrueAsyncStorage(),
+          ),
+        );
+        final dataSource = AuthRemoteDataSource(client: supabaseClient);
+
+        expect(
+          AuthRemoteDataSource.emailVerificationRedirectUrl(isWeb: false),
+          'creatorconnect://auth-callback',
+        );
+        expect(
+          AuthRemoteDataSource.emailVerificationRedirectUrl(
+            isWeb: true,
+            webUri: Uri.parse('https://app.creatorconnect.in/#/login'),
+          ),
+          'https://app.creatorconnect.in',
+        );
+        expect(
+          AuthRemoteDataSource.emailVerificationRedirectUrl(isWeb: true),
+          isNull,
+        );
+        expect(
+          CreatorConnectApp.isInternalDeepLinkCallback(
+            'creatorconnect://auth-callback?code=pkce-code',
+          ),
+          isTrue,
+        );
+
+        await dataSource.signUpWithEmail(
+          email: 'brand@creatorconnect.in',
+          password: 'P@ssword123',
+          role: 'BRAND',
+        );
+        await dataSource.resendEmailVerification('brand@creatorconnect.in');
+
+        await supabaseClient.dispose();
+
+        expect(capturedRequests, hasLength(2));
+        expect(
+          capturedRequests[0].queryParameters['redirect_to'],
+          'creatorconnect://auth-callback',
+        );
+        expect(
+          capturedRequests[1].queryParameters['redirect_to'],
+          'creatorconnect://auth-callback',
+        );
+      },
+    );
+
+    testWidgets(
+      'SCR-10 Google sign-in handoff renders connecting message and Cancel',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(const MaterialApp(home: GoogleAuthScreen()));
+        await tester.pump(const Duration(milliseconds: 200));
+
+        expect(find.text('Connecting to Google…'), findsOneWidget);
+        expect(find.text('Cancel'), findsOneWidget);
+      },
+    );
   });
 }

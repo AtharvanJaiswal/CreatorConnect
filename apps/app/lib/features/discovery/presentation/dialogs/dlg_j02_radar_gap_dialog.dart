@@ -23,66 +23,90 @@ class DlgJ02RadarGapDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     return Dialog(
       backgroundColor: AppColors.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-      child: Padding(
-        padding: const EdgeInsets.all(22),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Container(
-              width: 56,
-              height: 56,
-              decoration: const BoxDecoration(
-                color: Color(0xFFF3F3F3),
-                shape: BoxShape.circle,
-              ),
-              alignment: Alignment.center,
-              child: const Text('🛰️', style: TextStyle(fontSize: 28)),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              'Radar — City Mode',
-              style: AppTypography.headingLarge().copyWith(fontSize: 17),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Exact distance radar requires a backend distanceKm field (not yet available). Showing creators in the $city area instead — ring positions are illustrative only.',
-              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.45),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 18),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: () => Navigator.pop(context, true),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.textPrimary,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(28),
+        side: const BorderSide(color: AppColors.border, width: 1.5),
+      ),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      child: SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Container(
+                width: 54,
+                height: 54,
+                decoration: BoxDecoration(
+                  color: AppColors.accentSky,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: AppColors.textPrimary, width: 1.5),
                 ),
-                child: const Text(
-                  'Continue with City Radar',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                alignment: Alignment.center,
+                child: const Text('🛰️', style: TextStyle(fontSize: 25)),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'Radar — City Mode',
+                style: AppTypography.headingLarge().copyWith(fontSize: 18),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Exact distance radar requires a backend distanceKm field (not yet available). Showing creators in the $city area instead — ring positions are illustrative only.',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: AppColors.textSecondary,
+                  height: 1.48,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.textPrimary,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    minimumSize: const Size(0, 48),
+                  ),
+                  child: const Text(
+                    'Continue with City Radar',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text(
-                  'Switch to Collabs List',
-                  style: TextStyle(color: AppColors.textMuted, fontSize: 12, fontWeight: FontWeight.w600),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: AppColors.backgroundSecondary,
+                    side: const BorderSide(color: AppColors.border, width: 1.2),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    minimumSize: const Size(0, 46),
+                  ),
+                  child: const Text(
+                    'Switch to Collabs List',
+                    style: TextStyle(
+                      color: AppColors.textPrimary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

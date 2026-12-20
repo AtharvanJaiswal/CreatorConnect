@@ -94,7 +94,10 @@ class _DlgSendMessageRequestSheetState
 
     String currentUserId = '';
     try {
-      currentUserId = await AuthLocalDataSource().getCurrentUserId() ?? '';
+      currentUserId =
+          await AuthLocalDataSource().getAuthoritativeBackendUserId() ??
+          await AuthLocalDataSource().getCurrentUserId() ??
+          '';
     } catch (_) {}
     if (currentUserId.isEmpty) {
       try {
@@ -138,7 +141,20 @@ class _DlgSendMessageRequestSheetState
       setState(() => _isSubmitting = false);
 
       final errStr = e.toString().toLowerCase();
-      if (errStr.contains('409') || errStr.contains('conflict') || errStr.contains('already')) {
+      if (errStr.contains('already sent') || errStr.contains('chat_request_pending')) {
+        setState(() {
+          _errorMessage =
+              'You already sent an introduction message. Wait for the recipient to accept.';
+        });
+      } else if (errStr.contains('declined')) {
+        setState(() {
+          _errorMessage = 'This user declined your previous chat request.';
+        });
+      } else if (errStr.contains('blocked') || errStr.contains('user_blocked')) {
+        setState(() {
+          _errorMessage = 'Messaging is unavailable because one of you blocked the other.';
+        });
+      } else if (errStr.contains('409') || errStr.contains('conflict') || errStr.contains('already')) {
         setState(() {
           _errorMessage =
               'You already have a pending message request or active conversation with this user.';

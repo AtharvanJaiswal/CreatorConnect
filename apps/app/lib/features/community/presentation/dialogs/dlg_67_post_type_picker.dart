@@ -5,28 +5,58 @@ import '../../domain/entities/community_entities.dart';
 /// DLG-67: Post Type Picker Action Sheet
 class Dlg67PostTypePicker extends StatelessWidget {
   final CommunityPostType selectedType;
+  final bool allowAnnouncement;
 
   const Dlg67PostTypePicker({
     super.key,
     required this.selectedType,
+    this.allowAnnouncement = false,
   });
 
-  static Future<CommunityPostType?> show(BuildContext context, {required CommunityPostType current}) {
+  static Future<CommunityPostType?> show(
+    BuildContext context, {
+    required CommunityPostType current,
+    bool allowAnnouncement = false,
+  }) {
     return showModalBottomSheet<CommunityPostType>(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => Dlg67PostTypePicker(selectedType: current),
+      builder: (ctx) => Dlg67PostTypePicker(
+        selectedType: current,
+        allowAnnouncement: allowAnnouncement,
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final items = [
-      (CommunityPostType.discussion, '💬 Discussion', 'Ask questions, share creative workflows, and discuss local craft.'),
-      (CommunityPostType.opportunity, '💼 Opportunity', 'Post paid creator gigs, casting calls, and collaborative projects.'),
-      (CommunityPostType.event, '🎉 Event', 'Meetups, photo walks, gallery showings, and studio mixers.'),
-      (CommunityPostType.question, '❓ Question', 'Seek studio recommendations, gear rentals, or rates feedback.'),
-      (CommunityPostType.announcement, '📢 Official Announcement', 'City hub updates and platform partner notices.'),
+      (
+        CommunityPostType.discussion,
+        '💬 Discussion',
+        'Ask questions, share creative workflows, and discuss local craft.',
+      ),
+      (
+        CommunityPostType.opportunity,
+        '💼 Opportunity',
+        'Post paid creator gigs, casting calls, and collaborative projects.',
+      ),
+      (
+        CommunityPostType.event,
+        '🎉 Event',
+        'Meetups, photo walks, gallery showings, and studio mixers.',
+      ),
+      (
+        CommunityPostType.question,
+        '❓ Question',
+        'Seek studio recommendations, gear rentals, or rates feedback.',
+      ),
+      if (allowAnnouncement)
+        (
+          CommunityPostType.announcement,
+          '📢 Official Announcement',
+          'City hub updates and platform partner notices.',
+        ),
     ];
 
     return Container(
@@ -66,12 +96,19 @@ class Dlg67PostTypePicker extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
               child: Container(
                 margin: const EdgeInsets.only(bottom: 6),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
-                  color: selectedType == item.$1 ? const Color(0xFFFFF9E6) : Colors.transparent,
+                  color: selectedType == item.$1
+                      ? const Color(0xFFFFF9E6)
+                      : Colors.transparent,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: selectedType == item.$1 ? AppColors.primary : AppColors.border.withValues(alpha: 0.5),
+                    color: selectedType == item.$1
+                        ? AppColors.primary
+                        : AppColors.border.withValues(alpha: 0.5),
                     width: selectedType == item.$1 ? 1.5 : 1,
                   ),
                 ),
@@ -86,19 +123,28 @@ class Dlg67PostTypePicker extends StatelessWidget {
                             style: TextStyle(
                               fontWeight: FontWeight.w800,
                               fontSize: 13,
-                              color: selectedType == item.$1 ? AppColors.textPrimary : AppColors.textPrimary,
+                              color: selectedType == item.$1
+                                  ? AppColors.textPrimary
+                                  : AppColors.textPrimary,
                             ),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             item.$3,
-                            style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              color: AppColors.textMuted,
+                            ),
                           ),
                         ],
                       ),
                     ),
                     if (selectedType == item.$1)
-                      const Icon(Icons.check_circle_rounded, color: AppColors.textPrimary, size: 18),
+                      const Icon(
+                        Icons.check_circle_rounded,
+                        color: AppColors.textPrimary,
+                        size: 18,
+                      ),
                   ],
                 ),
               ),

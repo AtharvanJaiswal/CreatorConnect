@@ -50,7 +50,11 @@ class Dlg73ConvertAssignmentDialog extends StatelessWidget {
         children: [
           Text(
             'Convert "$opportunityTitle" into a full public assignment to unlock structured applicant reviews, milestones, and Razorpay escrow protection.',
-            style: const TextStyle(fontSize: 12, color: AppColors.textPrimary, height: 1.4),
+            style: const TextStyle(
+              fontSize: 12,
+              color: AppColors.textPrimary,
+              height: 1.4,
+            ),
           ),
           const SizedBox(height: 12),
           Container(
@@ -65,12 +69,25 @@ class Dlg73ConvertAssignmentDialog extends StatelessWidget {
               children: [
                 Text(
                   'What converts:',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 10.5, color: Color(0xFF166534)),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 10.5,
+                    color: Color(0xFF166534),
+                  ),
                 ),
                 SizedBox(height: 3),
-                Text('• Title, description, and city location', style: TextStyle(fontSize: 10.5, color: Color(0xFF166534))),
-                Text('• Fixed / Day Rate ₹ budget limits', style: TextStyle(fontSize: 10.5, color: Color(0xFF166534))),
-                Text('• Links original community post to assignment record', style: TextStyle(fontSize: 10.5, color: Color(0xFF166534))),
+                Text(
+                  '• Opens Brief Wizard prefilled with title, description & city',
+                  style: TextStyle(fontSize: 10.5, color: Color(0xFF166534)),
+                ),
+                Text(
+                  '• Allows setting Fixed / Day Rate ₹ budget limits & escrow',
+                  style: TextStyle(fontSize: 10.5, color: Color(0xFF166534)),
+                ),
+                Text(
+                  '• Create a new post afterward to link that assignment ID',
+                  style: TextStyle(fontSize: 10.5, color: Color(0xFF166534)),
+                ),
               ],
             ),
           ),
@@ -82,9 +99,17 @@ class Dlg73ConvertAssignmentDialog extends StatelessWidget {
           onPressed: () => Navigator.pop(context, false),
           style: OutlinedButton.styleFrom(
             side: const BorderSide(color: AppColors.border),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(999),
+            ),
           ),
-          child: const Text('Cancel', style: TextStyle(color: AppColors.textSecondary, fontWeight: FontWeight.w700)),
+          child: const Text(
+            'Cancel',
+            style: TextStyle(
+              color: AppColors.textSecondary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
         ),
         ElevatedButton(
           onPressed: () {
@@ -95,9 +120,14 @@ class Dlg73ConvertAssignmentDialog extends StatelessWidget {
             backgroundColor: AppColors.primary,
             foregroundColor: AppColors.textPrimary,
             elevation: 0,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(999),
+            ),
           ),
-          child: const Text('Convert Brief', style: TextStyle(fontWeight: FontWeight.w900)),
+          child: const Text(
+            'Convert Brief',
+            style: TextStyle(fontWeight: FontWeight.w900),
+          ),
         ),
       ],
     );

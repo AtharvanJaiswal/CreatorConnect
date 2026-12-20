@@ -81,12 +81,50 @@ class SettingsRemoteDataSource {
   // ---------------------------------------------------------------------------
   Future<List<BlockedUserModel>> getBlockedUsers() async {
     final headers = await ApiClient.buildHeaders();
-    final res = await _client.get(_uri('/api/v1/blocks'), headers: headers).timeout(_timeout);
+    final res = await _client
+        .get(_uri('/api/v1/blocks', {'limit': 100}), headers: headers)
+        .timeout(_timeout);
     _handleHttpError(res, 'getBlockedUsers');
 
     final data = jsonDecode(res.body);
     final items = (data['items'] as List<dynamic>?) ?? [];
     return items.map((e) => BlockedUserModel.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Messaging Privacy Settings (0019: /api/v1/users/me/messaging-privacy)
+  // ---------------------------------------------------------------------------
+  Future<Map<String, dynamic>?> getMessagingPrivacy() async {
+    final headers = await ApiClient.buildHeaders();
+    final res = await _client
+        .get(_uri('/api/v1/users/me/messaging-privacy'), headers: headers)
+        .timeout(_timeout);
+    if (res.statusCode == 404) return null;
+    _handleHttpError(res, 'getMessagingPrivacy');
+    final decoded = jsonDecode(res.body);
+    return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+  }
+
+  Future<Map<String, dynamic>?> updateMessagingPrivacy({
+    bool? showOnlineStatus,
+    bool? readReceiptsEnabled,
+  }) async {
+    final headers = await ApiClient.buildHeaders();
+    final body = jsonEncode({
+      if (showOnlineStatus != null) 'showOnlineStatus': showOnlineStatus,
+      if (readReceiptsEnabled != null)
+        'readReceiptsEnabled': readReceiptsEnabled,
+    });
+    final res = await _client
+        .patch(
+          _uri('/api/v1/users/me/messaging-privacy'),
+          headers: headers,
+          body: body,
+        )
+        .timeout(_timeout);
+    _handleHttpError(res, 'updateMessagingPrivacy');
+    final decoded = jsonDecode(res.body);
+    return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
   }
 
   Future<void> unblockUser(String blockIdOrUserId) async {

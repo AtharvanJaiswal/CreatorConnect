@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../module_g/presentation/controllers/module_g_controllers.dart';
 import '../../domain/entities/campaign_entities.dart';
 import '../controllers/campaign_controllers.dart';
 import '../dialogs/withdraw_application_dialog.dart';
@@ -79,12 +81,27 @@ class E11ApplicationDetailScreen extends ConsumerWidget {
                     onPressed: () async {
                       final confirmed = await WithdrawApplicationDialog.show(context);
                       if (confirmed && context.mounted) {
-                        await ref.read(campaignRepositoryProvider).withdrawApplication(application.id);
-                        if (context.mounted) {
-                          Navigator.pop(context);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Proposal withdrawn successfully.')),
-                          );
+                        try {
+                          await ref.read(campaignRepositoryProvider).withdrawApplication(application.id);
+                          ref.read(creatorApplicationsProvider.notifier).loadApplications();
+                          ref.read(moduleGMyApplicationsProvider.notifier).load();
+                          if (context.mounted) {
+                            Navigator.pop(context);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Proposal withdrawn successfully.')),
+                            );
+                          }
+                        } catch (e) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  AppErrorHandler.friendlyMessage(e, operation: 'campaign.withdraw'),
+                                ),
+                                backgroundColor: AppColors.error,
+                              ),
+                            );
+                          }
                         }
                       }
                     },

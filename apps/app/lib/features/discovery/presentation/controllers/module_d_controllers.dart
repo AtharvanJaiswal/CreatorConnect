@@ -27,13 +27,23 @@ final authLocalDataSourceProvider = Provider<AuthLocalDataSource>((ref) {
 // -----------------------------------------------------------------------------
 @immutable
 class HomeDashboardState {
+  final String? userId;
   final String role; // 'CREATOR', 'PROFESSIONAL', 'PODCASTER', 'BRAND', 'EMPTY'
   final String greeting;
+  final String displayName;
+  final String handle;
+  final String avatarUrl;
+  final bool isVerified;
+  final bool isAvailable;
+  final bool canEditAvailabilityServerSide;
+  final bool isSavingAvailability;
   final String city;
   final String roleSpecialty;
   final List<String> selectedCategories;
   final String? activeCategoryFilter;
   final bool isOfflineFallback;
+  final bool hasRealDashboardCache;
+  final DateTime? lastSyncedAt;
   final int completionPercentage;
   final bool isCompletionAvailable;
   final bool profileFetchFailed;
@@ -49,17 +59,28 @@ class HomeDashboardState {
   final List<OpportunityBrief> nearbyOpportunities;
   final List<BrandBriefProgress> activeCampaigns;
   final List<ProfileCardModel> featuredCreators;
+  final List<Map<String, dynamic>> activeProjects;
   final bool isLoading;
   final String? errorMessage;
 
   const HomeDashboardState({
+    this.userId,
     this.role = 'CREATOR',
-    this.greeting = 'Good morning 👋',
-    this.city = 'Mumbai MMR',
+    this.greeting = 'Welcome back',
+    this.displayName = '',
+    this.handle = '',
+    this.avatarUrl = '',
+    this.isVerified = false,
+    this.isAvailable = false,
+    this.canEditAvailabilityServerSide = false,
+    this.isSavingAvailability = false,
+    this.city = '',
     this.roleSpecialty = '',
     this.selectedCategories = const [],
     this.activeCategoryFilter,
     this.isOfflineFallback = false,
+    this.hasRealDashboardCache = false,
+    this.lastSyncedAt,
     this.completionPercentage = 0,
     this.isCompletionAvailable = false,
     this.profileFetchFailed = false,
@@ -75,6 +96,7 @@ class HomeDashboardState {
     this.nearbyOpportunities = const [],
     this.activeCampaigns = const [],
     this.featuredCreators = const [],
+    this.activeProjects = const [],
     this.isLoading = false,
     this.errorMessage,
   });
@@ -146,14 +168,25 @@ class HomeDashboardState {
   }
 
   HomeDashboardState copyWith({
+    String? userId,
+    bool clearUserId = false,
     String? role,
     String? greeting,
+    String? displayName,
+    String? handle,
+    String? avatarUrl,
+    bool? isVerified,
+    bool? isAvailable,
+    bool? canEditAvailabilityServerSide,
+    bool? isSavingAvailability,
     String? city,
     String? roleSpecialty,
     List<String>? selectedCategories,
     String? activeCategoryFilter,
     bool clearActiveCategoryFilter = false,
     bool? isOfflineFallback,
+    bool? hasRealDashboardCache,
+    DateTime? lastSyncedAt,
     int? completionPercentage,
     bool? isCompletionAvailable,
     bool? profileFetchFailed,
@@ -169,12 +202,23 @@ class HomeDashboardState {
     List<OpportunityBrief>? nearbyOpportunities,
     List<BrandBriefProgress>? activeCampaigns,
     List<ProfileCardModel>? featuredCreators,
+    List<Map<String, dynamic>>? activeProjects,
     bool? isLoading,
     String? errorMessage,
+    bool clearErrorMessage = false,
   }) {
     return HomeDashboardState(
+      userId: clearUserId ? null : (userId ?? this.userId),
       role: role ?? this.role,
       greeting: greeting ?? this.greeting,
+      displayName: displayName ?? this.displayName,
+      handle: handle ?? this.handle,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
+      isVerified: isVerified ?? this.isVerified,
+      isAvailable: isAvailable ?? this.isAvailable,
+      canEditAvailabilityServerSide:
+          canEditAvailabilityServerSide ?? this.canEditAvailabilityServerSide,
+      isSavingAvailability: isSavingAvailability ?? this.isSavingAvailability,
       city: city ?? this.city,
       roleSpecialty: roleSpecialty ?? this.roleSpecialty,
       selectedCategories: selectedCategories ?? this.selectedCategories,
@@ -182,6 +226,9 @@ class HomeDashboardState {
           ? null
           : (activeCategoryFilter ?? this.activeCategoryFilter),
       isOfflineFallback: isOfflineFallback ?? this.isOfflineFallback,
+      hasRealDashboardCache:
+          hasRealDashboardCache ?? this.hasRealDashboardCache,
+      lastSyncedAt: lastSyncedAt ?? this.lastSyncedAt,
       completionPercentage: completionPercentage ?? this.completionPercentage,
       isCompletionAvailable:
           isCompletionAvailable ?? this.isCompletionAvailable,
@@ -199,14 +246,21 @@ class HomeDashboardState {
       nearbyOpportunities: nearbyOpportunities ?? this.nearbyOpportunities,
       activeCampaigns: activeCampaigns ?? this.activeCampaigns,
       featuredCreators: featuredCreators ?? this.featuredCreators,
+      activeProjects: activeProjects ?? this.activeProjects,
       isLoading: isLoading ?? this.isLoading,
-      errorMessage: errorMessage,
+      errorMessage: clearErrorMessage ? null : (errorMessage ?? this.errorMessage),
     );
   }
 }
 
 class _UserDashboardProfileContext {
+  final String? userId;
   final String displayName;
+  final String handle;
+  final String avatarUrl;
+  final bool isVerified;
+  final bool isAvailable;
+  final bool canEditAvailabilityServerSide;
   final String city;
   final String roleSpecialty;
   final List<String> selectedCategories;
@@ -221,7 +275,13 @@ class _UserDashboardProfileContext {
   final List<String> availableRoles;
 
   const _UserDashboardProfileContext({
+    this.userId,
     required this.displayName,
+    this.handle = '',
+    this.avatarUrl = '',
+    this.isVerified = false,
+    this.isAvailable = false,
+    this.canEditAvailabilityServerSide = false,
     required this.city,
     required this.roleSpecialty,
     required this.selectedCategories,
@@ -277,6 +337,12 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
         ? '${persona.defaultGreetingPrefix}, ${ctx.displayName} 👋'
         : state.greeting;
     state = state.copyWith(
+      displayName: ctx.displayName,
+      handle: ctx.handle,
+      avatarUrl: ctx.avatarUrl,
+      isVerified: ctx.isVerified,
+      isAvailable: ctx.isAvailable,
+      canEditAvailabilityServerSide: ctx.canEditAvailabilityServerSide,
       greeting: updatedGreeting,
       city: ctx.city,
       roleSpecialty: ctx.roleSpecialty,
@@ -294,6 +360,14 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
       completionSections: ctx.completionSections,
       availableRoles: ctx.availableRoles,
     );
+  }
+
+  String? _currentAuthUserId() {
+    try {
+      return Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> initDashboard() {
@@ -368,8 +442,14 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
   Future<_UserDashboardProfileContext> _loadProfileContext(
     String roleKey,
   ) async {
+    final currentUid = _currentAuthUserId();
     var displayName = '';
-    var city = 'Mumbai MMR';
+    var handle = '';
+    var avatarUrl = '';
+    var isVerified = false;
+    var isAvailable = false;
+    final canEditAvailabilityServerSide = roleKey.toUpperCase() == 'PROFESSIONAL';
+    var city = '';
     var specialty = '';
     var completion = 0;
     var isCompletionAvailable = false;
@@ -396,6 +476,7 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
         profileFetchFailed = overview.fetchFailed;
         hasCachedProfile = overview.hasCachedData || repo.hasCachedProfileData;
         hasServerProfile = overview.hasServerProfile;
+        isVerified = overview.isLevel2;
         final cachedComplete = repo.hasCachedCompleteProfileForRole(roleEnum);
         isLevel1 = overview.fetchFailed ? cachedComplete : overview.isLevel1;
         nextActionKey = overview.nextActionKey;
@@ -408,15 +489,28 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
             .toList();
         final basic = await repo.getBasicInfo();
         displayName = basic.displayName.trim();
+        avatarUrl = basic.photoUrl?.trim() ?? '';
         if (basic.city.trim().isNotEmpty) {
           city = basic.city.trim();
         }
         selectedCatIds = List<String>.from(repo.selectedCategoryIds);
 
+        try {
+          final socials = await repo.getSocialAccounts();
+          for (final acc in socials) {
+            final h = (acc.handle ?? '').trim();
+            if (h.isNotEmpty) {
+              handle = h.startsWith('@') ? h : '@$h';
+              break;
+            }
+          }
+        } catch (_) {}
+
         switch (roleKey) {
           case 'PROFESSIONAL':
             proDetails = await repo.getProfessionalDetails();
             specialty = proDetails.professionalType.trim();
+            isAvailable = true;
             break;
           case 'PODCASTER':
             podcastDetails = await repo.getPodcastDetails();
@@ -446,16 +540,21 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
       // Safe fallback in isolated unit/widget tests without shared preferences.
     }
 
-    if (displayName.isEmpty) {
+    if (displayName.isEmpty || handle.isEmpty) {
       try {
         final user = Supabase.instance.client.auth.currentUser;
         final meta = user?.userMetadata;
         final metaName =
             (meta?['full_name'] as String?) ?? (meta?['name'] as String?);
-        if (metaName != null && metaName.trim().isNotEmpty) {
-          displayName = metaName.trim();
-        } else if (user?.email != null && user!.email!.contains('@')) {
-          displayName = user.email!.split('@').first;
+        if (displayName.isEmpty) {
+          if (metaName != null && metaName.trim().isNotEmpty) {
+            displayName = metaName.trim();
+          } else if (user?.email != null && user!.email!.contains('@')) {
+            displayName = user.email!.split('@').first;
+          }
+        }
+        if (handle.isEmpty && user?.email != null && user!.email!.contains('@')) {
+          handle = '@${user.email!.split('@').first}';
         }
       } catch (_) {}
     }
@@ -474,7 +573,13 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
     }
 
     return _UserDashboardProfileContext(
+      userId: currentUid,
       displayName: displayName,
+      handle: handle,
+      avatarUrl: avatarUrl,
+      isVerified: isVerified,
+      isAvailable: isAvailable,
+      canEditAvailabilityServerSide: canEditAvailabilityServerSide,
       city: city,
       roleSpecialty: specialty,
       selectedCategories: resolvedCats,
@@ -492,32 +597,50 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
 
   Future<void> loadDashboard([String? targetRole, String? userId]) async {
     final requestedRole = await _resolveEffectiveRole(targetRole);
+    final currentUid = userId ?? _currentAuthUserId();
+    final accountChanged =
+        state.userId != null && currentUid != null && state.userId != currentUid;
+
     state = state.copyWith(
+      userId: currentUid ?? state.userId,
       role: requestedRole,
       isLoading: true,
-      errorMessage: null,
+      clearErrorMessage: true,
+      recommendedProfiles: accountChanged ? const [] : null,
+      nearbyOpportunities: accountChanged ? const [] : null,
+      activeCampaigns: accountChanged ? const [] : null,
+      featuredCreators: accountChanged ? const [] : null,
+      activeProjects: accountChanged ? const [] : null,
+      stats: accountChanged ? const {} : null,
+      hasRealDashboardCache: accountChanged ? false : null,
     );
 
     final profileCtx = await _loadProfileContext(requestedRole);
 
     try {
-      final data = await _dataSource.getHomeDashboard(
-        role: requestedRole,
-        userId: userId,
-      );
+      final results = await Future.wait<dynamic>([
+        _dataSource.getHomeDashboard(
+          role: requestedRole,
+          userId: currentUid,
+        ),
+        _dataSource.getMyProjects(),
+      ]);
+      final data = results[0] as Map<String, dynamic>;
+      final projects = results[1] as List<Map<String, dynamic>>;
+
       final rawRecs =
           (data['recommendedProfiles'] ?? data['recommendations'])
               as List<dynamic>? ??
-          [];
+          const [];
       final rawOpps =
           (data['nearbyOpportunities'] ?? data['opportunities'])
               as List<dynamic>? ??
-          [];
+          const [];
       final rawCampaigns =
           (data['activeCampaigns'] ?? data['campaignPipeline'])
               as List<dynamic>? ??
-          [];
-      final rawFeatured = data['featuredCreators'] as List<dynamic>? ?? [];
+          const [];
+      final rawFeatured = data['featuredCreators'] as List<dynamic>? ?? const [];
 
       final apiRole = (data['role'] as String?)?.toUpperCase();
       // Preserve PROFESSIONAL / PODCASTER / EMPTY persona even when backend falls back to 'CREATOR'.
@@ -536,25 +659,33 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
 
       final persona = DashboardCategoryCatalog.personaForRole(resolvedRole);
       final fallbackGreeting = profileCtx.displayName.isNotEmpty
-          ? '${persona.defaultGreetingPrefix}, ${profileCtx.displayName} 👋'
-          : '${persona.defaultGreetingPrefix} 👋';
+          ? '${persona.defaultGreetingPrefix}, ${profileCtx.displayName}'
+          : persona.defaultGreetingPrefix;
 
       final parsedRecs = rawRecs.map((e) {
         if (e is ProfileCardModel) return e;
-        return ProfileCardModel.fromJson(e as Map<String, dynamic>);
+        return ProfileCardModel.fromJson(Map<String, dynamic>.from(e as Map));
       }).toList();
 
       final parsedOpps = rawOpps
-          .map((e) => OpportunityBrief.fromJson(e as Map<String, dynamic>))
+          .map(
+            (e) => OpportunityBrief.fromJson(
+              Map<String, dynamic>.from(e as Map),
+            ),
+          )
           .toList();
 
       final parsedCampaigns = rawCampaigns
-          .map((e) => BrandBriefProgress.fromJson(e as Map<String, dynamic>))
+          .map(
+            (e) => BrandBriefProgress.fromJson(
+              Map<String, dynamic>.from(e as Map),
+            ),
+          )
           .toList();
 
       final parsedFeatured = rawFeatured.map((e) {
         if (e is ProfileCardModel) return e;
-        return ProfileCardModel.fromJson(e as Map<String, dynamic>);
+        return ProfileCardModel.fromJson(Map<String, dynamic>.from(e as Map));
       }).toList();
 
       final apiGreeting = data['greeting'] as String?;
@@ -568,12 +699,21 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
                 : fallbackGreeting);
 
       state = state.copyWith(
+        userId: profileCtx.userId ?? currentUid,
         role: resolvedRole,
         greeting: effectiveGreeting,
+        displayName: profileCtx.displayName,
+        handle: profileCtx.handle,
+        avatarUrl: profileCtx.avatarUrl,
+        isVerified: profileCtx.isVerified,
+        isAvailable: profileCtx.isAvailable,
+        canEditAvailabilityServerSide: profileCtx.canEditAvailabilityServerSide,
         city: profileCtx.city,
         roleSpecialty: profileCtx.roleSpecialty,
         selectedCategories: profileCtx.selectedCategories,
         isOfflineFallback: false,
+        hasRealDashboardCache: true,
+        lastSyncedAt: DateTime.now(),
         completionPercentage: profileCtx.completionPercentage,
         isCompletionAvailable: profileCtx.isCompletionAvailable,
         profileFetchFailed: profileCtx.profileFetchFailed,
@@ -586,43 +726,41 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
         stats:
             (data['stats'] as Map<String, dynamic>?) ??
             (data['metrics'] as Map<String, dynamic>?) ??
-            {},
+            const {},
         recommendedProfiles: parsedRecs,
         nearbyOpportunities: parsedOpps,
         activeCampaigns: parsedCampaigns,
         featuredCreators: parsedFeatured,
+        activeProjects: projects,
         isLoading: false,
+        clearErrorMessage: true,
       );
     } catch (e, st) {
       debugPrint('ModuleD Dashboard Error: $e\n$st');
       final persona = DashboardCategoryCatalog.personaForRole(requestedRole);
       final greeting = profileCtx.displayName.isNotEmpty
-          ? '${persona.defaultGreetingPrefix}, ${profileCtx.displayName} 👋'
-          : '${persona.defaultGreetingPrefix} 👋';
+          ? '${persona.defaultGreetingPrefix}, ${profileCtx.displayName}'
+          : persona.defaultGreetingPrefix;
 
-      final fallbackProfiles = DashboardCategoryCatalog.buildFallbackProfiles(
-        roleKey: requestedRole,
-        userCategories: profileCtx.selectedCategories,
-        city: profileCtx.city,
-      );
-      final fallbackOpps = DashboardCategoryCatalog.buildFallbackOpportunities(
-        roleKey: requestedRole,
-        userCategories: profileCtx.selectedCategories,
-        city: profileCtx.city,
-      );
-      final fallbackCampaigns = requestedRole == 'BRAND'
-          ? DashboardCategoryCatalog.buildFallbackCampaigns(
-              userCategories: profileCtx.selectedCategories,
-            )
-          : const <BrandBriefProgress>[];
+      final canReuseSameAccountRealCache =
+          state.hasRealDashboardCache &&
+          (currentUid == null || state.userId == currentUid);
 
       state = state.copyWith(
+        userId: profileCtx.userId ?? currentUid,
         role: requestedRole,
         greeting: greeting,
+        displayName: profileCtx.displayName,
+        handle: profileCtx.handle,
+        avatarUrl: profileCtx.avatarUrl,
+        isVerified: profileCtx.isVerified,
+        isAvailable: profileCtx.isAvailable,
+        canEditAvailabilityServerSide: profileCtx.canEditAvailabilityServerSide,
         city: profileCtx.city,
         roleSpecialty: profileCtx.roleSpecialty,
         selectedCategories: profileCtx.selectedCategories,
         isOfflineFallback: true,
+        hasRealDashboardCache: canReuseSameAccountRealCache,
         completionPercentage: profileCtx.completionPercentage,
         isCompletionAvailable: profileCtx.isCompletionAvailable,
         profileFetchFailed: profileCtx.profileFetchFailed,
@@ -632,25 +770,70 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
         nextActionKey: profileCtx.nextActionKey,
         completionSections: profileCtx.completionSections,
         availableRoles: profileCtx.availableRoles,
-        stats: requestedRole == 'BRAND'
-            ? {
-                'totalApplicants': 0,
-                'activeBriefs': fallbackCampaigns.length,
-                'hiredCount': 0,
-              }
-            : {
-                'profileViews': 0,
-                'profileViewsTrend': persona.stat1FallbackTrend,
-                'rating': 0,
-                'openBriefsCount': fallbackOpps.length,
-              },
-        recommendedProfiles: fallbackProfiles,
-        nearbyOpportunities: fallbackOpps,
-        activeCampaigns: fallbackCampaigns,
-        featuredCreators: requestedRole == 'BRAND'
-            ? fallbackProfiles
-            : const [],
+        stats: canReuseSameAccountRealCache ? state.stats : const {},
+        recommendedProfiles:
+            canReuseSameAccountRealCache ? state.recommendedProfiles : const [],
+        nearbyOpportunities:
+            canReuseSameAccountRealCache ? state.nearbyOpportunities : const [],
+        activeCampaigns:
+            canReuseSameAccountRealCache ? state.activeCampaigns : const [],
+        featuredCreators:
+            canReuseSameAccountRealCache ? state.featuredCreators : const [],
+        activeProjects:
+            canReuseSameAccountRealCache ? state.activeProjects : const [],
         isLoading: false,
+        errorMessage: canReuseSameAccountRealCache
+            ? 'Offline — showing your last synced dashboard.'
+            : 'We could not load your dashboard right now. Please try again.',
+      );
+    }
+  }
+
+  Future<({bool ok, String? message})> toggleAvailability(bool nextValue) async {
+    if (!state.canEditAvailabilityServerSide) {
+      return (
+        ok: false,
+        message:
+            'Availability toggle is currently supported by the backend for Production Pro accounts only.',
+      );
+    }
+    if (state.isSavingAvailability) {
+      return (ok: false, message: null);
+    }
+    final previous = state.isAvailable;
+    state = state.copyWith(isSavingAvailability: true, isAvailable: nextValue);
+    try {
+      final saved = await _dataSource.updateProfessionalAvailability(nextValue);
+      if (!mounted) return (ok: saved, message: null);
+      if (saved) {
+        state = state.copyWith(
+          isSavingAvailability: false,
+          isAvailable: nextValue,
+        );
+        return (
+          ok: true,
+          message: nextValue
+              ? 'Availability set to Open for Collaborations.'
+              : 'Availability paused.',
+        );
+      }
+      state = state.copyWith(
+        isSavingAvailability: false,
+        isAvailable: previous,
+      );
+      return (
+        ok: false,
+        message: 'Could not update availability. Restored previous state.',
+      );
+    } catch (_) {
+      if (!mounted) return (ok: false, message: null);
+      state = state.copyWith(
+        isSavingAvailability: false,
+        isAvailable: previous,
+      );
+      return (
+        ok: false,
+        message: 'Network error updating availability. Previous state restored.',
       );
     }
   }
@@ -702,6 +885,17 @@ class FilterStateNotifier extends StateNotifier<FilterState> {
     state = state.copyWith(role: role);
   }
 
+  void setRoleAndSingleCategory(DiscoveryRole role, String? categoryKeyword) {
+    state = state.copyWith(
+      role: role,
+      categories: categoryKeyword == null ? const [] : <String>[categoryKeyword],
+    );
+  }
+
+  void clearAllFilters() {
+    state = const FilterState();
+  }
+
   void toggleCategory(String category) {
     final list = List<String>.from(state.categories);
     if (list.contains(category)) {
@@ -713,7 +907,16 @@ class FilterStateNotifier extends StateNotifier<FilterState> {
   }
 
   void setCity(String? city) {
-    state = state.copyWith(city: city);
+    final trimmed = city?.trim();
+    if (trimmed == null || trimmed.isEmpty) {
+      state = state.copyWith(clearCity: true);
+    } else {
+      state = state.copyWith(city: trimmed);
+    }
+  }
+
+  void setIncludeNearby(bool value) {
+    state = state.copyWith(includeNearby: value);
   }
 
   void setBudgetRange(double min, double max) {
@@ -754,19 +957,30 @@ final filterStateProvider =
       return FilterStateNotifier();
     });
 
+final discoverSearchQueryProvider = StateProvider<String>((ref) => '');
+
 // -----------------------------------------------------------------------------
 // 3. Discovery Feed Controller with 350ms Debounce & CancelToken (D05, D06)
 // -----------------------------------------------------------------------------
+final discoveryTotalCountProvider = StateProvider<int>((ref) => 0);
+
 class DiscoveryFeedNotifier
     extends StateNotifier<AsyncValue<List<ProfileCardModel>>> {
   final ModuleDRemoteDataSource _dataSource;
   final FilterState _filterState;
+  final void Function(int total)? _onTotalCountUpdated;
   Timer? _debounceTimer;
   CancelToken? _cancelToken;
-  String _currentQuery = '';
+  String _currentQuery;
 
-  DiscoveryFeedNotifier(this._dataSource, this._filterState)
-    : super(const AsyncValue.loading()) {
+  DiscoveryFeedNotifier(
+    this._dataSource,
+    this._filterState, {
+    String initialQuery = '',
+    void Function(int total)? onTotalCountUpdated,
+  }) : _currentQuery = initialQuery,
+       _onTotalCountUpdated = onTotalCountUpdated,
+       super(const AsyncValue.loading()) {
     fetchFeed();
   }
 
@@ -784,16 +998,29 @@ class DiscoveryFeedNotifier
 
     state = const AsyncValue.loading();
     try {
-      final results = await _dataSource.getDiscover(
+      final result = await _dataSource.getDiscoverPaged(
         filter: _filterState,
         query: _currentQuery.isEmpty ? null : _currentQuery,
         cancelToken: _cancelToken,
       );
-      state = AsyncValue.data(results);
+      if (!mounted) return;
+      _onTotalCountUpdated?.call(result.totalCount);
+      state = AsyncValue.data(result.items);
     } catch (e, st) {
       if (e is DioException && CancelToken.isCancel(e)) return;
+      if (!mounted) return;
       state = AsyncValue.error(e, st);
     }
+  }
+
+  void removeProfile(String targetId) {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    final updated = current
+        .where((p) => p.id != targetId && p.userId != targetId)
+        .toList();
+    state = AsyncValue.data(updated);
+    _onTotalCountUpdated?.call(updated.length);
   }
 
   @override
@@ -811,7 +1038,17 @@ final discoveryFeedProvider =
     >((ref) {
       final ds = ref.watch(moduleDDataSourceProvider);
       final filter = ref.watch(filterStateProvider);
-      return DiscoveryFeedNotifier(ds, filter);
+      final initialQuery = ref.read(discoverSearchQueryProvider);
+      return DiscoveryFeedNotifier(
+        ds,
+        filter,
+        initialQuery: initialQuery,
+        onTotalCountUpdated: (count) {
+          Future.microtask(() {
+            ref.read(discoveryTotalCountProvider.notifier).state = count;
+          });
+        },
+      );
     });
 
 // -----------------------------------------------------------------------------
@@ -873,14 +1110,33 @@ class NotificationCenterState {
   final NotificationTab selectedTab;
   final List<NotificationItemModel> items;
   final bool isLoading;
+  final bool isLoadingMore;
+  final bool hasMore;
+  final String? nextCursor;
+  final int? serverUnreadCount;
+  final String? errorMessage;
 
   const NotificationCenterState({
     this.selectedTab = NotificationTab.all,
     this.items = const [],
     this.isLoading = false,
+    this.isLoadingMore = false,
+    this.hasMore = false,
+    this.nextCursor,
+    this.serverUnreadCount,
+    this.errorMessage,
   });
 
-  int get unreadCount => items.where((it) => it.isUnread).length;
+  int get unreadCount {
+    final localUnread = items.where((it) => it.isUnread).length;
+    if (serverUnreadCount != null && items.isEmpty) {
+      return serverUnreadCount!;
+    }
+    if (serverUnreadCount != null && hasMore) {
+      return serverUnreadCount!;
+    }
+    return localUnread;
+  }
 
   List<NotificationItemModel> get filteredItems {
     switch (selectedTab) {
@@ -901,11 +1157,23 @@ class NotificationCenterState {
     NotificationTab? selectedTab,
     List<NotificationItemModel>? items,
     bool? isLoading,
+    bool? isLoadingMore,
+    bool? hasMore,
+    String? nextCursor,
+    bool clearNextCursor = false,
+    int? serverUnreadCount,
+    String? errorMessage,
+    bool clearErrorMessage = false,
   }) {
     return NotificationCenterState(
       selectedTab: selectedTab ?? this.selectedTab,
       items: items ?? this.items,
       isLoading: isLoading ?? this.isLoading,
+      isLoadingMore: isLoadingMore ?? this.isLoadingMore,
+      hasMore: hasMore ?? this.hasMore,
+      nextCursor: clearNextCursor ? null : (nextCursor ?? this.nextCursor),
+      serverUnreadCount: serverUnreadCount ?? this.serverUnreadCount,
+      errorMessage: clearErrorMessage ? null : (errorMessage ?? this.errorMessage),
     );
   }
 }
@@ -913,6 +1181,8 @@ class NotificationCenterState {
 class NotificationCenterNotifier
     extends StateNotifier<NotificationCenterState> {
   final ModuleDRemoteDataSource _dataSource;
+  final Set<String> _markingIds = <String>{};
+  bool _markingAll = false;
 
   NotificationCenterNotifier(this._dataSource)
     : super(const NotificationCenterState()) {
@@ -920,33 +1190,100 @@ class NotificationCenterNotifier
   }
 
   Future<void> loadNotifications() async {
-    state = state.copyWith(isLoading: true);
-    final list = await _dataSource.getNotifications();
-    state = state.copyWith(items: list, isLoading: false);
+    state = state.copyWith(isLoading: true, clearErrorMessage: true);
+    try {
+      final page = await _dataSource.getNotificationsPage();
+      if (!mounted) return;
+      state = state.copyWith(
+        items: page.items,
+        serverUnreadCount: page.unreadCount,
+        nextCursor: page.nextCursor,
+        hasMore: page.hasMore,
+        isLoading: false,
+        clearErrorMessage: true,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: 'Could not load notifications right now.',
+      );
+    }
+  }
+
+  Future<void> loadMoreNotifications() async {
+    if (state.isLoadingMore || !state.hasMore || state.nextCursor == null) {
+      return;
+    }
+    state = state.copyWith(isLoadingMore: true);
+    try {
+      final page = await _dataSource.getNotificationsPage(
+        cursor: state.nextCursor,
+      );
+      if (!mounted) return;
+      final existingIds = state.items.map((e) => e.id).toSet();
+      final merged = [
+        ...state.items,
+        ...page.items.where((e) => !existingIds.contains(e.id)),
+      ];
+      state = state.copyWith(
+        items: merged,
+        serverUnreadCount: page.unreadCount,
+        nextCursor: page.nextCursor,
+        hasMore: page.hasMore,
+        isLoadingMore: false,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      state = state.copyWith(isLoadingMore: false);
+    }
   }
 
   void setTab(NotificationTab tab) {
     state = state.copyWith(selectedTab: tab);
   }
 
-  void markAllAsRead() {
-    _dataSource.markAllNotificationsRead();
-    final updated = state.items.map((it) {
-      return NotificationItemModel(
-        id: it.id,
-        title: it.title,
-        body: it.body,
-        timeAgo: it.timeAgo,
-        type: it.type,
-        isUnread: false,
-        actionUrl: it.actionUrl,
-      );
-    }).toList();
-    state = state.copyWith(items: updated);
+  Future<bool> markAllAsRead() async {
+    if (_markingAll) return false;
+    final previous = state;
+    final hasAnyUnread = state.items.any((it) => it.isUnread) || state.unreadCount > 0;
+    if (!hasAnyUnread) return true;
+
+    _markingAll = true;
+    final updated = state.items
+        .map(
+          (it) => NotificationItemModel(
+            id: it.id,
+            title: it.title,
+            body: it.body,
+            timeAgo: it.timeAgo,
+            type: it.type,
+            rawType: it.rawType,
+            isUnread: false,
+            actionUrl: it.actionUrl,
+            data: it.data,
+            createdAt: it.createdAt,
+          ),
+        )
+        .toList();
+    state = state.copyWith(items: updated, serverUnreadCount: 0);
+
+    final ok = await _dataSource.markAllNotificationsRead();
+    _markingAll = false;
+    if (!ok && mounted) {
+      state = previous;
+    }
+    return ok;
   }
 
-  void markSingleAsRead(String id) {
-    _dataSource.markNotificationRead(id);
+  Future<bool> markSingleAsRead(String id) async {
+    if (id.isEmpty || _markingIds.contains(id)) return false;
+    final targetIndex = state.items.indexWhere((it) => it.id == id);
+    if (targetIndex == -1 || !state.items[targetIndex].isUnread) return true;
+
+    _markingIds.add(id);
+    final previous = state;
+    final prevUnread = state.unreadCount;
     final updated = state.items.map((it) {
       if (it.id == id) {
         return NotificationItemModel(
@@ -955,13 +1292,26 @@ class NotificationCenterNotifier
           body: it.body,
           timeAgo: it.timeAgo,
           type: it.type,
+          rawType: it.rawType,
           isUnread: false,
           actionUrl: it.actionUrl,
+          data: it.data,
+          createdAt: it.createdAt,
         );
       }
       return it;
     }).toList();
-    state = state.copyWith(items: updated);
+    state = state.copyWith(
+      items: updated,
+      serverUnreadCount: (prevUnread - 1).clamp(0, 9999),
+    );
+
+    final ok = await _dataSource.markNotificationRead(id);
+    _markingIds.remove(id);
+    if (!ok && mounted) {
+      state = previous;
+    }
+    return ok;
   }
 }
 
@@ -974,8 +1324,35 @@ final notificationCenterProvider =
     });
 
 // -----------------------------------------------------------------------------
-// 6. Quota Tracker Controller (Free Tier 5/day - POP-D02)
+// 6. Quota & Relationship Tracker Controllers
 // -----------------------------------------------------------------------------
+final requestedConnectionIdsProvider = StateProvider<Set<String>>(
+  (ref) => <String>{},
+);
+
+final savedCreatorIdsProvider = StateProvider<Set<String>>(
+  (ref) => <String>{},
+);
+
+final blockedUserIdsProvider = StateProvider<Set<String>>(
+  (ref) => <String>{},
+);
+
+/// Incremented whenever any account block or unblock mutation completes across
+/// Chat, Settings, or Public Profiles so open threads revalidate promptly.
+final blockSyncRevisionProvider = StateProvider<int>((ref) => 0);
+
+bool isCurrentUserId(String? targetId) {
+  if (targetId == null || targetId.trim().isEmpty) return false;
+  if (targetId == 'self' || targetId == 'me') return true;
+  try {
+    final current = Supabase.instance.client.auth.currentUser?.id;
+    return current != null && current.isNotEmpty && current == targetId.trim();
+  } catch (_) {
+    return false;
+  }
+}
+
 class ConnectionQuotaNotifier extends StateNotifier<int> {
   final ModuleDRemoteDataSource _dataSource;
 
@@ -986,21 +1363,48 @@ class ConnectionQuotaNotifier extends StateNotifier<int> {
 
   Future<void> _init() async {
     await ModuleDRemoteDataSource.initQuota();
-    state = ModuleDRemoteDataSource.dailyConnectionsRemaining;
+    if (mounted) {
+      state = ModuleDRemoteDataSource.dailyConnectionsRemaining;
+    }
   }
 
-  Future<bool> requestConnection(String targetUserId, {String? note}) async {
-    if (state <= 0) {
-      return false; // Quota ceiling exceeded
+  Future<ConnectionRequestResult> requestConnectionWithResult(
+    String targetUserId, {
+    String? note,
+  }) async {
+    if (isCurrentUserId(targetUserId)) {
+      return const ConnectionRequestResult(
+        success: false,
+        errorMessage: 'You cannot send a connection request to yourself.',
+      );
     }
-    final success = await _dataSource.sendConnectionRequest(
+    if (state <= 0) {
+      return const ConnectionRequestResult(
+        success: false,
+        remainingQuota: 0,
+        quotaExceeded: true,
+        errorMessage: 'Daily connection limit reached.',
+      );
+    }
+    final result = await _dataSource.sendConnectionRequestWithResult(
       targetUserId,
       note: note,
     );
-    if (success) {
+    if (!mounted) return result;
+    if (result.remainingQuota != null) {
+      state = result.remainingQuota!;
+    } else if (result.success) {
       state = ModuleDRemoteDataSource.dailyConnectionsRemaining;
     }
-    return success;
+    return result;
+  }
+
+  Future<bool> requestConnection(String targetUserId, {String? note}) async {
+    final result = await requestConnectionWithResult(
+      targetUserId,
+      note: note,
+    );
+    return result.success;
   }
 
   void resetQuotaForTesting() {

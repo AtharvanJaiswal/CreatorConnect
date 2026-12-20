@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'features/auth/application/auth_bootstrap_service.dart';
@@ -40,14 +41,8 @@ import 'features/profile/presentation/screens/c15_add_another_role_screen.dart';
 import 'features/profile/presentation/screens/user_profile_screen.dart';
 
 // Module E: Briefs, Campaigns & Applications
-import 'features/campaigns/presentation/screens/e01_brand_briefs_dashboard_screen.dart';
-import 'features/campaigns/presentation/screens/e02_create_brief_wizard_screen.dart';
-import 'features/campaigns/presentation/screens/e06_brand_manage_applicants_screen.dart';
-import 'features/campaigns/presentation/screens/e07_brief_detail_screen.dart';
 import 'features/campaigns/presentation/screens/e08_submit_application_screen.dart';
-import 'features/campaigns/presentation/screens/e10_creator_my_applications_screen.dart';
 import 'features/campaigns/presentation/screens/e11_application_detail_screen.dart';
-import 'features/campaigns/presentation/screens/e12_saved_briefs_screen.dart';
 import 'features/campaigns/presentation/screens/e14_accept_applicant_screen.dart';
 import 'features/discovery/presentation/screens/module_d_shell_screen.dart';
 import 'features/discovery/presentation/screens/d04_notification_center_screen.dart';
@@ -71,13 +66,21 @@ import 'features/portfolio/presentation/screens/f08_public_portfolio_showcase_sc
 import 'features/portfolio/presentation/screens/f09_portfolio_banner_screen.dart';
 
 // Module H: Applications & Direct Invites (Screens H01-H07 & Dialogs DLG-48-DLG-55)
-import 'features/applications_invites/presentation/screens/h01_apply_assignment_screen.dart';
-import 'features/applications_invites/presentation/screens/h02_my_applications_screen.dart';
+import 'features/applications_invites/data/repositories/applications_invites_repository.dart';
 import 'features/applications_invites/presentation/screens/h03_application_detail_screen.dart';
 import 'features/applications_invites/presentation/screens/h04_send_invite_screen.dart';
 import 'features/applications_invites/presentation/screens/h05_invites_inbox_screen.dart';
 import 'features/applications_invites/presentation/screens/h06_invite_detail_screen.dart';
 import 'features/applications_invites/presentation/screens/h07_sent_invites_screen.dart';
+
+// Module G: Complete Brand Assignments, Applications, Projects & Disputes
+import 'features/module_g/presentation/screens/g02_assignment_search_screen.dart';
+import 'features/module_g/presentation/screens/g03_assignment_detail_screen.dart';
+import 'features/module_g/presentation/screens/g04_my_briefs_screen.dart';
+import 'features/module_g/presentation/screens/g04b_my_applications_screen.dart';
+import 'features/module_g/presentation/screens/g05_create_brief_screen.dart';
+import 'features/module_g/presentation/screens/g08_applicants_screen.dart';
+import 'features/module_g/presentation/screens/g10_project_workspace_screen.dart';
 
 // Module N: Settings & Account Management
 import 'features/settings/presentation/screens/settings_home_screen.dart';
@@ -112,6 +115,18 @@ import 'features/discovery/presentation/screens/j13_connection_requests_screen.d
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Keep Android/iOS system status bar visible with dark icons over warm cream.
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.dark,
+      statusBarBrightness: Brightness.light,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarIconBrightness: Brightness.dark,
+    ),
+  );
+
   // Fast auto-probe for live backend host (adb reverse 127.0.0.1, emulator 10.0.2.2, or LAN)
   await ApiClient.probeBestLocalHost();
 
@@ -127,7 +142,16 @@ Future<void> main() async {
     }
   }
 
-  runApp(const ProviderScope(child: CreatorConnectApp()));
+  runApp(
+    ProviderScope(
+      overrides: [
+        applicationsInvitesRepositoryProvider.overrideWithValue(
+          RemoteApplicationsInvitesRepository(),
+        ),
+      ],
+      child: const CreatorConnectApp(),
+    ),
+  );
 }
 
 class CreatorConnectApp extends StatefulWidget {
@@ -218,8 +242,43 @@ class _CreatorConnectAppState extends State<CreatorConnectApp>
           CreatorConnectApp.navigatorKey.currentState?.pushNamed(
             '/reset-password',
           );
+        } else if (data.event == AuthChangeEvent.signedIn &&
+            data.session != null) {
+          final session = data.session!;
+          Future<void>.delayed(const Duration(milliseconds: 50), () {
+            final activeCtx = CreatorConnectApp.navigatorKey.currentContext;
+            if (activeCtx == null || !activeCtx.mounted) return;
+            if (AuthSessionCoordinator.isExplicitAuthInProgress ||
+                AuthSessionCoordinator.isNavigationInFlight ||
+                AuthSessionCoordinator.isSignOutRedirectInFlight) {
+              return;
+            }
+            final container = ProviderScope.containerOf(
+              activeCtx,
+              listen: false,
+            );
+            final currentOutcome = container
+                .read(authBootstrapProvider)
+                .outcome;
+            if (currentOutcome == AuthBootstrapOutcome.bootstrapping ||
+                currentOutcome == AuthBootstrapOutcome.readyDashboard ||
+                currentOutcome == AuthBootstrapOutcome.needsProfileSetup) {
+              return;
+            }
+            final metaRole = session.user.userMetadata?['role'] as String?;
+            final preferredRole =
+                (metaRole != null && metaRole.trim().isNotEmpty)
+                ? UserRole.fromString(metaRole)
+                : null;
+            AuthSessionCoordinator.navigateAfterAuth(
+              activeCtx,
+              preferredRole: preferredRole,
+              customToken: session.accessToken,
+            );
+          });
         } else if (data.event == AuthChangeEvent.signedOut &&
             ctx != null &&
+            ctx.mounted &&
             !AuthSessionCoordinator.isSignOutRedirectInFlight) {
           AuthSessionCoordinator.invalidateSessionProviders(
             ProviderScope.containerOf(ctx, listen: false),
@@ -252,6 +311,17 @@ class _CreatorConnectAppState extends State<CreatorConnectApp>
       title: 'CreatorConnect',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
+      builder: (context, child) {
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: const SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: Brightness.dark,
+            statusBarBrightness: Brightness.light,
+            systemNavigationBarIconBrightness: Brightness.dark,
+          ),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       home: const SplashScreen(),
       routes: {
         '/splash': (context) => const SplashScreen(),
@@ -314,22 +384,22 @@ class _CreatorConnectAppState extends State<CreatorConnectApp>
         // Module E / G / H: Briefs & Campaigns (Gated to Phase 3 unless enabled)
         '/campaigns/brand-dashboard': (context) => _guarded(
           FeatureFlags.enableBrandDashboard
-              ? const E01BrandBriefsDashboardScreen()
+              ? const G04MyBriefsScreen()
               : const ModuleDShellScreen(),
         ),
         '/campaigns/create': (context) => _guarded(
           FeatureFlags.enableCorporateCampaigns
-              ? const E02CreateBriefWizardScreen()
+              ? const G05CreateBriefScreen()
               : const E01ConversationsListScreen(),
         ),
         '/campaigns/my-applications': (context) => _guarded(
           FeatureFlags.enableCorporateApplications
-              ? const E10CreatorMyApplicationsScreen()
+              ? const G04BMyApplicationsScreen()
               : const E01ConversationsListScreen(),
         ),
         '/campaigns/saved': (context) => _guarded(
           FeatureFlags.enableCorporateCampaigns
-              ? const E12SavedBriefsScreen()
+              ? const G02AssignmentSearchScreen()
               : const E01ConversationsListScreen(),
         ),
         '/home': (context) => _guarded(const ModuleDShellScreen()),
@@ -347,7 +417,7 @@ class _CreatorConnectAppState extends State<CreatorConnectApp>
 
         // Module H: Applications & Direct Invites
         '/applications/my': (context) =>
-            _guarded(const H02MyApplicationsScreen()),
+            _guarded(const G04BMyApplicationsScreen()),
         '/invites/inbox': (context) => _guarded(const H05InvitesInboxScreen()),
         '/invites/sent': (context) => _guarded(const H07SentInvitesScreen()),
 
@@ -441,42 +511,50 @@ class _CreatorConnectAppState extends State<CreatorConnectApp>
               id == 'brand';
           if (isBrand) {
             return MaterialPageRoute(
-              builder: (_) => D10BrandPublicProfileScreen(brandId: id),
+              builder: (_) => _guarded(
+                D10BrandPublicProfileScreen(brandId: id),
+              ),
             );
           }
           return MaterialPageRoute(
-            builder: (_) => D09CreatorPublicProfileScreen(profileId: id),
+            builder: (_) => _guarded(
+              D09CreatorPublicProfileScreen(profileId: id),
+            ),
           );
         }
         if (settings.name == '/portfolio/detail') {
           final itemId = settings.arguments as String? ?? '';
           return MaterialPageRoute(
-            builder: (_) => F06PortfolioItemDetailScreen(itemId: itemId),
+            builder: (_) => _guarded(F06PortfolioItemDetailScreen(itemId: itemId)),
           );
         }
         if (settings.name == '/portfolio/edit') {
           final itemId = settings.arguments as String? ?? '';
           return MaterialPageRoute(
-            builder: (_) => F07EditProjectScreen(itemId: itemId),
+            builder: (_) => _guarded(F07EditProjectScreen(itemId: itemId)),
           );
         }
         if (settings.name == '/portfolio/public') {
           final args = settings.arguments;
           if (args is Map) {
             return MaterialPageRoute(
-              builder: (_) => F08PublicPortfolioShowcaseScreen(
-                creatorIdOrUserId: args['creatorId']?.toString() ?? '',
-                creatorName: args['creatorName']?.toString() ?? 'Creator',
-                creatorAvatarUrl: args['avatarUrl']?.toString(),
-                creatorRole: args['role']?.toString(),
-                isVerified: args['isVerified'] == true,
+              builder: (_) => _guarded(
+                F08PublicPortfolioShowcaseScreen(
+                  creatorIdOrUserId: args['creatorId']?.toString() ?? '',
+                  creatorName: args['creatorName']?.toString() ?? 'Creator',
+                  creatorAvatarUrl: args['avatarUrl']?.toString(),
+                  creatorRole: args['role']?.toString(),
+                  isVerified: args['isVerified'] == true,
+                ),
               ),
             );
           }
           return MaterialPageRoute(
-            builder: (_) => F08PublicPortfolioShowcaseScreen(
-              creatorIdOrUserId: args?.toString() ?? '',
-              creatorName: 'Creator',
+            builder: (_) => _guarded(
+              F08PublicPortfolioShowcaseScreen(
+                creatorIdOrUserId: args?.toString() ?? '',
+                creatorName: 'Creator',
+              ),
             ),
           );
         }
@@ -499,9 +577,11 @@ class _CreatorConnectAppState extends State<CreatorConnectApp>
           }
           return MaterialPageRoute(
             settings: settings,
-            builder: (_) => RequestDetailsScreen(
-              requestId: reqId,
-              initialData: initialData,
+            builder: (_) => _guarded(
+              RequestDetailsScreen(
+                requestId: reqId,
+                initialData: initialData,
+              ),
             ),
           );
         }
@@ -682,93 +762,174 @@ class _CreatorConnectAppState extends State<CreatorConnectApp>
           );
         }
         if (settings.name == '/campaigns/manage-applicants') {
-          final briefId = settings.arguments as String? ?? 'b-demo-01';
+          final briefId = (settings.arguments as String? ?? '').trim();
+          if (briefId.isEmpty) {
+            return MaterialPageRoute(
+              builder: (_) => _guarded(
+                const Scaffold(
+                  body: Center(child: Text('Brief ID is missing')),
+                ),
+              ),
+            );
+          }
           return MaterialPageRoute(
-            builder: (_) => E06BrandManageApplicantsScreen(briefId: briefId),
+            builder: (_) => _guarded(
+              G08ApplicantsScreen(assignmentId: briefId),
+            ),
           );
         }
         if (settings.name == '/campaigns/brief-detail') {
-          final briefId = settings.arguments as String? ?? 'b-demo-01';
+          final briefId = (settings.arguments as String? ?? '').trim();
+          if (briefId.isEmpty) {
+            return MaterialPageRoute(
+              builder: (_) => _guarded(
+                const Scaffold(
+                  body: Center(child: Text('Brief ID is missing')),
+                ),
+              ),
+            );
+          }
           return MaterialPageRoute(
-            builder: (_) => E07BriefDetailScreen(briefId: briefId),
+            builder: (_) => _guarded(
+              G03AssignmentDetailScreen(assignmentId: briefId),
+            ),
+          );
+        }
+        if (settings.name == '/projects/workspace') {
+          final projectId = (settings.arguments as String? ?? '').trim();
+          if (projectId.isEmpty) {
+            return MaterialPageRoute(
+              builder: (_) => _guarded(
+                const Scaffold(
+                  body: Center(child: Text('Project ID is missing')),
+                ),
+              ),
+            );
+          }
+          return MaterialPageRoute(
+            builder: (_) => _guarded(
+              G10ProjectWorkspaceScreen(projectId: projectId),
+            ),
           );
         }
         if (settings.name == '/campaigns/apply') {
           final brief = settings.arguments as CampaignBrief?;
-          if (brief == null) {
+          if (brief == null || brief.id.trim().isEmpty) {
             return MaterialPageRoute(
-              builder: (_) => const Scaffold(
-                body: Center(child: Text('Invalid campaign brief specified')),
+              builder: (_) => _guarded(
+                const Scaffold(
+                  body: Center(child: Text('Invalid campaign brief specified')),
+                ),
               ),
             );
           }
           return MaterialPageRoute(
-            builder: (_) => E08SubmitApplicationScreen(brief: brief),
+            builder: (_) => _guarded(E08SubmitApplicationScreen(brief: brief)),
           );
         }
         if (settings.name == '/campaigns/application-detail') {
           final app = settings.arguments as ApplicationItem?;
-          if (app == null) {
+          if (app == null || app.id.trim().isEmpty) {
             return MaterialPageRoute(
-              builder: (_) => const Scaffold(
-                body: Center(child: Text('Invalid application specified')),
+              builder: (_) => _guarded(
+                const Scaffold(
+                  body: Center(child: Text('Invalid application specified')),
+                ),
               ),
             );
           }
           return MaterialPageRoute(
-            builder: (_) => E11ApplicationDetailScreen(application: app),
+            builder: (_) => _guarded(
+              E11ApplicationDetailScreen(application: app),
+            ),
           );
         }
         if (settings.name == '/campaigns/accept-applicant') {
           final applicant = settings.arguments as ApplicationItem?;
-          if (applicant == null) {
+          if (applicant == null ||
+              applicant.id.trim().isEmpty ||
+              applicant.assignmentId.trim().isEmpty) {
             return MaterialPageRoute(
-              builder: (_) => const Scaffold(
-                body: Center(child: Text('Invalid applicant specified')),
+              builder: (_) => _guarded(
+                const Scaffold(
+                  body: Center(child: Text('Invalid applicant specified')),
+                ),
               ),
             );
           }
           return MaterialPageRoute(
-            builder: (_) => E14AcceptApplicantScreen(applicant: applicant),
+            builder: (_) => _guarded(
+              E14AcceptApplicantScreen(applicant: applicant),
+            ),
           );
         }
 
         // Module H: Applications & Direct Invites Dynamic Routes
         if (settings.name == '/applications/apply') {
           final args = settings.arguments as Map<String, dynamic>?;
+          final assignmentId = (args?['assignmentId'] ?? '').toString();
+          if (assignmentId.isEmpty) {
+            return MaterialPageRoute(
+              builder: (_) => const Scaffold(
+                body: Center(child: Text('Assignment ID is missing')),
+              ),
+            );
+          }
           return MaterialPageRoute(
-            builder: (_) => H01ApplyAssignmentScreen(
-              assignmentId: args?['assignmentId'] ?? 'asg-demo-101',
-              assignmentTitle:
-                  args?['assignmentTitle'] ?? 'Summer Festive Lookbook Reels',
-              brandName: args?['brandName'] ?? 'Zara India',
-              location: args?['location'] ?? 'Mumbai',
-              assignmentBudget: args?['assignmentBudget'] ?? 15000,
+            builder: (_) => _guarded(
+              G03AssignmentDetailScreen(assignmentId: assignmentId),
             ),
           );
         }
         if (settings.name == '/applications/detail') {
-          final appId = settings.arguments as String? ?? 'app-001';
+          final appId = settings.arguments as String? ?? '';
+          if (appId.isEmpty) {
+            return MaterialPageRoute(
+              builder: (_) => const Scaffold(
+                body: Center(child: Text('Application ID is missing')),
+              ),
+            );
+          }
           return MaterialPageRoute(
-            builder: (_) => H03ApplicationDetailScreen(applicationId: appId),
+            builder: (_) => _guarded(
+              H03ApplicationDetailScreen(applicationId: appId),
+            ),
           );
         }
         if (settings.name == '/invites/send') {
           final args = settings.arguments as Map<String, dynamic>?;
+          final recipientId = (args?['recipientId'] ?? '').toString();
+          if (recipientId.isEmpty) {
+            return MaterialPageRoute(
+              builder: (_) => const Scaffold(
+                body: Center(child: Text('Recipient ID is missing')),
+              ),
+            );
+          }
           return MaterialPageRoute(
-            builder: (_) => H04SendInviteScreen(
-              recipientId: args?['recipientId'] ?? 'usr-priya',
-              recipientName: args?['recipientName'] ?? 'Priya Patel',
-              recipientRole: args?['recipientRole'] ?? 'Fashion Creator',
-              recipientAvatarUrl: args?['recipientAvatarUrl'],
-              followerCount: args?['followerCount'] ?? '185K followers',
+            builder: (_) => _guarded(
+              H04SendInviteScreen(
+                recipientId: recipientId,
+                recipientName: (args?['recipientName'] ?? 'Creator').toString(),
+                recipientRole: (args?['recipientRole'] ?? 'Creator').toString(),
+                recipientAvatarUrl: args?['recipientAvatarUrl'] as String?,
+                followerCount: (args?['followerCount'] ?? '').toString(),
+                initialProjectId: args?['projectId'] as String?,
+              ),
             ),
           );
         }
         if (settings.name == '/invites/detail') {
-          final invId = settings.arguments as String? ?? 'inv-001';
+          final invId = settings.arguments as String? ?? '';
+          if (invId.isEmpty) {
+            return MaterialPageRoute(
+              builder: (_) => const Scaffold(
+                body: Center(child: Text('Invitation ID is missing')),
+              ),
+            );
+          }
           return MaterialPageRoute(
-            builder: (_) => H06InviteDetailScreen(inviteId: invId),
+            builder: (_) => _guarded(H06InviteDetailScreen(inviteId: invId)),
           );
         }
         return null;

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 
+/// D13: How Matching Works Explainer Sheet
 class D13HowMatchingWorksSheet extends StatelessWidget {
   const D13HowMatchingWorksSheet({super.key});
 
@@ -16,19 +17,22 @@ class D13HowMatchingWorksSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.backgroundPrimary,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
-      ),
-      padding: const EdgeInsets.fromLTRB(22, 16, 22, 36),
-      child: SafeArea(
-        top: false,
+    return SafeArea(
+      top: false,
+      child: Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+        ),
+        decoration: const BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              const SizedBox(height: 10),
               Center(
                 child: Container(
                   width: 40,
@@ -39,94 +43,120 @@ class D13HowMatchingWorksSheet extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 18),
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: const BoxDecoration(
-                      color: AppColors.primary,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(Icons.hub_rounded, size: 20, color: AppColors.textPrimary),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      'How Matching Works',
-                      style: AppTypography.headingLarge().copyWith(fontSize: 18),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Under our verified collaboration charter (SOW §13), recommendations are 100% deterministic and rule-based to ensure transparent, unbiased creator discovery.',
-                style: AppTypography.bodyMedium().copyWith(fontSize: 12.5),
-              ),
-              const SizedBox(height: 20),
-
-              // Pillar 1
-              _buildPillar(
-                number: '1',
-                title: 'Niche & Category Overlap',
-                description:
-                    'We cross-reference creator tags against brand brief requirements (e.g. Sustainable Fashion, Tech UGC) for direct thematic compatibility.',
-              ),
-              const SizedBox(height: 14),
-
-              // Pillar 2
-              _buildPillar(
-                number: '2',
-                title: 'Geographic Proximity',
-                description:
-                    'Prioritizes creators located in your regional hub (e.g. Mumbai MMR, Delhi NCR) for on-ground shoots and in-person events without travel logistics.',
-              ),
-              const SizedBox(height: 14),
-
-              // Pillar 3
-              _buildPillar(
-                number: '3',
-                title: 'Rating & Response Track Record',
-                description:
-                    'Highlights creators with 4.8+ ratings, verified identity badges, and active responsive messaging history.',
-              ),
-              const SizedBox(height: 20),
-
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.border),
-                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 12, 12),
                 child: Row(
                   children: [
-                    const Icon(Icons.info_outline_rounded, size: 18, color: AppColors.textSecondary),
-                    const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'No opaque AI algorithms or paid-promotion ranking. Every match badge shows the exact rule matched.',
-                        style: AppTypography.bodyMedium().copyWith(fontSize: 11.5),
+                        'How Matching Works',
+                        style: AppTypography.headingLarge().copyWith(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        color: AppColors.textPrimary,
+                      ),
+                      tooltip: 'Close',
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1, color: AppColors.divider),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'CreatorConnect uses deterministic business rules — no black-box algorithms:',
+                      style: AppTypography.bodyMedium().copyWith(
+                        fontSize: 13,
+                        color: AppColors.textSecondary,
+                        height: 1.45,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    _buildPillar(
+                      number: '1',
+                      highlight: true,
+                      title: 'Category & Skill Overlap',
+                      description:
+                          'Matches primary niche and deliverable tags between creators and briefs.',
+                    ),
+                    const SizedBox(height: 14),
+                    _buildPillar(
+                      number: '2',
+                      title: 'City Hub Proximity',
+                      description:
+                          'Prioritizes talent in your city and regional hub for in-person shoots.',
+                    ),
+                    const SizedBox(height: 14),
+                    _buildPillar(
+                      number: '3',
+                      title: 'Verification & Reviews',
+                      description:
+                          'Verified profiles with strong ratings rank higher for brand trust.',
+                    ),
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.tintWarm,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(
+                            Icons.info_outline_rounded,
+                            size: 18,
+                            color: AppColors.gold,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Server note: Current backend `/api/v1/discover/recommendations` returns recently active profiles without per-user match scores yet.',
+                              style: AppTypography.bodyMedium().copyWith(
+                                fontSize: 12,
+                                color: AppColors.textSecondary,
+                                height: 1.4,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 20),
-
-              SizedBox(
+              Container(
                 width: double.infinity,
-                height: 48,
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),
+                decoration: const BoxDecoration(
+                  border: Border(top: BorderSide(color: AppColors.divider)),
+                ),
                 child: ElevatedButton(
                   onPressed: () => Navigator.pop(context),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
                     foregroundColor: AppColors.textPrimary,
                     elevation: 0,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                    minimumSize: const Size(0, 48),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(999),
+                    ),
                   ),
-                  child: const Text('Got it', style: TextStyle(fontWeight: FontWeight.w800)),
+                  child: const Text(
+                    'Got it',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
                 ),
               ),
             ],
@@ -140,21 +170,30 @@ class D13HowMatchingWorksSheet extends StatelessWidget {
     required String number,
     required String title,
     required String description,
+    bool highlight = false,
   }) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Container(
-          width: 24,
-          height: 24,
-          decoration: const BoxDecoration(
-            color: AppColors.textPrimary,
-            shape: BoxShape.circle,
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(
+            color: highlight ? AppColors.primary : AppColors.backgroundSecondary,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: highlight ? AppColors.textPrimary : AppColors.border,
+              width: 1.5,
+            ),
           ),
           alignment: Alignment.center,
           child: Text(
             number,
-            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12),
+            style: const TextStyle(
+              color: AppColors.textPrimary,
+              fontWeight: FontWeight.w900,
+              fontSize: 12.5,
+            ),
           ),
         ),
         const SizedBox(width: 12),
@@ -162,9 +201,23 @@ class D13HowMatchingWorksSheet extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+              Text(
+                title,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13.5,
+                  color: AppColors.textPrimary,
+                ),
+              ),
               const SizedBox(height: 3),
-              Text(description, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.4)),
+              Text(
+                description,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppColors.textSecondary,
+                  height: 1.45,
+                ),
+              ),
             ],
           ),
         ),

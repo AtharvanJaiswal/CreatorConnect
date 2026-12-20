@@ -250,9 +250,10 @@ class _C03CategoryAndSkillsScreenState extends State<C03CategoryAndSkillsScreen>
         }
       },
       child: Scaffold(
-        backgroundColor: AppColors.backgroundWarm,
+        backgroundColor: const Color(0xFFFAF6EF),
         appBar: AppBar(
-          backgroundColor: Colors.transparent,
+          backgroundColor: const Color(0xFFFAF6EF),
+          surfaceTintColor: Colors.transparent,
           elevation: 0,
           leading: IconButton(
             icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textPrimary),

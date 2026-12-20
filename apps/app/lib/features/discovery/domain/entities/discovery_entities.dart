@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 /// Role enum for Discovery & Dashboard surfaces
 enum DiscoveryRole {
+  all,
   creator,
   brand,
   professional,
@@ -11,6 +12,8 @@ enum DiscoveryRole {
 extension DiscoveryRoleExtension on DiscoveryRole {
   String get displayName {
     switch (this) {
+      case DiscoveryRole.all:
+        return 'All';
       case DiscoveryRole.creator:
         return 'Creator';
       case DiscoveryRole.brand:
@@ -24,6 +27,8 @@ extension DiscoveryRoleExtension on DiscoveryRole {
 
   String get keyName {
     switch (this) {
+      case DiscoveryRole.all:
+        return 'ALL';
       case DiscoveryRole.creator:
         return 'CREATOR';
       case DiscoveryRole.brand:
@@ -38,6 +43,8 @@ extension DiscoveryRoleExtension on DiscoveryRole {
   static DiscoveryRole fromString(String? role) {
     if (role == null) return DiscoveryRole.creator;
     switch (role.toUpperCase()) {
+      case 'ALL':
+        return DiscoveryRole.all;
       case 'BRAND':
         return DiscoveryRole.brand;
       case 'PROFESSIONAL':
@@ -78,6 +85,7 @@ class MatchReason {
 @immutable
 class ProfileCardModel {
   final String id;
+  final String userId;
   final String name;
   final String handle;
   final String role;
@@ -90,6 +98,8 @@ class ProfileCardModel {
   final int startingRate;
   final String currency;
   final String city;
+  final int followersCount;
+  final String followersFormatted;
   final List<String> deliverableTags;
   final List<MatchReason> matchReasons;
   final int completionScore;
@@ -99,27 +109,33 @@ class ProfileCardModel {
 
   const ProfileCardModel({
     required this.id,
+    this.userId = '',
     required this.name,
     required this.handle,
     required this.role,
     required this.avatarUrl,
-    this.isVerified = true,
+    this.isVerified = false,
     this.isOnline = false,
     required this.niche,
-    this.rating = 4.9,
-    this.reviewCount = 18,
-    this.startingRate = 12000,
+    this.rating = 0.0,
+    this.reviewCount = 0,
+    this.startingRate = 0,
     this.currency = '₹',
-    this.city = 'Mumbai',
+    this.city = '',
+    this.followersCount = 0,
+    this.followersFormatted = '',
     this.deliverableTags = const [],
     this.matchReasons = const [],
-    this.completionScore = 100,
+    this.completionScore = 0,
     this.bio = '',
     this.portfolioThumbnails = const [],
     this.isAvailable = false,
   });
 
+  String get effectiveUserId => userId.isNotEmpty ? userId : id;
   bool get availableForCollab => isAvailable;
+  String get category => niche;
+  String get rate => startingRate > 0 ? '$currency$startingRate' : '';
 
   String get initials {
     final parts = name.trim().split(RegExp(r'\s+'));
@@ -127,42 +143,78 @@ class ProfileCardModel {
     if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
     return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
   }
+
   String get matchReason => matchReasons.isNotEmpty ? matchReasons.first.label : '';
+
+  static String formatFollowersCompact(int count) {
+    if (count <= 0) return '';
+    if (count >= 1000000) {
+      return '${(count / 1000000).toStringAsFixed(1)}M';
+    }
+    if (count >= 1000) {
+      return '${(count / 1000).toStringAsFixed(1)}K';
+    }
+    return count.toString();
+  }
 
   factory ProfileCardModel.fromJson(Map<String, dynamic> json) {
     List<MatchReason> parsedReasons = [];
     if (json['matchReasons'] is List) {
       parsedReasons = (json['matchReasons'] as List)
-          .map((e) => MatchReason.fromJson(e as Map<String, dynamic>))
+          .whereType<Map>()
+          .map((e) => MatchReason.fromJson(Map<String, dynamic>.from(e)))
           .toList();
-    } else if (json['matchReason'] is String && (json['matchReason'] as String).isNotEmpty) {
-      parsedReasons = [MatchReason(label: json['matchReason'] as String)];
+    } else if (json['matchReason'] is String &&
+        (json['matchReason'] as String).trim().isNotEmpty) {
+      parsedReasons = [MatchReason(label: (json['matchReason'] as String).trim())];
     }
 
-    final rawTags = json['deliverableTags'] ?? json['skills'] ?? [];
-    final tagsList = (rawTags is List ? rawTags : []).map((e) => e.toString()).toList();
-    final thumbsRaw = json['portfolioThumbnails'] as List<dynamic>? ?? [];
+    final rawTags = json['deliverableTags'] ?? json['skills'] ?? const [];
+    final tagsList = (rawTags is List ? rawTags : const [])
+        .map((e) => e.toString().trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final thumbsRaw = json['portfolioThumbnails'] as List<dynamic>? ?? const [];
+    final parsedFollowersCount = (json['followersCount'] as num?)?.toInt() ?? 0;
+    final rawFormattedFollowers = (json['followersFormatted'] as String? ?? '').trim();
+    final effectiveFollowersFormatted =
+        (rawFormattedFollowers.isNotEmpty && rawFormattedFollowers != '0')
+            ? rawFormattedFollowers
+            : formatFollowersCompact(parsedFollowersCount);
+
+    final idVal = json['id'] as String? ?? '';
+    final userIdVal = json['userId'] as String? ?? idVal;
 
     return ProfileCardModel(
-      id: json['id'] as String? ?? '',
-      name: json['name'] as String? ?? json['displayName'] as String? ?? 'Collaborator',
-      handle: json['handle'] as String? ?? '@user',
-      role: (json['role'] as String?)?.toUpperCase() ?? 'CREATOR',
-      avatarUrl: json['avatarUrl'] as String? ?? 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200',
+      id: idVal,
+      userId: userIdVal,
+      name: (json['name'] as String? ?? json['displayName'] as String? ?? '').trim(),
+      handle: (json['handle'] as String? ?? '').trim(),
+      role: (json['role'] as String?)?.trim().toUpperCase() ?? 'CREATOR',
+      avatarUrl: (json['avatarUrl'] as String? ?? '').trim(),
       isVerified: (json['isVerified'] as bool?) ?? (json['verified'] as bool?) ?? false,
       isOnline: json['isOnline'] as bool? ?? false,
-      niche: json['niche'] as String? ?? json['category'] as String? ?? 'Fashion & Lifestyle',
-      rating: (json['rating'] as num?)?.toDouble() ?? 4.9,
-      reviewCount: json['reviewCount'] as int? ?? json['reviewsCount'] as int? ?? 12,
-      startingRate: json['startingRate'] as int? ?? json['rateMin'] as int? ?? 15000,
+      niche: (json['niche'] as String? ?? json['category'] as String? ?? '').trim(),
+      rating: (json['rating'] as num?)?.toDouble() ?? 0.0,
+      reviewCount:
+          (json['reviewCount'] as num?)?.toInt() ??
+          (json['reviewsCount'] as num?)?.toInt() ??
+          0,
+      startingRate:
+          (json['startingRate'] as num?)?.toInt() ??
+          (json['rateMin'] as num?)?.toInt() ??
+          0,
       currency: json['currency'] as String? ?? '₹',
-      city: json['city'] as String? ?? json['locationCity'] as String? ?? 'Mumbai',
+      city: (json['city'] as String? ?? json['locationCity'] as String? ?? '').trim(),
+      followersCount: parsedFollowersCount,
+      followersFormatted: effectiveFollowersFormatted,
       deliverableTags: tagsList,
       matchReasons: parsedReasons,
-      completionScore: json['completionScore'] as int? ?? 100,
-      bio: json['bio'] as String? ?? json['bioSnippet'] as String? ?? '',
+      completionScore: (json['completionScore'] as num?)?.toInt() ?? 0,
+      bio: (json['bio'] as String? ?? json['bioSnippet'] as String? ?? '').trim(),
       portfolioThumbnails: thumbsRaw.map((e) => e.toString()).toList(),
-      isAvailable: (json['isAvailable'] as bool?) ??
+      isAvailable:
+          (json['isAvailable'] as bool?) ??
           (json['available_for_collab'] as bool?) ??
           (json['availableNow'] as bool?) ??
           false,
@@ -177,45 +229,60 @@ class OpportunityBrief {
   final String title;
   final String brandName;
   final String brandLogo;
+  final bool brandVerified;
   final int budget;
+  final String? budgetFormatted;
   final String currency;
   final String location;
   final String deadline;
   final String deliverableType;
   final String category;
   final int applicantsCount;
+  final bool hasApplied;
+
+  String get budgetLabel => (budgetFormatted != null && budgetFormatted!.isNotEmpty)
+      ? budgetFormatted!
+      : (budget > 0 ? '$currency$budget' : '');
 
   const OpportunityBrief({
     required this.id,
     required this.title,
     required this.brandName,
     required this.brandLogo,
+    this.brandVerified = false,
     required this.budget,
+    this.budgetFormatted,
     this.currency = '₹',
     required this.location,
     required this.deadline,
     required this.deliverableType,
-    this.category = 'General',
-    this.applicantsCount = 14,
+    this.category = '',
+    this.applicantsCount = 0,
+    this.hasApplied = false,
   });
 
   factory OpportunityBrief.fromJson(Map<String, dynamic> json) {
-    int parsedBudget = 25000;
+    int parsedBudget = 0;
+    String? formattedBudget;
     if (json['budget'] is int) {
       parsedBudget = json['budget'] as int;
     } else if (json['budget'] is num) {
       parsedBudget = (json['budget'] as num).toInt();
     } else if (json['budget'] is String) {
-      final str = json['budget'] as String;
+      final str = (json['budget'] as String).trim();
+      formattedBudget = str.isNotEmpty ? str : null;
       final digitsOnly = str.replaceAll(RegExp(r'\D'), '');
-      parsedBudget = int.tryParse(digitsOnly) ?? 25000;
+      parsedBudget = int.tryParse(digitsOnly) ?? 0;
+    } else if (json['budgetFormatted'] is String) {
+      formattedBudget = (json['budgetFormatted'] as String).trim();
     }
 
-    String parsedDeadline = 'In 3 days';
+    String parsedDeadline = '';
     if (json['deadline'] is String) {
-      parsedDeadline = json['deadline'] as String;
-    } else if (json['daysLeft'] != null) {
-      parsedDeadline = '${json['daysLeft']} days left';
+      parsedDeadline = (json['deadline'] as String).trim();
+    } else if (json['daysLeft'] is num) {
+      final days = (json['daysLeft'] as num).toInt();
+      parsedDeadline = days > 0 ? '$days days left' : 'Closing soon';
     }
 
     return OpportunityBrief(
@@ -223,13 +290,22 @@ class OpportunityBrief {
       title: json['title'] as String? ?? '',
       brandName: json['brandName'] as String? ?? '',
       brandLogo: json['brandLogo'] as String? ?? json['brandAvatar'] as String? ?? '',
+      brandVerified:
+          (json['brandVerified'] as bool?) ?? (json['isVerified'] as bool?) ?? false,
       budget: parsedBudget,
+      budgetFormatted: formattedBudget,
       currency: json['currency'] as String? ?? '₹',
-      location: json['location'] as String? ?? 'Mumbai (Remote)',
+      location: (json['location'] as String? ?? '').trim(),
       deadline: parsedDeadline,
-      deliverableType: json['deliverableType'] as String? ?? json['deliverable'] as String? ?? 'Reel + Story',
-      category: json['category'] as String? ?? 'General',
-      applicantsCount: json['applicantsCount'] as int? ?? json['appliedCount'] as int? ?? 14,
+      deliverableType:
+          (json['deliverableType'] as String? ?? json['deliverable'] as String? ?? '')
+              .trim(),
+      category: (json['category'] as String? ?? '').trim(),
+      applicantsCount:
+          (json['applicantsCount'] as num?)?.toInt() ??
+          (json['appliedCount'] as num?)?.toInt() ??
+          0,
+      hasApplied: json['hasApplied'] as bool? ?? false,
     );
   }
 }
@@ -240,39 +316,59 @@ class BrandBriefProgress {
   final String id;
   final String title;
   final int applicantsCount;
+  final int shortlistedCount;
+  final int hiredCount;
   final int targetApplicants;
   final String deadline;
   final String status;
   final String category;
+  final String? budgetFormatted;
+  final String? location;
 
   const BrandBriefProgress({
     required this.id,
     required this.title,
     required this.applicantsCount,
+    this.shortlistedCount = 0,
+    this.hiredCount = 0,
     required this.targetApplicants,
     required this.deadline,
     this.status = 'ACTIVE',
-    this.category = 'General',
+    this.category = '',
+    this.budgetFormatted,
+    this.location,
   });
 
-  double get progressRatio => targetApplicants > 0 ? (applicantsCount / targetApplicants).clamp(0.0, 1.0) : 0.0;
+  double get progressRatio =>
+      targetApplicants > 0 ? (applicantsCount / targetApplicants).clamp(0.0, 1.0) : 0.0;
 
   factory BrandBriefProgress.fromJson(Map<String, dynamic> json) {
-    String parsedDeadline = '4 days left';
+    String parsedDeadline = '';
     if (json['deadline'] is String) {
-      parsedDeadline = json['deadline'] as String;
-    } else if (json['daysLeft'] != null) {
-      parsedDeadline = '${json['daysLeft']} days left';
+      parsedDeadline = (json['deadline'] as String).trim();
+    } else if (json['daysLeft'] is num) {
+      final days = (json['daysLeft'] as num).toInt();
+      parsedDeadline = days > 0 ? '$days days left' : 'Closing today';
     }
 
     return BrandBriefProgress(
       id: json['id'] as String? ?? '',
       title: json['title'] as String? ?? '',
-      applicantsCount: json['applicantsCount'] as int? ?? json['appliedCount'] as int? ?? 0,
-      targetApplicants: json['targetApplicants'] as int? ?? json['maxApplicants'] as int? ?? 50,
+      applicantsCount:
+          (json['applicantsCount'] as num?)?.toInt() ??
+          (json['appliedCount'] as num?)?.toInt() ??
+          0,
+      shortlistedCount: (json['shortlistedCount'] as num?)?.toInt() ?? 0,
+      hiredCount: (json['hiredCount'] as num?)?.toInt() ?? 0,
+      targetApplicants:
+          (json['targetApplicants'] as num?)?.toInt() ??
+          (json['maxApplicants'] as num?)?.toInt() ??
+          0,
       deadline: parsedDeadline,
-      status: json['status'] as String? ?? 'ACTIVE',
-      category: json['category'] as String? ?? 'General',
+      status: (json['status'] as String? ?? 'ACTIVE').toUpperCase(),
+      category: (json['category'] as String? ?? '').trim(),
+      budgetFormatted: json['budgetFormatted'] as String?,
+      location: json['location'] as String?,
     );
   }
 }
@@ -296,10 +392,10 @@ class FilterState {
   final String sortOption;
 
   const FilterState({
-    this.role = DiscoveryRole.creator,
+    this.role = DiscoveryRole.all,
     this.categories = const [],
     this.city,
-    this.includeNearby = true,
+    this.includeNearby = false,
     this.minFollowers = 0.0,
     this.maxFollowers = 500000.0,
     this.minBudget = 0.0,
@@ -333,6 +429,7 @@ class FilterState {
     DiscoveryRole? role,
     List<String>? categories,
     String? city,
+    bool clearCity = false,
     bool? includeNearby,
     double? minFollowers,
     double? maxFollowers,
@@ -348,7 +445,7 @@ class FilterState {
     return FilterState(
       role: role ?? this.role,
       categories: categories ?? this.categories,
-      city: city ?? this.city,
+      city: clearCity ? null : (city ?? this.city),
       includeNearby: includeNearby ?? this.includeNearby,
       minFollowers: minFollowers ?? this.minFollowers,
       maxFollowers: maxFollowers ?? this.maxFollowers,
@@ -394,8 +491,11 @@ class NotificationItemModel {
   final String body;
   final String timeAgo;
   final String type; // 'APPLICATION', 'SYSTEM', 'CONNECTION', 'REVIEW'
+  final String rawType;
   final bool isUnread;
   final String? actionUrl;
+  final Map<String, dynamic>? data;
+  final DateTime? createdAt;
 
   const NotificationItemModel({
     required this.id,
@@ -403,34 +503,48 @@ class NotificationItemModel {
     required this.body,
     required this.timeAgo,
     this.type = 'SYSTEM',
+    this.rawType = 'SYSTEM_ANNOUNCEMENT',
     this.isUnread = false,
     this.actionUrl,
+    this.data,
+    this.createdAt,
   });
 
   factory NotificationItemModel.fromJson(Map<String, dynamic> json) {
-    String computedTime = json['timeAgo'] as String? ?? 'Just now';
-    if (json['timeAgo'] == null && json['createdAt'] != null) {
+    DateTime? parsedCreated;
+    String computedTime = json['timeAgo'] as String? ?? '';
+    if (json['createdAt'] != null) {
       try {
-        final dt = DateTime.parse(json['createdAt'] as String);
-        final diff = DateTime.now().difference(dt);
-        if (diff.inDays > 0) {
-          computedTime = '${diff.inDays}d ago';
-        } else if (diff.inHours > 0) {
-          computedTime = '${diff.inHours}h ago';
-        } else if (diff.inMinutes > 0) {
-          computedTime = '${diff.inMinutes}m ago';
-        } else {
-          computedTime = 'Just now';
+        parsedCreated = DateTime.parse(json['createdAt'] as String);
+        if (computedTime.isEmpty) {
+          final diff = DateTime.now().difference(parsedCreated);
+          if (diff.inDays > 0) {
+            computedTime = '${diff.inDays}d ago';
+          } else if (diff.inHours > 0) {
+            computedTime = '${diff.inHours}h ago';
+          } else if (diff.inMinutes > 0) {
+            computedTime = '${diff.inMinutes}m ago';
+          } else {
+            computedTime = 'Just now';
+          }
         }
       } catch (_) {}
     }
+    if (computedTime.isEmpty) computedTime = 'Just now';
 
     final rawType = (json['type'] as String? ?? 'SYSTEM').toUpperCase();
-    final normalizedType = rawType.contains('APPLICATION')
+    final normalizedType = rawType.contains('APPLICATION') ||
+            rawType.contains('BRIEF') ||
+            rawType.contains('INVITATION') ||
+            rawType.contains('PROJECT')
         ? 'APPLICATION'
         : (rawType.contains('CONNECTION')
             ? 'CONNECTION'
             : (rawType.contains('REVIEW') ? 'REVIEW' : 'SYSTEM'));
+
+    final payload = json['data'] is Map
+        ? Map<String, dynamic>.from(json['data'] as Map)
+        : null;
 
     return NotificationItemModel(
       id: json['id'] as String? ?? '',
@@ -438,9 +552,11 @@ class NotificationItemModel {
       body: json['body'] as String? ?? json['message'] as String? ?? '',
       timeAgo: computedTime,
       type: normalizedType,
+      rawType: rawType,
       isUnread: json['isUnread'] as bool? ?? (json['readAt'] == null),
-      actionUrl: json['actionUrl'] as String? ??
-          (json['data'] is Map ? json['data']['actionUrl'] as String? : null),
+      actionUrl: json['actionUrl'] as String? ?? payload?['actionUrl'] as String?,
+      data: payload,
+      createdAt: parsedCreated,
     );
   }
 }
@@ -456,9 +572,13 @@ class PublicProfileModel {
   final String avatarUrl;
   final String coverUrl;
   final bool isVerified;
+  final bool isAvailable;
   final String city;
   final String state;
+  final String tagline;
   final String bio;
+  final String? websiteUrl;
+  final String? companySize;
   final String followersCount;
   final double rating;
   final int reviewCount;
@@ -467,8 +587,18 @@ class PublicProfileModel {
   final List<String> deliverableTags;
   final List<Map<String, dynamic>> socialLinks;
   final List<Map<String, dynamic>> portfolioItems;
+  final List<Map<String, dynamic>> reviews;
   final Map<String, dynamic>? latestReview;
   final List<OpportunityBrief> activeBriefs;
+  final bool isSaved;
+  final bool isBlocked;
+  final bool isConnectionRequested;
+
+  String get category => tagline.isNotEmpty
+      ? tagline
+      : (deliverableTags.isNotEmpty ? deliverableTags.first : '');
+  String get rateDisplay => ratePerDeliverable;
+  List<String> get skills => deliverableTags;
 
   const PublicProfileModel({
     required this.id,
@@ -478,72 +608,177 @@ class PublicProfileModel {
     required this.role,
     required this.avatarUrl,
     required this.coverUrl,
-    this.isVerified = true,
+    this.isVerified = false,
+    this.isAvailable = false,
     required this.city,
     required this.state,
+    this.tagline = '',
     required this.bio,
-    this.followersCount = '48.5K',
-    this.rating = 4.9,
-    this.reviewCount = 38,
-    this.collabsCompleted = 26,
-    this.ratePerDeliverable = '₹18,000',
+    this.websiteUrl,
+    this.companySize,
+    this.followersCount = '',
+    this.rating = 0.0,
+    this.reviewCount = 0,
+    this.collabsCompleted = 0,
+    this.ratePerDeliverable = '',
     this.deliverableTags = const [],
     this.socialLinks = const [],
     this.portfolioItems = const [],
+    this.reviews = const [],
     this.latestReview,
     this.activeBriefs = const [],
+    this.isSaved = false,
+    this.isBlocked = false,
+    this.isConnectionRequested = false,
   });
 
+  PublicProfileModel copyWith({
+    bool? isSaved,
+    bool? isBlocked,
+    bool? isConnectionRequested,
+    List<OpportunityBrief>? activeBriefs,
+    List<Map<String, dynamic>>? reviews,
+    Map<String, dynamic>? latestReview,
+    double? rating,
+    int? reviewCount,
+    int? collabsCompleted,
+    List<Map<String, dynamic>>? portfolioItems,
+  }) {
+    return PublicProfileModel(
+      id: id,
+      userId: userId,
+      name: name,
+      handle: handle,
+      role: role,
+      avatarUrl: avatarUrl,
+      coverUrl: coverUrl,
+      isVerified: isVerified,
+      isAvailable: isAvailable,
+      city: city,
+      state: state,
+      tagline: tagline,
+      bio: bio,
+      websiteUrl: websiteUrl,
+      companySize: companySize,
+      followersCount: followersCount,
+      rating: rating ?? this.rating,
+      reviewCount: reviewCount ?? this.reviewCount,
+      collabsCompleted: collabsCompleted ?? this.collabsCompleted,
+      ratePerDeliverable: ratePerDeliverable,
+      deliverableTags: deliverableTags,
+      socialLinks: socialLinks,
+      portfolioItems: portfolioItems ?? this.portfolioItems,
+      reviews: reviews ?? this.reviews,
+      latestReview: latestReview ?? this.latestReview,
+      activeBriefs: activeBriefs ?? this.activeBriefs,
+      isSaved: isSaved ?? this.isSaved,
+      isBlocked: isBlocked ?? this.isBlocked,
+      isConnectionRequested:
+          isConnectionRequested ?? this.isConnectionRequested,
+    );
+  }
+
   factory PublicProfileModel.fromJson(Map<String, dynamic> json) {
-    final rawTags = json['deliverableTags'] ?? json['skills'] ?? [];
-    final tagsList = (rawTags is List ? rawTags : []).map((e) => e.toString()).toList();
-    final socialRaw = (json['socialLinks'] as List<dynamic>? ?? []).cast<Map<String, dynamic>>();
+    final rawTags = json['deliverableTags'] ?? json['skills'] ?? json['categories'] ?? const [];
+    final tagsList = <String>[];
+    if (rawTags is List) {
+      for (final item in rawTags) {
+        if (item is String && item.trim().isNotEmpty) {
+          tagsList.add(item.trim());
+        } else if (item is Map && item['name'] != null) {
+          final n = item['name'].toString().trim();
+          if (n.isNotEmpty) tagsList.add(n);
+        }
+      }
+    }
 
-    final rawPortfolio = json['portfolio'] ?? json['portfolioItems'] ?? [];
-    List<Map<String, dynamic>> portfolioRaw = [];
+    final socialRaw = (json['socialLinks'] as List<dynamic>? ?? const [])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+
+    final rawPortfolio = json['portfolio'] ?? json['portfolioItems'] ?? const [];
+    final portfolioRaw = <Map<String, dynamic>>[];
     if (rawPortfolio is List) {
-      portfolioRaw = rawPortfolio
-          .whereType<Map>()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
+      for (final e in rawPortfolio) {
+        if (e is Map) portfolioRaw.add(Map<String, dynamic>.from(e));
+      }
     }
 
-    final briefsRaw = json['activeBriefs'] as List<dynamic>? ?? [];
+    final reviewsRaw = (json['reviews'] as List<dynamic>? ?? const [])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+    final briefsRaw = json['activeBriefs'] as List<dynamic>? ?? const [];
 
-    String parsedFollowers = '0';
+    String parsedFollowers = '';
     if (json['followersFormatted'] is String) {
-      parsedFollowers = json['followersFormatted'] as String;
-    } else if (json['followersCount'] is int) {
-      final intVal = json['followersCount'] as int;
-      parsedFollowers = intVal >= 1000 ? '${(intVal / 1000).toStringAsFixed(1)}K' : intVal.toString();
+      final f = (json['followersFormatted'] as String).trim();
+      if (f.isNotEmpty && f != '0') parsedFollowers = f;
+    } else if (json['followersCount'] is num) {
+      final intVal = (json['followersCount'] as num).toInt();
+      if (intVal > 0) {
+        parsedFollowers = intVal >= 1000
+            ? '${(intVal / 1000).toStringAsFixed(1)}K'
+            : intVal.toString();
+      }
     } else if (json['followersCount'] is String) {
-      parsedFollowers = json['followersCount'] as String;
+      final s = (json['followersCount'] as String).trim();
+      if (s.isNotEmpty && s != '0') parsedFollowers = s;
     }
 
-    final parsedRating = (json['rating'] as num?)?.toDouble() ??
+    final parsedRating =
+        (json['rating'] as num?)?.toDouble() ??
         (json['averageRating'] as num?)?.toDouble() ??
         0.0;
-    final parsedReviews = (json['reviewCount'] as num?)?.toInt() ??
+    final parsedReviews =
+        (json['reviewCount'] as num?)?.toInt() ??
         (json['reviewsCount'] as num?)?.toInt() ??
+        (json['totalReviews'] as num?)?.toInt() ??
         0;
-    final parsedCollabs = (json['collabsCompleted'] as num?)?.toInt() ??
+    final parsedCollabs =
+        (json['collabsCompleted'] as num?)?.toInt() ??
         (json['completedCollaborations'] as num?)?.toInt() ??
+        (json['completedProjectCount'] as num?)?.toInt() ??
         0;
-    final parsedRate = json['ratePerDeliverable'] as String? ??
-        (json['startingRate'] != null ? '₹${json['startingRate']}' : '');
+
+    String parsedRate = '';
+    if (json['ratePerDeliverable'] is String &&
+        (json['ratePerDeliverable'] as String).trim().isNotEmpty) {
+      parsedRate = (json['ratePerDeliverable'] as String).trim();
+    } else if (json['startingRate'] is num && (json['startingRate'] as num) > 0) {
+      parsedRate = '₹${(json['startingRate'] as num).toInt()}';
+    }
+
+    final detectedRole = (json['role'] as String?)?.toUpperCase() ??
+        (json.containsKey('companyName') ? 'BRAND' : 'CREATOR');
+    final displayNameVal =
+        (json['name'] as String? ??
+                json['displayName'] as String? ??
+                json['companyName'] as String? ??
+                '')
+            .trim();
 
     return PublicProfileModel(
       id: json['id'] as String? ?? '',
       userId: json['userId'] as String? ?? json['id'] as String? ?? '',
-      name: json['name'] as String? ?? json['displayName'] as String? ?? 'Creator',
-      handle: json['handle'] as String? ?? '@creator',
-      role: (json['role'] as String?)?.toUpperCase() ?? 'CREATOR',
-      avatarUrl: json['avatarUrl'] as String? ?? '',
-      coverUrl: json['coverUrl'] as String? ?? '',
-      isVerified: (json['isVerified'] as bool?) ?? (json['verified'] as bool?) ?? false,
-      city: json['city'] as String? ?? json['locationCity'] as String? ?? '',
-      state: json['state'] as String? ?? '',
-      bio: json['bio'] as String? ?? '',
+      name: displayNameVal,
+      handle: (json['handle'] as String? ?? '').trim(),
+      role: detectedRole,
+      avatarUrl: (json['avatarUrl'] as String? ?? '').trim(),
+      coverUrl: (json['coverUrl'] as String? ?? '').trim(),
+      isVerified:
+          (json['isVerified'] as bool?) ?? (json['verified'] as bool?) ?? false,
+      isAvailable:
+          (json['isAvailable'] as bool?) ??
+          (json['availableNow'] as bool?) ??
+          false,
+      city: (json['city'] as String? ?? json['locationCity'] as String? ?? '').trim(),
+      state: (json['state'] as String? ?? json['locationCountry'] as String? ?? '').trim(),
+      tagline: (json['tagline'] as String? ?? json['industry'] as String? ?? '').trim(),
+      bio: (json['bio'] as String? ?? '').trim(),
+      websiteUrl: json['websiteUrl'] as String?,
+      companySize: json['companySize'] as String?,
       followersCount: parsedFollowers,
       rating: parsedRating,
       reviewCount: parsedReviews,
@@ -552,8 +787,15 @@ class PublicProfileModel {
       deliverableTags: tagsList,
       socialLinks: socialRaw,
       portfolioItems: portfolioRaw,
+      reviews: reviewsRaw,
       latestReview: json['latestReview'] as Map<String, dynamic>?,
-      activeBriefs: briefsRaw.map((e) => OpportunityBrief.fromJson(e as Map<String, dynamic>)).toList(),
+      activeBriefs: briefsRaw
+          .whereType<Map>()
+          .map((e) => OpportunityBrief.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
+      isSaved: json['isSaved'] as bool? ?? false,
+      isBlocked: json['isBlocked'] as bool? ?? false,
+      isConnectionRequested: json['isConnectionRequested'] as bool? ?? false,
     );
   }
 }
@@ -584,7 +826,7 @@ class CollaborationRequestModel {
     required this.senderHandle,
     this.senderAvatarUrl,
     this.senderRole = 'CREATOR',
-    this.senderCity = 'Delhi NCR',
+    this.senderCity = '',
     this.isSenderVerified = false,
     required this.title,
     required this.description,
@@ -621,15 +863,17 @@ class CollaborationRequestModel {
     return CollaborationRequestModel(
       id: json['id'] as String? ?? '',
       senderId: json['senderId'] as String? ?? json['clientId'] as String? ?? '',
-      senderName: json['senderName'] as String? ?? json['clientName'] as String? ?? 'Creative Peer',
-      senderHandle: json['senderHandle'] as String? ?? '@creator',
+      senderName: (json['senderName'] as String? ?? json['clientName'] as String? ?? '').trim(),
+      senderHandle: (json['senderHandle'] as String? ?? '').trim(),
       senderAvatarUrl: json['senderAvatarUrl'] as String? ?? json['avatarUrl'] as String?,
       senderRole: (json['senderRole'] as String? ?? 'CREATOR').toUpperCase(),
-      senderCity: json['senderCity'] as String? ?? json['city'] as String? ?? 'Pan-India',
+      senderCity: (json['senderCity'] as String? ?? json['city'] as String? ?? '').trim(),
       isSenderVerified: json['isSenderVerified'] as bool? ?? false,
-      title: json['title'] as String? ?? 'Peer Collaboration Brief',
+      title: json['title'] as String? ?? 'Collaboration Invitation',
       description: json['description'] as String? ?? json['message'] as String? ?? '',
-      proposedBudget: (json['proposedBudget'] as num?)?.toInt() ?? (json['proposedRate'] as num?)?.toInt(),
+      proposedBudget:
+          (json['proposedBudget'] as num?)?.toInt() ??
+          (json['proposedRate'] as num?)?.toInt(),
       currency: json['currency'] as String? ?? 'INR',
       deadline: json['deadline'] as String?,
       status: (json['status'] as String? ?? 'PENDING').toUpperCase(),

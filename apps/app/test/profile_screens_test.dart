@@ -36,8 +36,7 @@ void main() {
 
     expect(find.text('Profile Setup'), findsOneWidget);
     expect(find.text('REQUIRED FOR LEVEL 1'), findsOneWidget);
-    expect(find.text('Basic information'), findsWidgets);
-    expect(find.text('Category and skills'), findsOneWidget);
+    expect(find.text('VERIFICATION & LEVEL 2'), findsOneWidget);
     expect(find.text('Add another profile role'), findsOneWidget);
   });
 
@@ -57,13 +56,17 @@ void main() {
     await tester.pumpWidget(buildTestScreen(const UserProfileScreen()));
     await tester.pumpAndSettle();
 
-    expect(find.text('My Profile'), findsOneWidget);
+    expect(find.text('My Studio', findRichText: true), findsOneWidget);
+    expect(find.text('Edit Profile'), findsOneWidget);
+    expect(find.text('ABOUT'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Account'));
+    await tester.tap(find.text('Account'));
+    await tester.pumpAndSettle();
+
     expect(find.text('Account & Security'), findsOneWidget);
     expect(find.text('LOCKED'), findsOneWidget);
-    expect(find.text('Registered Email'), findsOneWidget);
-    expect(find.text('Registered Mobile Number'), findsOneWidget);
-    expect(find.text('Cannot Change'), findsNWidgets(2));
-    expect(find.text('Edit Profile'), findsOneWidget);
-    expect(find.text('About'), findsOneWidget);
+    expect(find.text('REGISTERED EMAIL · CANNOT CHANGE'), findsOneWidget);
+    expect(find.text('REGISTERED MOBILE · CANNOT CHANGE'), findsOneWidget);
   });
 }

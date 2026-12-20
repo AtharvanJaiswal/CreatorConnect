@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/safe_image.dart';
 import '../../domain/entities/discovery_entities.dart';
 import '../widgets/j12_radar_canvas.dart';
 
@@ -145,7 +147,9 @@ class _J12RadarViewState extends State<J12RadarView> {
 
           // Selected Creator Detail Card with Smooth Animated Transition
           AnimatedSwitcher(
-            duration: const Duration(milliseconds: 250),
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 240),
             transitionBuilder: (child, animation) {
               return FadeTransition(
                 opacity: animation,
@@ -162,13 +166,18 @@ class _J12RadarViewState extends State<J12RadarView> {
               key: ValueKey(activeCreator.id),
               width: double.infinity,
               decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppColors.border, width: 1.5),
+                gradient: const LinearGradient(
+                  colors: [AppColors.tintSun, AppColors.surface],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  stops: [0.0, 0.72],
+                ),
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: AppColors.primary, width: 1.5),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.04),
-                    blurRadius: 10,
+                    color: AppColors.primary.withValues(alpha: 0.16),
+                    blurRadius: 12,
                     offset: const Offset(0, 4),
                   ),
                 ],
@@ -180,65 +189,89 @@ class _J12RadarViewState extends State<J12RadarView> {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      CircleAvatar(
-                        radius: 22,
-                        backgroundColor: AppColors.primary,
-                        backgroundImage: activeCreator.avatarUrl.isNotEmpty
-                            ? NetworkImage(activeCreator.avatarUrl)
-                            : null,
-                        child: activeCreator.avatarUrl.isEmpty
-                            ? Text(
-                                activeCreator.name.isNotEmpty ? activeCreator.name[0].toUpperCase() : '?',
-                                style: const TextStyle(fontWeight: FontWeight.w900, color: AppColors.textPrimary),
-                              )
-                            : null,
+                      CreatorAvatarImage(
+                        imageUrl: activeCreator.avatarUrl,
+                        name: activeCreator.name,
+                        size: 42,
+                        borderRadius: 999,
+                        backgroundColor: AppColors.accent,
+                        showOnlineDot: activeCreator.availableForCollab,
+                        singleInitial: true,
                       ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                Flexible(
-                                  child: Text(
-                                    activeCreator.name,
-                                    style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13.5),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        activeCreator.name,
+                                        style: AppTypography.headingMedium()
+                                            .copyWith(
+                                              fontSize: 15.5,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    if (activeCreator.isVerified) ...[
+                                      const SizedBox(width: 4),
+                                      const Icon(
+                                        Icons.verified_rounded,
+                                        size: 15,
+                                        color: AppColors.success,
+                                      ),
+                                    ],
+                                  ],
                                 ),
-                                if (activeCreator.isVerified) ...[
-                                  const SizedBox(width: 4),
-                                  const Icon(Icons.verified_rounded, size: 15, color: AppColors.success),
-                                ],
+                                if (activeCreator.availableForCollab)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.successBg,
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                        color: AppColors.success.withValues(
+                                          alpha: 0.35,
+                                        ),
+                                      ),
+                                    ),
+                                    child: const Text(
+                                      'Open to Collab',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.success,
+                                      ),
+                                    ),
+                                  ),
                               ],
                             ),
                             const SizedBox(height: 2),
                             Text(
                               '${activeCreator.role} · ${activeCreator.city} (city-level)',
-                              style: const TextStyle(fontSize: 10.5, color: AppColors.textMuted),
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: AppColors.textSecondary,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ],
                         ),
                       ),
-                      if (activeCreator.availableForCollab)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFE8F8F0),
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: const Color(0xFF52C41A), width: 1),
-                          ),
-                          child: const Text(
-                            'Open to Collab',
-                            style: TextStyle(
-                              fontSize: 9,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF237804),
-                            ),
-                          ),
-                        ),
                     ],
                   ),
                   if (activeCreator.bio.isNotEmpty) ...[
@@ -247,44 +280,67 @@ class _J12RadarViewState extends State<J12RadarView> {
                       activeCreator.bio,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 11, color: AppColors.textSecondary, height: 1.4),
+                      style: AppTypography.bodyMedium().copyWith(
+                        fontSize: 13,
+                        color: AppColors.textSecondary,
+                        height: 1.4,
+                      ),
                     ),
                   ],
                   const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => widget.onOpenProfile(activeCreator.id),
+                  SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.spaceBetween,
+                      children: [
+                        OutlinedButton(
+                          onPressed: () =>
+                              widget.onOpenProfile(activeCreator.id),
                           style: OutlinedButton.styleFrom(
-                            side: const BorderSide(color: AppColors.border, width: 1.5),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                            padding: const EdgeInsets.symmetric(vertical: 9),
+                            backgroundColor: AppColors.surface,
+                            foregroundColor: AppColors.textPrimary,
+                            side: const BorderSide(
+                              color: AppColors.textPrimary,
+                              width: 1.4,
+                            ),
+                            minimumSize: const Size(110, 44),
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(999),
+                            ),
                           ),
                           child: const Text(
                             'View Profile',
-                            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 11, color: AppColors.textPrimary),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: ElevatedButton(
+                        ElevatedButton(
                           onPressed: () => widget.onSayHi(activeCreator),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: AppColors.primary,
                             foregroundColor: AppColors.textPrimary,
                             elevation: 0,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                            padding: const EdgeInsets.symmetric(vertical: 9),
+                            minimumSize: const Size(120, 44),
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(999),
+                            ),
                           ),
                           child: const Text(
                             '👋 Say Hi',
-                            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w900,
+                              fontSize: 12,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -293,22 +349,33 @@ class _J12RadarViewState extends State<J12RadarView> {
           const SizedBox(height: 20),
 
           // Complete Accompanying Results List Header
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
             children: [
               Text(
                 'All Creators in ${widget.city} (${widget.creators.length})',
-                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13.5, color: AppColors.textPrimary),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w900,
+                  fontSize: 14,
+                  color: AppColors.textPrimary,
+                ),
               ),
               Text(
                 'Top $canvasVisibleLimit on Radar',
-                style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.textMuted),
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textMuted,
+                ),
               ),
             ],
           ),
           const SizedBox(height: 8),
 
-          // List of all discovered profiles (ensures all profiles remain accessible beyond canvas)
+          // List of all discovered profiles (responsive without trailing overflow)
           ListView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
@@ -318,103 +385,162 @@ class _J12RadarViewState extends State<J12RadarView> {
               final isSelected = creator.id == activeCreator.id;
               final onCanvas = canvasCreatorIds.contains(creator.id);
 
-              return Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                decoration: BoxDecoration(
-                  color: isSelected ? const Color(0xFFFFFDF5) : AppColors.surface,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: isSelected ? AppColors.primary : AppColors.border,
-                    width: isSelected ? 1.6 : 1.0,
-                  ),
-                ),
-                child: ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  leading: Stack(
-                    children: [
-                      CircleAvatar(
-                        radius: 20,
-                        backgroundColor: AppColors.primary,
-                        backgroundImage: creator.avatarUrl.isNotEmpty
-                            ? NetworkImage(creator.avatarUrl)
-                            : null,
-                        child: creator.avatarUrl.isEmpty
-                            ? Text(
-                                creator.name.isNotEmpty ? creator.name[0].toUpperCase() : '?',
-                                style: const TextStyle(fontWeight: FontWeight.w900, color: AppColors.textPrimary),
-                              )
-                            : null,
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Material(
+                  color: isSelected ? AppColors.tintSun : AppColors.surfacePure,
+                  borderRadius: BorderRadius.circular(22),
+                  child: InkWell(
+                    onTap: () => setState(() => _selectedCreator = creator),
+                    borderRadius: BorderRadius.circular(22),
+                    child: Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(
+                          color: isSelected
+                              ? AppColors.primary
+                              : const Color(0xFFEBE5D9),
+                          width: isSelected ? 1.5 : 1.0,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.textPrimary.withValues(alpha: 0.04),
+                            blurRadius: 14,
+                            offset: const Offset(0, 5),
+                          ),
+                        ],
                       ),
-                      if (onCanvas)
-                        Positioned(
-                          right: 0,
-                          bottom: 0,
-                          child: Container(
-                            width: 10,
-                            height: 10,
-                            decoration: BoxDecoration(
-                              color: AppColors.primary,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: Colors.white, width: 1.5),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              CreatorAvatarImage(
+                                imageUrl: creator.avatarUrl,
+                                name: creator.name,
+                                size: 40,
+                                borderRadius: 999,
+                                singleInitial: true,
+                              ),
+                              if (onCanvas)
+                                Positioned(
+                                  right: -1,
+                                  bottom: -1,
+                                  child: Container(
+                                    width: 11,
+                                    height: 11,
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primary,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: Colors.white,
+                                        width: 1.5,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        creator.name,
+                                        style: TextStyle(
+                                          fontWeight: isSelected
+                                              ? FontWeight.w900
+                                              : FontWeight.w800,
+                                          fontSize: 13.5,
+                                        ),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    if (creator.isVerified) ...[
+                                      const SizedBox(width: 4),
+                                      const Icon(
+                                        Icons.verified_rounded,
+                                        size: 14,
+                                        color: AppColors.success,
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                                Text(
+                                  '${creator.role} · ${creator.city}',
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppColors.textMuted,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
                             ),
                           ),
-                        ),
-                    ],
-                  ),
-                  title: Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          creator.name,
-                          style: TextStyle(
-                            fontWeight: isSelected ? FontWeight.w900 : FontWeight.w800,
-                            fontSize: 12.5,
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          OutlinedButton(
+                            onPressed: () => widget.onOpenProfile(creator.id),
+                            style: OutlinedButton.styleFrom(
+                              side: const BorderSide(color: AppColors.border),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              minimumSize: const Size(0, 40),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                              ),
+                            ),
+                            child: const Text(
+                              'Profile',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: AppColors.textPrimary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      if (creator.isVerified) ...[
-                        const SizedBox(width: 4),
-                        const Icon(Icons.verified_rounded, size: 13, color: AppColors.success),
-                      ],
-                    ],
-                  ),
-                  subtitle: Text(
-                    '${creator.role} · ${creator.city}',
-                    style: const TextStyle(fontSize: 10, color: AppColors.textMuted),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      OutlinedButton(
-                        onPressed: () => widget.onOpenProfile(creator.id),
-                        style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: AppColors.border),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          minimumSize: const Size(50, 28),
-                        ),
-                        child: const Text('Profile', style: TextStyle(fontSize: 10, color: AppColors.textPrimary, fontWeight: FontWeight.w700)),
-                      ),
-                      const SizedBox(width: 6),
-                      ElevatedButton(
-                        onPressed: () => widget.onSayHi(creator),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          foregroundColor: AppColors.textPrimary,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          minimumSize: const Size(50, 28),
-                        ),
-                        child: const Text('Say Hi', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900)),
+                          ElevatedButton(
+                            onPressed: () => widget.onSayHi(creator),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.primary,
+                              foregroundColor: AppColors.textPrimary,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              minimumSize: const Size(0, 40),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                              ),
+                            ),
+                            child: const Text(
+                              'Say Hi',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                  onTap: () {
-                    setState(() => _selectedCreator = creator);
-                  },
+                ),
+                  ),
                 ),
               );
             },

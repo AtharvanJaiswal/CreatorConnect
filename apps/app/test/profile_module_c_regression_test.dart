@@ -202,7 +202,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      expect(find.text('Company Details'), findsOneWidget);
+      expect(find.text('ABOUT'), findsOneWidget);
       expect(find.text('Acme Apparel'), findsOneWidget);
       expect(find.text('D2C & Retail'), findsOneWidget);
       expect(find.text('https://acmeapparel.in'), findsOneWidget);

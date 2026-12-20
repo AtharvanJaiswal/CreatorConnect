@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/safe_image.dart';
 import '../controllers/settings_controllers.dart';
 import '../dialogs/unblock_user_dialog.dart';
 import '../widgets/settings_components.dart';
@@ -36,11 +37,43 @@ class BlockedUsersScreen extends ConsumerWidget {
       ),
       body: state.isLoading
           ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
-          : SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+          : RefreshIndicator(
+              color: AppColors.primary,
+              onRefresh: () => notifier.loadBlockedUsers(),
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (state.error != null) ...[
+                      Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppColors.error.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.error_outline, color: AppColors.error, size: 18),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                state.error!,
+                                style: const TextStyle(fontSize: 12, color: AppColors.error),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () => notifier.loadBlockedUsers(),
+                              child: const Text('Retry'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   // Notice text
                   Container(
                     width: double.infinity,
@@ -109,7 +142,8 @@ class BlockedUsersScreen extends ConsumerWidget {
                     ),
                   ],
                   const SizedBox(height: 32),
-                ],
+                  ],
+                ),
               ),
             ),
     );
@@ -127,17 +161,15 @@ class BlockedUsersScreen extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
       child: Row(
         children: [
-          CircleAvatar(
-            radius: 20,
+          CreatorAvatarImage(
+            imageUrl: user.avatarUrl,
+            name: user.displayName,
+            size: 40,
+            borderRadius: 20,
             backgroundColor: AppColors.backgroundSecondary,
-            child: Text(
-              user.displayName.isNotEmpty ? user.displayName[0].toUpperCase() : '?',
-              style: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
-                color: AppColors.textPrimary,
-              ),
-            ),
+            foregroundColor: AppColors.textPrimary,
+            borderColor: AppColors.border,
+            borderWidth: 1,
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -170,7 +202,19 @@ class BlockedUsersScreen extends ConsumerWidget {
                 userName: user.displayName,
               );
               if (confirmed == true) {
-                await notifier.unblockUser(user.id);
+                final ok = await notifier.unblockUser(user.id);
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        ok
+                            ? 'Unblocked ${user.displayName}.'
+                            : 'Failed to unblock ${user.displayName}.',
+                      ),
+                      backgroundColor: ok ? AppColors.success : AppColors.error,
+                    ),
+                  );
+                }
               }
             },
             style: OutlinedButton.styleFrom(

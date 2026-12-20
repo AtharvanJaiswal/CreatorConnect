@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/logging/app_logger.dart';
 import '../../../profile/data/repositories/profile_repository_impl.dart';
+import '../../application/auth_bootstrap_service.dart';
 import '../../domain/entities/user_role.dart';
 import '../../domain/repositories/auth_repository.dart';
 import '../datasources/auth_local_datasource.dart';
@@ -13,8 +14,8 @@ class AuthRepositoryImpl implements AuthRepository {
   AuthRepositoryImpl({
     AuthRemoteDataSource? dataSource,
     AuthLocalDataSource? localDataSource,
-  })  : _dataSource = dataSource ?? AuthRemoteDataSource(),
-        _localDataSource = localDataSource ?? AuthLocalDataSource();
+  }) : _dataSource = dataSource ?? AuthRemoteDataSource(),
+       _localDataSource = localDataSource ?? AuthLocalDataSource();
 
   AuthRemoteDataSource get remoteDataSource => _dataSource;
   AuthLocalDataSource get localDataSource => _localDataSource;
@@ -35,15 +36,17 @@ class AuthRepositoryImpl implements AuthRepository {
     }
     final rolesList = userObj?['roles'] as List<dynamic>?;
     if (rolesList != null && rolesList.isNotEmpty) {
-      final normalizedRoles =
-          rolesList.map((e) => e.toString().toUpperCase()).toList();
+      final normalizedRoles = rolesList
+          .map((e) => e.toString().toUpperCase())
+          .toList();
       await _localDataSource.saveBackendRoles(
         normalizedRoles,
         userId: backendId,
       );
 
-      final existingScopedRole =
-          await _localDataSource.getSelectedRole(userId: backendId);
+      final existingScopedRole = await _localDataSource.getSelectedRole(
+        userId: backendId,
+      );
       final requestedUpper = preferredRole?.trim().toUpperCase();
       String chosenRole;
       if (existingScopedRole != null &&
@@ -70,16 +73,18 @@ class AuthRepositoryImpl implements AuthRepository {
     String? preferredRole,
     String? customToken,
   }) async {
-    final validToken = await _dataSource.validateOrRefreshSessionToken(customToken);
+    final validToken = await _dataSource.validateOrRefreshSessionToken(
+      customToken,
+    );
     if (validToken == null || validToken.isEmpty) {
       throw const SessionInvalidException('No active session found.');
     }
 
-    final scopedRole = preferredRole ?? await _localDataSource.getSelectedRole();
-    final effectiveRole =
-        (scopedRole != null && scopedRole.trim().isNotEmpty)
-            ? scopedRole.trim().toUpperCase()
-            : UserRole.creator.apiValue;
+    final scopedRole =
+        preferredRole ?? await _localDataSource.getSelectedRole();
+    final effectiveRole = (scopedRole != null && scopedRole.trim().isNotEmpty)
+        ? scopedRole.trim().toUpperCase()
+        : UserRole.creator.apiValue;
 
     final syncData = await _dataSource.syncBackendUser(
       preferredRole: effectiveRole,
@@ -142,20 +147,22 @@ class AuthRepositoryImpl implements AuthRepository {
     required String fullPhoneNumber,
     required String token,
     required UserRole selectedRole,
-  }) async {
-    await _localDataSource.clearUserSession();
-    ProfileRepositoryImpl.resetForTesting();
+  }) {
+    return AuthSessionCoordinator.runWithExplicitAuth(() async {
+      await _localDataSource.clearUserSession();
+      ProfileRepositoryImpl.resetForTesting();
 
-    final response = await _dataSource.verifyPhoneOtp(
-      fullPhoneNumber: fullPhoneNumber,
-      token: token,
-      role: selectedRole.apiValue,
-    );
+      final response = await _dataSource.verifyPhoneOtp(
+        fullPhoneNumber: fullPhoneNumber,
+        token: token,
+        role: selectedRole.apiValue,
+      );
 
-    await _localDataSource.saveSelectedRole(selectedRole.apiValue);
-    await _localDataSource.setOnboardingCompleted(completed: true);
+      await _localDataSource.saveSelectedRole(selectedRole.apiValue);
+      await _localDataSource.setOnboardingCompleted(completed: true);
 
-    return response;
+      return response;
+    });
   }
 
   @override
@@ -163,25 +170,27 @@ class AuthRepositoryImpl implements AuthRepository {
     required String email,
     required String password,
     required UserRole selectedRole,
-  }) async {
-    final response = await _dataSource.signUpWithEmail(
-      email: email,
-      password: password,
-      role: selectedRole.apiValue,
-    );
+  }) {
+    return AuthSessionCoordinator.runWithExplicitAuth(() async {
+      final response = await _dataSource.signUpWithEmail(
+        email: email,
+        password: password,
+        role: selectedRole.apiValue,
+      );
 
-    await _localDataSource.setOnboardingCompleted(completed: true);
+      await _localDataSource.setOnboardingCompleted(completed: true);
 
-    if (response.session?.accessToken != null) {
-      await _localDataSource.clearUserSession();
-      ProfileRepositoryImpl.resetForTesting();
-      await _localDataSource.saveSelectedRole(selectedRole.apiValue);
-    } else {
-      // Email confirmation pending: remember chosen role for after verification without polluting active session
-      await _localDataSource.saveSelectedRole(selectedRole.apiValue);
-    }
+      if (response.session?.accessToken != null) {
+        await _localDataSource.clearUserSession();
+        ProfileRepositoryImpl.resetForTesting();
+        await _localDataSource.saveSelectedRole(selectedRole.apiValue);
+      } else {
+        // Email confirmation pending: remember chosen role for after verification without polluting active session
+        await _localDataSource.saveSelectedRole(selectedRole.apiValue);
+      }
 
-    return response;
+      return response;
+    });
   }
 
   @override
@@ -194,31 +203,33 @@ class AuthRepositoryImpl implements AuthRepository {
   Future<AuthResponse> signInWithPassword({
     required String emailOrPhone,
     required String password,
-  }) async {
-    await _localDataSource.clearUserSession();
-    ProfileRepositoryImpl.resetForTesting();
+  }) {
+    return AuthSessionCoordinator.runWithExplicitAuth(() async {
+      await _localDataSource.clearUserSession();
+      ProfileRepositoryImpl.resetForTesting();
 
-    final response = await _dataSource.signInWithPassword(
-      emailOrPhone: emailOrPhone,
-      password: password,
-    );
-
-    await _localDataSource.setOnboardingCompleted(completed: true);
-
-    final metaRole = response.user?.userMetadata?['role'] as String?;
-    final effectiveRole = (metaRole != null && metaRole.trim().isNotEmpty)
-        ? metaRole.trim().toUpperCase()
-        : UserRole.creator.apiValue;
-    await _localDataSource.saveSelectedRole(effectiveRole);
-
-    if (response.session?.accessToken != null) {
-      await _syncBackendBestEffort(
-        preferredRole: effectiveRole,
-        customToken: response.session?.accessToken,
+      final response = await _dataSource.signInWithPassword(
+        emailOrPhone: emailOrPhone,
+        password: password,
       );
-    }
 
-    return response;
+      await _localDataSource.setOnboardingCompleted(completed: true);
+
+      final metaRole = response.user?.userMetadata?['role'] as String?;
+      final effectiveRole = (metaRole != null && metaRole.trim().isNotEmpty)
+          ? metaRole.trim().toUpperCase()
+          : UserRole.creator.apiValue;
+      await _localDataSource.saveSelectedRole(effectiveRole);
+
+      if (response.session?.accessToken != null) {
+        await _syncBackendBestEffort(
+          preferredRole: effectiveRole,
+          customToken: response.session?.accessToken,
+        );
+      }
+
+      return response;
+    });
   }
 
   @override

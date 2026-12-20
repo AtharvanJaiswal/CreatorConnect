@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../auth/domain/entities/user_role.dart';
@@ -6,6 +7,7 @@ import '../../domain/entities/profile_entities.dart';
 import '../../domain/repositories/profile_repository.dart';
 import '../../data/repositories/profile_repository_impl.dart';
 import '../widgets/profile_sync_banner.dart';
+import '../widgets/studio_components.dart';
 
 class C12VerificationCentreScreen extends StatefulWidget {
   final ProfileRepository? repository;
@@ -102,9 +104,11 @@ class _C12VerificationCentreScreenState extends State<C12VerificationCentreScree
     final isLevel1Done = _overview?.isLevel1 ?? false;
 
     return Scaffold(
-      backgroundColor: AppColors.backgroundWarm,
+      backgroundColor: StudioColors.bgPrimary,
       appBar: AppBar(
-        backgroundColor: Colors.transparent,
+        backgroundColor: StudioColors.bgPrimary,
+        surfaceTintColor: Colors.transparent,
+        systemOverlayStyle: SystemUiOverlayStyle.dark,
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textPrimary),
@@ -296,25 +300,20 @@ class _C12VerificationCentreScreenState extends State<C12VerificationCentreScree
         break;
     }
 
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.surfacePure,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.borderLight, width: 1.5),
-      ),
+    return DarkStudioHeroCard(
+      padding: const EdgeInsets.all(18),
       child: Row(
         children: [
           Container(
-            width: 52,
-            height: 52,
+            width: 50,
+            height: 50,
             decoration: BoxDecoration(
-              color: bg,
+              color: bg.withValues(alpha: 0.2),
               shape: BoxShape.circle,
             ),
-            child: Icon(icon, color: iconColor, size: 28),
+            child: Icon(icon, color: iconColor, size: 26),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -325,13 +324,17 @@ class _C12VerificationCentreScreenState extends State<C12VerificationCentreScree
                     fontFamily: 'Archivo',
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
+                    color: Colors.white,
                   ),
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: 3),
                 Text(
                   subtitle,
-                  style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: Color(0xFFBDB5AA),
+                    height: 1.35,
+                  ),
                 ),
               ],
             ),

@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../module_g/presentation/controllers/module_g_controllers.dart';
+import '../../../module_g/presentation/widgets/authorized_assignment_guard.dart';
 import '../../domain/entities/campaign_entities.dart';
 import '../controllers/campaign_controllers.dart';
 
@@ -21,8 +24,9 @@ class _E02CreateBriefWizardScreenState extends ConsumerState<E02CreateBriefWizar
   // Controllers for Step 1: Basics
   final _titleCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
-  String _selectedCategory = 'Fashion & Styling';
-  String _location = 'Mumbai (Remote)';
+  String _selectedCategory = 'General';
+  String? _selectedCategoryId;
+  String _location = 'Pan-India (Remote)';
 
   // Step 2: Deliverables
   final List<String> _selectedDeliverables = ['Reels', 'Story Set'];
@@ -34,10 +38,28 @@ class _E02CreateBriefWizardScreenState extends ConsumerState<E02CreateBriefWizar
   final _budgetMinCtrl = TextEditingController(text: '35000');
   final _budgetMaxCtrl = TextEditingController(text: '35000');
   String _deadline = 'In 5 days';
+  bool _isSubmitting = false;
+
+  DateTime _resolveDeadlineDate() {
+    final now = DateTime.now();
+    switch (_deadline) {
+      case 'In 3 days':
+        return now.add(const Duration(days: 3));
+      case 'In 1 week':
+        return now.add(const Duration(days: 7));
+      case 'In 2 weeks':
+        return now.add(const Duration(days: 14));
+      case 'In 5 days':
+      default:
+        return now.add(const Duration(days: 5));
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    _budgetMinCtrl.text = '';
+    _budgetMaxCtrl.text = '';
     if (widget.initialDraft != null) {
       final d = widget.initialDraft!;
       _titleCtrl.text = d.title;
@@ -45,9 +67,8 @@ class _E02CreateBriefWizardScreenState extends ConsumerState<E02CreateBriefWizar
       _selectedCategory = d.category;
       _location = d.location;
       _budgetModel = d.budgetType;
-      _budgetMinCtrl.text = d.budgetMin.toString();
-      _budgetMaxCtrl.text = d.budgetMax.toString();
-      _deadline = d.deadline;
+      _budgetMinCtrl.text = d.budgetMin > 0 ? d.budgetMin.toString() : '';
+      _budgetMaxCtrl.text = d.budgetMax > 0 ? d.budgetMax.toString() : '';
     }
   }
 
@@ -62,7 +83,30 @@ class _E02CreateBriefWizardScreenState extends ConsumerState<E02CreateBriefWizar
     super.dispose();
   }
 
-  Future<void> _onPublish({bool asDraft = false}) async {
+  Future<void> _onPublish() async {
+    if (_isSubmitting) return;
+    final title = _titleCtrl.text.trim();
+    final desc = _descCtrl.text.trim();
+    final minBudget = int.tryParse(_budgetMinCtrl.text.trim());
+    final maxBudget = int.tryParse(_budgetMaxCtrl.text.trim()) ?? minBudget;
+
+    String? validationError;
+    if (title.length < 3 || title.length > 200) {
+      validationError = 'Brief title must be between 3 and 200 characters.';
+    } else if (desc.length < 20) {
+      validationError = 'Description must be at least 20 characters.';
+    } else if (minBudget == null || minBudget <= 0) {
+      validationError = 'Please enter a valid positive minimum budget.';
+    } else if (maxBudget == null || maxBudget < minBudget) {
+      validationError = 'Maximum budget must be at least minimum budget.';
+    }
+    if (validationError != null || minBudget == null || maxBudget == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(validationError ?? 'Invalid budget values.')),
+      );
+      return;
+    }
+
     final currentUser = Supabase.instance.client.auth.currentUser;
     final brandName = (currentUser?.userMetadata?['companyName'] ??
             currentUser?.userMetadata?['name'] ??
@@ -77,50 +121,68 @@ class _E02CreateBriefWizardScreenState extends ConsumerState<E02CreateBriefWizar
       brandId: brandId,
       brandName: brandName,
       brandLogo: brandLogo,
-      title: _titleCtrl.text.trim().isNotEmpty ? _titleCtrl.text.trim() : 'Collaboration Campaign',
-      description: _descCtrl.text.trim().isNotEmpty ? _descCtrl.text.trim() : 'Seeking creators for collaboration.',
+      title: title,
+      description: desc,
+      categoryId: _selectedCategoryId,
       category: _selectedCategory,
-      status: asDraft ? CampaignStatus.draft : CampaignStatus.published,
+      status: CampaignStatus.published,
       budgetType: _budgetModel,
-      budgetMin: int.tryParse(_budgetMinCtrl.text) ?? 25000,
-      budgetMax: int.tryParse(_budgetMaxCtrl.text) ?? 50000,
+      budgetMin: minBudget,
+      budgetMax: maxBudget,
       location: _location,
-      deadline: _deadline,
+      deadline: _resolveDeadlineDate().toIso8601String(),
       deliverableTypes: _selectedDeliverables,
-      targetApplicants: int.tryParse(_targetApplicantsCtrl.text) ?? 30,
+      targetApplicants: int.tryParse(_targetApplicantsCtrl.text) ?? 0,
     );
 
-    final repo = ref.read(campaignRepositoryProvider);
-    await repo.createBrief(brief, publishImmediately: !asDraft);
+    setState(() => _isSubmitting = true);
+    try {
+      final repo = ref.read(campaignRepositoryProvider);
+      await repo.createBrief(brief, publishImmediately: true);
 
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(asDraft ? 'Campaign saved as draft!' : 'Campaign published successfully! 🚀'),
-          backgroundColor: const Color(0xFF2E7D32),
-        ),
-      );
-      ref.read(brandBriefsProvider.notifier).loadBriefs();
-      Navigator.pop(context);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Paid brief published successfully!'),
+            backgroundColor: Color(0xFF2E7D32),
+          ),
+        );
+        ref.read(brandBriefsProvider.notifier).loadBriefs();
+        Navigator.pop(context);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              AppErrorHandler.friendlyMessage(e, operation: 'campaign.publish'),
+            ),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.backgroundPrimary,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        title: Text(
-          'Post Collaboration Brief (${_currentStep + 1}/4)',
-          style: AppTypography.headingMedium(color: AppColors.textPrimary),
+    return AuthorizedBrandWorkspaceGuard(
+      builder: (_) => Scaffold(
+        backgroundColor: AppColors.backgroundPrimary,
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          elevation: 0,
+          title: Text(
+            'Post Paid Brief (${_currentStep + 1}/4)',
+            style: AppTypography.headingMedium(color: AppColors.textPrimary),
+          ),
+          leading: IconButton(
+            icon: const Icon(Icons.close_rounded, color: AppColors.textPrimary),
+            onPressed: () => Navigator.pop(context),
+          ),
         ),
-        leading: IconButton(
-          icon: const Icon(Icons.close_rounded, color: AppColors.textPrimary),
-          onPressed: () => Navigator.pop(context),
-        ),
-      ),
       body: SafeArea(
         child: Column(
           children: [
@@ -160,13 +222,15 @@ class _E02CreateBriefWizardScreenState extends ConsumerState<E02CreateBriefWizar
                   Expanded(
                     flex: 2,
                     child: ElevatedButton(
-                      onPressed: () {
-                        if (_currentStep < 3) {
-                          setState(() => _currentStep++);
-                        } else {
-                          _onPublish(asDraft: false);
-                        }
-                      },
+                      onPressed: _isSubmitting
+                          ? null
+                          : () {
+                              if (_currentStep < 3) {
+                                setState(() => _currentStep++);
+                              } else {
+                                _onPublish();
+                              }
+                            },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.primary,
                         foregroundColor: AppColors.textPrimary,
@@ -175,7 +239,9 @@ class _E02CreateBriefWizardScreenState extends ConsumerState<E02CreateBriefWizar
                         padding: const EdgeInsets.symmetric(vertical: 14),
                       ),
                       child: Text(
-                        _currentStep == 3 ? 'Publish Campaign' : 'Continue →',
+                        _currentStep == 3
+                            ? (_isSubmitting ? 'Publishing...' : 'Publish Paid Brief')
+                            : 'Continue →',
                         style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
                       ),
                     ),
@@ -186,6 +252,7 @@ class _E02CreateBriefWizardScreenState extends ConsumerState<E02CreateBriefWizar
           ],
         ),
       ),
+    ),
     );
   }
 
@@ -226,22 +293,58 @@ class _E02CreateBriefWizardScreenState extends ConsumerState<E02CreateBriefWizar
         const SizedBox(height: 20),
         const Text('Category / Niche', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
         const SizedBox(height: 8),
-        DropdownButtonFormField<String>(
-          value: _selectedCategory,
-          decoration: InputDecoration(
-            filled: true,
-            fillColor: AppColors.surface,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppColors.border)),
-          ),
-          items: const [
-            DropdownMenuItem(value: 'Fashion & Styling', child: Text('Fashion & Styling')),
-            DropdownMenuItem(value: 'Beauty & Skincare', child: Text('Beauty & Skincare')),
-            DropdownMenuItem(value: 'Consumer Tech', child: Text('Consumer Tech')),
-            DropdownMenuItem(value: 'Food & Culinary', child: Text('Food & Culinary')),
-            DropdownMenuItem(value: 'Fitness & Health', child: Text('Fitness & Health')),
-          ],
-          onChanged: (val) {
-            if (val != null) setState(() => _selectedCategory = val);
+        Builder(
+          builder: (context) {
+            final catsAsync = ref.watch(taxonomyCategoriesProvider);
+            final categories = catsAsync.valueOrNull ?? const [];
+            if (categories.isEmpty) {
+              return Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Text(
+                  catsAsync.isLoading
+                      ? 'Loading verified categories...'
+                      : 'Category optional (backend taxonomy unavailable)',
+                  style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                ),
+              );
+            }
+            final activeId = categories.any((c) => c.id == _selectedCategoryId)
+                ? _selectedCategoryId
+                : null;
+            return DropdownButtonFormField<String>(
+              value: activeId,
+              hint: const Text('Select category (optional)'),
+              decoration: InputDecoration(
+                filled: true,
+                fillColor: AppColors.surface,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: AppColors.border),
+                ),
+              ),
+              items: categories
+                  .map(
+                    (c) => DropdownMenuItem(
+                      value: c.id,
+                      child: Text(c.name),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (val) {
+                if (val == null) return;
+                final match = categories.firstWhere((c) => c.id == val);
+                setState(() {
+                  _selectedCategoryId = match.id;
+                  _selectedCategory = match.name;
+                });
+              },
+            );
           },
         ),
         const SizedBox(height: 20),
@@ -474,22 +577,10 @@ class _E02CreateBriefWizardScreenState extends ConsumerState<E02CreateBriefWizar
             ],
           ),
         ),
-        const SizedBox(height: 24),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                onPressed: () => _onPublish(asDraft: true),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.textPrimary,
-                  side: const BorderSide(color: AppColors.border),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                ),
-                child: const Text('Save as Draft', style: TextStyle(fontWeight: FontWeight.w700)),
-              ),
-            ),
-          ],
+        const SizedBox(height: 16),
+        const Text(
+          'Publishing creates a live Paid Brief visible to creators. Server-side draft saving is not enabled yet.',
+          style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
         ),
       ],
     );

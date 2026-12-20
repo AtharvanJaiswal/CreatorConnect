@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/config/env_config.dart';
 import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/logging/app_logger.dart';
+import '../../../../core/network/api_client.dart';
 import '../../../../core/utils/phone_utils.dart';
 
 class IdentityConflictException implements Exception {
@@ -38,15 +39,33 @@ class AuthTransientConnectionException implements Exception {
 }
 
 class AuthRemoteDataSource {
+  static const String mobileAuthRedirectUrl = 'creatorconnect://auth-callback';
+  static const String mobileResetRedirectUrl =
+      'creatorconnect://reset-callback';
   static const Duration _supabaseTimeout = Duration(seconds: 12);
   static const Duration _syncTimeout = Duration(milliseconds: 2500);
 
+  static String? emailVerificationRedirectUrl({
+    bool isWeb = kIsWeb,
+    Uri? webUri,
+  }) {
+    if (!isWeb) return mobileAuthRedirectUrl;
+    final uri = webUri ?? Uri.base;
+    if ((uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.host.isNotEmpty) {
+      return uri.origin;
+    }
+    return null;
+  }
+
   final SupabaseClient? _client;
   final http.Client _httpClient;
+  final bool _hasCustomHttpClient;
 
   AuthRemoteDataSource({SupabaseClient? client, http.Client? httpClient})
     : _client = client,
-      _httpClient = httpClient ?? http.Client();
+      _httpClient = httpClient ?? http.Client(),
+      _hasCustomHttpClient = httpClient != null;
 
   SupabaseClient get _supabase {
     if (_client != null) return _client;
@@ -89,7 +108,9 @@ class AuthRemoteDataSource {
     }
 
     try {
-      final refreshed = await _supabase.auth.refreshSession().timeout(_supabaseTimeout);
+      final refreshed = await _supabase.auth.refreshSession().timeout(
+        _supabaseTimeout,
+      );
       final token = refreshed.session?.accessToken;
       if (token != null && token.isNotEmpty) {
         return token;
@@ -192,6 +213,7 @@ class AuthRemoteDataSource {
           .signUp(
             email: email,
             password: password,
+            emailRedirectTo: emailVerificationRedirectUrl(),
             data: role != null ? {'role': role} : null,
           )
           .timeout(_supabaseTimeout);
@@ -216,10 +238,14 @@ class AuthRemoteDataSource {
   Future<Map<String, dynamic>> syncBackendUser({
     required String preferredRole,
     String? customToken,
+    bool allowHostFailover = true,
   }) async {
     final token = customToken ?? _supabase.auth.currentSession?.accessToken;
     if (token == null || token.isEmpty) {
-      AppLogger.info('auth.sync', 'No active session token available for backend sync');
+      AppLogger.info(
+        'auth.sync',
+        'No active session token available for backend sync',
+      );
       return {'isNewUser': true, 'synced': false};
     }
 
@@ -241,9 +267,35 @@ class AuthRemoteDataSource {
       AppLogger.logError('auth.sync', e, stackTrace: st);
       throw const AuthTransientConnectionException();
     } on SocketException catch (e, st) {
+      if (allowHostFailover &&
+          !_hasCustomHttpClient &&
+          EnvironmentConfig.currentEnv == AppEnvironment.local) {
+        final prevHost = EnvironmentConfig.activeHost;
+        await ApiClient.probeBestLocalHost();
+        if (EnvironmentConfig.activeHost != prevHost) {
+          return syncBackendUser(
+            preferredRole: preferredRole,
+            customToken: customToken,
+            allowHostFailover: false,
+          );
+        }
+      }
       AppLogger.logError('auth.sync', e, stackTrace: st);
       throw const AuthTransientConnectionException();
     } on http.ClientException catch (e, st) {
+      if (allowHostFailover &&
+          !_hasCustomHttpClient &&
+          EnvironmentConfig.currentEnv == AppEnvironment.local) {
+        final prevHost = EnvironmentConfig.activeHost;
+        await ApiClient.probeBestLocalHost();
+        if (EnvironmentConfig.activeHost != prevHost) {
+          return syncBackendUser(
+            preferredRole: preferredRole,
+            customToken: customToken,
+            allowHostFailover: false,
+          );
+        }
+      }
       AppLogger.logError('auth.sync', e, stackTrace: st);
       throw const AuthTransientConnectionException();
     }
@@ -281,7 +333,7 @@ class AuthRemoteDataSource {
       final res = await _supabase.auth
           .signInWithOAuth(
             OAuthProvider.google,
-            redirectTo: kIsWeb ? null : 'creatorconnect://auth-callback',
+            redirectTo: kIsWeb ? null : mobileAuthRedirectUrl,
           )
           .timeout(_supabaseTimeout);
       return res;
@@ -334,7 +386,11 @@ class AuthRemoteDataSource {
   Future<void> resendEmailVerification(String email) async {
     try {
       await _supabase.auth
-          .resend(type: OtpType.signup, email: email.trim())
+          .resend(
+            type: OtpType.signup,
+            email: email.trim(),
+            emailRedirectTo: emailVerificationRedirectUrl(),
+          )
           .timeout(_supabaseTimeout);
     } on TimeoutException catch (e, st) {
       AppLogger.logError('auth.resendEmail', e, stackTrace: st);
@@ -357,7 +413,7 @@ class AuthRemoteDataSource {
       await _supabase.auth
           .resetPasswordForEmail(
             email.trim(),
-            redirectTo: kIsWeb ? null : 'creatorconnect://reset-callback',
+            redirectTo: kIsWeb ? null : mobileResetRedirectUrl,
           )
           .timeout(_supabaseTimeout);
     } on TimeoutException catch (e, st) {

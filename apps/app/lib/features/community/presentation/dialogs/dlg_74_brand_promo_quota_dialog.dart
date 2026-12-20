@@ -50,7 +50,11 @@ class Dlg74BrandPromoQuotaDialog extends StatelessWidget {
         children: [
           Text(
             'To protect the quality of creative discussion in $city Hub, brand promotional calls are limited to $maxWeeklyAllowed per calendar week (SOW §3 policy).',
-            style: const TextStyle(fontSize: 12, color: AppColors.textPrimary, height: 1.4),
+            style: const TextStyle(
+              fontSize: 12,
+              color: AppColors.textPrimary,
+              height: 1.4,
+            ),
           ),
           const SizedBox(height: 12),
           Container(
@@ -65,12 +69,25 @@ class Dlg74BrandPromoQuotaDialog extends StatelessWidget {
               children: [
                 Text(
                   'Recommended options:',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 10.5, color: Color(0xFF7A5900)),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 10.5,
+                    color: Color(0xFF7A5900),
+                  ),
                 ),
                 SizedBox(height: 3),
-                Text('• Post a standard creative discussion or question', style: TextStyle(fontSize: 10.5, color: Color(0xFF7A5900))),
-                Text('• Post as a formal Assignment in the Assignments module', style: TextStyle(fontSize: 10.5, color: Color(0xFF7A5900))),
-                Text('• Quota resets every Monday at 00:00 IST', style: TextStyle(fontSize: 10.5, color: Color(0xFF7A5900))),
+                Text(
+                  '• Post a standard creative discussion or question',
+                  style: TextStyle(fontSize: 10.5, color: Color(0xFF7A5900)),
+                ),
+                Text(
+                  '• Post as a formal Assignment in the Assignments module',
+                  style: TextStyle(fontSize: 10.5, color: Color(0xFF7A5900)),
+                ),
+                Text(
+                  '• Quota resets every Monday at 00:00 IST',
+                  style: TextStyle(fontSize: 10.5, color: Color(0xFF7A5900)),
+                ),
               ],
             ),
           ),
@@ -83,10 +100,15 @@ class Dlg74BrandPromoQuotaDialog extends StatelessWidget {
           style: ElevatedButton.styleFrom(
             backgroundColor: AppColors.textPrimary,
             foregroundColor: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(999),
+            ),
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
           ),
-          child: const Text('Understood', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+          child: const Text(
+            'Understood',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+          ),
         ),
       ],
     );

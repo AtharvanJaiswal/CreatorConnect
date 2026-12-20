@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/animations/app_animations.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/safe_image.dart';
 import '../../domain/entities/campaign_entities.dart';
 import 'status_badge_widget.dart';
 
@@ -48,13 +49,15 @@ class BriefCardWidget extends StatelessWidget {
                 // Header: Brand Logo & Name + Category & Status Badge
                 Row(
                   children: [
-                    CircleAvatar(
-                      radius: 18,
+                    CreatorAvatarImage(
+                      imageUrl: brief.brandLogo,
+                      name: brief.brandName,
+                      size: 36,
+                      borderRadius: 18,
                       backgroundColor: AppColors.backgroundSecondary,
-                      backgroundImage: brief.brandLogo.isNotEmpty ? NetworkImage(brief.brandLogo) : null,
-                      child: brief.brandLogo.isEmpty
-                          ? const Icon(Icons.business_rounded, size: 18, color: AppColors.textPrimary)
-                          : null,
+                      foregroundColor: AppColors.textPrimary,
+                      borderColor: AppColors.border,
+                      borderWidth: 1,
                     ),
                     const SizedBox(width: 10),
                     Expanded(

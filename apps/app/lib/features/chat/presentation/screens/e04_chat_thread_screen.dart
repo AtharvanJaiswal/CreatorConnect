@@ -1,10 +1,14 @@
-import 'dart:io';
+import 'dart:typed_data';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/safe_image.dart';
+import '../../../discovery/presentation/controllers/module_d_controllers.dart';
+import '../../../settings/presentation/controllers/settings_controllers.dart';
+import '../../../settings/presentation/dialogs/unblock_user_dialog.dart';
 import '../../domain/entities/chat_entities.dart';
 import '../controllers/chat_controllers.dart';
 import '../widgets/pinned_brief_banner_widget.dart';
@@ -37,10 +41,13 @@ class E04ChatThreadScreen extends ConsumerStatefulWidget {
   ConsumerState<E04ChatThreadScreen> createState() => _E04ChatThreadScreenState();
 }
 
-class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
+class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen>
+    with WidgetsBindingObserver {
   final _textCtrl = TextEditingController();
   final _scrollCtrl = ScrollController();
   bool _isSending = false;
+  bool _isUnblocking = false;
+  int _unseenIncomingCount = 0;
 
   String get _providerKey =>
       widget.requestId ??
@@ -48,27 +55,54 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
       widget.initialPeer?.id ??
       '';
 
+  bool get _isNearBottom {
+    if (!_scrollCtrl.hasClients) return true;
+    return _scrollCtrl.position.maxScrollExtent - _scrollCtrl.offset <= 120;
+  }
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _scrollCtrl.addListener(_onScrollChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final isRequest = widget.requestId != null ||
-          (widget.initialPeer != null && widget.initialPeer!.isRequest && !widget.initialPeer!.isAccepted);
-
       final key = _providerKey;
-      if (isRequest) {
-        final reqId = widget.requestId ?? widget.conversationId ?? widget.initialPeer!.id;
+      final hasExplicitConvId =
+          widget.conversationId != null && widget.conversationId!.trim().isNotEmpty;
+      final isLegacyRequest = widget.requestId != null && !hasExplicitConvId;
+
+      if (isLegacyRequest) {
+        final reqId = widget.requestId!;
         ref.read(chatThreadProvider(key).notifier).initRequest(reqId, peer: widget.initialPeer);
-      } else {
-        if (widget.initialPeer != null) {
-          ref.read(chatThreadProvider(key).notifier).setInitialConversation(widget.initialPeer);
-        }
+      } else if (widget.initialPeer != null) {
+        ref.read(chatThreadProvider(key).notifier).setInitialConversation(widget.initialPeer);
       }
+      ref.read(blockedUsersProvider.notifier).loadBlockedUsers();
     });
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      ref.read(blockedUsersProvider.notifier).loadBlockedUsers();
+      ref.read(chatThreadProvider(_providerKey).notifier).loadThread();
+    }
+  }
+
+  void _onScrollChanged() {
+    if (!_scrollCtrl.hasClients) return;
+    if (_scrollCtrl.offset <= 80) {
+      ref.read(chatThreadProvider(_providerKey).notifier).loadOlderMessages();
+    }
+    if (_isNearBottom && _unseenIncomingCount > 0) {
+      setState(() => _unseenIncomingCount = 0);
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _scrollCtrl.removeListener(_onScrollChanged);
     _textCtrl.dispose();
     _scrollCtrl.dispose();
     super.dispose();
@@ -77,14 +111,15 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
   void _scrollToBottom({bool force = false}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollCtrl.hasClients) {
-        final isNearBottom =
-            _scrollCtrl.position.maxScrollExtent - _scrollCtrl.offset <= 120;
-        if (force || isNearBottom) {
+        if (force || _isNearBottom) {
           _scrollCtrl.animateTo(
             _scrollCtrl.position.maxScrollExtent,
             duration: const Duration(milliseconds: 250),
             curve: Curves.easeOut,
           );
+          if (_unseenIncomingCount > 0 && mounted) {
+            setState(() => _unseenIncomingCount = 0);
+          }
         }
       }
     });
@@ -109,6 +144,7 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
       String? filePath;
       String? fileName;
       int? fileSize;
+      Uint8List? fileBytes;
 
       if (selectedType == AttachmentType.image) {
         final picker = ImagePicker();
@@ -116,8 +152,8 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
         if (picked != null) {
           filePath = picked.path;
           fileName = picked.name;
-          final f = File(picked.path);
-          if (await f.exists()) fileSize = await f.length();
+          fileBytes = await picked.readAsBytes();
+          fileSize = fileBytes.length;
         }
       } else if (selectedType == AttachmentType.video) {
         final picker = ImagePicker();
@@ -125,35 +161,33 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
         if (picked != null) {
           filePath = picked.path;
           fileName = picked.name;
-          final f = File(picked.path);
-          if (await f.exists()) fileSize = await f.length();
+          fileBytes = await picked.readAsBytes();
+          fileSize = fileBytes.length;
         }
       } else if (selectedType == AttachmentType.document) {
         final result = await FilePicker.pickFiles(
           type: FileType.custom,
-          allowedExtensions: ['pdf', 'doc', 'docx', 'png', 'jpg'],
+          withData: kIsWeb,
+          allowedExtensions: ['pdf', 'png', 'jpg', 'jpeg', 'webp'],
         );
         if (result != null && result.files.isNotEmpty) {
           final picked = result.files.first;
           filePath = picked.path;
           fileName = picked.name;
-          fileSize = picked.size;
+          fileBytes = picked.bytes;
+          fileSize = picked.bytes?.length ?? picked.size;
         }
       }
 
-      if (filePath != null) {
-        final repo = ref.read(chatRepositoryProvider);
-        final att = await repo.uploadAttachment(
-          filePath,
-          selectedType,
+      if (filePath != null || fileBytes != null) {
+        await ref.read(chatThreadProvider(_providerKey).notifier).uploadAndSendAttachment(
+          filePath: filePath ?? '',
+          type: selectedType,
           originalName: fileName,
           fileSize: fileSize,
+          fileBytes: fileBytes,
         );
-        await ref.read(chatThreadProvider(_providerKey).notifier).sendMessage(
-          'Shared an attachment: ${att.fileName}',
-          attachment: att,
-        );
-        _scrollToBottom();
+        _scrollToBottom(force: true);
       } else if (selectedType == AttachmentType.brief) {
         final conv = ref.read(chatThreadProvider(_providerKey)).conversation ?? widget.initialPeer;
         final briefTitle = conv?.pinnedBrief?.title ?? 'Collaboration Campaign Brief';
@@ -182,7 +216,11 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
     }
   }
 
-  Future<void> _openAttachmentViewer(MessageAttachment att) async {
+  Future<void> _openAttachmentViewer(
+    MessageAttachment att, {
+    List<MessageAttachment>? gallery,
+    int initialIndex = 0,
+  }) async {
     final state = ref.read(chatThreadProvider(_providerKey));
     final conv = state.conversation ?? widget.initialPeer;
     final convId = state.activeConversationId.isNotEmpty
@@ -203,18 +241,90 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
       } catch (_) {}
     }
 
+    final resolvedGallery = gallery?.map((g) {
+      if (g.id == resolvedAtt.id) return resolvedAtt;
+      return g;
+    }).toList();
+
     if (!mounted) return;
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => E07AttachmentViewerScreen(
           attachment: resolvedAtt,
+          galleryAttachments: resolvedGallery,
+          initialIndex: initialIndex,
           sentBy: conv?.peerName,
-          timestamp: 'Today',
           conversationId: convId.isNotEmpty ? convId : null,
         ),
       ),
     );
+  }
+
+  Future<void> _handleMessageActions(ChatMessage msg, String peerName) async {
+    if (msg.isDeleted) return;
+    if (!msg.isMe) {
+      final action = await showModalBottomSheet<String>(
+        context: context,
+        backgroundColor: Colors.white,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        builder: (ctx) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.flag_outlined, color: AppColors.warning),
+                title: const Text('Report Message', style: TextStyle(fontWeight: FontWeight.w700)),
+                onTap: () => Navigator.pop(ctx, 'report'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.delete_outline_rounded, color: AppColors.error),
+                title: const Text('Delete for Me', style: TextStyle(fontWeight: FontWeight.w700)),
+                onTap: () => Navigator.pop(ctx, 'delete_me'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (action == 'report' && mounted) {
+        final report = await DlgE11ReportUserSheet.show(
+          context,
+          peerName: peerName,
+          title: 'Report Message',
+        );
+        if (report != null && mounted) {
+          await ref.read(chatThreadProvider(_providerKey).notifier).reportMessage(
+            msg.id,
+            report.reason,
+            details: report.details,
+            blockUser: report.blockUser,
+          );
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  report.blockUser
+                      ? 'Message reported and $peerName blocked.'
+                      : 'Message report submitted. Safety team will review it.',
+                ),
+                backgroundColor: AppColors.success,
+              ),
+            );
+            if (report.blockUser) Navigator.pop(context);
+          }
+        }
+      } else if (action == 'delete_me' && mounted) {
+        await ref.read(chatThreadProvider(_providerKey).notifier).deleteMessage(
+          msg.id,
+          forEveryone: false,
+        );
+      }
+      return;
+    }
+
+    await _handleDeleteMessage(msg.id);
   }
 
   Future<void> _handleDeleteMessage(String messageId) async {
@@ -240,6 +350,7 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
     final confirmed = await DlgE10BlockUserDialog.show(context, peerName: peerName);
     if (confirmed == true && mounted) {
       await ref.read(chatThreadProvider(_providerKey).notifier).blockUser();
+      await ref.read(blockedUsersProvider.notifier).loadBlockedUsers();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('$peerName has been blocked.')),
@@ -249,20 +360,57 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
     }
   }
 
+  Future<void> _handleUnblockUser(String peerName) async {
+    if (_isUnblocking) return;
+    final confirmed = await UnblockUserDialog.show(context, userName: peerName);
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isUnblocking = true);
+    try {
+      await ref.read(chatThreadProvider(_providerKey).notifier).unblockUser();
+      await ref.read(blockedUsersProvider.notifier).loadBlockedUsers();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Unblocked $peerName.'),
+            backgroundColor: AppColors.success,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not unblock $peerName: ${e.toString().split('\n').first}'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isUnblocking = false);
+    }
+  }
+
   Future<void> _handleReportUser(String peerName) async {
     final report = await DlgE11ReportUserSheet.show(context, peerName: peerName);
     if (report != null && mounted) {
       await ref.read(chatThreadProvider(_providerKey).notifier).reportUser(
         report.reason,
         details: report.details,
+        blockUser: report.blockUser,
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Report submitted. Safety team will investigate within 24 hours.'),
+          SnackBar(
+            content: Text(
+              report.blockUser
+                  ? 'Report submitted and $peerName blocked.'
+                  : 'Report submitted. Safety team will investigate within 24 hours.',
+            ),
             backgroundColor: AppColors.success,
           ),
         );
+        if (report.blockUser) Navigator.pop(context);
       }
     }
   }
@@ -317,23 +465,79 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
   Widget build(BuildContext context) {
     ref.listen<ChatThreadState>(chatThreadProvider(_providerKey), (previous, next) {
       if (previous != null && next.messages.length > previous.messages.length) {
-        _scrollToBottom();
+        final added = next.messages.length - previous.messages.length;
+        if (_isNearBottom || previous.messages.isEmpty) {
+          _scrollToBottom();
+        } else {
+          setState(() => _unseenIncomingCount += added);
+        }
+      }
+    });
+
+    ref.listen<Set<String>>(blockedUserIdsProvider, (previous, next) {
+      final peerId =
+          ref.read(chatThreadProvider(_providerKey)).conversation?.peerId ?? '';
+      if (peerId.isEmpty) return;
+      final wasBlocked = previous?.contains(peerId) ?? false;
+      final isNowBlocked = next.contains(peerId);
+      if (wasBlocked != isNowBlocked) {
+        ref
+            .read(chatThreadProvider(_providerKey).notifier)
+            .syncAfterBlockChange(peerBlockedByMe: isNowBlocked);
+      }
+    });
+
+    ref.listen<int>(blockSyncRevisionProvider, (previous, next) {
+      if (previous != null && next != previous) {
+        final blockedIds = ref.read(blockedUserIdsProvider);
+        final peerId =
+            ref.read(chatThreadProvider(_providerKey)).conversation?.peerId ?? '';
+        if (peerId.isNotEmpty) {
+          ref
+              .read(chatThreadProvider(_providerKey).notifier)
+              .syncAfterBlockChange(peerBlockedByMe: blockedIds.contains(peerId));
+        }
       }
     });
 
     final state = ref.watch(chatThreadProvider(_providerKey));
+    final blockedIds = ref.watch(blockedUserIdsProvider);
     final conv = state.conversation ?? widget.initialPeer;
-    final isRequestPending = state.isPendingRequest || (conv != null && conv.isRequest && !conv.isAccepted);
+    final peerId = conv?.peerId ?? '';
+    final isBlockedByMe = peerId.isNotEmpty && blockedIds.contains(peerId);
+    final isEffectivelyBlocked = (conv?.isBlocked ?? false) || isBlockedByMe;
+    final isIncomingPending = state.isIncomingPendingRequest;
+    final isWaitingAcceptance = state.isInitiatorWaitingAcceptance;
+    final isBlockedOrDeclined =
+        isEffectivelyBlocked || (conv?.isDeclined ?? false);
     final brief = conv?.pinnedBrief ?? widget.initialBrief;
 
     return Scaffold(
       backgroundColor: AppColors.backgroundPrimary,
-      appBar: _buildAppBar(conv),
+      appBar: _buildAppBar(conv, isBlockedByMe: isBlockedByMe),
       body: SafeArea(
         child: state.isLoading && conv == null
             ? const Center(child: CircularProgressIndicator(color: AppColors.textPrimary))
             : Column(
                 children: [
+                  if (state.isOfflineCached)
+                    Container(
+                      width: double.infinity,
+                      color: AppColors.surfaceWarm,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                      child: const Row(
+                        children: [
+                          Icon(Icons.cloud_off_rounded, size: 14, color: AppColors.warning),
+                          SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              'Offline preview — reconnecting to sync latest messages',
+                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   // Pinned Brief Context Banner (SCR-E04)
                   if (brief != null)
                     TweenAnimationBuilder<double>(
@@ -358,55 +562,170 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
                       ),
                     ),
 
-                  // Messages viewport
+                  // Messages viewport with reverse pagination + jump-to-bottom pill
                   Expanded(
-                    child: ListView.builder(
-                      controller: _scrollCtrl,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      itemCount: state.messages.length + (state.isTyping ? 1 : 0),
-                      itemBuilder: (context, index) {
-                        if (state.isTyping && index == state.messages.length) {
-                          return TypingIndicatorWidget(peerName: conv?.peerName);
-                        }
+                    child: Stack(
+                      children: [
+                        ListView.builder(
+                          controller: _scrollCtrl,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          itemCount: (state.isLoadingOlder ? 1 : 0) +
+                              state.messages.length +
+                              (state.isTyping ? 1 : 0),
+                          itemBuilder: (context, rawIndex) {
+                            var index = rawIndex;
+                            if (state.isLoadingOlder) {
+                              if (index == 0) {
+                                return const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 10),
+                                  child: Center(
+                                    child: SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: AppColors.textPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }
+                              index -= 1;
+                            }
 
-                        final msg = state.messages[index];
-                        final prevMsg = index > 0 ? state.messages[index - 1] : null;
-                        final nextMsg = index < state.messages.length - 1 ? state.messages[index + 1] : null;
+                            if (state.isTyping && index == state.messages.length) {
+                              return TypingIndicatorWidget(peerName: conv?.peerName);
+                            }
 
-                        final isNewDay = prevMsg == null || !_isSameDay(msg.timestamp, prevMsg.timestamp);
-                        final isFirstInGroup = isNewDay || prevMsg.isMe != msg.isMe || msg.timestamp.difference(prevMsg.timestamp).inMinutes > 5;
-                        final isLastInGroup = nextMsg == null || !_isSameDay(msg.timestamp, nextMsg.timestamp) || nextMsg.isMe != msg.isMe || nextMsg.timestamp.difference(msg.timestamp).inMinutes > 5;
+                            final msg = state.messages[index];
+                            final prevMsg = index > 0 ? state.messages[index - 1] : null;
+                            final nextMsg = index < state.messages.length - 1 ? state.messages[index + 1] : null;
 
-                        final bubble = MessageBubbleWidget(
-                          message: msg,
-                          showAvatar: isLastInGroup,
-                          showSenderName: isFirstInGroup,
-                          peerName: conv?.peerName,
-                          peerAvatar: conv?.peerAvatar,
-                          isFirstInGroup: isFirstInGroup,
-                          isLastInGroup: isLastInGroup,
-                          onOpenAttachment: _openAttachmentViewer,
-                          onLongPress: () => _handleDeleteMessage(msg.id),
-                        );
+                            final isNewDay = prevMsg == null || !_isSameDay(msg.timestamp, prevMsg.timestamp);
+                            final isFirstInGroup = isNewDay || prevMsg.isMe != msg.isMe || msg.timestamp.difference(prevMsg.timestamp).inMinutes > 5;
+                            final isLastInGroup = nextMsg == null || !_isSameDay(msg.timestamp, nextMsg.timestamp) || nextMsg.isMe != msg.isMe || nextMsg.timestamp.difference(msg.timestamp).inMinutes > 5;
 
-                        if (isNewDay) {
-                          return Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              _buildDateSeparator(_formatDateSeparator(msg.timestamp)),
-                              bubble,
-                            ],
-                          );
-                        }
+                            final bubble = MessageBubbleWidget(
+                              message: msg,
+                              showAvatar: isLastInGroup,
+                              showSenderName: isFirstInGroup,
+                              peerName: conv?.peerName,
+                              peerAvatar: conv?.peerAvatar,
+                              isFirstInGroup: isFirstInGroup,
+                              isLastInGroup: isLastInGroup,
+                              onOpenAttachment: _openAttachmentViewer,
+                              onOpenAttachmentGallery: (att, gallery, idx) =>
+                                  _openAttachmentViewer(
+                                    att,
+                                    gallery: gallery,
+                                    initialIndex: idx,
+                                  ),
+                              onRetry: (m) => ref.read(chatThreadProvider(_providerKey).notifier).retryMessage(m),
+                              onLongPress: () => _handleMessageActions(msg, conv?.peerName ?? 'User'),
+                            );
 
-                        return bubble;
-                      },
+                            if (isNewDay) {
+                              return Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  _buildDateSeparator(_formatDateSeparator(msg.timestamp)),
+                                  bubble,
+                                ],
+                              );
+                            }
+
+                            return bubble;
+                          },
+                        ),
+                        if (_unseenIncomingCount > 0)
+                          Positioned(
+                            right: 16,
+                            bottom: 12,
+                            child: GestureDetector(
+                              onTap: () => _scrollToBottom(force: true),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                                decoration: BoxDecoration(
+                                  color: AppColors.textPrimary,
+                                  borderRadius: BorderRadius.circular(20),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withOpacity(0.15),
+                                      blurRadius: 8,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ],
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(Icons.arrow_downward_rounded, size: 14, color: AppColors.primary),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      '$_unseenIncomingCount new',
+                                      style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w800),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
 
-                  // Bottom viewport: Either SCR-E05 Locked Request State or normal input field
-                  if (isRequestPending)
+                  // Attachment upload & scan/compression status bar
+                  if (state.uploadingStage != null)
+                    Container(
+                      width: double.infinity,
+                      color: AppColors.surfaceWarm,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      child: Row(
+                        children: [
+                          const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.textPrimary),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              switch (state.uploadingStage!) {
+                                AttachmentProcessingStage.uploading => 'Uploading attachment...',
+                                AttachmentProcessingStage.scanning => 'Scanning file for safety...',
+                                AttachmentProcessingStage.processing => 'Optimizing media for chat...',
+                                _ => 'Preparing attachment...',
+                              },
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                  // Bottom viewport: Incoming Request Accept/Decline, Waiting for Acceptance, Blocked/Declined, or Input Bar
+                  if (isIncomingPending)
                     _buildLockedRequestPanel(context, conv)
+                  else if (isBlockedOrDeclined)
+                    _buildStatusLockedBanner(
+                      icon: Icons.block_rounded,
+                      message: isBlockedByMe
+                          ? 'You blocked this account.'
+                          : (isEffectivelyBlocked
+                              ? 'Messaging is unavailable for this conversation.'
+                              : 'This chat request was declined.'),
+                      actionLabel: isBlockedByMe ? 'Unblock' : null,
+                      isActionLoading: _isUnblocking,
+                      onAction: isBlockedByMe && conv != null
+                          ? () => _handleUnblockUser(conv.peerName)
+                          : null,
+                    )
+                  else if (isWaitingAcceptance)
+                    _buildStatusLockedBanner(
+                      icon: Icons.hourglass_top_rounded,
+                      message:
+                          'Request sent — waiting for ${conv?.peerName ?? 'recipient'} to accept before you can send more messages.',
+                    )
                   else
                     _buildInputBar(context, _isSending),
                 ],
@@ -415,7 +734,75 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
     );
   }
 
-  PreferredSizeWidget _buildAppBar(ConversationItem? conv) {
+  Widget _buildStatusLockedBanner({
+    required IconData icon,
+    required String message,
+    String? actionLabel,
+    bool isActionLoading = false,
+    VoidCallback? onAction,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(top: BorderSide(color: AppColors.border, width: 1)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: AppColors.textSecondary),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textSecondary,
+                height: 1.35,
+              ),
+            ),
+          ),
+          if (actionLabel != null && onAction != null) ...[
+            const SizedBox(width: 10),
+            OutlinedButton(
+              onPressed: isActionLoading ? null : onAction,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.textPrimary,
+                side: const BorderSide(color: AppColors.textPrimary, width: 1.2),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                minimumSize: const Size(0, 36),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              child: isActionLoading
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppColors.textPrimary,
+                      ),
+                    )
+                  : Text(
+                      actionLabel,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  PreferredSizeWidget _buildAppBar(
+    ConversationItem? conv, {
+    bool isBlockedByMe = false,
+  }) {
     return AppBar(
       backgroundColor: Colors.white,
       elevation: 0,
@@ -509,6 +896,8 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
               _handleReportUser(conv.peerName);
             } else if (value == 'block') {
               _handleBlockUser(conv.peerName);
+            } else if (value == 'unblock') {
+              _handleUnblockUser(conv.peerName);
             }
           },
           itemBuilder: (context) => [
@@ -522,16 +911,28 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen> {
                 ],
               ),
             ),
-            const PopupMenuItem(
-              value: 'block',
-              child: Row(
-                children: [
-                  Icon(Icons.block_rounded, size: 18, color: AppColors.error),
-                  SizedBox(width: 8),
-                  Text('Block User', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.error)),
-                ],
+            if (isBlockedByMe)
+              const PopupMenuItem(
+                value: 'unblock',
+                child: Row(
+                  children: [
+                    Icon(Icons.lock_open_rounded, size: 18, color: AppColors.textPrimary),
+                    SizedBox(width: 8),
+                    Text('Unblock User', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+                  ],
+                ),
+              )
+            else
+              const PopupMenuItem(
+                value: 'block',
+                child: Row(
+                  children: [
+                    Icon(Icons.block_rounded, size: 18, color: AppColors.error),
+                    SizedBox(width: 8),
+                    Text('Block User', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.error)),
+                  ],
+                ),
               ),
-            ),
           ],
         ),
       ],

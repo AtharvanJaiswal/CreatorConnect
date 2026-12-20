@@ -27,6 +27,7 @@ class _E01ConversationsListScreenState
   final _searchCtrl = TextEditingController();
   final _searchFocusNode = FocusNode();
   bool _isSearchOpen = false;
+  bool _isOpeningRecipient = false;
   Timer? _searchDebounce;
   String _requestsSubTab = 'incoming'; // 'incoming' | 'sent'
 
@@ -47,6 +48,7 @@ class _E01ConversationsListScreenState
   }
 
   Future<void> _showNewMessageFlow(BuildContext context) async {
+    if (_isOpeningRecipient) return;
     final selectedRecipient = await showModalBottomSheet<Map<String, dynamic>>(
       context: context,
       isScrollControlled: true,
@@ -60,6 +62,7 @@ class _E01ConversationsListScreenState
     if (selectedRecipient == null || !context.mounted) return;
 
     final recipientId = selectedRecipient['id']?.toString() ?? '';
+    if (recipientId.isEmpty) return;
     final name = selectedRecipient['displayName']?.toString() ??
         (selectedRecipient['firstName'] != null
             ? '${selectedRecipient['firstName']} ${selectedRecipient['lastName'] ?? ''}'.trim()
@@ -70,17 +73,73 @@ class _E01ConversationsListScreenState
     final avatar = selectedRecipient['avatarUrl']?.toString();
     final isVerified = selectedRecipient['isVerified'] == true;
 
-    final sent = await DlgSendMessageRequestSheet.show(
-      context,
-      recipientId: recipientId,
-      recipientName: name,
-      recipientRole: role,
-      recipientAvatar: avatar,
-      isVerified: isVerified,
-    );
+    _isOpeningRecipient = true;
+    try {
+      final repo = ref.read(chatRepositoryProvider);
+      final conv = await repo.createOrGetDirectConversation(recipientId);
+      if (!context.mounted) return;
 
-    if (sent == true && mounted) {
-      ref.read(conversationsProvider.notifier).loadInbox();
+      if (conv.isDeclined) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('This user declined your previous chat request.'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+        return;
+      }
+
+      if (conv.isPendingRequest && conv.requestMessageCount == 0) {
+        final sent = await DlgSendMessageRequestSheet.show(
+          context,
+          recipientId: recipientId,
+          recipientName: name,
+          recipientRole: role,
+          recipientAvatar: avatar,
+          isVerified: isVerified,
+        );
+        if (sent == true && mounted) {
+          ref.read(conversationsProvider.notifier).loadInbox();
+        }
+        return;
+      }
+
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => E04ChatThreadScreen(
+            conversationId: conv.id,
+            initialPeer: conv,
+          ),
+        ),
+      ).then((_) {
+        if (mounted) ref.read(conversationsProvider.notifier).loadInbox();
+      });
+    } catch (e) {
+      if (!context.mounted) return;
+      final msg = e.toString().toLowerCase();
+      if (msg.contains('blocked') || msg.contains('declined')) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.toString().split('\n').first),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      } else {
+        final sent = await DlgSendMessageRequestSheet.show(
+          context,
+          recipientId: recipientId,
+          recipientName: name,
+          recipientRole: role,
+          recipientAvatar: avatar,
+          isVerified: isVerified,
+        );
+        if (sent == true && mounted) {
+          ref.read(conversationsProvider.notifier).loadInbox();
+        }
+      }
+    } finally {
+      _isOpeningRecipient = false;
     }
   }
 
@@ -159,13 +218,13 @@ class _E01ConversationsListScreenState
                 child: Row(
                   children: [
                     _buildSubTabChip(
-                      label: 'Received (${state.requestConversations.length})',
+                      label: 'Received (${state.requestConversations.where((c) => !c.isInitiatedBy(state.currentUserId)).length})',
                       isSelected: _requestsSubTab == 'incoming',
                       onTap: () => setState(() => _requestsSubTab = 'incoming'),
                     ),
                     const SizedBox(width: 8),
                     _buildSubTabChip(
-                      label: 'Sent (${state.outgoingRequests.length})',
+                      label: 'Sent (${state.outgoingRequests.length + state.requestConversations.where((c) => c.isInitiatedBy(state.currentUserId)).length})',
                       isSelected: _requestsSubTab == 'sent',
                       onTap: () => setState(() => _requestsSubTab = 'sent'),
                     ),
@@ -191,74 +250,118 @@ class _E01ConversationsListScreenState
                           : state.activeTab == ChatTab.requests &&
                                   _requestsSubTab == 'sent'
                               ? _buildSentRequestsList(context, state, notifier)
-                              : state.activeItems.isEmpty
+                              : (state.activeTab == ChatTab.requests
+                                      ? state.requestConversations
+                                          .where((c) => !c.isInitiatedBy(state.currentUserId))
+                                          .toList()
+                                      : state.activeItems).isEmpty
                                   ? _buildEmptyState(context, state.activeTab)
-                                  : RefreshIndicator(
-                                      color: AppColors.textPrimary,
-                                      onRefresh: () => notifier.loadInbox(),
-                                      child: ListView.builder(
-                                        padding: const EdgeInsets.all(16),
-                                        itemCount: state.activeItems.length,
-                                        itemBuilder: (context, index) {
-                                          final item = state.activeItems[index];
-                                          return StaggeredEntrance(
-                                            index: index,
-                                            child: ConversationTileWidget(
-                                              conversation: item,
-                                              onTap: () {
-                                                final isReq = item.isRequest && !item.isAccepted;
-                                                Navigator.push(
-                                                  context,
-                                                  MaterialPageRoute(
-                                                    builder: (_) => E04ChatThreadScreen(
-                                                      conversationId: isReq ? null : item.id,
-                                                      requestId: isReq ? item.id : null,
-                                                      initialPeer: item,
-                                                    ),
-                                                  ),
-                                                ).then((_) {
-                                                  notifier.loadInbox();
-                                                });
-                                              },
-                                              onAcceptRequest: () async {
-                                                final newConvId = await notifier.acceptRequest(item.id);
-                                                if (context.mounted) {
-                                                  ScaffoldMessenger.of(context).showSnackBar(
-                                                    SnackBar(
-                                                      content: Text(
-                                                        'Chat request from ${item.peerName} accepted! Moved to Primary.',
-                                                      ),
-                                                      backgroundColor: AppColors.success,
-                                                    ),
-                                                  );
-                                                  if (newConvId.isNotEmpty) {
-                                                    Navigator.push(
-                                                      context,
-                                                      MaterialPageRoute(
-                                                        builder: (_) => E04ChatThreadScreen(
-                                                          conversationId: newConvId,
-                                                          initialPeer: item.copyWith(isRequest: false, isAccepted: true),
+                                  : NotificationListener<ScrollNotification>(
+                                      onNotification: (scrollInfo) {
+                                        if (scrollInfo.metrics.pixels >=
+                                            scrollInfo.metrics.maxScrollExtent - 160) {
+                                          notifier.loadMore();
+                                        }
+                                        return false;
+                                      },
+                                      child: RefreshIndicator(
+                                        color: AppColors.textPrimary,
+                                        onRefresh: () => notifier.loadInbox(),
+                                        child: Builder(
+                                          builder: (context) {
+                                            final items = state.activeTab == ChatTab.requests
+                                                ? state.requestConversations
+                                                    .where((c) => !c.isInitiatedBy(state.currentUserId))
+                                                    .toList()
+                                                : state.activeItems;
+                                            return ListView.builder(
+                                              padding: const EdgeInsets.all(16),
+                                              itemCount: items.length + (state.isLoadingMore ? 1 : 0),
+                                              itemBuilder: (context, index) {
+                                                if (index >= items.length) {
+                                                  return const Padding(
+                                                    padding: EdgeInsets.symmetric(vertical: 16),
+                                                    child: Center(
+                                                      child: SizedBox(
+                                                        width: 22,
+                                                        height: 22,
+                                                        child: CircularProgressIndicator(
+                                                          strokeWidth: 2,
+                                                          color: AppColors.textPrimary,
                                                         ),
                                                       ),
-                                                    );
-                                                  }
-                                                }
-                                              },
-                                              onDeclineRequest: () async {
-                                                await notifier.declineRequest(item.id);
-                                                if (context.mounted) {
-                                                  ScaffoldMessenger.of(context).showSnackBar(
-                                                    SnackBar(
-                                                      content: Text(
-                                                        'Request from ${item.peerName} declined.',
-                                                      ),
                                                     ),
                                                   );
                                                 }
+                                                final item = items[index];
+                                                return StaggeredEntrance(
+                                                  index: index,
+                                                  child: ConversationTileWidget(
+                                                    conversation: item,
+                                                    currentUserId: state.currentUserId,
+                                                    onTap: () {
+                                                      final isReqLegacy = item.isRequest &&
+                                                          !item.isAccepted &&
+                                                          item.requestStatus == ConversationRequestStatus.none;
+                                                      Navigator.push(
+                                                        context,
+                                                        MaterialPageRoute(
+                                                          builder: (_) => E04ChatThreadScreen(
+                                                            conversationId: isReqLegacy ? null : item.id,
+                                                            requestId: isReqLegacy ? item.id : null,
+                                                            initialPeer: item,
+                                                          ),
+                                                        ),
+                                                      ).then((_) {
+                                                        notifier.loadInbox();
+                                                      });
+                                                    },
+                                                    onAcceptRequest: () async {
+                                                      final newConvId = await notifier.acceptRequest(item.id);
+                                                      if (context.mounted) {
+                                                        ScaffoldMessenger.of(context).showSnackBar(
+                                                          SnackBar(
+                                                            content: Text(
+                                                              'Chat request from ${item.peerName} accepted! Moved to Primary.',
+                                                            ),
+                                                            backgroundColor: AppColors.success,
+                                                          ),
+                                                        );
+                                                        if (newConvId.isNotEmpty) {
+                                                          Navigator.push(
+                                                            context,
+                                                            MaterialPageRoute(
+                                                              builder: (_) => E04ChatThreadScreen(
+                                                                conversationId: newConvId,
+                                                                initialPeer: item.copyWith(
+                                                                  requestStatus: ConversationRequestStatus.accepted,
+                                                                  isRequest: false,
+                                                                  isAccepted: true,
+                                                                ),
+                                                              ),
+                                                            ),
+                                                          );
+                                                        }
+                                                      }
+                                                    },
+                                                    onDeclineRequest: () async {
+                                                      await notifier.declineRequest(item.id);
+                                                      if (context.mounted) {
+                                                        ScaffoldMessenger.of(context).showSnackBar(
+                                                          SnackBar(
+                                                            content: Text(
+                                                              'Request from ${item.peerName} declined.',
+                                                            ),
+                                                          ),
+                                                        );
+                                                      }
+                                                    },
+                                                  ),
+                                                );
                                               },
-                                            ),
-                                          );
-                                        },
+                                            );
+                                          },
+                                        ),
                                       ),
                                     ),
             ),
@@ -1059,8 +1162,13 @@ class _NewMessageRecipientPickerSheetState
       setState(() => _isLoading = true);
       try {
         final list = await widget.onSearch(trimmed);
-        final currentUserId = await AuthLocalDataSource().getCurrentUserId() ?? '';
-        final filtered = list.where((r) => r['id'] != currentUserId).toList();
+        final currentUserId =
+            await AuthLocalDataSource().getAuthoritativeBackendUserId() ??
+            await AuthLocalDataSource().getCurrentUserId() ??
+            '';
+        final filtered = list
+            .where((r) => r['id']?.toString() != currentUserId)
+            .toList();
         if (mounted) {
           setState(() {
             _results = filtered;

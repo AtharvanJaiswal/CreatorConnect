@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/safe_image.dart';
 import '../../domain/entities/campaign_entities.dart';
 import 'status_badge_widget.dart';
 
@@ -52,15 +53,15 @@ class ApplicantCardWidget extends StatelessWidget {
                 // Top Row: Avatar + Name + Rating + Match Badge + Status
                 Row(
                   children: [
-                    CircleAvatar(
-                      radius: 22,
+                    CreatorAvatarImage(
+                      imageUrl: application.applicantAvatar,
+                      name: application.applicantName,
+                      size: 44,
+                      borderRadius: 22,
                       backgroundColor: AppColors.backgroundSecondary,
-                      backgroundImage: application.applicantAvatar.isNotEmpty
-                          ? NetworkImage(application.applicantAvatar)
-                          : null,
-                      child: application.applicantAvatar.isEmpty
-                          ? const Icon(Icons.person_rounded, size: 22, color: AppColors.textPrimary)
-                          : null,
+                      foregroundColor: AppColors.textPrimary,
+                      borderColor: AppColors.border,
+                      borderWidth: 1,
                     ),
                     const SizedBox(width: 12),
                     Expanded(

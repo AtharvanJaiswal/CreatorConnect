@@ -23,13 +23,23 @@ class Dlg68DiscardDraftDialog extends StatelessWidget {
       ),
       content: const Text(
         'You have unsaved changes. If you leave now, your post content will be discarded.',
-        style: TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.4),
+        style: TextStyle(
+          fontSize: 12,
+          color: AppColors.textSecondary,
+          height: 1.4,
+        ),
       ),
       actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: const Text('Keep Editing', style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w700)),
+          child: const Text(
+            'Keep Editing',
+            style: TextStyle(
+              color: AppColors.textPrimary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
         ),
         ElevatedButton(
           onPressed: () => Navigator.pop(context, true),
@@ -37,9 +47,14 @@ class Dlg68DiscardDraftDialog extends StatelessWidget {
             backgroundColor: AppColors.error,
             foregroundColor: Colors.white,
             elevation: 0,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(999),
+            ),
           ),
-          child: const Text('Discard', style: TextStyle(fontWeight: FontWeight.w800)),
+          child: const Text(
+            'Discard',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
         ),
       ],
     );

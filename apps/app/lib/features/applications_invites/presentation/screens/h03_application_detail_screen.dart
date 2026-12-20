@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../module_g/presentation/controllers/module_g_controllers.dart';
+import '../../../module_g/presentation/screens/g10_project_workspace_screen.dart';
+import '../../../module_g/presentation/theme/module_g_theme.dart';
 import '../../data/repositories/applications_invites_repository.dart';
 import '../../domain/entities/application_entities.dart';
+import '../controllers/applications_invites_controllers.dart';
 import '../dialogs/dlg_50_withdraw_application_dialog.dart';
 import '../widgets/status_timeline_widget.dart';
 
@@ -25,6 +30,7 @@ class _H03ApplicationDetailScreenState
     extends ConsumerState<H03ApplicationDetailScreen> {
   ApplicationModel? _application;
   bool _isLoading = true;
+  String? _loadError;
 
   @override
   void initState() {
@@ -33,13 +39,29 @@ class _H03ApplicationDetailScreenState
   }
 
   Future<void> _loadDetail() async {
-    final repo = ref.read(applicationsInvitesRepositoryProvider);
-    final detail = await repo.getApplicationDetail(widget.applicationId);
-    if (mounted) {
-      setState(() {
-        _application = detail;
-        _isLoading = false;
-      });
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
+    try {
+      final repo = ref.read(applicationsInvitesRepositoryProvider);
+      final detail = await repo.getApplicationDetail(widget.applicationId);
+      if (mounted) {
+        setState(() {
+          _application = detail;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _loadError = AppErrorHandler.friendlyMessage(
+            e,
+            operation: 'module_h.applicationDetail',
+          );
+        });
+      }
     }
   }
 
@@ -54,12 +76,37 @@ class _H03ApplicationDetailScreenState
       );
     }
 
+    if (_loadError != null && _application == null) {
+      return Scaffold(
+        backgroundColor: AppColors.backgroundPrimary,
+        appBar: AppBar(title: const Text('Application Unavailable')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(_loadError!, textAlign: TextAlign.center),
+                const SizedBox(height: 12),
+                ElevatedButton(
+                  onPressed: _loadDetail,
+                  child: const Text('Retry'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     final app = _application;
     if (app == null) {
       return Scaffold(
         backgroundColor: AppColors.backgroundPrimary,
         appBar: AppBar(title: const Text('Application Not Found')),
-        body: const Center(child: Text('This application could not be found.')),
+        body: const Center(
+          child: Text('This application could not be found or is restricted.'),
+        ),
       );
     }
 
@@ -125,7 +172,19 @@ class _H03ApplicationDetailScreenState
                       style: AppTypography.label(color: AppColors.textMuted),
                     ),
                     const SizedBox(height: 16),
-                    StatusTimelineWidget(events: app.timeline),
+                    StatusTimelineWidget(
+                      events: app.timeline.isNotEmpty
+                          ? app.timeline
+                          : [
+                              StatusTimelineEvent(
+                                title: 'Proposal Submitted',
+                                subtitle: 'Recorded status: ${app.status.label}',
+                                timestamp: ModuleGDates.formatDateTime(app.createdAt),
+                                isDone: true,
+                                isActive: true,
+                              ),
+                            ],
+                    ),
                   ],
                 ),
               ),
@@ -306,6 +365,41 @@ class _H03ApplicationDetailScreenState
 
               const SizedBox(height: 24),
 
+              if (app.isAccepted &&
+                  app.projectId != null &&
+                  app.projectId!.isNotEmpty) ...[
+                SizedBox(
+                  width: double.infinity,
+                  height: 46,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => G10ProjectWorkspaceScreen(
+                            projectId: app.projectId!,
+                          ),
+                        ),
+                      );
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.textPrimary,
+                      foregroundColor: AppColors.backgroundPrimary,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                    child: Text(
+                      'Open Project Workspace →',
+                      style: AppTypography.buttonLarge(
+                        color: AppColors.backgroundPrimary,
+                      ).copyWith(fontSize: 14, fontWeight: FontWeight.w900),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
+
               // Direct Chat CTA
               SizedBox(
                 width: double.infinity,
@@ -340,16 +434,47 @@ class _H03ApplicationDetailScreenState
                   child: TextButton(
                     onPressed: () {
                       final navigator = Navigator.of(context);
+                      final messenger = ScaffoldMessenger.of(context);
                       Dlg50WithdrawApplicationDialog.show(
                         context,
                         brandName: app.brandName,
                         isShortlisted: app.isShortlisted,
                         onConfirmWithdraw: () async {
-                          final repo =
-                              ref.read(applicationsInvitesRepositoryProvider);
-                          await repo.withdrawApplication(app.id);
-                          if (mounted) {
-                            navigator.pop();
+                          try {
+                            final repo =
+                                ref.read(applicationsInvitesRepositoryProvider);
+                            await repo.withdrawApplication(app.id);
+                            ref
+                                .read(moduleGMyApplicationsProvider.notifier)
+                                .load();
+                            ref
+                                .read(applicationsListProvider.notifier)
+                                .loadApplications();
+                            ref.invalidate(
+                              assignmentDetailProvider(app.assignmentId),
+                            );
+                            if (mounted) {
+                              messenger.showSnackBar(
+                                const SnackBar(
+                                  content: Text('Application withdrawn.'),
+                                ),
+                              );
+                              navigator.pop();
+                            }
+                          } catch (e) {
+                            if (mounted) {
+                              messenger.showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    AppErrorHandler.friendlyMessage(
+                                      e,
+                                      operation: 'module_h.withdraw',
+                                    ),
+                                  ),
+                                  backgroundColor: AppColors.error,
+                                ),
+                              );
+                            }
                           }
                         },
                       );

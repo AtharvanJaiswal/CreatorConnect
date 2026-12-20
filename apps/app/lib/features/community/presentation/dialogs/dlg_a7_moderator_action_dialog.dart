@@ -18,12 +18,16 @@ class DlgA7ModeratorActionDialog extends StatefulWidget {
   }
 
   @override
-  State<DlgA7ModeratorActionDialog> createState() => _DlgA7ModeratorActionDialogState();
+  State<DlgA7ModeratorActionDialog> createState() =>
+      _DlgA7ModeratorActionDialogState();
 }
 
-class _DlgA7ModeratorActionDialogState extends State<DlgA7ModeratorActionDialog> {
+class _DlgA7ModeratorActionDialogState
+    extends State<DlgA7ModeratorActionDialog> {
   String _selectedAction = 'HIDE'; // HIDE, UNHIDE, DELETE
-  final TextEditingController _reasonController = TextEditingController(text: 'Violation of Community Standards §23');
+  final TextEditingController _reasonController = TextEditingController(
+    text: 'Violation of Community Standards §23',
+  );
   bool _isSubmitting = false;
   String? _errorMessage;
 
@@ -36,7 +40,9 @@ class _DlgA7ModeratorActionDialogState extends State<DlgA7ModeratorActionDialog>
   Future<void> _handleSubmit() async {
     final reason = _reasonController.text.trim();
     if (reason.length < 3) {
-      setState(() => _errorMessage = 'Please provide an audit reason (min 3 chars)');
+      setState(
+        () => _errorMessage = 'Please provide an audit reason (min 3 chars)',
+      );
       return;
     }
 
@@ -100,20 +106,36 @@ class _DlgA7ModeratorActionDialogState extends State<DlgA7ModeratorActionDialog>
             Row(
               children: [
                 const Text('🛡️ ', style: TextStyle(fontSize: 16)),
-                const Text('Moderator Action', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+                const Text(
+                  'Moderator Action',
+                  style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
+                ),
                 const Spacer(),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: AppColors.textPrimary,
                     borderRadius: BorderRadius.circular(4),
                   ),
-                  child: const Text('ADMIN', style: TextStyle(color: Colors.white, fontSize: 8.5, fontWeight: FontWeight.w900)),
+                  child: const Text(
+                    'ADMIN',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 8.5,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
                 ),
               ],
             ),
             const SizedBox(height: 12),
-            const Text('Action', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+            const Text(
+              'Action',
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+            ),
             const SizedBox(height: 6),
             Row(
               children: [
@@ -125,7 +147,10 @@ class _DlgA7ModeratorActionDialogState extends State<DlgA7ModeratorActionDialog>
               ],
             ),
             const SizedBox(height: 14),
-            const Text('Audit Reason *', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+            const Text(
+              'Audit Reason *',
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+            ),
             const SizedBox(height: 6),
             TextField(
               controller: _reasonController,
@@ -133,13 +158,22 @@ class _DlgA7ModeratorActionDialogState extends State<DlgA7ModeratorActionDialog>
               style: const TextStyle(fontSize: 12),
               decoration: InputDecoration(
                 hintText: 'Enter reason for governance log...',
-                hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 11.5),
+                hintStyle: const TextStyle(
+                  color: AppColors.textMuted,
+                  fontSize: 11.5,
+                ),
                 errorText: _errorMessage,
                 filled: true,
                 fillColor: AppColors.backgroundPrimary,
                 contentPadding: const EdgeInsets.all(12),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppColors.border)),
-                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppColors.border)),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: AppColors.border),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: AppColors.border),
+                ),
               ),
             ),
             const SizedBox(height: 16),
@@ -147,13 +181,23 @@ class _DlgA7ModeratorActionDialogState extends State<DlgA7ModeratorActionDialog>
               children: [
                 Expanded(
                   child: OutlinedButton(
-                    onPressed: _isSubmitting ? null : () => Navigator.pop(context),
+                    onPressed: _isSubmitting
+                        ? null
+                        : () => Navigator.pop(context),
                     style: OutlinedButton.styleFrom(
                       side: const BorderSide(color: AppColors.border),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(999),
+                      ),
                       padding: const EdgeInsets.symmetric(vertical: 12),
                     ),
-                    child: const Text('Cancel', style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w700)),
+                    child: const Text(
+                      'Cancel',
+                      style: TextStyle(
+                        color: AppColors.textPrimary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -162,14 +206,28 @@ class _DlgA7ModeratorActionDialogState extends State<DlgA7ModeratorActionDialog>
                   child: ElevatedButton(
                     onPressed: _isSubmitting ? null : _handleSubmit,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: _selectedAction == 'DELETE' ? AppColors.error : AppColors.textPrimary,
+                      backgroundColor: _selectedAction == 'DELETE'
+                          ? AppColors.error
+                          : AppColors.textPrimary,
                       foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(999),
+                      ),
                       padding: const EdgeInsets.symmetric(vertical: 12),
                     ),
                     child: _isSubmitting
-                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                        : Text('Execute $_selectedAction', style: const TextStyle(fontWeight: FontWeight.w900)),
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2,
+                            ),
+                          )
+                        : Text(
+                            'Execute $_selectedAction',
+                            style: const TextStyle(fontWeight: FontWeight.w900),
+                          ),
                   ),
                 ),
               ],
@@ -194,7 +252,9 @@ class _DlgA7ModeratorActionDialogState extends State<DlgA7ModeratorActionDialog>
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
               color: isSelected
-                  ? (action == 'DELETE' ? AppColors.error : AppColors.textPrimary)
+                  ? (action == 'DELETE'
+                        ? AppColors.error
+                        : AppColors.textPrimary)
                   : AppColors.border,
             ),
           ),

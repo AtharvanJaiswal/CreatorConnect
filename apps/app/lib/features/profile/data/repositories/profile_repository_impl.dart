@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/logging/app_logger.dart';
@@ -1220,8 +1221,9 @@ class ProfileRepositoryImpl implements ProfileRepository {
 
       int pct = 0;
       if (isCompanyDone) pct += 40;
-      if (_serverVerificationData.state == VerificationState.underReview)
+      if (_serverVerificationData.state == VerificationState.underReview) {
         pct += 30;
+      }
       if (isVerificationDone) pct += 60;
 
       return ProfileOverviewData(
@@ -1594,17 +1596,81 @@ class ProfileRepositoryImpl implements ProfileRepository {
     return _basicInfo;
   }
 
+  static bool _isEphemeralPresignedMediaUrl(String? url) {
+    if (url == null) return false;
+    final clean = url.trim();
+    if (clean.isEmpty) return false;
+    if (clean.length > 500) return true;
+    final lower = clean.toLowerCase();
+    return lower.contains('x-amz-signature=') ||
+        lower.contains('x-amz-security-token=') ||
+        lower.contains('x-amz-credential=');
+  }
+
+  void _evictImageFromCache(String? url) {
+    final clean = url?.trim() ?? '';
+    if (clean.isEmpty) return;
+    if (!clean.startsWith('http://') && !clean.startsWith('https://')) return;
+    try {
+      PaintingBinding.instance.imageCache.evict(NetworkImage(clean));
+    } catch (_) {}
+  }
+
+  @override
+  Future<void> syncUploadedAvatar({required String avatarUrl}) async {
+    final clean = avatarUrl.trim();
+    final previousUrl = _basicInfo.photoUrl;
+    if (previousUrl != null && previousUrl.trim() != clean) {
+      _evictImageFromCache(previousUrl);
+    }
+
+    _basicInfo = _basicInfo.copyWith(photoUrl: clean);
+    _serverBasicInfo = _serverBasicInfo.copyWith(photoUrl: clean);
+    await _scopedLocalDataSource.saveBasicInfo(_basicInfo);
+
+    if (clean.isNotEmpty && !_isEphemeralPresignedMediaUrl(clean)) {
+      try {
+        await _remoteDataSource.syncWithSupabaseUserMetadata(avatarUrl: clean);
+      } catch (_) {}
+    }
+
+    _hasFetchedFromBackend = true;
+    _fetchStatus = ProfileFetchStatus.loaded;
+    stateRevision.value++;
+  }
+
+  @override
+  Future<void> clearUploadedAvatar() async {
+    final previousUrl = _basicInfo.photoUrl;
+    _evictImageFromCache(previousUrl);
+
+    _basicInfo = _basicInfo.copyWith(photoUrl: '');
+    _serverBasicInfo = _serverBasicInfo.copyWith(photoUrl: '');
+    await _scopedLocalDataSource.saveBasicInfo(_basicInfo);
+    try {
+      await _remoteDataSource.syncWithSupabaseUserMetadata(avatarUrl: '');
+    } catch (_) {}
+
+    _hasFetchedFromBackend = true;
+    _fetchStatus = ProfileFetchStatus.loaded;
+    stateRevision.value++;
+  }
+
   @override
   Future<void> updateBasicInfo(BasicInfoData data) async {
     _basicInfo = data;
     await _scopedLocalDataSource.saveBasicInfo(data);
     await _markUnsynced('basic');
 
+    final safeMetadataAvatar = _isEphemeralPresignedMediaUrl(data.photoUrl)
+        ? null
+        : data.photoUrl;
+
     // Best-effort Supabase Auth metadata mirror
     try {
       await _remoteDataSource.syncWithSupabaseUserMetadata(
         displayName: data.displayName,
-        avatarUrl: data.photoUrl,
+        avatarUrl: safeMetadataAvatar,
         bio: data.bio,
         city: data.city,
       );
@@ -1619,10 +1685,21 @@ class ProfileRepositoryImpl implements ProfileRepository {
         ? nameParts.sublist(1).join(' ')
         : null;
 
+    // Never overwrite avatarMediaId-bound photos by sending an expiring presigned S3 URL
+    // into PATCH /users/me `avatarUrl` (which enforces HttpUrlSchema maxLength 512).
+    final photoChanged = (data.photoUrl ?? '').trim() !=
+        (_serverBasicInfo.photoUrl ?? '').trim();
+    final sendAvatarUrl = (photoChanged &&
+            data.photoUrl != null &&
+            data.photoUrl!.trim().isNotEmpty &&
+            !_isEphemeralPresignedMediaUrl(data.photoUrl))
+        ? data.photoUrl
+        : null;
+
     await _remoteDataSource.updateUserInfo(
       firstName: firstName,
       lastName: lastName,
-      avatarUrl: data.photoUrl,
+      avatarUrl: sendAvatarUrl,
     );
 
     final activeRole = await resolveActiveRole();

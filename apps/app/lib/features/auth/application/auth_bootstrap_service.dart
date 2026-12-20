@@ -3,7 +3,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/errors/app_error_handler.dart';
 import '../../../core/logging/app_logger.dart';
+import '../../applications_invites/presentation/controllers/applications_invites_controllers.dart';
+import '../../campaigns/data/repositories/campaign_repository_impl.dart';
+import '../../campaigns/presentation/controllers/campaign_controllers.dart';
+import '../../chat/data/datasources/chat_local_datasource.dart';
+import '../../chat/data/datasources/chat_socket_service.dart';
+import '../../chat/presentation/controllers/chat_controllers.dart';
+import '../../settings/presentation/controllers/settings_controllers.dart';
+import '../../community/presentation/controllers/community_controllers.dart';
+import '../../discovery/data/datasources/module_d_remote_datasource.dart';
 import '../../discovery/presentation/controllers/module_d_controllers.dart';
+import '../../module_g/presentation/controllers/module_g_controllers.dart';
 import '../../portfolio/presentation/controllers/portfolio_controllers.dart';
 import '../../profile/data/datasources/profile_remote_datasource.dart';
 import '../../profile/data/repositories/profile_repository_impl.dart';
@@ -125,7 +135,10 @@ class AuthBootstrapController extends StateNotifier<AuthBootstrapResult> {
     // Custom/fake AuthRepository implementations used in isolated widget tests:
     // route cleanly without making real network calls.
     if (repo is! AuthRepositoryImpl) {
-      await AuthLocalDataSource().setOnboardingCompleted(completed: true);
+      await repo.setOnboardingCompleted(completed: true);
+      try {
+        await AuthLocalDataSource().setOnboardingCompleted(completed: true);
+      } catch (_) {}
       final activeRole =
           preferredRole ??
           await ProfileRepositoryImpl.instance.resolveActiveRole();
@@ -340,6 +353,21 @@ class AuthSessionCoordinator {
   AuthSessionCoordinator._();
 
   static bool isSignOutRedirectInFlight = false;
+  static bool isNavigationInFlight = false;
+  static int _explicitAuthDepth = 0;
+
+  static bool get isExplicitAuthInProgress => _explicitAuthDepth > 0;
+
+  static Future<T> runWithExplicitAuth<T>(Future<T> Function() action) async {
+    _explicitAuthDepth++;
+    try {
+      return await action();
+    } finally {
+      if (_explicitAuthDepth > 0) {
+        _explicitAuthDepth--;
+      }
+    }
+  }
 
   static ProviderContainer? _maybeContainer(BuildContext context) {
     try {
@@ -352,12 +380,60 @@ class AuthSessionCoordinator {
   static void invalidateSessionProviders(ProviderContainer? container) {
     if (container == null) return;
     try {
+      ModuleDRemoteDataSource.clearLocalQuotaCache();
       container.invalidate(profileOverviewProvider);
       container.invalidate(homeDashboardProvider);
       container.invalidate(discoveryFeedProvider);
+      container.invalidate(discoveryTotalCountProvider);
+      container.invalidate(notificationCenterProvider);
+      container.invalidate(publicProfileProvider);
+      container.invalidate(recommendationsProvider);
+      container.invalidate(requestedConnectionIdsProvider);
+      container.invalidate(savedCreatorIdsProvider);
+      container.invalidate(discoverSearchQueryProvider);
       container.invalidate(ownerPortfolioProvider);
       container.invalidate(connectionQuotaProvider);
       container.invalidate(filterStateProvider);
+      invalidateCommunitySessionProviders(container);
+
+      // Disconnect realtime sockets & clear scoped chat caches on session switch / logout
+      container.read(chatSocketServiceProvider).disconnect();
+      unawaited(ChatLocalDataSource().clearAllCaches());
+      container.invalidate(conversationsProvider);
+      container.invalidate(blockedUsersProvider);
+      container.invalidate(blockedUserIdsProvider);
+      container.invalidate(privacySettingsControllerProvider);
+
+      // Module G: Role, brief, applicant, application, project, escrow & dispute caches
+      container.read(moduleGRemoteDataSourceProvider).clearCaches();
+      container.read(moduleGLocalDataSourceProvider).clearAllSessionCaches();
+      container.invalidate(moduleGRoleContextProvider);
+      container.invalidate(brandOwnedAssignmentIdsProvider);
+      container.invalidate(brandMyBriefsProvider);
+      container.invalidate(assignmentDiscoveryProvider);
+      container.invalidate(g02AssignmentSearchProvider);
+      container.invalidate(assignmentDetailProvider);
+      container.invalidate(moduleGMyApplicationsProvider);
+      container.invalidate(assignmentApplicantsProvider);
+      container.invalidate(myProjectsProvider);
+      container.invalidate(projectDetailProvider);
+      container.invalidate(projectEscrowProvider);
+      container.invalidate(projectSimulatedReceiptsProvider);
+      container.invalidate(projectDisputesProvider);
+      container.invalidate(disputeDetailProvider);
+      container.invalidate(projectReviewsProvider);
+      container.invalidate(projectCancellationsProvider);
+
+      // Legacy Module E & Module H session caches
+      CampaignRepositoryImpl.resetForTesting();
+      container.invalidate(brandBriefsProvider);
+      container.invalidate(creatorApplicationsProvider);
+      container.invalidate(briefApplicantsProvider);
+      container.invalidate(briefDetailProvider);
+      container.invalidate(savedBriefsProvider);
+      container.invalidate(invitationsProvider);
+      container.invalidate(applicationsListProvider);
+      container.invalidate(applicationQuotaProvider);
     } catch (_) {}
   }
 
@@ -377,55 +453,60 @@ class AuthSessionCoordinator {
       return;
     }
 
-    final controller =
-        container?.read(authBootstrapProvider.notifier) ??
-        AuthBootstrapController();
-
-    final bootstrapFuture = controller.bootstrap(
-      authRepository: repo,
-      preferredRole: preferredRole,
-      customToken: customToken,
-      force: true,
-      isAppLaunch: isAppLaunch,
-    );
-
-    AuthBootstrapResult? earlyResult;
+    isNavigationInFlight = true;
     try {
-      earlyResult = await bootstrapFuture.timeout(nonBlockingWait);
-    } on TimeoutException {
-      earlyResult = null;
-    }
+      final controller =
+          container?.read(authBootstrapProvider.notifier) ??
+          AuthBootstrapController();
 
-    if (!context.mounted) return;
-
-    if (earlyResult != null) {
-      await applyBootstrapNavigation(
-        context,
-        earlyResult,
-        container: container,
+      final bootstrapFuture = controller.bootstrap(
+        authRepository: repo,
+        preferredRole: preferredRole,
+        customToken: customToken,
+        force: true,
+        isAppLaunch: isAppLaunch,
       );
-      return;
-    }
 
-    // Slow network/profile API: let the authenticated user reach Home immediately
-    // while bootstrap completes in the background cleanly.
-    final navigator = Navigator.of(context);
-    invalidateSessionProviders(container);
-    navigator.pushNamedAndRemoveUntil('/home', (route) => false);
-
-    bootstrapFuture.then((lateResult) {
-      if (lateResult.outcome == AuthBootstrapOutcome.sessionExpired ||
-          lateResult.outcome == AuthBootstrapOutcome.identityConflict ||
-          lateResult.outcome == AuthBootstrapOutcome.accountBlocked ||
-          lateResult.outcome == AuthBootstrapOutcome.unauthenticated) {
-        invalidateSessionProviders(container);
-        navigator.pushNamedAndRemoveUntil(
-          '/login',
-          (route) => false,
-          arguments: lateResult.message,
-        );
+      AuthBootstrapResult? earlyResult;
+      try {
+        earlyResult = await bootstrapFuture.timeout(nonBlockingWait);
+      } on TimeoutException {
+        earlyResult = null;
       }
-    });
+
+      if (!context.mounted) return;
+
+      if (earlyResult != null) {
+        await applyBootstrapNavigation(
+          context,
+          earlyResult,
+          container: container,
+        );
+        return;
+      }
+
+      // Slow network/profile API: let the authenticated user reach Home immediately
+      // while bootstrap completes in the background cleanly.
+      final navigator = Navigator.of(context);
+      invalidateSessionProviders(container);
+      navigator.pushNamedAndRemoveUntil('/home', (route) => false);
+
+      bootstrapFuture.then((lateResult) {
+        if (lateResult.outcome == AuthBootstrapOutcome.sessionExpired ||
+            lateResult.outcome == AuthBootstrapOutcome.identityConflict ||
+            lateResult.outcome == AuthBootstrapOutcome.accountBlocked ||
+            lateResult.outcome == AuthBootstrapOutcome.unauthenticated) {
+          invalidateSessionProviders(container);
+          navigator.pushNamedAndRemoveUntil(
+            '/login',
+            (route) => false,
+            arguments: lateResult.message,
+          );
+        }
+      });
+    } finally {
+      isNavigationInFlight = false;
+    }
   }
 
   static Future<void> applyBootstrapNavigation(

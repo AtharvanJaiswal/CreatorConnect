@@ -33,17 +33,13 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
         CollaborationRequestModel(
           id: widget.requestId,
           senderId: '',
-          senderName: 'Creator Peer',
-          senderHandle: '@creator',
+          senderName: '',
+          senderHandle: '',
           senderRole: 'CREATOR',
-          senderCity: 'Delhi NCR',
-          title: 'Collaboration Invitation',
-          description: 'Hey! I came across your portfolio and would love to collaborate on a co-produced creator episode and photoshoot.',
-          proposedBudget: 15000,
-          currency: 'INR',
-          deadline: 'Dec 15, 2026',
+          senderCity: '',
+          title: '',
+          description: '',
           status: 'PENDING',
-          createdAt: DateTime.now().toIso8601String(),
         );
 
     if (widget.initialData == null && widget.requestId.isNotEmpty) {
@@ -70,10 +66,20 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
     if (!mounted) return;
     setState(() {
       _isActionLoading = false;
-      if (success || _request.status == 'PENDING') {
+      if (success) {
         _request = _request.copyWith(status: 'ACCEPTED');
       }
     });
+
+    if (!success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not accept this invitation right now. Please try again.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -123,10 +129,20 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
     if (!mounted) return;
     setState(() {
       _isActionLoading = false;
-      if (success || _request.status == 'PENDING') {
+      if (success) {
         _request = _request.copyWith(status: 'DECLINED');
       }
     });
+
+    if (!success) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not decline invitation right now.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
 
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(

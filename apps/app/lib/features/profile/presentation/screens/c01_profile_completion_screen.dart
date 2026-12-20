@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../../../core/animations/app_animations.dart';
 import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/config/feature_flags.dart';
@@ -10,6 +11,7 @@ import '../../data/repositories/profile_repository_impl.dart';
 import '../bottom_sheets/complete_profile_nudge_sheet.dart';
 import '../bottom_sheets/verification_required_gate_sheet.dart';
 import '../widgets/profile_sync_banner.dart';
+import '../widgets/studio_components.dart';
 
 class C01ProfileCompletionScreen extends StatefulWidget {
   final ProfileRepository? repository;
@@ -253,21 +255,25 @@ class _C01ProfileCompletionScreenState extends State<C01ProfileCompletionScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.backgroundWarm,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        title: const Text(
-          'Profile Setup',
-          style: TextStyle(
-            fontFamily: 'Archivo',
-            fontSize: 20,
-            fontWeight: FontWeight.w800,
-            color: AppColors.textPrimary,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark,
+      child: Scaffold(
+        backgroundColor: StudioColors.bgPrimary,
+        appBar: AppBar(
+          backgroundColor: StudioColors.bgPrimary,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          systemOverlayStyle: SystemUiOverlayStyle.dark,
+          title: const Text(
+            'Profile Setup',
+            style: TextStyle(
+              fontFamily: 'Archivo',
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              color: StudioColors.ink,
+            ),
           ),
-        ),
-        centerTitle: false,
+          centerTitle: false,
         actions: [
           Container(
             margin: const EdgeInsets.only(right: 16),
@@ -375,14 +381,15 @@ class _C01ProfileCompletionScreenState extends State<C01ProfileCompletionScreen>
               (_overview?.fetchFailed == true || _overview?.isScoreAvailable == false)
                   ? 'Retry Loading Profile'
                   : (_overview?.completionPercentage ?? 0) == 100
-                      ? 'Launch Dashboard 🚀'
+                      ? 'Launch Dashboard'
                       : (_overview?.isLevel1 ?? false)
-                          ? 'Review & Launch Dashboard ➔'
-                          : 'Continue: ${_overview?.nextActionTitle ?? 'Complete Profile'} ➔',
+                          ? 'Review & Launch Dashboard'
+                          : 'Continue: ${_overview?.nextActionTitle ?? 'Complete Profile'}',
               style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
             ),
           ),
         ),
+      ),
       ),
     );
   }
@@ -466,95 +473,78 @@ class _C01ProfileCompletionScreenState extends State<C01ProfileCompletionScreen>
     final isL1 = _overview?.isLevel1 ?? false;
     final tips = _overview?.validationTips ?? const <String>[];
 
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.surfacePure,
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: AppColors.borderLight, width: 1.5),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x08000000),
-            blurRadius: 16,
-            offset: Offset(0, 4),
-          ),
-        ],
-      ),
+    return DarkStudioHeroCard(
+      padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Expanded(
-                child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        unavailable ? 'Completion unavailable' : '$pct% completed',
-                        style: const TextStyle(
-                          fontFamily: 'Archivo',
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      if (!unavailable)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: isL1 ? const Color(0xFFE8F5E9) : const Color(0xFFFFF3CD),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            isL1 ? 'Level 1 Active' : 'Level 0',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: isL1 ? const Color(0xFF2E7D32) : const Color(0xFF8A6D00),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    unavailable
-                        ? 'Unable to verify server profile completion right now. Tap Retry to sync.'
-                        : (isL1
-                            ? 'Unlocked for collaborations'
-                            : 'Complete required fields to unlock search'),
-                    style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
-                  ),
-                  if (!unavailable &&
-                      _overview!.scoreSource ==
-                          CompletionScoreSource.clientDerivedFromServer) ...[
-                    const SizedBox(height: 4),
-                    const Text(
-                      'Derived from saved server fields (no dedicated role completion endpoint on backend yet)',
-                      style: TextStyle(fontSize: 11, color: AppColors.textTertiary),
-                    ),
-                  ],
-                ],
+              Text(
+                unavailable ? 'Completion unavailable' : '$pct% completed',
+                style: const TextStyle(
+                  fontFamily: 'Archivo',
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                ),
               ),
+              if (!unavailable)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: isL1
+                        ? StudioColors.success.withValues(alpha: 0.22)
+                        : StudioColors.primary.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    isL1 ? 'Level 1 Active' : 'Level 0',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: isL1
+                          ? const Color(0xFF8BE2B6)
+                          : StudioColors.primary,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            unavailable
+                ? 'Unable to verify server profile completion right now. Tap Retry to sync.'
+                : (isL1
+                    ? 'Unlocked for collaborations'
+                    : 'Complete required fields to unlock search'),
+            style: const TextStyle(
+              fontSize: 13,
+              color: Color(0xFFBDB5AA),
+            ),
+          ),
+          if (!unavailable &&
+              _overview!.scoreSource ==
+                  CompletionScoreSource.clientDerivedFromServer) ...[
+            const SizedBox(height: 4),
+            const Text(
+              'Derived from saved server fields',
+              style: TextStyle(fontSize: 11, color: Color(0xFF8C8479)),
             ),
           ],
-        ),
           if (!unavailable) ...[
             const SizedBox(height: 16),
             ClipRRect(
               borderRadius: BorderRadius.circular(8),
               child: LinearProgressIndicator(
                 value: (pct / 100).clamp(0.0, 1.0),
-                minHeight: 10,
-                backgroundColor: AppColors.surfaceWarm,
+                minHeight: 9,
+                backgroundColor: const Color(0xFF2B2622),
                 valueColor: AlwaysStoppedAnimation<Color>(
-                  pct == 100 ? const Color(0xFF2E7D32) : AppColors.primary,
+                  pct == 100 ? StudioColors.success : StudioColors.primary,
                 ),
               ),
             ),

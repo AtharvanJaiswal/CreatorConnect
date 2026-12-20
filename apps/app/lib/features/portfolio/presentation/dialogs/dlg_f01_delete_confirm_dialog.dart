@@ -113,13 +113,14 @@ class _DlgF01DeleteConfirmDialogState extends State<DlgF01DeleteConfirmDialog> {
                 onPressed: _isDeleting
                     ? null
                     : () async {
+                        final navigator = Navigator.of(context);
                         setState(() {
                           _isDeleting = true;
                           _error = null;
                         });
                         try {
                           await widget.onConfirmDelete();
-                          if (mounted) Navigator.of(context).pop(true);
+                          if (mounted) navigator.pop(true);
                         } catch (e) {
                           if (mounted) {
                             setState(() {

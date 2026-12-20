@@ -52,6 +52,11 @@ class DashboardPersonaConfig {
   final String stat3FallbackSub;
   final List<DashboardQuickAction> quickActions;
 
+  String get roleBadgeLabel => badgeLabel;
+  String get workspaceSubtitle => dashboardSubtitle;
+  String get opportunitiesTitle => opportunitiesSectionTitle;
+  String get recommendationsTitle => recommendedSectionTitle;
+
   const DashboardPersonaConfig({
     required this.roleKey,
     required this.badgeLabel,
@@ -288,13 +293,13 @@ class DashboardCategoryCatalog {
           quickActions: [
             DashboardQuickAction(
               id: 'create_brief',
-              label: 'Post Brief',
+              label: 'Post Paid Brief',
               icon: Icons.add_circle_outline_rounded,
               badgeColor: AppColors.primary,
             ),
             DashboardQuickAction(
               id: 'brand_dashboard',
-              label: 'All Briefs',
+              label: 'Manage Briefs',
               icon: Icons.work_outline_rounded,
               badgeColor: AppColors.accentSky,
             ),
@@ -603,6 +608,7 @@ class DashboardCategoryCatalog {
         .name;
   }
 
+  @visibleForTesting
   static List<ProfileCardModel> buildFallbackProfiles({
     required String roleKey,
     required List<String> userCategories,
@@ -796,6 +802,7 @@ class DashboardCategoryCatalog {
     ];
   }
 
+  @visibleForTesting
   static List<OpportunityBrief> buildFallbackOpportunities({
     required String roleKey,
     required List<String> userCategories,
@@ -896,6 +903,7 @@ class DashboardCategoryCatalog {
     ];
   }
 
+  @visibleForTesting
   static List<BrandBriefProgress> buildFallbackCampaigns({
     required List<String> userCategories,
   }) {

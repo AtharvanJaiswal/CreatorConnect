@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/config/env_config.dart';
@@ -33,9 +34,11 @@ class ProfileRemoteDataSource {
   static const Duration _requestTimeout = Duration(seconds: 6);
 
   final http.Client _httpClient;
+  final bool _hasCustomHttpClient;
 
   ProfileRemoteDataSource({http.Client? httpClient})
-    : _httpClient = httpClient ?? http.Client();
+    : _httpClient = httpClient ?? http.Client(),
+      _hasCustomHttpClient = httpClient != null;
 
   Future<String?> _getValidToken([String? customToken]) async {
     if (customToken != null && customToken.isNotEmpty) return customToken;
@@ -105,6 +108,7 @@ class ProfileRemoteDataSource {
     Future<http.Response> Function(Map<String, String> headers) requestFn, {
     String? customToken,
     Duration? timeout,
+    bool allowHostFailover = true,
   }) async {
     final effectiveTimeout = timeout ?? _requestTimeout;
     try {
@@ -184,6 +188,46 @@ class ProfileRemoteDataSource {
       );
     } on ProfileRemoteException {
       rethrow;
+    } on SocketException catch (e, st) {
+      if (allowHostFailover &&
+          !_hasCustomHttpClient &&
+          EnvironmentConfig.currentEnv == AppEnvironment.local) {
+        final prevHost = EnvironmentConfig.activeHost;
+        await ApiClient.probeBestLocalHost();
+        if (EnvironmentConfig.activeHost != prevHost) {
+          return _sendRequest(
+            requestFn,
+            customToken: customToken,
+            timeout: timeout,
+            allowHostFailover: false,
+          );
+        }
+      }
+      AppLogger.logError('profile.network', e, stackTrace: st);
+      throw const ProfileRemoteException(
+        message: "We couldn't connect right now. Please try again.",
+        isNetworkError: true,
+      );
+    } on http.ClientException catch (e, st) {
+      if (allowHostFailover &&
+          !_hasCustomHttpClient &&
+          EnvironmentConfig.currentEnv == AppEnvironment.local) {
+        final prevHost = EnvironmentConfig.activeHost;
+        await ApiClient.probeBestLocalHost();
+        if (EnvironmentConfig.activeHost != prevHost) {
+          return _sendRequest(
+            requestFn,
+            customToken: customToken,
+            timeout: timeout,
+            allowHostFailover: false,
+          );
+        }
+      }
+      AppLogger.logError('profile.network', e, stackTrace: st);
+      throw const ProfileRemoteException(
+        message: "We couldn't connect right now. Please try again.",
+        isNetworkError: true,
+      );
     } catch (e, st) {
       AppLogger.logError('profile.network', e, stackTrace: st);
       throw const ProfileRemoteException(

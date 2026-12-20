@@ -52,19 +52,29 @@ class CampaignRemoteDataSource {
   }
 
   Future<CampaignBrief> createAssignment(CampaignBrief brief, {bool publishImmediately = false}) async {
+    final minMinor = brief.budgetMin * 100;
+    final maxMinor = (brief.budgetMax > brief.budgetMin ? brief.budgetMax : brief.budgetMin) * 100;
+    final parsedDeadline = DateTime.tryParse(brief.deadline) ??
+        DateTime.now().add(const Duration(days: 7));
     final response = await _dio.post(
       '/api/v1/assignments',
       data: {
         'title': brief.title,
         'description': brief.description,
-        'category': brief.category,
+        if (brief.categoryId != null && brief.categoryId!.trim().isNotEmpty)
+          'categoryId': brief.categoryId!.trim(),
         'budgetType': brief.budgetType.key,
-        'budgetMin': brief.budgetMin,
-        'budgetMax': brief.budgetMax,
-        'deadline': brief.deadline,
-        'location': brief.location,
-        'deliverableTypes': brief.deliverableTypes,
-        'status': publishImmediately ? 'PUBLISHED' : 'DRAFT',
+        'budgetMin': minMinor,
+        'budgetMax': maxMinor,
+        'currency': 'INR',
+        'deadline': parsedDeadline.toUtc().toIso8601String(),
+        'isRemote': brief.location.trim().isEmpty ||
+            brief.location.toLowerCase().contains('remote'),
+        if (brief.location.trim().isNotEmpty) 'location': brief.location.trim(),
+        if (brief.deliverableTypes.isNotEmpty)
+          'requirements': brief.deliverableTypes
+              .map((t) => {'title': t, 'isMandatory': true})
+              .toList(),
       },
     );
     if (response.statusCode == 200 || response.statusCode == 201) {
@@ -77,23 +87,28 @@ class CampaignRemoteDataSource {
     );
   }
 
-  Future<bool> publishAssignment(String id) async {
-    final response = await _dio.post('/api/v1/assignments/$id/publish');
+  Future<bool> publishAssignment(String id, {int version = 1}) async {
+    final response = await _dio.post(
+      '/api/v1/assignments/$id/publish',
+      data: {'version': version},
+    );
     return response.statusCode == 200;
   }
 
   Future<bool> acceptApplication(
     String briefId,
     String applicationId, {
-    required int finalRate,
+    int expectedVersion = 1,
+    int expectedApplicationVersion = 1,
+    int? finalRate,
     List<MilestoneItem> milestones = const [],
   }) async {
     final response = await _dio.post(
       '/api/v1/assignments/$briefId/accept',
       data: {
         'applicationId': applicationId,
-        'finalRate': finalRate,
-        'milestones': milestones.map((m) => m.toJson()).toList(),
+        'expectedVersion': expectedVersion,
+        'expectedApplicationVersion': expectedApplicationVersion,
       },
     );
     return response.statusCode == 200;
@@ -145,12 +160,12 @@ class CampaignRemoteDataSource {
     List<String> portfolioLinks = const [],
   }) async {
     final response = await _dio.post(
-      '/api/v1/assignments/$briefId/applications',
+      '/api/v1/assignments/$briefId/apply',
       data: {
-        'proposedRate': proposedRate,
+        'proposedRate': proposedRate * 100,
+        'currency': 'INR',
         'coverLetter': coverLetter,
-        'deliverablesEstimatedDays': estimatedDays,
-        'portfolioLinks': portfolioLinks,
+        'durationDays': estimatedDays,
       },
     );
     return response.statusCode == 200 || response.statusCode == 201;
@@ -165,7 +180,8 @@ class CampaignRemoteDataSource {
       '/api/v1/applications/$applicationId/status',
       data: {
         'status': status.key,
-        if (rejectionReason != null) 'rejectionReason': rejectionReason,
+        if (rejectionReason != null && rejectionReason.trim().isNotEmpty)
+          'reason': rejectionReason.trim(),
       },
     );
     return response.statusCode == 200;

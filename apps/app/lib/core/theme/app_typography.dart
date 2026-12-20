@@ -17,12 +17,29 @@ abstract final class AppTypography {
   }
 
   /// displayAccent: Instrument Serif Italic · 32px · expressive accent words
-  static TextStyle displayAccent({Color color = AppColors.textPrimary}) {
+  static TextStyle displayAccent({
+    Color color = AppColors.textPrimary,
+    double fontSize = 32,
+  }) {
     return GoogleFonts.instrumentSerif(
-      fontSize: 32,
+      fontSize: fontSize,
       fontStyle: FontStyle.italic,
       fontWeight: FontWeight.w400,
       height: 1.1,
+      color: color,
+    );
+  }
+
+  /// Module J heading decorative word (e.g., "collabs", "radar", "post", "hubs")
+  static TextStyle editorialWord({
+    double fontSize = 24,
+    Color color = AppColors.accentGold,
+  }) {
+    return GoogleFonts.instrumentSerif(
+      fontSize: fontSize,
+      fontStyle: FontStyle.italic,
+      fontWeight: FontWeight.w400,
+      height: 1.05,
       color: color,
     );
   }
@@ -84,6 +101,19 @@ abstract final class AppTypography {
     return GoogleFonts.archivo(
       fontSize: 11.5,
       fontWeight: FontWeight.w400,
+      color: color,
+    );
+  }
+
+  /// Compact monospace technical / numeric label (JetBrains Mono)
+  static TextStyle monoLabel({
+    double fontSize = 10.5,
+    FontWeight fontWeight = FontWeight.w700,
+    Color color = AppColors.textSecondary,
+  }) {
+    return GoogleFonts.jetBrainsMono(
+      fontSize: fontSize,
+      fontWeight: fontWeight,
       color: color,
     );
   }
