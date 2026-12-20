@@ -1,10 +1,9 @@
+import { generateUuidV7, normalizeSocialHandle } from '@creatorconnect/utils';
 import {
   encryptSecret,
   generateOAuthStateToken,
-  generateUuidV7,
   generateVerificationChallengeCode,
-  normalizeSocialHandle,
-} from '@creatorconnect/utils';
+} from '@creatorconnect/utils/crypto';
 import type {
   AdminVerificationDecisionInput,
   AdminVerificationDecisionResponse,

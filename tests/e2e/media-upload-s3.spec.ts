@@ -180,9 +180,11 @@ test.describe('Real Browser + API + MinIO S3 Profile & Portfolio Media Upload E2
     });
     await expect(page.getByTestId('avatar-initials')).toBeVisible({ timeout: 10_000 });
 
+    const workerPromise = waitForPendingMediaAndProcess(prisma, testUserId, 1);
     await page.setInputFiles('#profile-avatar-file-input', avatarFilePath);
     await expect(page.getByTestId('avatar-file-feedback')).toContainText('160 x 160 px');
 
+    await workerPromise;
     await expect(page.getByTestId('avatar-upload-stage')).toHaveText('READY', { timeout: 20_000 });
     const avatarImg = page.getByTestId('current-avatar-img');
     await expect(avatarImg).toBeVisible();
