@@ -20,7 +20,8 @@
     "db:generate": "prisma generate && node scripts/sync-client.js",
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
-    "db:seed": "tsx prisma/seed.ts"
+    "db:seed": "tsx prisma/seed.ts",
+    "db:provision-admin": "tsx prisma/scripts/provision-admin.ts"
   },
   "dependencies": {
     "@creatorconnect/contracts": "workspace:*",
