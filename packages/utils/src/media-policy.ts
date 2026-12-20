@@ -1,5 +1,6 @@
 export type PolicyMediaType = 'IMAGE' | 'VIDEO' | 'AUDIO' | 'DOCUMENT';
-export type PolicyUploadPurpose = 'PROFILE_AVATAR' | 'PORTFOLIO_IMAGE' | 'DELIVERABLE' | 'GENERAL';
+export type PolicyUploadPurpose =
+  'PROFILE_AVATAR' | 'PORTFOLIO_IMAGE' | 'DELIVERABLE' | 'CHAT_ATTACHMENT' | 'GENERAL';
 export type PurposeProcessingMode = 'SYNC_API_PROMOTE' | 'ASYNC_WORKER';
 
 export interface MimePolicy {
@@ -80,6 +81,24 @@ export const MIME_POLICY_REGISTRY: Record<string, MimePolicy> = {
     canonicalExt: 'aac',
     magicByteMimes: ['audio/aac', 'audio/x-aac'],
   },
+  'audio/ogg': {
+    mediaType: 'AUDIO',
+    extensions: ['ogg', 'oga', 'opus'],
+    canonicalExt: 'ogg',
+    magicByteMimes: ['audio/ogg', 'application/ogg', 'audio/opus'],
+  },
+  'audio/webm': {
+    mediaType: 'AUDIO',
+    extensions: ['webm'],
+    canonicalExt: 'webm',
+    magicByteMimes: ['audio/webm', 'video/webm'],
+  },
+  'audio/mp4': {
+    mediaType: 'AUDIO',
+    extensions: ['m4a', 'mp4'],
+    canonicalExt: 'm4a',
+    magicByteMimes: ['audio/mp4', 'audio/x-m4a', 'video/mp4'],
+  },
   'application/pdf': {
     mediaType: 'DOCUMENT',
     extensions: ['pdf'],
@@ -88,19 +107,97 @@ export const MIME_POLICY_REGISTRY: Record<string, MimePolicy> = {
   },
 };
 
+export interface ImageCompressionProfile {
+  purpose: PolicyUploadPurpose;
+  rawMaxBytes: number;
+  targetMaxBytes: number;
+  maxWidth: number;
+  maxHeight: number;
+  outputFormat: 'webp';
+  outputMimeType: 'image/webp';
+  outputExt: 'webp';
+  minQuality: number;
+  maxQuality: number;
+}
+
+export const RAW_IMAGE_MAX_BYTES = 25 * 1024 * 1024; // 25 MiB raw upload ceiling
+
 export const MEDIA_TYPE_MAX_BYTES: Record<PolicyMediaType, number> = {
-  IMAGE: 10 * 1024 * 1024, // 10 MiB
+  IMAGE: RAW_IMAGE_MAX_BYTES, // 25 MiB raw upload ceiling prior to automatic compression
   VIDEO: 500 * 1024 * 1024, // 500 MiB
   AUDIO: 50 * 1024 * 1024, // 50 MiB
   DOCUMENT: 25 * 1024 * 1024, // 25 MiB
+};
+
+export const IMAGE_COMPRESSION_PROFILES: Record<PolicyUploadPurpose, ImageCompressionProfile> = {
+  PROFILE_AVATAR: {
+    purpose: 'PROFILE_AVATAR',
+    rawMaxBytes: RAW_IMAGE_MAX_BYTES,
+    targetMaxBytes: 1 * 1024 * 1024, // 1 MiB
+    maxWidth: 1024,
+    maxHeight: 1024,
+    outputFormat: 'webp',
+    outputMimeType: 'image/webp',
+    outputExt: 'webp',
+    minQuality: 50,
+    maxQuality: 88,
+  },
+  CHAT_ATTACHMENT: {
+    purpose: 'CHAT_ATTACHMENT',
+    rawMaxBytes: RAW_IMAGE_MAX_BYTES,
+    targetMaxBytes: 2 * 1024 * 1024, // 2 MiB
+    maxWidth: 2048,
+    maxHeight: 2048,
+    outputFormat: 'webp',
+    outputMimeType: 'image/webp',
+    outputExt: 'webp',
+    minQuality: 50,
+    maxQuality: 88,
+  },
+  PORTFOLIO_IMAGE: {
+    purpose: 'PORTFOLIO_IMAGE',
+    rawMaxBytes: RAW_IMAGE_MAX_BYTES,
+    targetMaxBytes: 3 * 1024 * 1024, // 3 MiB
+    maxWidth: 2560,
+    maxHeight: 2560,
+    outputFormat: 'webp',
+    outputMimeType: 'image/webp',
+    outputExt: 'webp',
+    minQuality: 50,
+    maxQuality: 88,
+  },
+  DELIVERABLE: {
+    purpose: 'DELIVERABLE',
+    rawMaxBytes: RAW_IMAGE_MAX_BYTES,
+    targetMaxBytes: 3 * 1024 * 1024, // 3 MiB
+    maxWidth: 2560,
+    maxHeight: 2560,
+    outputFormat: 'webp',
+    outputMimeType: 'image/webp',
+    outputExt: 'webp',
+    minQuality: 50,
+    maxQuality: 88,
+  },
+  GENERAL: {
+    purpose: 'GENERAL',
+    rawMaxBytes: RAW_IMAGE_MAX_BYTES,
+    targetMaxBytes: 3 * 1024 * 1024, // 3 MiB
+    maxWidth: 2560,
+    maxHeight: 2560,
+    outputFormat: 'webp',
+    outputMimeType: 'image/webp',
+    outputExt: 'webp',
+    minQuality: 50,
+    maxQuality: 88,
+  },
 };
 
 export const MEDIA_PURPOSE_POLICY_REGISTRY: Record<PolicyUploadPurpose, MediaPurposePolicy> = {
   PROFILE_AVATAR: {
     purpose: 'PROFILE_AVATAR',
     allowedMediaTypes: ['IMAGE'],
-    maxBytesOverride: 5 * 1024 * 1024,
-    processingMode: 'SYNC_API_PROMOTE',
+    maxBytesOverride: RAW_IMAGE_MAX_BYTES,
+    processingMode: 'ASYNC_WORKER',
     generateImageDerivatives: true,
     allowPortfolioAttachment: false,
   },
@@ -118,6 +215,13 @@ export const MEDIA_PURPOSE_POLICY_REGISTRY: Record<PolicyUploadPurpose, MediaPur
     generateImageDerivatives: false,
     allowPortfolioAttachment: true,
   },
+  CHAT_ATTACHMENT: {
+    purpose: 'CHAT_ATTACHMENT',
+    allowedMediaTypes: ['IMAGE', 'VIDEO', 'AUDIO', 'DOCUMENT'],
+    processingMode: 'ASYNC_WORKER',
+    generateImageDerivatives: true,
+    allowPortfolioAttachment: false,
+  },
   GENERAL: {
     purpose: 'GENERAL',
     allowedMediaTypes: ['IMAGE', 'VIDEO', 'AUDIO', 'DOCUMENT'],
@@ -133,6 +237,12 @@ export function resolveMimePolicy(mimeType: string): MimePolicy | undefined {
 
 export function resolveMediaPurposePolicy(purpose?: PolicyUploadPurpose): MediaPurposePolicy {
   return MEDIA_PURPOSE_POLICY_REGISTRY[purpose || 'GENERAL'];
+}
+
+export function resolveImageCompressionProfile(
+  purpose?: PolicyUploadPurpose,
+): ImageCompressionProfile {
+  return IMAGE_COMPRESSION_PROFILES[purpose || 'GENERAL'];
 }
 
 /**
@@ -167,6 +277,9 @@ export function buildQuarantineObjectKey(params: {
   if (params.purpose === 'PORTFOLIO_IMAGE') {
     return `quarantine/${params.userId}/portfolio/${params.assetId}.${params.canonicalExt}`;
   }
+  if (params.purpose === 'CHAT_ATTACHMENT') {
+    return `quarantine/${params.userId}/chat/${params.assetId}.${params.canonicalExt}`;
+  }
   return `quarantine/${params.runtimeEnv}/${params.assetId}`;
 }
 
@@ -179,6 +292,7 @@ export function buildProcessedDestinationKeys(params: {
   purpose?: PolicyUploadPurpose | undefined;
   targetEntityId?: string | undefined;
   originalName?: string | undefined;
+  wasCompressed?: boolean | undefined;
 }): DestinationKeyPlan {
   const mimePolicy = params.mimeType ? resolveMimePolicy(params.mimeType) : undefined;
   const fallbackExt = params.storageKey.includes('.')
@@ -189,7 +303,7 @@ export function buildProcessedDestinationKeys(params: {
   if (params.purpose === 'PROFILE_AVATAR') {
     const base = `profiles/${params.userId}/avatar/${params.assetId}`;
     return {
-      originalKey: `${base}/original`,
+      originalKey: params.wasCompressed ? `${base}/original.${ext}` : `${base}/original`,
       thumbKey: `${base}/thumb.webp`,
       previewKey: `${base}/preview.webp`,
       reencodeRasterImage: params.mediaType === 'IMAGE',
@@ -225,7 +339,42 @@ export function buildProcessedDestinationKeys(params: {
       };
     }
     return {
-      originalKey: `${base}/original`,
+      originalKey: params.wasCompressed ? `${base}/original.${ext}` : `${base}/original`,
+      thumbKey: `${base}/thumb.webp`,
+      previewKey: `${base}/preview.webp`,
+      reencodeRasterImage: true,
+    };
+  }
+
+  if (params.purpose === 'CHAT_ATTACHMENT') {
+    const base = `chat/${params.userId}/${params.assetId}`;
+    if (params.mediaType === 'DOCUMENT') {
+      const safeFile = sanitizeDocumentStorageFilename(params.originalName, ext);
+      return {
+        originalKey: `${base}/${safeFile}`,
+        thumbKey: null,
+        previewKey: null,
+        reencodeRasterImage: false,
+      };
+    }
+    if (params.mediaType === 'AUDIO') {
+      return {
+        originalKey: `${base}/original.${ext}`,
+        thumbKey: null,
+        previewKey: null,
+        reencodeRasterImage: false,
+      };
+    }
+    if (params.mediaType === 'VIDEO') {
+      return {
+        originalKey: `${base}/original.${ext}`,
+        thumbKey: `${base}/thumb.webp`,
+        previewKey: `${base}/preview.webp`,
+        reencodeRasterImage: false,
+      };
+    }
+    return {
+      originalKey: `${base}/original.${ext}`,
       thumbKey: `${base}/thumb.webp`,
       previewKey: `${base}/preview.webp`,
       reencodeRasterImage: true,

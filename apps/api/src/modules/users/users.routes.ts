@@ -3,13 +3,24 @@ import {
   UserResponseSchema,
   UpdateProfileRequestSchema,
   UpdateUserStatusRequestSchema,
+  MessagingPrivacyResponseSchema,
+  UpdateMessagingPrivacyInputSchema,
+  UserBlockBodyInputSchema,
+  UserBlockResponseSchema,
+  ListBlocksQuerySchema,
+  ListBlocksResponseSchema,
   type UpdateProfileRequest,
   type UpdateUserStatusRequest,
+  type UpdateMessagingPrivacyInput,
+  type UserBlockBodyInput,
+  type ListBlocksQuery,
   type UserStatus,
 } from '@creatorconnect/contracts';
 import { IdParamSchema, type IdParam, ProblemDetailsSchema } from '@creatorconnect/validation';
 import { subject, hasAnyAdminPermission } from '@creatorconnect/auth';
 import { usersService, UsersService } from './users.service.js';
+import { messagingService } from '../messaging/messaging.service.js';
+import { presenceService } from '../../services/presence.service.js';
 import { AuthInsufficientRoleError } from '../../errors/app-error.js';
 
 export interface UsersRoutesOptions {
@@ -90,6 +101,125 @@ export const usersRoutes: FastifyPluginAsync<UsersRoutesOptions> = async (fastif
     async (request, reply) => {
       const updated = await service.removeAvatar(request.user.id);
       return reply.status(200).send(updated);
+    },
+  );
+
+  // GET /api/v1/users/me/messaging-privacy
+  fastify.get(
+    '/api/v1/users/me/messaging-privacy',
+    {
+      preHandler: [fastify.authenticate],
+      schema: {
+        description: 'Retrieves online status and read-receipt privacy preferences',
+        tags: ['Users', 'Messaging'],
+        security: [{ bearerAuth: [] }],
+        response: {
+          200: MessagingPrivacyResponseSchema,
+          401: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const privacy = await presenceService.getMessagingPrivacy(request.user.id);
+      return reply.status(200).send(privacy);
+    },
+  );
+
+  // PATCH /api/v1/users/me/messaging-privacy
+  fastify.patch<{ Body: UpdateMessagingPrivacyInput }>(
+    '/api/v1/users/me/messaging-privacy',
+    {
+      preHandler: [fastify.authenticate],
+      schema: {
+        description: 'Updates online status and read-receipt privacy preferences',
+        tags: ['Users', 'Messaging'],
+        security: [{ bearerAuth: [] }],
+        body: UpdateMessagingPrivacyInputSchema,
+        response: {
+          200: MessagingPrivacyResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const updated = await presenceService.updateMessagingPrivacy(request.user.id, request.body);
+      return reply.status(200).send(updated);
+    },
+  );
+
+  // POST /api/v1/users/:id/block
+  fastify.post<{ Params: IdParam; Body?: UserBlockBodyInput }>(
+    '/api/v1/users/:id/block',
+    {
+      preHandler: [
+        fastify.authenticate,
+        fastify.rateLimit({ endpoint: 'block-user-alias', max: 30, windowSeconds: 60 }),
+      ],
+      schema: {
+        description: 'Blocks the specified user across chat, presence, and discovery',
+        tags: ['Users', 'Messaging'],
+        security: [{ bearerAuth: [] }],
+        params: IdParamSchema,
+        body: UserBlockBodyInputSchema,
+        response: {
+          201: UserBlockResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          404: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const block = await messagingService.blockUser(request.user.id, {
+        targetUserId: request.params.id,
+        ...(request.body?.reason !== undefined ? { reason: request.body.reason } : {}),
+      });
+      return reply.status(201).send(block);
+    },
+  );
+
+  // DELETE /api/v1/users/:id/block
+  fastify.delete<{ Params: IdParam }>(
+    '/api/v1/users/:id/block',
+    {
+      preHandler: [fastify.authenticate],
+      schema: {
+        description: 'Unblocks the specified user',
+        tags: ['Users', 'Messaging'],
+        security: [{ bearerAuth: [] }],
+        params: IdParamSchema,
+        response: {
+          204: { type: 'null' },
+          401: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      await messagingService.unblockUser(request.user.id, request.params.id);
+      return reply.status(204).send();
+    },
+  );
+
+  // GET /api/v1/users/me/blocks
+  fastify.get<{ Querystring: ListBlocksQuery }>(
+    '/api/v1/users/me/blocks',
+    {
+      preHandler: [fastify.authenticate],
+      schema: {
+        description: 'Lists users currently blocked by the authenticated user',
+        tags: ['Users', 'Messaging'],
+        security: [{ bearerAuth: [] }],
+        querystring: ListBlocksQuerySchema,
+        response: {
+          200: ListBlocksResponseSchema,
+          401: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const blocks = await messagingService.listBlocks(request.user.id, request.query);
+      return reply.status(200).send(blocks);
     },
   );
 

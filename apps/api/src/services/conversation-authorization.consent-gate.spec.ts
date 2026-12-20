@@ -824,7 +824,7 @@ describe('Phase 19F Milestone 2B.1 — Consent Gate Security & Policy Enforcemen
   // 8. HTTP Route Enforcement & Consistent Policy
   // ==============================================================================
   describe('8. HTTP Route Policy Consistency (POST /api/v1/conversations)', () => {
-    it('rejects POST /api/v1/conversations for cold contact with 403 MESSAGE_REQUEST_REQUIRED', async () => {
+    it('creates a REQUEST_PENDING conversation for cold contact via POST /api/v1/conversations', async () => {
       const res = await app.inject({
         method: 'POST',
         url: '/api/v1/conversations',
@@ -832,11 +832,16 @@ describe('Phase 19F Milestone 2B.1 — Consent Gate Security & Policy Enforcemen
         payload: { recipientId: userB.id },
       });
 
-      expect(res.statusCode).toBe(403);
+      expect(res.statusCode).toBe(201);
       const body = res.json();
-      expect(body.code).toBe('MESSAGE_REQUEST_REQUIRED');
-      expect(body.title).toBe('Message Request Required');
-      expect(body.detail).toContain('Direct conversation requires an accepted message request');
+      expect(body.id).toBeDefined();
+      expect(body.type).toBe('DIRECT');
+      expect(body.requestStatus).toBe('REQUEST_PENDING');
+      expect(body.initiatedById).toBe(userA.id);
+
+      // Cleanup before next test
+      await prisma.conversationParticipant.deleteMany({ where: { conversationId: body.id } });
+      await prisma.conversation.delete({ where: { id: body.id } });
     });
 
     it('succeeds with 201 when accepted MessageRequest exists', async () => {

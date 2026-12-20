@@ -573,4 +573,88 @@ describe('Worker S3 MediaProcessor EXIF Stripping, Concurrency & Cleanup Suite',
       }),
     );
   });
+
+  it('auto-compresses oversized PROFILE_AVATAR and CHAT_ATTACHMENT images to image/webp and persists updated metadata', async () => {
+    const rawNoise = Buffer.alloc(1400 * 1050 * 3);
+    for (let i = 0; i < rawNoise.length; i++) {
+      rawNoise[i] = (i * 73 + (i >> 8) * 19) & 0xff;
+    }
+    const oversizedPng = await sharp(rawNoise, {
+      raw: { width: 1400, height: 1050, channels: 3 },
+    })
+      .png({ compressionLevel: 0 })
+      .toBuffer();
+    expect(oversizedPng.length).toBeGreaterThan(1 * 1024 * 1024);
+
+    const putObjects = new Map<string, { body: Buffer; contentType?: string }>();
+    const fakeS3: any = {
+      send: vi.fn(async (cmd: any) => {
+        const name = cmd.constructor?.name;
+        if (name === 'GetObjectCommand') {
+          return {
+            Body: {
+              on(event: string, cb: (arg?: any) => void) {
+                if (event === 'data') cb(oversizedPng);
+                if (event === 'end') cb();
+                return this;
+              },
+            },
+          };
+        }
+        if (name === 'PutObjectCommand') {
+          putObjects.set(cmd.input.Key, {
+            body: cmd.input.Body,
+            contentType: cmd.input.ContentType,
+          });
+        }
+        return {};
+      }),
+    };
+
+    const processor = new MediaProcessor(logger, new MockMalwareScanner(), {
+      s3Client: fakeS3,
+      bucket: 'cc-test-media',
+    });
+
+    const assetId = '018f0000-0000-7000-8000-000000000888';
+    const userId = '018f0000-0000-7000-8000-000000000777';
+    const mockChatUpdate = vi.fn().mockResolvedValue({});
+    (processor as any).prisma = {
+      mediaAsset: {
+        findUnique: vi.fn().mockResolvedValue({ id: assetId, status: 'PENDING_SCAN' }),
+        update: mockChatUpdate,
+      },
+    };
+
+    const res = await processor.process({
+      data: {
+        assetId,
+        userId,
+        storageKey: `quarantine/${userId}/chat/${assetId}.png`,
+        mimeType: 'image/png',
+        mediaType: 'IMAGE',
+        byteSize: oversizedPng.length,
+        purpose: 'CHAT_ATTACHMENT',
+      },
+    } as any);
+
+    expect(res).toEqual({ success: true, status: 'ACTIVE' });
+    const chatOriginalKey = `chat/${userId}/${assetId}/original.webp`;
+    expect(putObjects.has(chatOriginalKey)).toBe(true);
+    expect(putObjects.get(chatOriginalKey)!.contentType).toBe('image/webp');
+    expect(putObjects.get(chatOriginalKey)!.body.length).toBeLessThanOrEqual(2 * 1024 * 1024);
+
+    expect(mockChatUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: assetId },
+        data: expect.objectContaining({
+          status: 'ACTIVE',
+          storageKey: chatOriginalKey,
+          mimeType: 'image/webp',
+          wasCompressed: true,
+          originalByteSize: oversizedPng.length,
+        }),
+      }),
+    );
+  });
 });

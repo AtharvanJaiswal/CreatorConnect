@@ -751,6 +751,9 @@ describe('Realtime Service & Authenticated Messaging (Increment 8)', () => {
     clientA.disconnect();
     clientB.disconnect();
     clientC.disconnect();
+
+    await prisma.conversationParticipant.deleteMany({ where: { conversationId: convMulti.id } });
+    await prisma.conversation.deleteMany({ where: { id: convMulti.id } });
   });
 
   // 19. Blocks conversation:sync for blocked peers
@@ -887,7 +890,11 @@ describe('Realtime Service & Authenticated Messaging (Increment 8)', () => {
     });
 
     const blockedPromiseB = new Promise<any>((resolve) => {
-      clientB.on('conversation:blocked', (data) => resolve(data));
+      clientB.on('conversation:blocked', (data) => {
+        if (data?.conversationId === conversationAB) {
+          resolve(data);
+        }
+      });
     });
 
     const dispatcher = new BlockEvictionDispatcher({
@@ -914,8 +921,13 @@ describe('Realtime Service & Authenticated Messaging (Increment 8)', () => {
     const res = await dispatcher.dispatch(outboxEvent);
     expect(res.success).toBe(true);
 
-    const blockedData = await blockedPromiseB;
-    expect(blockedData.conversationId).toBe(conversationAB);
+    const blockedData = await Promise.race([
+      blockedPromiseB,
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('Timeout waiting for dispatcher eviction')), 3000),
+      ),
+    ]);
+    expect((blockedData as any).conversationId).toBe(conversationAB);
 
     clientA.disconnect();
     clientB.disconnect();
@@ -989,7 +1001,11 @@ describe('Realtime Service & Authenticated Messaging (Increment 8)', () => {
       ]);
 
       const blockedPromiseB = new Promise<any>((resolve) => {
-        clientB.on('conversation:blocked', (data) => resolve(data));
+        clientB.on('conversation:blocked', (data) => {
+          if (data?.conversationId === conversationAB) {
+            resolve(data);
+          }
+        });
       });
 
       // Trigger eviction on inst1!
@@ -1172,6 +1188,44 @@ describe('Realtime Service & Authenticated Messaging (Increment 8)', () => {
       expect(broadcast.userId).toBe(userA.id);
       expect(broadcast.isTyping).toBe(true);
       expect(typeof broadcast.timestamp).toBe('string');
+    });
+
+    it('rejects message:delivered, message:read, and conversation:typing with USER_BLOCKED when users are blocked', async () => {
+      await prisma.userBlock.upsert({
+        where: { blockerId_blockedId: { blockerId: userA.id, blockedId: userBlocked.id } },
+        create: { id: crypto.randomUUID(), blockerId: userA.id, blockedId: userBlocked.id },
+        update: {},
+      });
+
+      const blockedAckDelivered: any = await new Promise((resolve) => {
+        clientA.emit(
+          'message:delivered',
+          { conversationId: conversationBlocked, sequence: '1' },
+          (res: any) => resolve(res),
+        );
+      });
+      expect(blockedAckDelivered.success).toBe(false);
+      expect(blockedAckDelivered.error.code).toBe('USER_BLOCKED');
+
+      const blockedAckRead: any = await new Promise((resolve) => {
+        clientA.emit(
+          'message:read',
+          { conversationId: conversationBlocked, sequence: '1' },
+          (res: any) => resolve(res),
+        );
+      });
+      expect(blockedAckRead.success).toBe(false);
+      expect(blockedAckRead.error.code).toBe('USER_BLOCKED');
+
+      const blockedAckTyping: any = await new Promise((resolve) => {
+        clientA.emit(
+          'conversation:typing',
+          { conversationId: conversationBlocked, isTyping: true },
+          (res: any) => resolve(res),
+        );
+      });
+      expect(blockedAckTyping.success).toBe(false);
+      expect(blockedAckTyping.error.code).toBe('USER_BLOCKED');
     });
   });
 });

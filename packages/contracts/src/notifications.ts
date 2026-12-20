@@ -20,6 +20,9 @@ export type NotificationChannel = Static<typeof NotificationChannelSchema>;
 
 export const NotificationTypeSchema = Type.Union([
   Type.Literal('MESSAGE_RECEIVED'),
+  Type.Literal('MESSAGE_REQUEST_RECEIVED'),
+  Type.Literal('MESSAGE_REQUEST_ACCEPTED'),
+  Type.Literal('MESSAGE_REQUEST_DECLINED'),
   Type.Literal('APPLICATION_ACCEPTED'),
   Type.Literal('APPLICATION_REJECTED'),
   Type.Literal('ASSIGNMENT_OFFER'),

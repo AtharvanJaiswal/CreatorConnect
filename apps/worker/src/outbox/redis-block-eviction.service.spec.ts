@@ -39,7 +39,19 @@ describe('RedisBlockEvictionService (Stale Event Safety & Authoritative Invarian
     expect(fakeEmitter.in).toHaveBeenCalledWith(`user:${userA}`);
     expect(fakeEmitter.in).toHaveBeenCalledWith(`user:${userB}`);
     expect(socketsLeaveSpy).toHaveBeenCalledWith(`conversation:${conversationId}`);
+    expect(socketsLeaveSpy).toHaveBeenCalledWith(`presence:watch:${userB}`);
+    expect(socketsLeaveSpy).toHaveBeenCalledWith(`presence:watch:${userA}`);
     expect(emitSpy).toHaveBeenCalledWith('conversation:blocked', { conversationId });
+    expect(emitSpy).toHaveBeenCalledWith('presence:updated', {
+      userId: userB,
+      isOnline: false,
+      lastSeenAt: null,
+    });
+    expect(emitSpy).toHaveBeenCalledWith('presence:updated', {
+      userId: userA,
+      isOnline: false,
+      lastSeenAt: null,
+    });
   });
 
   it('safely skips eviction when block has already been removed in PostgreSQL (FIND-10D-01 Remediation)', async () => {

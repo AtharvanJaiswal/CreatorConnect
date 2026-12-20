@@ -9,6 +9,7 @@ import {
   buildQuarantineObjectKey,
   MEDIA_TYPE_MAX_BYTES,
   MIME_POLICY_REGISTRY,
+  RAW_IMAGE_MAX_BYTES,
   resolveMediaPurposePolicy,
   resolveMimePolicy,
 } from '@creatorconnect/utils';
@@ -19,7 +20,7 @@ import {
   UploadSizeMismatchError,
 } from '../../errors/app-error.js';
 
-export const AVATAR_MAX_BYTES = 5 * 1024 * 1024; // 5 MiB exact ceiling
+export const AVATAR_MAX_BYTES = RAW_IMAGE_MAX_BYTES; // 25 MiB raw upload ceiling prior to worker compression
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -82,6 +83,7 @@ export class MediaValidationService {
       `quarantine/${internalUserId}/`,
       `profiles/${internalUserId}/`,
       `portfolios/${internalUserId}/`,
+      `chat/${internalUserId}/`,
       `public-assets/${internalUserId}/`,
     ];
     if (allowedUserPrefixes.some((prefix) => storageKey.startsWith(prefix))) {

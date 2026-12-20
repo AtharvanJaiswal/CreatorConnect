@@ -110,6 +110,16 @@ export class RedisBlockEvictionService implements IBlockEvictionService {
       this.emitter.to(`user:${userB}`).emit('conversation:blocked', { conversationId: conv.id });
     }
 
+    // 3. Evict both users from each other's presence watch rooms and clear visible presence
+    this.emitter.in(`user:${userA}`).socketsLeave(`presence:watch:${userB}`);
+    this.emitter.in(`user:${userB}`).socketsLeave(`presence:watch:${userA}`);
+    this.emitter
+      .to(`user:${userA}`)
+      .emit('presence:updated', { userId: userB, isOnline: false, lastSeenAt: null });
+    this.emitter
+      .to(`user:${userB}`)
+      .emit('presence:updated', { userId: userA, isOnline: false, lastSeenAt: null });
+
     const durationMs = Date.now() - startTime;
     this.logger?.info(
       {

@@ -501,7 +501,7 @@ describe('Messaging REST API Integration Tests (Increment 6)', () => {
         headers: { authorization: `Bearer ${tokenA}` },
         payload,
       });
-      expect(res2.statusCode).toBe(201);
+      expect(res2.statusCode).toBe(200);
       const msg2 = res2.json();
 
       expect(msg2.id).toBe(msg1.id);

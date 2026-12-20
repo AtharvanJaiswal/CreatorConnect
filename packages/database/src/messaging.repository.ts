@@ -10,22 +10,34 @@ import {
 } from '@prisma/client';
 import { getPrismaClient } from './index.js';
 import { generateUuidV7 } from '@creatorconnect/utils';
-import {
-  decodeMessageCursor,
-  encodeMessageCursor,
-  type MessageResponse,
-  type DirectConversationResponse,
-  type ListMessagesResponse,
-  type ListConversationsResponse,
-  type MarkReadResponse,
-  type MarkDeliveredResponse,
-  type RecipientProfile,
-  type UserBlockResponse,
-  type ListBlocksResponse,
-  type CreateReportInput,
-  type ReportResponse,
-  type ConversationParticipantProfile,
+import type {
+  MessageResponse,
+  DirectConversationResponse,
+  ListMessagesResponse,
+  ListConversationsResponse,
+  MarkReadResponse,
+  MarkDeliveredResponse,
+  RecipientProfile,
+  UserBlockResponse,
+  ListBlocksResponse,
+  CreateReportInput,
+  ReportResponse,
+  ConversationParticipantProfile,
+  ConversationBucket,
+  ConversationRequestStatus,
+  MessageDeliveryStatus,
+  DeclineConversationInput,
 } from '@creatorconnect/contracts';
+import { decodeMessageCursor, encodeMessageCursor } from '@creatorconnect/contracts';
+import {
+  MAX_MESSAGE_ATTACHMENTS,
+  assertCanSendInRequestState,
+  computeMessageDeliveryStatus,
+  decodeConversationInboxCursor,
+  deriveMessagePreview,
+  encodeConversationInboxCursor,
+  resolveConversationRequestTransition,
+} from './conversation-policy.js';
 import {
   ConversationNotFoundError,
   DuplicateClientMessageIdError,
@@ -50,6 +62,7 @@ import {
   MessageRequestLimitExceededError,
   InvalidMessageRequestInputError,
   UserNotFoundError,
+  MessagingError,
 } from './errors.js';
 
 export const PARTICIPANT_USER_SELECT = {
@@ -57,6 +70,9 @@ export const PARTICIPANT_USER_SELECT = {
   firstName: true,
   lastName: true,
   avatarUrl: true,
+  lastSeenAt: true,
+  showOnlineStatus: true,
+  readReceiptsEnabled: true,
   creatorProfile: {
     select: {
       locationCity: true,
@@ -103,6 +119,9 @@ export type ParticipantWithUser = ConversationParticipant & {
     firstName: string | null;
     lastName: string | null;
     avatarUrl: string | null;
+    lastSeenAt?: Date | null;
+    showOnlineStatus?: boolean;
+    readReceiptsEnabled?: boolean;
     creatorProfile?: {
       locationCity: string | null;
       locationCountry: string | null;
@@ -129,7 +148,11 @@ export interface IMessagingRepository {
   createOrGetDirectConversation(
     initiatorUserId: string,
     recipientUserId: string,
-    context?: { assignmentId?: string; applicationId?: string },
+    context?: {
+      assignmentId?: string;
+      applicationId?: string;
+      requestStatus?: 'ACCEPTED' | 'REQUEST_PENDING';
+    },
   ): Promise<DirectConversationResponse>;
 
   sendMessage(params: {
@@ -139,6 +162,22 @@ export interface IMessagingRepository {
     content: string;
     mediaAssetIds?: string[];
   }): Promise<MessageResponse>;
+
+  sendMessageWithStatus(params: {
+    conversationId: string;
+    senderId: string;
+    clientMessageId: string;
+    content: string;
+    mediaAssetIds?: string[];
+  }): Promise<{ message: MessageResponse; isIdempotentReplay: boolean }>;
+
+  acceptConversation(conversationId: string, userId: string): Promise<DirectConversationResponse>;
+
+  declineConversation(
+    conversationId: string,
+    userId: string,
+    input?: DeclineConversationInput,
+  ): Promise<DirectConversationResponse>;
 
   editMessage(params: {
     conversationId: string;
@@ -166,7 +205,7 @@ export interface IMessagingRepository {
 
   listUserConversations(
     userId: string,
-    params?: { limit?: number; cursor?: string },
+    params?: { bucket?: ConversationBucket; limit?: number; cursor?: string },
   ): Promise<ListConversationsResponse>;
 
   markConversationRead(
@@ -263,7 +302,11 @@ export class MessagingRepository implements IMessagingRepository {
   public async createOrGetDirectConversation(
     initiatorUserId: string,
     recipientUserId: string,
-    context?: { assignmentId?: string; applicationId?: string },
+    context?: {
+      assignmentId?: string;
+      applicationId?: string;
+      requestStatus?: 'ACCEPTED' | 'REQUEST_PENDING';
+    },
   ): Promise<DirectConversationResponse> {
     if (initiatorUserId === recipientUserId) {
       throw new SelfMessagingNotAllowedError();
@@ -272,6 +315,8 @@ export class MessagingRepository implements IMessagingRepository {
     if (await this.isBlocked(initiatorUserId, recipientUserId)) {
       throw new UserBlockedError();
     }
+
+    const desiredStatus: ConversationRequestStatus = context?.requestStatus ?? 'ACCEPTED';
 
     // Check for existing active direct conversation between both users
     const existing = await this.prisma.conversation.findFirst({
@@ -295,6 +340,20 @@ export class MessagingRepository implements IMessagingRepository {
     });
 
     if (existing) {
+      if (existing.requestStatus === 'REQUEST_PENDING' && desiredStatus === 'ACCEPTED') {
+        const promoted = await this.prisma.conversation.update({
+          where: { id: existing.id },
+          data: { requestStatus: 'ACCEPTED', respondedAt: new Date() },
+          include: {
+            participants: {
+              include: {
+                user: { select: PARTICIPANT_USER_SELECT },
+              },
+            },
+          },
+        });
+        return this.formatDirectConversation(promoted as any);
+      }
       return this.formatDirectConversation(existing as any);
     }
 
@@ -333,6 +392,7 @@ export class MessagingRepository implements IMessagingRepository {
 
       // 3. Create conversation and participants atomically
       const conversationId = generateUuidV7();
+      const now = new Date();
       return await tx.conversation.create({
         data: {
           id: conversationId,
@@ -341,6 +401,10 @@ export class MessagingRepository implements IMessagingRepository {
           assignmentId: context?.assignmentId ?? null,
           applicationId: context?.applicationId ?? null,
           currentSequence: 0n,
+          requestStatus: desiredStatus,
+          initiatedById: desiredStatus === 'REQUEST_PENDING' ? initiatorUserId : null,
+          respondedAt: desiredStatus === 'ACCEPTED' ? now : null,
+          requestMessageCount: 0,
           participants: {
             create: [
               {
@@ -373,10 +437,6 @@ export class MessagingRepository implements IMessagingRepository {
     return this.formatDirectConversation(created as any);
   }
 
-  /**
-   * Atomically sends a message allocating a strictly monotonic per-conversation sequence,
-   * enforcing idempotency, validating attachments, and creating the outbox event in the same transaction.
-   */
   public async sendMessage(params: {
     conversationId: string;
     senderId: string;
@@ -384,11 +444,38 @@ export class MessagingRepository implements IMessagingRepository {
     content: string;
     mediaAssetIds?: string[];
   }): Promise<MessageResponse> {
-    const { conversationId, senderId, clientMessageId, content } = params;
-    const mediaAssetIds = params.mediaAssetIds || [];
+    const { message } = await this.sendMessageWithStatus(params);
+    return message;
+  }
 
-    if (mediaAssetIds.length > 10) {
-      throw new AttachmentLimitExceededError();
+  /**
+   * Atomically sends a message allocating a strictly monotonic per-conversation sequence,
+   * enforcing idempotency, request quota, attachment validation, and outbox emission in one transaction.
+   */
+  public async sendMessageWithStatus(params: {
+    conversationId: string;
+    senderId: string;
+    clientMessageId: string;
+    content: string;
+    mediaAssetIds?: string[];
+  }): Promise<{ message: MessageResponse; isIdempotentReplay: boolean }> {
+    const { conversationId, senderId, clientMessageId } = params;
+    const rawContent = params.content ?? '';
+    const mediaAssetIds = Array.from(new Set(params.mediaAssetIds || []));
+
+    if (mediaAssetIds.length > MAX_MESSAGE_ATTACHMENTS) {
+      throw new AttachmentLimitExceededError(
+        `Exceeded maximum allowed attachments per message (limit: ${MAX_MESSAGE_ATTACHMENTS}).`,
+      );
+    }
+
+    if (rawContent.trim().length === 0 && mediaAssetIds.length === 0) {
+      throw new MessagingError(
+        400,
+        'BAD_REQUEST',
+        'Invalid Message',
+        'Message content or at least one attachment is required.',
+      );
     }
 
     try {
@@ -402,10 +489,15 @@ export class MessagingRepository implements IMessagingRepository {
             throw new ConversationNotFoundError();
           }
 
-          // 2. Verify neither party has blocked the other
+          // 2. Fetch other participants (with receipt watermarks & privacy flags) and verify blocks
           const otherParticipants = await tx.conversationParticipant.findMany({
             where: { conversationId, userId: { not: senderId }, leftAt: null },
-            select: { userId: true },
+            select: {
+              userId: true,
+              lastDeliveredSequence: true,
+              lastReadSequence: true,
+              user: { select: { readReceiptsEnabled: true } },
+            },
           });
           for (const other of otherParticipants) {
             const blocked = await tx.userBlock.findFirst({
@@ -431,7 +523,11 @@ export class MessagingRepository implements IMessagingRepository {
               },
             },
             include: {
-              attachments: true,
+              conversation: { select: { requestStatus: true } },
+              attachments: {
+                orderBy: { position: 'asc' },
+                include: { mediaAsset: { select: { originalName: true } } },
+              },
             },
           });
 
@@ -439,18 +535,43 @@ export class MessagingRepository implements IMessagingRepository {
             const existingAssetIds = existingMessage.attachments.map((a) => a.mediaAssetId).sort();
             const requestedAssetIds = mediaAssetIds.slice().sort();
             const isMatch =
-              existingMessage.content === content &&
+              existingMessage.content === rawContent &&
               existingAssetIds.length === requestedAssetIds.length &&
               existingAssetIds.every((id, idx) => id === requestedAssetIds[idx]);
 
             if (isMatch) {
-              // Idempotent duplicate: return existing message without incrementing sequence or inserting outbox event
-              return this.formatMessage(existingMessage);
+              const peer = otherParticipants[0];
+              const deliveryStatus = computeMessageDeliveryStatus({
+                sequence: existingMessage.sequence,
+                requestStatus:
+                  (existingMessage.conversation?.requestStatus as ConversationRequestStatus) ??
+                  'ACCEPTED',
+                recipientLastDeliveredSequence: peer?.lastDeliveredSequence ?? 0n,
+                recipientLastReadSequence: peer?.lastReadSequence ?? 0n,
+                recipientReadReceiptsEnabled: peer?.user?.readReceiptsEnabled ?? true,
+              });
+              return {
+                message: this.formatMessage(existingMessage, deliveryStatus),
+                isIdempotentReplay: true,
+              };
             }
             throw new DuplicateClientMessageIdError();
           }
 
           // 4. Validate attachment references against database
+          let orderedAssets: Array<{
+            id: string;
+            userId: string;
+            status: string;
+            mediaType: any;
+            mimeType: string;
+            byteSize: number;
+            width: number | null;
+            height: number | null;
+            durationSec: number | null;
+            originalName: string;
+          }> = [];
+
           if (mediaAssetIds.length > 0) {
             const assets = await tx.mediaAsset.findMany({
               where: {
@@ -460,6 +581,13 @@ export class MessagingRepository implements IMessagingRepository {
                 id: true,
                 userId: true,
                 status: true,
+                mediaType: true,
+                mimeType: true,
+                byteSize: true,
+                width: true,
+                height: true,
+                durationSec: true,
+                originalName: true,
               },
             });
 
@@ -467,7 +595,10 @@ export class MessagingRepository implements IMessagingRepository {
               throw new AttachmentNotFoundError();
             }
 
-            for (const asset of assets) {
+            const assetById = new Map(assets.map((a) => [a.id, a]));
+            orderedAssets = mediaAssetIds.map((id) => assetById.get(id)!);
+
+            for (const asset of orderedAssets) {
               if (asset.status !== 'ACTIVE') {
                 throw new AttachmentNotActiveError();
               }
@@ -479,11 +610,19 @@ export class MessagingRepository implements IMessagingRepository {
             }
           }
 
-          // 5. Monotonic Sequence Allocation: Acquire exclusive row lock on the conversation
-          const lockedRows = await tx.$queryRaw<Array<{ id: string; current_sequence: bigint }>>`
-            SELECT id, current_sequence
+          // 5. Monotonic Sequence Allocation & Request Quota Guard: lock conversation row
+          const lockedRows = await tx.$queryRaw<
+            Array<{
+              id: string;
+              current_sequence: bigint;
+              request_status: string;
+              initiated_by_id: string | null;
+              request_message_count: number;
+            }>
+          >`
+            SELECT id, current_sequence, request_status::text, initiated_by_id, request_message_count
             FROM conversations
-            WHERE id = ${conversationId}::uuid
+            WHERE id = ${conversationId}::uuid AND deleted_at IS NULL
             FOR UPDATE
           `;
 
@@ -492,13 +631,31 @@ export class MessagingRepository implements IMessagingRepository {
             throw new ConversationNotFoundError();
           }
 
+          const requestStatus = (firstLocked.request_status ||
+            'ACCEPTED') as ConversationRequestStatus;
+          const { incrementRequestCount } = assertCanSendInRequestState({
+            requestStatus,
+            initiatedById: firstLocked.initiated_by_id,
+            senderId,
+            requestMessageCount: firstLocked.request_message_count ?? 0,
+          });
+
           const currentSeq = BigInt(firstLocked.current_sequence);
           const nextSeq = currentSeq + 1n;
+          const now = new Date();
+          const preview = deriveMessagePreview(rawContent, orderedAssets);
+          const storedContent = rawContent.length > 0 ? rawContent : preview;
 
-          // 6. Atomically update conversation currentSequence
+          // 6. Atomically update conversation sequence & inbox preview metadata
           await tx.conversation.update({
             where: { id: conversationId },
-            data: { currentSequence: nextSeq },
+            data: {
+              currentSequence: nextSeq,
+              lastMessageAt: now,
+              lastMessagePreview: preview,
+              lastMessageSenderId: senderId,
+              ...(incrementRequestCount ? { requestMessageCount: { increment: 1 } } : {}),
+            },
           });
 
           // 7. Insert message with guaranteed sequence
@@ -509,15 +666,23 @@ export class MessagingRepository implements IMessagingRepository {
             sender: { connect: { id: senderId } },
             sequence: nextSeq,
             clientMessageId,
-            content,
+            content: storedContent,
             status: 'SENT',
+            createdAt: now,
           };
 
-          if (mediaAssetIds.length > 0) {
+          if (orderedAssets.length > 0) {
             messageCreateInput.attachments = {
-              create: mediaAssetIds.map((mediaAssetId) => ({
+              create: orderedAssets.map((asset, index) => ({
                 id: generateUuidV7(),
-                mediaAsset: { connect: { id: mediaAssetId } },
+                mediaAsset: { connect: { id: asset.id } },
+                position: index,
+                mediaType: asset.mediaType,
+                mimeType: asset.mimeType,
+                sizeBytes: asset.byteSize,
+                width: asset.width,
+                height: asset.height,
+                durationMs: asset.durationSec !== null ? asset.durationSec * 1000 : null,
               })),
             };
           }
@@ -525,7 +690,10 @@ export class MessagingRepository implements IMessagingRepository {
           const message = await tx.message.create({
             data: messageCreateInput,
             include: {
-              attachments: true,
+              attachments: {
+                orderBy: { position: 'asc' },
+                include: { mediaAsset: { select: { originalName: true } } },
+              },
             },
           });
 
@@ -543,15 +711,21 @@ export class MessagingRepository implements IMessagingRepository {
                 senderId,
                 sequence: nextSeq.toString(),
                 clientMessageId,
-                content,
-                attachmentCount: mediaAssetIds.length,
+                content: storedContent,
+                attachmentCount: orderedAssets.length,
+                requestStatus,
+                lastMessagePreview: preview,
+                recipientIds: otherParticipants.map((p) => p.userId),
                 createdAt: message.createdAt.toISOString(),
               },
               status: 'PENDING',
             },
           });
 
-          return this.formatMessage(message);
+          return {
+            message: this.formatMessage(message, 'SENT'),
+            isIdempotentReplay: false,
+          };
         },
         {
           isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
@@ -570,7 +744,11 @@ export class MessagingRepository implements IMessagingRepository {
             },
           },
           include: {
-            attachments: true,
+            conversation: { select: { requestStatus: true } },
+            attachments: {
+              orderBy: { position: 'asc' },
+              include: { mediaAsset: { select: { originalName: true } } },
+            },
           },
         });
 
@@ -578,12 +756,15 @@ export class MessagingRepository implements IMessagingRepository {
           const existingAssetIds = racedMessage.attachments.map((a) => a.mediaAssetId).sort();
           const requestedAssetIds = mediaAssetIds.slice().sort();
           const isMatch =
-            racedMessage.content === content &&
+            racedMessage.content === rawContent &&
             existingAssetIds.length === requestedAssetIds.length &&
             existingAssetIds.every((id, idx) => id === requestedAssetIds[idx]);
 
           if (isMatch) {
-            return this.formatMessage(racedMessage);
+            return {
+              message: this.formatMessage(racedMessage, 'SENT'),
+              isIdempotentReplay: true,
+            };
           }
           throw new DuplicateClientMessageIdError();
         }
@@ -591,6 +772,230 @@ export class MessagingRepository implements IMessagingRepository {
 
       throw err;
     }
+  }
+
+  public async acceptConversation(
+    conversationId: string,
+    userId: string,
+  ): Promise<DirectConversationResponse> {
+    return await this.prisma.$transaction(
+      async (tx) => {
+        const locked = await tx.$queryRaw<
+          Array<{
+            id: string;
+            request_status: string;
+            initiated_by_id: string | null;
+          }>
+        >`
+          SELECT id, request_status::text, initiated_by_id
+          FROM conversations
+          WHERE id = ${conversationId}::uuid AND deleted_at IS NULL
+          FOR UPDATE
+        `;
+        const row = locked[0];
+        if (!row) {
+          throw new ConversationNotFoundError();
+        }
+
+        const participant = await tx.conversationParticipant.findFirst({
+          where: { conversationId, userId, leftAt: null },
+        });
+        if (!participant) {
+          throw new ConversationNotFoundError();
+        }
+
+        if (
+          row.initiated_by_id &&
+          row.initiated_by_id === userId &&
+          row.request_status === 'REQUEST_PENDING'
+        ) {
+          throw new NotConversationParticipantError(
+            'Only the recipient can accept an incoming chat request.',
+          );
+        }
+
+        const transition = resolveConversationRequestTransition(
+          (row.request_status || 'ACCEPTED') as ConversationRequestStatus,
+          'ACCEPT',
+        );
+
+        const now = new Date();
+        const conv = await tx.conversation.update({
+          where: { id: conversationId },
+          data: transition.idempotent
+            ? {}
+            : {
+                requestStatus: transition.nextStatus,
+                respondedAt: now,
+              },
+          include: {
+            participants: {
+              include: {
+                user: { select: PARTICIPANT_USER_SELECT },
+              },
+            },
+          },
+        });
+
+        if (!transition.idempotent) {
+          const notifyUserIds = conv.participants
+            .filter((p) => p.leftAt === null)
+            .map((p) => p.userId);
+          await tx.outboxEvent.create({
+            data: {
+              id: generateUuidV7(),
+              eventType: 'conversation.request_updated.v1',
+              aggregateType: 'Conversation',
+              aggregateId: conversationId,
+              payload: {
+                conversationId,
+                actorId: userId,
+                initiatedById: row.initiated_by_id,
+                requestStatus: transition.nextStatus,
+                respondedAt: now.toISOString(),
+                notifyUserIds,
+              },
+              status: 'PENDING',
+            },
+          });
+        }
+
+        const unreadCount = await this.getUnreadCount(
+          conversationId,
+          userId,
+          participant.lastReadSequence,
+        );
+        return this.formatDirectConversation(conv as any, unreadCount);
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 10000 },
+    );
+  }
+
+  public async declineConversation(
+    conversationId: string,
+    userId: string,
+    input?: DeclineConversationInput,
+  ): Promise<DirectConversationResponse> {
+    return await this.prisma.$transaction(
+      async (tx) => {
+        const locked = await tx.$queryRaw<
+          Array<{
+            id: string;
+            request_status: string;
+            initiated_by_id: string | null;
+          }>
+        >`
+          SELECT id, request_status::text, initiated_by_id
+          FROM conversations
+          WHERE id = ${conversationId}::uuid AND deleted_at IS NULL
+          FOR UPDATE
+        `;
+        const row = locked[0];
+        if (!row) {
+          throw new ConversationNotFoundError();
+        }
+
+        const participant = await tx.conversationParticipant.findFirst({
+          where: { conversationId, userId, leftAt: null },
+        });
+        if (!participant) {
+          throw new ConversationNotFoundError();
+        }
+
+        if (
+          row.initiated_by_id &&
+          row.initiated_by_id === userId &&
+          row.request_status === 'REQUEST_PENDING'
+        ) {
+          throw new NotConversationParticipantError(
+            'Only the recipient can decline an incoming chat request.',
+          );
+        }
+
+        const transition = resolveConversationRequestTransition(
+          (row.request_status || 'ACCEPTED') as ConversationRequestStatus,
+          'DECLINE',
+        );
+
+        const now = new Date();
+        const conv = await tx.conversation.update({
+          where: { id: conversationId },
+          data: transition.idempotent
+            ? {}
+            : {
+                requestStatus: transition.nextStatus,
+                respondedAt: now,
+              },
+          include: {
+            participants: {
+              include: {
+                user: { select: PARTICIPANT_USER_SELECT },
+              },
+            },
+          },
+        });
+
+        if (!transition.idempotent) {
+          const notifyUserIds = conv.participants
+            .filter((p) => p.leftAt === null)
+            .map((p) => p.userId);
+          await tx.outboxEvent.create({
+            data: {
+              id: generateUuidV7(),
+              eventType: 'conversation.request_updated.v1',
+              aggregateType: 'Conversation',
+              aggregateId: conversationId,
+              payload: {
+                conversationId,
+                actorId: userId,
+                initiatedById: row.initiated_by_id,
+                requestStatus: transition.nextStatus,
+                respondedAt: now.toISOString(),
+                notifyUserIds,
+              },
+              status: 'PENDING',
+            },
+          });
+        }
+
+        if (input?.block) {
+          const peer = conv.participants.find((p) => p.userId !== userId && p.leftAt === null);
+          if (peer) {
+            const block = await tx.userBlock.upsert({
+              where: { blockerId_blockedId: { blockerId: userId, blockedId: peer.userId } },
+              create: {
+                id: generateUuidV7(),
+                blockerId: userId,
+                blockedId: peer.userId,
+                reason: input.reason ?? 'Declined chat request',
+              },
+              update: {
+                reason: input.reason ?? 'Declined chat request',
+              },
+            });
+            await tx.outboxEvent.create({
+              data: {
+                id: generateUuidV7(),
+                eventType: 'user.block.created.v1',
+                aggregateType: 'UserBlock',
+                aggregateId: block.id,
+                payload: {
+                  blockId: block.id,
+                  blockerId: userId,
+                  blockedId: peer.userId,
+                  reason: block.reason,
+                  createdAt: block.createdAt.toISOString(),
+                },
+                status: 'PENDING',
+              },
+            });
+          }
+        }
+
+        return this.formatDirectConversation(conv as any, 0);
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 10000 },
+    );
   }
 
   /**
@@ -737,7 +1142,7 @@ export class MessagingRepository implements IMessagingRepository {
   }
 
   /**
-   * Retrieves paginated messages using keyset cursor pagination.
+   * Retrieves paginated messages using keyset cursor pagination with computed tick deliveryStatus.
    */
   public async listMessages(params: {
     conversationId: string;
@@ -750,13 +1155,34 @@ export class MessagingRepository implements IMessagingRepository {
     const limit = Math.min(Math.max(params.limit || 50, 1), 100);
     const direction = params.direction || 'prev';
 
-    // Verify membership
-    const participant = await this.prisma.conversationParticipant.findFirst({
-      where: { conversationId, userId, leftAt: null },
+    // Verify membership + load conversation requestStatus and peer watermark metadata in one query
+    const conversation = await this.prisma.conversation.findFirst({
+      where: {
+        id: conversationId,
+        deletedAt: null,
+        participants: { some: { userId, leftAt: null } },
+      },
+      select: {
+        id: true,
+        requestStatus: true,
+        participants: {
+          where: { leftAt: null },
+          select: {
+            userId: true,
+            lastDeliveredSequence: true,
+            lastReadSequence: true,
+            user: { select: { readReceiptsEnabled: true } },
+          },
+        },
+      },
     });
-    if (!participant) {
+    if (!conversation) {
       throw new ConversationNotFoundError();
     }
+
+    const peer = conversation.participants.find((p) => p.userId !== userId);
+    const requestStatus = (conversation.requestStatus || 'ACCEPTED') as ConversationRequestStatus;
+    const isBlockedPair = peer ? await this.isBlocked(userId, peer.userId) : false;
 
     const where: Prisma.MessageWhereInput = {
       conversationId,
@@ -783,7 +1209,10 @@ export class MessagingRepository implements IMessagingRepository {
     const messages = await this.prisma.message.findMany({
       where,
       include: {
-        attachments: true,
+        attachments: {
+          orderBy: { position: 'asc' },
+          include: { mediaAsset: { select: { originalName: true } } },
+        },
       },
       orderBy,
       take: limit + 1,
@@ -797,7 +1226,21 @@ export class MessagingRepository implements IMessagingRepository {
       hasMore && lastItem !== undefined ? encodeMessageCursor(lastItem.sequence) : null;
 
     return {
-      items: items.map((m) => this.formatMessage(m)),
+      items: items.map((m) => {
+        const deliveryStatus: MessageDeliveryStatus | undefined =
+          m.senderId === userId
+            ? isBlockedPair
+              ? 'SENT'
+              : computeMessageDeliveryStatus({
+                  sequence: m.sequence,
+                  requestStatus,
+                  recipientLastDeliveredSequence: peer?.lastDeliveredSequence ?? 0n,
+                  recipientLastReadSequence: peer?.lastReadSequence ?? 0n,
+                  recipientReadReceiptsEnabled: peer?.user?.readReceiptsEnabled ?? true,
+                })
+            : undefined;
+        return this.formatMessage(m, deliveryStatus);
+      }),
       nextCursor,
       hasMore,
     };
@@ -863,58 +1306,110 @@ export class MessagingRepository implements IMessagingRepository {
   }
 
   /**
-   * Lists all active conversations for a user.
+   * Lists conversations for a user filtered by bucket ('inbox' | 'requests' | 'all'),
+   * using deterministic composite keyset pagination `(COALESCE(last_message_at, created_at) DESC, id DESC)`
+   * and a single batched GROUP BY unread count query (zero N+1).
    */
   public async listUserConversations(
     userId: string,
-    params?: { limit?: number; cursor?: string },
+    params?: { bucket?: ConversationBucket; limit?: number; cursor?: string },
   ): Promise<ListConversationsResponse> {
     const limit = Math.min(Math.max(params?.limit || 20, 1), 50);
+    const bucket: ConversationBucket = params?.bucket || 'inbox';
 
-    const participantRecords = await this.prisma.conversationParticipant.findMany({
-      where: {
-        userId,
-        leftAt: null,
-        conversation: {
-          deletedAt: null,
-        },
-      },
-      include: {
-        conversation: {
-          include: {
-            participants: {
-              include: {
-                user: {
-                  select: PARTICIPANT_USER_SELECT,
-                },
+    const allowedStatuses =
+      bucket === 'requests'
+        ? ['REQUEST_PENDING']
+        : bucket === 'all'
+          ? ['ACCEPTED', 'NONE', 'REQUEST_PENDING', 'DECLINED']
+          : ['ACCEPTED', 'NONE'];
+
+    let decodedCursor: { sortAt: Date; id: string } | null = null;
+    if (params?.cursor) {
+      decodedCursor = decodeConversationInboxCursor(params.cursor);
+      if (!decodedCursor) {
+        throw new InvalidMessageCursorError('The conversation pagination cursor is invalid.');
+      }
+    }
+
+    const cursorCondition = decodedCursor
+      ? Prisma.sql`
+          AND (
+            COALESCE(c."last_message_at", c."created_at") < ${decodedCursor.sortAt}
+            OR (
+              COALESCE(c."last_message_at", c."created_at") = ${decodedCursor.sortAt}
+              AND c."id" < ${decodedCursor.id}::uuid
+            )
+          )
+        `
+      : Prisma.empty;
+
+    const orderedRows = await this.prisma.$queryRaw<Array<{ id: string; sort_at: Date }>>`
+      SELECT c."id", COALESCE(c."last_message_at", c."created_at") AS sort_at
+      FROM "conversations" c
+      INNER JOIN "conversation_participants" cp ON cp."conversation_id" = c."id"
+      WHERE cp."user_id" = ${userId}::uuid
+        AND cp."left_at" IS NULL
+        AND c."deleted_at" IS NULL
+        AND c."request_status"::text = ANY(${allowedStatuses}::text[])
+        ${cursorCondition}
+      ORDER BY COALESCE(c."last_message_at", c."created_at") DESC, c."id" DESC
+      LIMIT ${limit + 1}
+    `;
+
+    const hasMore = orderedRows.length > limit;
+    const pageRows = hasMore ? orderedRows.slice(0, limit) : orderedRows;
+    const pageIds = pageRows.map((r) => r.id);
+
+    if (pageIds.length === 0) {
+      return {
+        items: [],
+        nextCursor: null,
+        hasMore: false,
+      };
+    }
+
+    const [conversations, unreadRows] = await Promise.all([
+      this.prisma.conversation.findMany({
+        where: { id: { in: pageIds } },
+        include: {
+          participants: {
+            include: {
+              user: {
+                select: PARTICIPANT_USER_SELECT,
               },
             },
           },
         },
-      },
-      orderBy: {
-        conversation: {
-          updatedAt: 'desc',
-        },
-      },
-      take: limit + 1,
-    });
+      }),
+      this.prisma.$queryRaw<Array<{ conversation_id: string; unread_count: number }>>`
+        SELECT m."conversation_id", COUNT(*)::int AS unread_count
+        FROM "messages" m
+        INNER JOIN "conversation_participants" cp ON cp."conversation_id" = m."conversation_id"
+        WHERE m."conversation_id" = ANY(${pageIds}::uuid[])
+          AND cp."user_id" = ${userId}::uuid
+          AND cp."left_at" IS NULL
+          AND m."sequence" > cp."last_read_sequence"
+          AND m."sender_id" <> ${userId}::uuid
+          AND m."deleted_at" IS NULL
+        GROUP BY m."conversation_id"
+      `,
+    ]);
 
-    const hasMore = participantRecords.length > limit;
-    const records = hasMore ? participantRecords.slice(0, limit) : participantRecords;
+    const convMap = new Map(conversations.map((c) => [c.id, c]));
+    const unreadMap = new Map(unreadRows.map((u) => [u.conversation_id, Number(u.unread_count)]));
 
-    const unreadCounts = await Promise.all(
-      records.map((r) => this.getUnreadCount(r.conversationId, userId, r.lastReadSequence)),
-    );
+    const items = pageIds
+      .map((id) => {
+        const conv = convMap.get(id);
+        if (!conv) return null;
+        return this.formatDirectConversation(conv as any, unreadMap.get(id) ?? 0);
+      })
+      .filter((item): item is DirectConversationResponse => item !== null);
 
-    const items = records.map((record, index) => {
-      const conv = record.conversation;
-      const unreadCount = unreadCounts[index] ?? 0;
-      return this.formatDirectConversation(conv as any, unreadCount);
-    });
-
-    const lastRecord = records[records.length - 1];
-    const nextCursor = hasMore && lastRecord !== undefined ? lastRecord.conversation.id : null;
+    const lastRow = pageRows[pageRows.length - 1];
+    const nextCursor =
+      hasMore && lastRow ? encodeConversationInboxCursor(lastRow.sort_at, lastRow.id) : null;
 
     return {
       items,
@@ -925,7 +1420,8 @@ export class MessagingRepository implements IMessagingRepository {
 
   /**
    * Updates a participant's lastReadSequence pointer monotonically and atomically in PostgreSQL,
-   * advancing lastDeliveredSequence to guarantee delivered >= read without regressing.
+   * advancing lastDeliveredSequence to guarantee delivered >= read without regressing,
+   * and emits a transactional outbox event for real-time read tick updates.
    */
   public async markConversationRead(
     conversationId: string,
@@ -934,49 +1430,114 @@ export class MessagingRepository implements IMessagingRepository {
   ): Promise<MarkReadResponse> {
     const seq = typeof sequence === 'bigint' ? sequence : BigInt(sequence);
 
-    const rows = await this.prisma.$queryRaw<
-      Array<{
-        conversation_id: string;
-        last_read_sequence: bigint;
-        last_delivered_sequence: bigint;
-        updated_at: Date;
-      }>
-    >`
-      UPDATE "conversation_participants" p
-      SET 
-        "last_read_sequence" = GREATEST(
-          p."last_read_sequence", 
-          LEAST(${seq}::bigint, c."current_sequence")
-        ),
-        "last_delivered_sequence" = GREATEST(
-          p."last_delivered_sequence", 
-          p."last_read_sequence", 
-          LEAST(${seq}::bigint, c."current_sequence")
-        ),
-        "updated_at" = NOW()
-      FROM "conversations" c
-      WHERE p."conversation_id" = ${conversationId}::uuid 
-        AND p."user_id" = ${userId}::uuid 
-        AND p."left_at" IS NULL
-        AND c."id" = p."conversation_id"
-        AND c."deleted_at" IS NULL
-      RETURNING p."conversation_id", p."last_read_sequence", p."last_delivered_sequence", p."updated_at"
-    `;
+    return await this.prisma.$transaction(
+      async (tx) => {
+        const rows = await tx.$queryRaw<
+          Array<{
+            conversation_id: string;
+            last_read_sequence: bigint;
+            last_delivered_sequence: bigint;
+            request_status: string;
+            updated_at: Date;
+          }>
+        >`
+          UPDATE "conversation_participants" p
+          SET 
+            "last_read_sequence" = GREATEST(
+              p."last_read_sequence", 
+              LEAST(${seq}::bigint, c."current_sequence")
+            ),
+            "last_delivered_sequence" = GREATEST(
+              p."last_delivered_sequence", 
+              p."last_read_sequence", 
+              LEAST(${seq}::bigint, c."current_sequence")
+            ),
+            "last_read_at" = CASE
+              WHEN LEAST(${seq}::bigint, c."current_sequence") > p."last_read_sequence" THEN NOW()
+              ELSE p."last_read_at"
+            END,
+            "last_delivered_at" = CASE
+              WHEN GREATEST(LEAST(${seq}::bigint, c."current_sequence"), p."last_read_sequence") > p."last_delivered_sequence" THEN NOW()
+              ELSE p."last_delivered_at"
+            END,
+            "updated_at" = NOW()
+          FROM "conversations" c
+          WHERE p."conversation_id" = ${conversationId}::uuid 
+            AND p."user_id" = ${userId}::uuid 
+            AND p."left_at" IS NULL
+            AND c."id" = p."conversation_id"
+            AND c."deleted_at" IS NULL
+          RETURNING p."conversation_id", p."last_read_sequence", p."last_delivered_sequence", c."request_status"::text, p."updated_at"
+        `;
 
-    if (!rows || rows.length === 0 || !rows[0]) {
-      throw new ConversationNotFoundError();
-    }
+        if (!rows || rows.length === 0 || !rows[0]) {
+          throw new ConversationNotFoundError();
+        }
 
-    const updated = rows[0];
-    return {
-      conversationId: updated.conversation_id,
-      lastReadSequence: updated.last_read_sequence.toString(),
-      updatedAt: updated.updated_at.toISOString(),
-    };
+        const updated = rows[0];
+        if (updated.request_status === 'ACCEPTED') {
+          const [caller, peers] = await Promise.all([
+            tx.user.findUnique({
+              where: { id: userId },
+              select: { readReceiptsEnabled: true },
+            }),
+            tx.conversationParticipant.findMany({
+              where: { conversationId, userId: { not: userId }, leftAt: null },
+              select: { userId: true },
+            }),
+          ]);
+
+          const peerIds = peers.map((p) => p.userId);
+          const hasBlock =
+            peerIds.length > 0
+              ? Boolean(
+                  await tx.userBlock.findFirst({
+                    where: {
+                      OR: [
+                        { blockerId: userId, blockedId: { in: peerIds } },
+                        { blockerId: { in: peerIds }, blockedId: userId },
+                      ],
+                    },
+                    select: { id: true },
+                  }),
+                )
+              : false;
+
+          if (!hasBlock) {
+            const suppressBroadcast = caller?.readReceiptsEnabled === false;
+            await tx.outboxEvent.create({
+              data: {
+                id: generateUuidV7(),
+                eventType: 'conversation.read.v1',
+                aggregateType: 'Conversation',
+                aggregateId: conversationId,
+                payload: {
+                  conversationId,
+                  userId,
+                  sequence: updated.last_read_sequence.toString(),
+                  readAt: updated.updated_at.toISOString(),
+                  notifyUserIds: peerIds,
+                  suppressBroadcast,
+                },
+                status: 'PENDING',
+              },
+            });
+          }
+        }
+
+        return {
+          conversationId: updated.conversation_id,
+          lastReadSequence: updated.last_read_sequence.toString(),
+          updatedAt: updated.updated_at.toISOString(),
+        };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 5000 },
+    );
   }
 
   /**
-   * Updates a participant's lastDeliveredSequence pointer monotonically and atomically in PostgreSQL.
+   * Updates a participant's lastDeliveredSequence pointer monotonically and atomically in PostgreSQL,
+   * and emits a transactional outbox event for real-time double grey tick updates.
    */
   public async markConversationDelivered(
     conversationId: string,
@@ -985,39 +1546,90 @@ export class MessagingRepository implements IMessagingRepository {
   ): Promise<MarkDeliveredResponse> {
     const seq = typeof sequence === 'bigint' ? sequence : BigInt(sequence);
 
-    const rows = await this.prisma.$queryRaw<
-      Array<{
-        conversation_id: string;
-        last_delivered_sequence: bigint;
-        updated_at: Date;
-      }>
-    >`
-      UPDATE "conversation_participants" p
-      SET 
-        "last_delivered_sequence" = GREATEST(
-          p."last_delivered_sequence", 
-          LEAST(${seq}::bigint, c."current_sequence")
-        ),
-        "updated_at" = NOW()
-      FROM "conversations" c
-      WHERE p."conversation_id" = ${conversationId}::uuid 
-        AND p."user_id" = ${userId}::uuid 
-        AND p."left_at" IS NULL
-        AND c."id" = p."conversation_id"
-        AND c."deleted_at" IS NULL
-      RETURNING p."conversation_id", p."last_delivered_sequence", p."updated_at"
-    `;
+    return await this.prisma.$transaction(
+      async (tx) => {
+        const rows = await tx.$queryRaw<
+          Array<{
+            conversation_id: string;
+            last_delivered_sequence: bigint;
+            request_status: string;
+            updated_at: Date;
+          }>
+        >`
+          UPDATE "conversation_participants" p
+          SET 
+            "last_delivered_sequence" = GREATEST(
+              p."last_delivered_sequence", 
+              LEAST(${seq}::bigint, c."current_sequence")
+            ),
+            "last_delivered_at" = CASE
+              WHEN LEAST(${seq}::bigint, c."current_sequence") > p."last_delivered_sequence" THEN NOW()
+              ELSE p."last_delivered_at"
+            END,
+            "updated_at" = NOW()
+          FROM "conversations" c
+          WHERE p."conversation_id" = ${conversationId}::uuid 
+            AND p."user_id" = ${userId}::uuid 
+            AND p."left_at" IS NULL
+            AND c."id" = p."conversation_id"
+            AND c."deleted_at" IS NULL
+          RETURNING p."conversation_id", p."last_delivered_sequence", c."request_status"::text, p."updated_at"
+        `;
 
-    if (!rows || rows.length === 0 || !rows[0]) {
-      throw new ConversationNotFoundError();
-    }
+        if (!rows || rows.length === 0 || !rows[0]) {
+          throw new ConversationNotFoundError();
+        }
 
-    const updated = rows[0];
-    return {
-      conversationId: updated.conversation_id,
-      lastDeliveredSequence: updated.last_delivered_sequence.toString(),
-      updatedAt: updated.updated_at.toISOString(),
-    };
+        const updated = rows[0];
+        if (updated.request_status === 'ACCEPTED') {
+          const peers = await tx.conversationParticipant.findMany({
+            where: { conversationId, userId: { not: userId }, leftAt: null },
+            select: { userId: true },
+          });
+          const peerIds = peers.map((p) => p.userId);
+          const hasBlock =
+            peerIds.length > 0
+              ? Boolean(
+                  await tx.userBlock.findFirst({
+                    where: {
+                      OR: [
+                        { blockerId: userId, blockedId: { in: peerIds } },
+                        { blockerId: { in: peerIds }, blockedId: userId },
+                      ],
+                    },
+                    select: { id: true },
+                  }),
+                )
+              : false;
+
+          if (!hasBlock) {
+            await tx.outboxEvent.create({
+              data: {
+                id: generateUuidV7(),
+                eventType: 'conversation.delivered.v1',
+                aggregateType: 'Conversation',
+                aggregateId: conversationId,
+                payload: {
+                  conversationId,
+                  userId,
+                  sequence: updated.last_delivered_sequence.toString(),
+                  deliveredAt: updated.updated_at.toISOString(),
+                  notifyUserIds: peerIds,
+                },
+                status: 'PENDING',
+              },
+            });
+          }
+        }
+
+        return {
+          conversationId: updated.conversation_id,
+          lastDeliveredSequence: updated.last_delivered_sequence.toString(),
+          updatedAt: updated.updated_at.toISOString(),
+        };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 5000 },
+    );
   }
 
   /**
@@ -1263,14 +1875,23 @@ export class MessagingRepository implements IMessagingRepository {
    * Creates an abuse report against a user, message, or assignment with anti-abuse guards.
    */
   public async createReport(reporterId: string, input: CreateReportInput): Promise<ReportResponse> {
-    const { targetType, targetId, category, details } = input;
+    const { targetType, targetId, category, details, conversationId, blockUser } = input;
 
     // 1. Self-reporting check
     if (targetType === 'USER' && targetId === reporterId) {
       throw new SelfReportNotAllowedError('You cannot report your own user account.');
     }
 
-    // 2. Validate target existence and author checks
+    if (blockUser && targetType !== 'USER' && targetType !== 'MESSAGE') {
+      throw new InvalidMessageRequestInputError(
+        'blockUser option is only supported when reporting a USER or MESSAGE.',
+      );
+    }
+
+    let resolvedConversationId: string | null = null;
+    let blockTargetUserId: string | null = null;
+
+    // 2. Validate target existence, conversation context, and author checks
     if (targetType === 'USER') {
       const user = await this.prisma.user.findUnique({
         where: { id: targetId },
@@ -1278,6 +1899,27 @@ export class MessagingRepository implements IMessagingRepository {
       });
       if (!user) {
         throw new ReportTargetNotFoundError('Target user was not found.');
+      }
+      blockTargetUserId = targetId;
+
+      if (conversationId) {
+        const conversation = await this.prisma.conversation.findFirst({
+          where: {
+            id: conversationId,
+            deletedAt: null,
+            AND: [
+              { participants: { some: { userId: reporterId, leftAt: null } } },
+              { participants: { some: { userId: targetId, leftAt: null } } },
+            ],
+          },
+          select: { id: true },
+        });
+        if (!conversation) {
+          throw new NotConversationParticipantError(
+            'Both reporter and reported user must be active participants in the specified conversation.',
+          );
+        }
+        resolvedConversationId = conversation.id;
       }
     } else if (targetType === 'MESSAGE') {
       const message = await this.prisma.message.findUnique({
@@ -1289,6 +1931,11 @@ export class MessagingRepository implements IMessagingRepository {
       }
       if (message.senderId === reporterId) {
         throw new SelfReportNotAllowedError('You cannot report your own message.');
+      }
+      if (conversationId && conversationId !== message.conversationId) {
+        throw new ReportTargetNotFoundError(
+          'Target message does not belong to the specified conversation.',
+        );
       }
       // Reporter must be a participant in the conversation
       const participant = await this.prisma.conversationParticipant.findFirst({
@@ -1303,6 +1950,8 @@ export class MessagingRepository implements IMessagingRepository {
           'You are not a participant in the conversation containing the reported message.',
         );
       }
+      resolvedConversationId = message.conversationId;
+      blockTargetUserId = message.senderId;
     } else if (targetType === 'ASSIGNMENT') {
       const assignment = await this.prisma.assignment.findUnique({
         where: { id: targetId },
@@ -1433,17 +2082,57 @@ export class MessagingRepository implements IMessagingRepository {
         }
 
         const reportId = generateUuidV7();
-        return await tx.report.create({
+        const report = await tx.report.create({
           data: {
             id: reportId,
             reporterId,
             targetType,
             targetId,
+            conversationId: resolvedConversationId,
             category,
             details,
             status: 'PENDING',
           },
         });
+
+        let didBlock = false;
+        if (blockUser && blockTargetUserId && blockTargetUserId !== reporterId) {
+          const block = await tx.userBlock.upsert({
+            where: {
+              blockerId_blockedId: {
+                blockerId: reporterId,
+                blockedId: blockTargetUserId,
+              },
+            },
+            create: {
+              id: generateUuidV7(),
+              blockerId: reporterId,
+              blockedId: blockTargetUserId,
+              reason: `Reported (${category})`.slice(0, 255),
+            },
+            update: {},
+          });
+
+          await tx.outboxEvent.create({
+            data: {
+              id: generateUuidV7(),
+              eventType: 'user.block.created.v1',
+              aggregateType: 'UserBlock',
+              aggregateId: block.id,
+              payload: {
+                blockId: block.id,
+                blockerId: reporterId,
+                blockedId: blockTargetUserId,
+                reason: block.reason,
+                createdAt: block.createdAt.toISOString(),
+              },
+              status: 'PENDING',
+            },
+          });
+          didBlock = true;
+        }
+
+        return { report, didBlock };
       },
       {
         isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
@@ -1452,19 +2141,26 @@ export class MessagingRepository implements IMessagingRepository {
     );
 
     return {
-      id: created.id,
-      reporterId: created.reporterId,
-      targetType: created.targetType as any,
-      targetId: created.targetId,
-      category: created.category as any,
-      details: created.details,
-      status: created.status as any,
-      createdAt: created.createdAt.toISOString(),
-      updatedAt: created.updatedAt.toISOString(),
+      id: created.report.id,
+      reporterId: created.report.reporterId,
+      targetType: created.report.targetType as any,
+      targetId: created.report.targetId,
+      conversationId: created.report.conversationId ?? null,
+      category: created.report.category as any,
+      details: created.report.details,
+      status: created.report.status as any,
+      ...(created.didBlock ? { blockedUser: true } : {}),
+      createdAt: created.report.createdAt.toISOString(),
+      updatedAt: created.report.updatedAt.toISOString(),
     };
   }
 
-  private formatMessage(m: Message & { attachments?: MessageAttachment[] }): MessageResponse {
+  private formatMessage(
+    m: Message & {
+      attachments?: Array<MessageAttachment & { mediaAsset?: { originalName: string } | null }>;
+    },
+    deliveryStatus?: MessageDeliveryStatus,
+  ): MessageResponse {
     return {
       id: m.id,
       conversationId: m.conversationId,
@@ -1473,10 +2169,19 @@ export class MessagingRepository implements IMessagingRepository {
       clientMessageId: m.clientMessageId,
       content: m.content,
       status: m.status,
+      ...(deliveryStatus ? { deliveryStatus } : {}),
       attachments: (m.attachments || []).map((a) => ({
         id: a.id,
         messageId: a.messageId,
         mediaAssetId: a.mediaAssetId,
+        position: a.position,
+        mediaType: a.mediaType ?? null,
+        mimeType: a.mimeType ?? null,
+        fileName: a.mediaAsset?.originalName ?? null,
+        sizeBytes: a.sizeBytes ?? null,
+        width: a.width ?? null,
+        height: a.height ?? null,
+        durationMs: a.durationMs ?? null,
         createdAt: a.createdAt.toISOString(),
       })),
       deletedAt: m.deletedAt ? m.deletedAt.toISOString() : null,
@@ -1550,6 +2255,13 @@ export class MessagingRepository implements IMessagingRepository {
       assignmentId: c.assignmentId,
       applicationId: c.applicationId,
       currentSequence: c.currentSequence.toString(),
+      lastMessageAt: c.lastMessageAt ? c.lastMessageAt.toISOString() : null,
+      lastMessagePreview: c.lastMessagePreview ?? null,
+      lastMessageSenderId: c.lastMessageSenderId ?? null,
+      requestStatus: (c.requestStatus as ConversationRequestStatus) ?? 'ACCEPTED',
+      initiatedById: c.initiatedById ?? null,
+      respondedAt: c.respondedAt ? c.respondedAt.toISOString() : null,
+      requestMessageCount: c.requestMessageCount ?? 0,
       participants: c.participants.map((p) => {
         const profile = this.formatParticipantProfile(p.user);
         const pDelivered = p.lastDeliveredSequence ?? 0n;
@@ -1563,6 +2275,8 @@ export class MessagingRepository implements IMessagingRepository {
           role: p.role,
           lastReadSequence: p.lastReadSequence.toString(),
           lastDeliveredSequence: deliveredSeq,
+          lastDeliveredAt: p.lastDeliveredAt ? p.lastDeliveredAt.toISOString() : null,
+          lastReadAt: p.lastReadAt ? p.lastReadAt.toISOString() : null,
           mutedUntil: p.mutedUntil ? p.mutedUntil.toISOString() : null,
           leftAt: p.leftAt ? p.leftAt.toISOString() : null,
           joinedAt: p.joinedAt.toISOString(),
@@ -2018,11 +2732,19 @@ export class MessagingRepository implements IMessagingRepository {
 
         if (!conversationId) {
           conversationId = generateUuidV7();
+          const acceptedNow = new Date();
+          const initialPreview = deriveMessagePreview(request.initialMessage, []);
           conversationRecord = await tx.conversation.create({
             data: {
               id: conversationId,
               type: 'DIRECT',
               currentSequence: 1n,
+              lastMessageAt: acceptedNow,
+              lastMessagePreview: initialPreview,
+              lastMessageSenderId: request.senderId,
+              requestStatus: 'ACCEPTED',
+              initiatedById: request.senderId,
+              respondedAt: acceptedNow,
               participants: {
                 create: [
                   {
@@ -2060,6 +2782,7 @@ export class MessagingRepository implements IMessagingRepository {
               clientMessageId: `req-${request.id}`,
               content: request.initialMessage,
               status: 'SENT',
+              createdAt: acceptedNow,
             },
           });
 
@@ -2077,7 +2800,11 @@ export class MessagingRepository implements IMessagingRepository {
                 sequence: '1',
                 clientMessageId: `req-${request.id}`,
                 content: request.initialMessage,
-                createdAt: new Date().toISOString(),
+                attachmentCount: 0,
+                requestStatus: 'ACCEPTED',
+                lastMessagePreview: initialPreview,
+                recipientIds: [recipientId],
+                createdAt: acceptedNow.toISOString(),
               },
             },
           });

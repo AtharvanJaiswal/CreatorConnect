@@ -26,6 +26,15 @@ export interface IConversationAuthorizationService {
   assertCanStartDirectConversation(initiatorUserId: string, recipientUserId: string): Promise<void>;
 
   /**
+   * Resolves whether a direct conversation between two users starts immediately as ACCEPTED
+   * (prior conversation, accepted request, or active commercial relationship) or REQUEST_PENDING.
+   */
+  resolveDirectConversationStartPolicy(
+    initiatorUserId: string,
+    recipientUserId: string,
+  ): Promise<{ requestStatus: 'ACCEPTED' | 'REQUEST_PENDING' }>;
+
+  /**
    * Asserts that a user is an active participant in the conversation.
    * Throws ConversationNotFoundError (404) if conversation does not exist,
    * is soft-deleted, or requester is not an active participant (privacy anti-enumeration).
@@ -105,6 +114,12 @@ export interface IConversationAuthorizationService {
   isBlocked(userA: string, userB: string): Promise<boolean>;
 
   /**
+   * Checks whether the caller has an active bidirectional block with any other
+   * active participant in the specified conversation.
+   */
+  hasBlockedPeerInConversation?(conversationId: string, userId: string): Promise<boolean>;
+
+  /**
    * Safe membership check without throwing.
    */
   checkMembership(
@@ -123,7 +138,7 @@ export class ConversationAuthorizationService implements IConversationAuthorizat
     this.prisma = prismaClient || getPrismaClient();
   }
 
-  public async assertCanStartDirectConversation(
+  private async assertUsersEligibleAndUnblocked(
     initiatorUserId: string,
     recipientUserId: string,
   ): Promise<void> {
@@ -160,9 +175,13 @@ export class ConversationAuthorizationService implements IConversationAuthorizat
     if (blocked) {
       throw new UserBlockedError();
     }
+  }
 
-    // 1. Established Conversation (Grandfathering):
-    // Active direct conversations and their histories remain accessible without requiring a MessageRequest.
+  private async hasEstablishedRelationshipOrConsent(
+    initiatorUserId: string,
+    recipientUserId: string,
+  ): Promise<boolean> {
+    // 1. Established Conversation (Grandfathering)
     const existingConversation = await this.prisma.conversation.findFirst({
       where: {
         type: 'DIRECT',
@@ -176,11 +195,10 @@ export class ConversationAuthorizationService implements IConversationAuthorizat
     });
 
     if (existingConversation) {
-      return;
+      return true;
     }
 
-    // 2. Accepted MessageRequest (Explicit consent):
-    // Only an accepted request between these exact participants establishes consent.
+    // 2. Accepted MessageRequest (Explicit consent)
     const acceptedRequest = await this.prisma.messageRequest.findFirst({
       where: {
         status: 'ACCEPTED',
@@ -193,12 +211,10 @@ export class ConversationAuthorizationService implements IConversationAuthorizat
     });
 
     if (acceptedRequest) {
-      return;
+      return true;
     }
 
     // 3. Commercial Exception A: Active / Non-cancelled Project
-    // Permitted project states: IN_PROGRESS, SUBMITTED, REVISION_REQUESTED, APPROVED, COMPLETED, DISPUTED
-    // Excludes: CANCELLED
     const qualifyingProject = await this.prisma.project.findFirst({
       where: {
         status: {
@@ -220,13 +236,10 @@ export class ConversationAuthorizationService implements IConversationAuthorizat
     });
 
     if (qualifyingProject) {
-      return;
+      return true;
     }
 
     // 4. Commercial Exception B: Active Application
-    // Permitted application states: SHORTLISTED, ACCEPTED
-    // Excludes: SUBMITTED, UNDER_REVIEW, REJECTED, WITHDRAWN
-    // Verifies applicant and brand owner against PostgreSQL authoritative records.
     const qualifyingApplication = await this.prisma.application.findFirst({
       where: {
         status: { in: ['SHORTLISTED', 'ACCEPTED'] },
@@ -245,12 +258,10 @@ export class ConversationAuthorizationService implements IConversationAuthorizat
     });
 
     if (qualifyingApplication) {
-      return;
+      return true;
     }
 
     // 5. Commercial Exception C: Active Project Invitation
-    // Permitted invitation states: PENDING, ACCEPTED (and not expired)
-    // Excludes: DECLINED, WITHDRAWN, EXPIRED
     const now = new Date();
     const qualifyingInvitation = await this.prisma.projectInvitation.findFirst({
       where: {
@@ -268,12 +279,33 @@ export class ConversationAuthorizationService implements IConversationAuthorizat
       select: { id: true },
     });
 
-    if (qualifyingInvitation) {
-      return;
-    }
+    return Boolean(qualifyingInvitation);
+  }
 
-    // Cold outreach without accepted request or qualifying commercial relationship is rejected
-    throw new MessageRequestRequiredError();
+  public async resolveDirectConversationStartPolicy(
+    initiatorUserId: string,
+    recipientUserId: string,
+  ): Promise<{ requestStatus: 'ACCEPTED' | 'REQUEST_PENDING' }> {
+    await this.assertUsersEligibleAndUnblocked(initiatorUserId, recipientUserId);
+    const qualified = await this.hasEstablishedRelationshipOrConsent(
+      initiatorUserId,
+      recipientUserId,
+    );
+    return { requestStatus: qualified ? 'ACCEPTED' : 'REQUEST_PENDING' };
+  }
+
+  public async assertCanStartDirectConversation(
+    initiatorUserId: string,
+    recipientUserId: string,
+  ): Promise<void> {
+    await this.assertUsersEligibleAndUnblocked(initiatorUserId, recipientUserId);
+    const qualified = await this.hasEstablishedRelationshipOrConsent(
+      initiatorUserId,
+      recipientUserId,
+    );
+    if (!qualified) {
+      throw new MessageRequestRequiredError();
+    }
   }
 
   public async assertCanAccessConversation(
@@ -453,6 +485,34 @@ export class ConversationAuthorizationService implements IConversationAuthorizat
           { blockerId: userB, blockedId: userA },
         ],
       },
+    });
+    return !!block;
+  }
+
+  public async hasBlockedPeerInConversation(
+    conversationId: string,
+    userId: string,
+  ): Promise<boolean> {
+    const peers = await this.prisma.conversationParticipant.findMany({
+      where: {
+        conversationId,
+        userId: { not: userId },
+        leftAt: null,
+      },
+      select: { userId: true },
+    });
+    if (peers.length === 0) {
+      return false;
+    }
+    const peerIds = peers.map((p) => p.userId);
+    const block = await this.prisma.userBlock.findFirst({
+      where: {
+        OR: [
+          { blockerId: userId, blockedId: { in: peerIds } },
+          { blockerId: { in: peerIds }, blockedId: userId },
+        ],
+      },
+      select: { id: true },
     });
     return !!block;
   }

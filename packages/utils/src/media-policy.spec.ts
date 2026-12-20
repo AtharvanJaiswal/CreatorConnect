@@ -5,23 +5,52 @@ import {
   computeBoundedBackoffDelayMs,
   isValidExternalHttpUrl,
   MEDIA_TYPE_MAX_BYTES,
+  RAW_IMAGE_MAX_BYTES,
+  resolveImageCompressionProfile,
   resolveMediaPurposePolicy,
   resolveMimePolicy,
   sanitizeDocumentStorageFilename,
 } from './media-policy.js';
 
 describe('media-policy shared strategy & formulas', () => {
-  it('allows all portfolio media types for PORTFOLIO_IMAGE while keeping PROFILE_AVATAR image-only', () => {
+  it('allows all portfolio media types for PORTFOLIO_IMAGE while routing PROFILE_AVATAR through ASYNC_WORKER with 25 MiB raw ceiling', () => {
     const avatarPolicy = resolveMediaPurposePolicy('PROFILE_AVATAR');
     expect(avatarPolicy.allowedMediaTypes).toEqual(['IMAGE']);
-    expect(avatarPolicy.maxBytesOverride).toBe(5 * 1024 * 1024);
-    expect(avatarPolicy.processingMode).toBe('SYNC_API_PROMOTE');
+    expect(avatarPolicy.maxBytesOverride).toBe(RAW_IMAGE_MAX_BYTES);
+    expect(avatarPolicy.processingMode).toBe('ASYNC_WORKER');
+    expect(MEDIA_TYPE_MAX_BYTES.IMAGE).toBe(25 * 1024 * 1024);
 
     const portfolioPolicy = resolveMediaPurposePolicy('PORTFOLIO_IMAGE');
     expect(portfolioPolicy.allowedMediaTypes).toEqual(['IMAGE', 'VIDEO', 'AUDIO', 'DOCUMENT']);
     expect(portfolioPolicy.processingMode).toBe('ASYNC_WORKER');
     expect(MEDIA_TYPE_MAX_BYTES.DOCUMENT).toBe(25 * 1024 * 1024);
     expect(resolveMimePolicy('application/pdf')?.mediaType).toBe('DOCUMENT');
+  });
+
+  it('defines declarative compression budgets per purpose and appends .webp on compressed avatars/portfolios', () => {
+    expect(resolveImageCompressionProfile('PROFILE_AVATAR')).toMatchObject({
+      rawMaxBytes: 25 * 1024 * 1024,
+      targetMaxBytes: 1 * 1024 * 1024,
+      maxWidth: 1024,
+      maxHeight: 1024,
+      outputMimeType: 'image/webp',
+    });
+    expect(resolveImageCompressionProfile('CHAT_ATTACHMENT').targetMaxBytes).toBe(2 * 1024 * 1024);
+    expect(resolveImageCompressionProfile('PORTFOLIO_IMAGE').targetMaxBytes).toBe(3 * 1024 * 1024);
+
+    const userId = '018f0000-0000-7000-8000-000000000111';
+    const assetId = '018f0000-0000-7000-8000-000000000222';
+    expect(
+      buildProcessedDestinationKeys({
+        assetId,
+        userId,
+        storageKey: `quarantine/${userId}/avatar/${assetId}.png`,
+        mimeType: 'image/webp',
+        mediaType: 'IMAGE',
+        purpose: 'PROFILE_AVATAR',
+        wasCompressed: true,
+      }).originalKey,
+    ).toBe(`profiles/${userId}/avatar/${assetId}/original.webp`);
   });
 
   it('builds isolated quarantine and destination keys for portfolio images and PDF documents', () => {

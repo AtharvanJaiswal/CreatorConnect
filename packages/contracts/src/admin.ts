@@ -645,6 +645,7 @@ export const AdminReportListItemSchema = Type.Object({
   reporterEmail: Type.String(),
   targetType: Type.String(),
   targetId: UuidSchema,
+  conversationId: Type.Optional(Type.Union([UuidSchema, Type.Null()])),
   category: Type.String(),
   details: Type.String(),
   status: Type.String(),
