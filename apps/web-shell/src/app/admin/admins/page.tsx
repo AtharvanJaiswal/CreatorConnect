@@ -14,6 +14,8 @@ import { apiClient } from '../../../lib/api-client';
 import { parseAdminApiError, type AdminErrorState } from '../../../lib/admin-error';
 import type { AdminUserRoleResponse, AdminRoleResponse } from '@creatorconnect/contracts';
 
+/*
+ * COMMENTED OUT HARDCODED FALLBACK ROLE OPTIONS — Roles are now loaded exclusively from GET /api/v1/admin/roles.
 const DEFAULT_ROLE_OPTIONS = [
   { value: 'SUPER_ADMIN', label: 'SUPER_ADMIN (Universal Authority)' },
   { value: 'PLATFORM_ADMIN', label: 'PLATFORM_ADMIN (Marketplace & Disputes)' },
@@ -23,17 +25,18 @@ const DEFAULT_ROLE_OPTIONS = [
   { value: 'USER_ADMIN', label: 'USER_ADMIN (Account Directory & Privacy)' },
   { value: 'SUPPORT_ADMIN', label: 'SUPPORT_ADMIN (Customer Inquiries)' },
 ];
+*/
 
 export default function AdminStaffPage() {
   const [admins, setAdmins] = useState<AdminUserRoleResponse[]>([]);
-  const [roleOptions, setRoleOptions] = useState(DEFAULT_ROLE_OPTIONS);
+  const [roleOptions, setRoleOptions] = useState<{ value: string; label: string }[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [fetchError, setFetchError] = useState<AdminErrorState | null>(null);
 
   // Assign Role Modal
   const [isAssignOpen, setIsAssignOpen] = useState(false);
   const [targetUserId, setTargetUserId] = useState('');
-  const [selectedRole, setSelectedRole] = useState('TRUST_SAFETY_ADMIN');
+  const [selectedRole, setSelectedRole] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -47,19 +50,27 @@ export default function AdminStaffPage() {
     try {
       const [adminsData, rolesData] = await Promise.all([
         apiClient.get<AdminUserRoleResponse[]>('/api/v1/admin/admins'),
-        apiClient.get<AdminRoleResponse[]>('/api/v1/admin/roles').catch(() => null),
+        apiClient.get<AdminRoleResponse[]>('/api/v1/admin/roles'),
       ]);
       setAdmins(Array.isArray(adminsData) ? adminsData : []);
       if (Array.isArray(rolesData) && rolesData.length > 0) {
-        setRoleOptions(
-          rolesData.map((r) => ({
-            value: r.name,
-            label: `${r.name}${r.description ? ` (${r.description})` : ''}`,
-          })),
-        );
+        const mapped = rolesData.map((r) => ({
+          value: r.name,
+          label: `${r.name}${r.description ? ` (${r.description})` : ''}`,
+        }));
+        setRoleOptions(mapped);
+        setSelectedRole((prev) => {
+          if (prev && mapped.some((opt) => opt.value === prev)) return prev;
+          return mapped[0]?.value || '';
+        });
+      } else {
+        setRoleOptions([]);
+        setSelectedRole('');
       }
     } catch (err) {
       setAdmins([]);
+      setRoleOptions([]);
+      setSelectedRole('');
       setFetchError(parseAdminApiError(err, 'Failed to retrieve administrative staff roster.'));
     } finally {
       setIsLoading(false);
@@ -290,7 +301,11 @@ export default function AdminStaffPage() {
             label="Role to Assign"
             value={selectedRole}
             onChange={(e) => setSelectedRole(e.target.value)}
-            options={roleOptions}
+            options={
+              roleOptions.length > 0
+                ? roleOptions
+                : [{ value: '', label: 'No roles returned by backend API' }]
+            }
           />
         </div>
       </AdminModal>

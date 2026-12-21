@@ -28,7 +28,11 @@ import { CcLogoSquare } from '../ui/cc-brand';
 import { useAuth } from '../../providers/auth-provider';
 import { hasAnyAdminPermission, type AdminUserLike } from '../../lib/admin-permissions';
 import { apiClient } from '../../lib/api-client';
-import type { AdminUserListResponse } from '@creatorconnect/contracts';
+import type {
+  AdminClientListResponse,
+  AdminCreatorListResponse,
+  AdminUserListResponse,
+} from '@creatorconnect/contracts';
 
 export interface NavItem {
   name: string;
@@ -75,7 +79,7 @@ export const NAV_SECTIONS: NavSection[] = [
         name: 'Verification',
         href: '/admin/verification',
         icon: ShieldCheck,
-        badge: 'Queue',
+        // badge: 'Queue', // Commented out static placeholder; populated dynamically from unverified creators & clients totals
         permission: 'users.read',
       },
       {
@@ -311,7 +315,9 @@ function SidebarNavContent({
         ))}
       </div>
 
-      {/* Footer / Platform Status */}
+      {/* Footer / Session Status */}
+      {/*
+      COMMENTED OUT HARDCODED FOOTER STATUS/VERSION:
       <div className="p-3 border-t border-[#E7E0D5] bg-[#FAF6EF]">
         <div className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-[#E7E0D5] text-xs font-semibold text-[#14110F]">
           <div className="flex items-center gap-2">
@@ -319,6 +325,16 @@ function SidebarNavContent({
             <span className="text-[11px] font-bold">Platform Secure</span>
           </div>
           <span className="text-[10px] text-[#A39A8F] font-mono">v1.0.0</span>
+        </div>
+      </div>
+      */}
+      <div className="p-3 border-t border-[#E7E0D5] bg-[#FAF6EF]">
+        <div className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-[#E7E0D5] text-xs font-semibold text-[#14110F]">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-[#2E9E6B]" />
+            <span className="text-[11px] font-bold">Live API Sync</span>
+          </div>
+          <span className="text-[10px] text-[#6F675E] font-mono">/api/v1</span>
         </div>
       </div>
     </>
@@ -336,6 +352,7 @@ export function AdminSidebar({
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const wasMobileOpenRef = useRef(false);
   const [usersWithReportsCount, setUsersWithReportsCount] = useState<number>(0);
+  const [pendingVerificationCount, setPendingVerificationCount] = useState<number>(0);
   const adminUser = user as AdminUserLike | null | undefined;
   const isAuthenticatedAdmin = Boolean(adminUser?.roles?.includes('ADMIN'));
   const canReadUsers = hasAnyAdminPermission(adminUser, ['users.read']);
@@ -343,16 +360,30 @@ export function AdminSidebar({
   useEffect(() => {
     if (!isAuthenticatedAdmin || !canReadUsers) return;
     let active = true;
-    apiClient
-      .get<AdminUserListResponse>('/api/v1/admin/users', { params: { page: 1, limit: 1 } })
-      .then((res) => {
-        if (active && typeof res?.facets?.withReportsCount === 'number') {
-          setUsersWithReportsCount(res.facets.withReportsCount);
-        }
-      })
-      .catch(() => {
-        // Non-fatal sidebar badge enrichment
-      });
+    Promise.allSettled([
+      apiClient.get<AdminUserListResponse>('/api/v1/admin/users', {
+        params: { page: 1, limit: 1 },
+      }),
+      apiClient.get<AdminCreatorListResponse>('/api/v1/admin/creators', {
+        params: { isVerified: false, limit: 1 },
+      }),
+      apiClient.get<AdminClientListResponse>('/api/v1/admin/clients', {
+        params: { isVerified: false, limit: 1 },
+      }),
+    ]).then(([usersRes, creatorsRes, clientsRes]) => {
+      if (!active) return;
+      if (
+        usersRes.status === 'fulfilled' &&
+        typeof usersRes.value?.facets?.withReportsCount === 'number'
+      ) {
+        setUsersWithReportsCount(usersRes.value.facets.withReportsCount);
+      }
+      const unverifiedCreators =
+        creatorsRes.status === 'fulfilled' ? (creatorsRes.value?.total ?? 0) : 0;
+      const unverifiedClients =
+        clientsRes.status === 'fulfilled' ? (clientsRes.value?.total ?? 0) : 0;
+      setPendingVerificationCount(unverifiedCreators + unverifiedClients);
+    });
     return () => {
       active = false;
     };
@@ -371,11 +402,19 @@ export function AdminSidebar({
         if (requiredPerms.length === 0) return true;
         return hasAnyAdminPermission(adminUser, requiredPerms);
       })
-      .map((item) =>
-        item.href === '/admin/users' && usersWithReportsCount > 0
-          ? { ...item, badge: String(usersWithReportsCount), badgeVariant: 'danger' as const }
-          : item,
-      ),
+      .map((item) => {
+        if (item.href === '/admin/users' && usersWithReportsCount > 0) {
+          return { ...item, badge: String(usersWithReportsCount), badgeVariant: 'danger' as const };
+        }
+        if (item.href === '/admin/verification' && pendingVerificationCount > 0) {
+          return {
+            ...item,
+            badge: String(pendingVerificationCount),
+            badgeVariant: 'warning' as const,
+          };
+        }
+        return item;
+      }),
   })).filter((section) => section.items.length > 0);
 
   useEffect(() => {

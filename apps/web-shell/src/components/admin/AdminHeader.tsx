@@ -90,7 +90,10 @@ export function AdminHeader({
           aria-label="Admin Notifications"
         >
           <Bell className="w-4 h-4" aria-hidden="true" />
+          {/*
+          COMMENTED OUT STATIC UNREAD INDICATOR — No unread admin notifications endpoint yet:
           <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#FFD64A] ring-2 ring-white" />
+          */}
         </Link>
 
         {/* User Identity Chip */}
@@ -99,11 +102,20 @@ export function AdminHeader({
             {user?.email?.charAt(0).toUpperCase() || <UserIcon className="w-4 h-4" />}
           </div>
           <div className="hidden md:flex flex-col text-left">
+            {/*
+            COMMENTED OUT HARDCODED FALLBACK IDENTITY:
             <span className="text-xs font-bold text-[#14110F] truncate max-w-[140px] leading-tight font-sans-body">
               {user?.email || 'admin@creatorconnect.in'}
             </span>
             <span className="text-[10px] text-[#6F675E] leading-none font-sans-body">
               {user?.id ? `ID: ${user.id.slice(0, 8)}...` : 'Authorized Staff'}
+            </span>
+            */}
+            <span className="text-xs font-bold text-[#14110F] truncate max-w-[140px] leading-tight font-sans-body">
+              {user?.email || 'Not signed in'}
+            </span>
+            <span className="text-[10px] text-[#6F675E] leading-none font-sans-body">
+              {user?.id ? `ID: ${user.id.slice(0, 8)}...` : 'No active session'}
             </span>
           </div>
 
