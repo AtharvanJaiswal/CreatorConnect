@@ -183,10 +183,14 @@ export class MessagingService {
     const context: {
       assignmentId?: string;
       applicationId?: string;
+      collaborationRequestId?: string;
       requestStatus?: 'ACCEPTED' | 'REQUEST_PENDING';
     } = { requestStatus };
     if (input.assignmentId !== undefined) context.assignmentId = input.assignmentId;
     if (input.applicationId !== undefined) context.applicationId = input.applicationId;
+    if (input.collaborationRequestId !== undefined) {
+      context.collaborationRequestId = input.collaborationRequestId;
+    }
 
     const conv = await this.repo.createOrGetDirectConversation(
       initiatorUserId,

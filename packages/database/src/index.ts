@@ -10,6 +10,9 @@ export {
   SupportTicketPriority,
   SupportTicketStatus,
   SupportMessageAuthorRole,
+  CollabRequestStatus,
+  CollabWorkMode,
+  CollabInterestStatus,
 } from '@prisma/client';
 import { PrismaClient } from '@prisma/client';
 

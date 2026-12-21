@@ -1,6 +1,11 @@
 export type PolicyMediaType = 'IMAGE' | 'VIDEO' | 'AUDIO' | 'DOCUMENT';
 export type PolicyUploadPurpose =
-  'PROFILE_AVATAR' | 'PORTFOLIO_IMAGE' | 'DELIVERABLE' | 'CHAT_ATTACHMENT' | 'GENERAL';
+  | 'PROFILE_AVATAR'
+  | 'PORTFOLIO_IMAGE'
+  | 'DELIVERABLE'
+  | 'CHAT_ATTACHMENT'
+  | 'COLLABORATION_ATTACHMENT'
+  | 'GENERAL';
 export type PurposeProcessingMode = 'SYNC_API_PROMOTE' | 'ASYNC_WORKER';
 
 export interface MimePolicy {
@@ -154,6 +159,18 @@ export const IMAGE_COMPRESSION_PROFILES: Record<PolicyUploadPurpose, ImageCompre
     minQuality: 50,
     maxQuality: 88,
   },
+  COLLABORATION_ATTACHMENT: {
+    purpose: 'COLLABORATION_ATTACHMENT',
+    rawMaxBytes: RAW_IMAGE_MAX_BYTES,
+    targetMaxBytes: 3 * 1024 * 1024, // 3 MiB
+    maxWidth: 2560,
+    maxHeight: 2560,
+    outputFormat: 'webp',
+    outputMimeType: 'image/webp',
+    outputExt: 'webp',
+    minQuality: 50,
+    maxQuality: 88,
+  },
   PORTFOLIO_IMAGE: {
     purpose: 'PORTFOLIO_IMAGE',
     rawMaxBytes: RAW_IMAGE_MAX_BYTES,
@@ -222,6 +239,13 @@ export const MEDIA_PURPOSE_POLICY_REGISTRY: Record<PolicyUploadPurpose, MediaPur
     generateImageDerivatives: true,
     allowPortfolioAttachment: false,
   },
+  COLLABORATION_ATTACHMENT: {
+    purpose: 'COLLABORATION_ATTACHMENT',
+    allowedMediaTypes: ['IMAGE', 'VIDEO', 'DOCUMENT'],
+    processingMode: 'ASYNC_WORKER',
+    generateImageDerivatives: true,
+    allowPortfolioAttachment: false,
+  },
   GENERAL: {
     purpose: 'GENERAL',
     allowedMediaTypes: ['IMAGE', 'VIDEO', 'AUDIO', 'DOCUMENT'],
@@ -279,6 +303,9 @@ export function buildQuarantineObjectKey(params: {
   }
   if (params.purpose === 'CHAT_ATTACHMENT') {
     return `quarantine/${params.userId}/chat/${params.assetId}.${params.canonicalExt}`;
+  }
+  if (params.purpose === 'COLLABORATION_ATTACHMENT') {
+    return `quarantine/${params.userId}/collab/${params.assetId}.${params.canonicalExt}`;
   }
   return `quarantine/${params.runtimeEnv}/${params.assetId}`;
 }
@@ -375,6 +402,34 @@ export function buildProcessedDestinationKeys(params: {
     }
     return {
       originalKey: `${base}/original.${ext}`,
+      thumbKey: `${base}/thumb.webp`,
+      previewKey: `${base}/preview.webp`,
+      reencodeRasterImage: true,
+    };
+  }
+
+  if (params.purpose === 'COLLABORATION_ATTACHMENT') {
+    const scope = params.targetEntityId || 'drafts';
+    const base = `collab/${params.userId}/${scope}/${params.assetId}`;
+    if (params.mediaType === 'DOCUMENT') {
+      const safeFile = sanitizeDocumentStorageFilename(params.originalName, ext);
+      return {
+        originalKey: `${base}/${safeFile}`,
+        thumbKey: null,
+        previewKey: null,
+        reencodeRasterImage: false,
+      };
+    }
+    if (params.mediaType === 'VIDEO') {
+      return {
+        originalKey: `${base}/original.${ext}`,
+        thumbKey: `${base}/thumb.webp`,
+        previewKey: `${base}/preview.webp`,
+        reencodeRasterImage: false,
+      };
+    }
+    return {
+      originalKey: params.wasCompressed ? `${base}/original.${ext}` : `${base}/original.${ext}`,
       thumbKey: `${base}/thumb.webp`,
       previewKey: `${base}/preview.webp`,
       reencodeRasterImage: true,

@@ -156,6 +156,18 @@ export class NotificationEventHandler implements IEventDispatcher {
         return await this.handleConversationRequestUpdated(event);
       }
 
+      if (
+        eventType === 'creator_collaboration.interest.submitted.v1' ||
+        eventType === 'creator_collaboration.interest.shortlisted.v1' ||
+        eventType === 'creator_collaboration.interest.selected.v1' ||
+        eventType === 'creator_collaboration.interest.declined.v1' ||
+        eventType === 'creator_collaboration.request.filled.v1' ||
+        eventType === 'creator_collaboration.request.closed.v1' ||
+        eventType === 'creator_collaboration.request.cancelled.v1'
+      ) {
+        return await this.handleCreatorCollaborationEvent(eventType, event);
+      }
+
       // Safely ignore unrecognized event types
       return { success: true };
     } catch (err: unknown) {
@@ -1235,6 +1247,157 @@ export class NotificationEventHandler implements IEventDispatcher {
         kind: 'community.post.moderated',
       },
     });
+
+    return { success: true };
+  }
+
+  private async handleCreatorCollaborationEvent(
+    eventType: string,
+    event: ClaimedOutboxEvent,
+  ): Promise<DispatchResult> {
+    const payload = event.payload as Record<string, any> | null;
+    if (!payload?.requestId) return { success: true };
+
+    const notifyOne = async (params: {
+      recipientId: string;
+      actorId?: string | undefined;
+      type:
+        | 'COLLAB_INTEREST_RECEIVED'
+        | 'COLLAB_INTEREST_SHORTLISTED'
+        | 'COLLAB_INTEREST_SELECTED'
+        | 'COLLAB_INTEREST_DECLINED'
+        | 'COLLAB_REQUEST_FILLED'
+        | 'COLLAB_REQUEST_CLOSED'
+        | 'COLLAB_REQUEST_CANCELLED';
+      title: string;
+      body: string;
+      data: Record<string, unknown>;
+    }) => {
+      if (params.actorId) {
+        const eligible = await this.isRecipientEligible(params.recipientId, params.actorId);
+        if (!eligible) return;
+      } else {
+        const user = await this.prisma.user.findUnique({
+          where: { id: params.recipientId },
+          select: { status: true },
+        });
+        if (!user || user.status !== 'ACTIVE') return;
+      }
+
+      const isEnabled = await this.notificationRepo.isChannelEnabled(
+        params.recipientId,
+        params.type,
+        'IN_APP',
+      );
+      if (!isEnabled) return;
+
+      await this.notificationRepo.createNotification({
+        userId: params.recipientId,
+        eventId: event.id,
+        type: params.type,
+        title: params.title,
+        body: params.body,
+        data: params.data,
+      });
+    };
+
+    if (eventType === 'creator_collaboration.interest.submitted.v1' && payload.authorUserId) {
+      await notifyOne({
+        recipientId: payload.authorUserId,
+        actorId: payload.responderUserId,
+        type: 'COLLAB_INTEREST_RECEIVED',
+        title: 'New Collaboration Interest',
+        body: `A creator expressed interest in "${payload.requestTitle || 'your collaboration request'}" (${payload.roleTitle || 'role'}).`,
+        data: {
+          requestId: payload.requestId,
+          interestId: payload.interestId ?? null,
+          roleRequirementId: payload.roleRequirementId ?? null,
+          kind: eventType,
+        },
+      });
+    } else if (
+      eventType === 'creator_collaboration.interest.shortlisted.v1' &&
+      payload.responderUserId
+    ) {
+      await notifyOne({
+        recipientId: payload.responderUserId,
+        actorId: payload.authorUserId,
+        type: 'COLLAB_INTEREST_SHORTLISTED',
+        title: 'Collaboration Shortlist Update',
+        body: `Your interest in "${payload.requestTitle || 'a collaboration request'}" was shortlisted.`,
+        data: {
+          requestId: payload.requestId,
+          interestId: payload.interestId ?? null,
+          kind: eventType,
+        },
+      });
+    } else if (
+      eventType === 'creator_collaboration.interest.selected.v1' &&
+      payload.responderUserId
+    ) {
+      await notifyOne({
+        recipientId: payload.responderUserId,
+        actorId: payload.authorUserId,
+        type: 'COLLAB_INTEREST_SELECTED',
+        title: 'Collaboration Selected!',
+        body: `You were selected for "${payload.requestTitle || 'a collaboration request'}". Your collaboration chat is now open.`,
+        data: {
+          requestId: payload.requestId,
+          interestId: payload.interestId ?? null,
+          conversationId: payload.conversationId ?? null,
+          kind: eventType,
+        },
+      });
+    } else if (
+      eventType === 'creator_collaboration.interest.declined.v1' &&
+      payload.responderUserId
+    ) {
+      await notifyOne({
+        recipientId: payload.responderUserId,
+        actorId: payload.authorUserId,
+        type: 'COLLAB_INTEREST_DECLINED',
+        title: 'Collaboration Interest Update',
+        body: `Your interest in "${payload.requestTitle || 'a collaboration request'}" was declined.`,
+        data: {
+          requestId: payload.requestId,
+          interestId: payload.interestId ?? null,
+          kind: eventType,
+        },
+      });
+    } else if (eventType === 'creator_collaboration.request.filled.v1' && payload.authorUserId) {
+      await notifyOne({
+        recipientId: payload.authorUserId,
+        type: 'COLLAB_REQUEST_FILLED',
+        title: 'Collaboration Slots Filled',
+        body: `All collaboration roles for "${payload.requestTitle || 'your request'}" are now filled.`,
+        data: {
+          requestId: payload.requestId,
+          kind: eventType,
+        },
+      });
+    } else if (
+      (eventType === 'creator_collaboration.request.closed.v1' ||
+        eventType === 'creator_collaboration.request.cancelled.v1') &&
+      Array.isArray(payload.recipientUserIds)
+    ) {
+      const isCancelled = eventType === 'creator_collaboration.request.cancelled.v1';
+      for (const recipientId of payload.recipientUserIds) {
+        if (typeof recipientId !== 'string') continue;
+        await notifyOne({
+          recipientId,
+          actorId: payload.authorUserId,
+          type: isCancelled ? 'COLLAB_REQUEST_CANCELLED' : 'COLLAB_REQUEST_CLOSED',
+          title: isCancelled ? 'Collaboration Request Cancelled' : 'Collaboration Request Closed',
+          body: isCancelled
+            ? `"${payload.requestTitle || 'A collaboration request'}" was cancelled by its author.`
+            : `"${payload.requestTitle || 'A collaboration request'}" is now closed to new responses.`,
+          data: {
+            requestId: payload.requestId,
+            kind: eventType,
+          },
+        });
+      }
+    }
 
     return { success: true };
   }

@@ -47,6 +47,13 @@ export const NotificationTypeSchema = Type.Union([
   Type.Literal('INVITATION_ACCEPTED'),
   Type.Literal('INVITATION_DECLINED'),
   Type.Literal('INVITATION_WITHDRAWN'),
+  Type.Literal('COLLAB_INTEREST_RECEIVED'),
+  Type.Literal('COLLAB_INTEREST_SHORTLISTED'),
+  Type.Literal('COLLAB_INTEREST_SELECTED'),
+  Type.Literal('COLLAB_INTEREST_DECLINED'),
+  Type.Literal('COLLAB_REQUEST_FILLED'),
+  Type.Literal('COLLAB_REQUEST_CLOSED'),
+  Type.Literal('COLLAB_REQUEST_CANCELLED'),
 ]);
 export type NotificationType = Static<typeof NotificationTypeSchema>;
 
