@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:creatorconnect/core/theme/app_colors.dart';
+import 'package:creatorconnect/features/chat/data/datasources/chat_local_datasource.dart';
+import 'package:creatorconnect/features/chat/data/datasources/chat_remote_datasource.dart';
 import 'package:creatorconnect/features/chat/domain/entities/chat_entities.dart';
 import 'package:creatorconnect/features/chat/domain/repositories/chat_repository.dart';
 import 'package:creatorconnect/features/chat/presentation/widgets/message_bubble_widget.dart';
@@ -148,7 +150,7 @@ class _MockHttpClientResponse implements HttpClientResponse {
   dynamic noSuchMethod(Invocation invocation) => null;
 }
 
-class FakeChatRepository implements ChatRepository {
+class FakeChatRepository extends ChatRepository {
   final List<ConversationItem> primaryList;
   final List<ConversationItem> requestList;
   final List<MessageRequestItem> outgoingList;
@@ -163,11 +165,17 @@ class FakeChatRepository implements ChatRepository {
   int acceptRequestCallCount = 0;
   int declineRequestCallCount = 0;
   int cancelRequestCallCount = 0;
+  int reportCallCount = 0;
   String? lastAcceptedRequestId;
   String? lastDeclinedRequestId;
   String? lastDeclinedReason;
   String? lastCancelledRequestId;
   String? lastGetMessagesConversationId;
+  String? lastReportTargetType;
+  String? lastReportConversationId;
+  bool? lastReportBlockUser;
+  ChatApiException? nextSendError;
+  final List<String> sentClientMessageIds = [];
 
   FakeChatRepository({
     this.primaryList = const [],
@@ -240,6 +248,12 @@ class FakeChatRepository implements ChatRepository {
     String? clientMessageId,
     MessageAttachment? attachment,
   }) async {
+    if (clientMessageId != null) {
+      sentClientMessageIds.add(clientMessageId);
+    }
+    if (nextSendError != null) {
+      throw nextSendError!;
+    }
     return ChatMessage(
       id: 'msg-srv-${DateTime.now().millisecondsSinceEpoch}',
       conversationId: conversationId,
@@ -371,7 +385,26 @@ class FakeChatRepository implements ChatRepository {
     required String reason,
     String? details,
     String? conversationId,
-  }) async {}
+  }) async {
+    reportCallCount++;
+    lastReportTargetType = 'USER';
+    lastReportConversationId = conversationId;
+  }
+
+  @override
+  Future<void> reportIncident({
+    required String targetUserId,
+    required String reason,
+    String? details,
+    String? conversationId,
+    String targetType = 'USER',
+    bool blockUser = false,
+  }) async {
+    reportCallCount++;
+    lastReportTargetType = targetType;
+    lastReportConversationId = conversationId;
+    lastReportBlockUser = blockUser;
+  }
 
   @override
   Future<MessageAttachment> uploadAttachment(
@@ -411,11 +444,35 @@ class FakeChatSocketService extends ChatSocketService {
   List<String> syncSinceRequested = [];
 
   final _testCreatedCtrl = StreamController<Map<String, dynamic>>.broadcast();
+  final _testUpdatedCtrl = StreamController<Map<String, dynamic>>.broadcast();
+  final _testReadCtrl = StreamController<Map<String, dynamic>>.broadcast();
+  final _testDeliveredCtrl = StreamController<Map<String, dynamic>>.broadcast();
   final _testTypingCtrl = StreamController<Map<String, dynamic>>.broadcast();
+  final _testRequestUpdatedCtrl = StreamController<Map<String, dynamic>>.broadcast();
+  final _testBlockedCtrl = StreamController<Map<String, dynamic>>.broadcast();
+  final _testPresenceCtrl = StreamController<Map<String, dynamic>>.broadcast();
   final _testConnChangeCtrl = StreamController<bool>.broadcast();
 
   @override
   Stream<Map<String, dynamic>> get onMessageCreated => _testCreatedCtrl.stream;
+
+  @override
+  Stream<Map<String, dynamic>> get onMessageUpdated => _testUpdatedCtrl.stream;
+
+  @override
+  Stream<Map<String, dynamic>> get onMessageRead => _testReadCtrl.stream;
+
+  @override
+  Stream<Map<String, dynamic>> get onMessageDelivered => _testDeliveredCtrl.stream;
+
+  @override
+  Stream<Map<String, dynamic>> get onRequestUpdated => _testRequestUpdatedCtrl.stream;
+
+  @override
+  Stream<Map<String, dynamic>> get onConversationBlocked => _testBlockedCtrl.stream;
+
+  @override
+  Stream<Map<String, dynamic>> get onPresenceUpdated => _testPresenceCtrl.stream;
 
   @override
   Stream<Map<String, dynamic>> get onTyping => _testTypingCtrl.stream;
@@ -425,6 +482,30 @@ class FakeChatSocketService extends ChatSocketService {
 
   void emitTestMessageCreated(Map<String, dynamic> data) {
     _testCreatedCtrl.add(data);
+  }
+
+  void emitTestMessageUpdated(Map<String, dynamic> data) {
+    _testUpdatedCtrl.add(data);
+  }
+
+  void emitTestMessageRead(Map<String, dynamic> data) {
+    _testReadCtrl.add(data);
+  }
+
+  void emitTestMessageDelivered(Map<String, dynamic> data) {
+    _testDeliveredCtrl.add(data);
+  }
+
+  void emitTestRequestUpdated(Map<String, dynamic> data) {
+    _testRequestUpdatedCtrl.add(data);
+  }
+
+  void emitTestConversationBlocked(Map<String, dynamic> data) {
+    _testBlockedCtrl.add(data);
+  }
+
+  void emitTestPresenceUpdated(Map<String, dynamic> data) {
+    _testPresenceCtrl.add(data);
   }
 
   void emitTestTyping(Map<String, dynamic> data) {
@@ -488,7 +569,13 @@ class FakeChatSocketService extends ChatSocketService {
   @override
   void dispose() {
     _testCreatedCtrl.close();
+    _testUpdatedCtrl.close();
+    _testReadCtrl.close();
+    _testDeliveredCtrl.close();
     _testTypingCtrl.close();
+    _testRequestUpdatedCtrl.close();
+    _testBlockedCtrl.close();
+    _testPresenceCtrl.close();
     _testConnChangeCtrl.close();
     super.dispose();
   }
@@ -1597,6 +1684,290 @@ void main() {
 
       // Ignored
       expect(notifier.state.isTyping, isFalse);
+    });
+  });
+
+  group('Module E: 0019/0020 Upgraded Contracts, Receipts, Presence & Block Isolation', () {
+    test('ChatMessage separates content EDITED status from delivery READ status', () {
+      final msg = ChatMessage.fromJson({
+        'id': 'm-edit-1',
+        'conversationId': 'c-1',
+        'senderId': 'me-1',
+        'sequence': '12',
+        'clientMessageId': 'cid-12',
+        'content': 'Updated proposal',
+        'status': 'EDITED',
+        'deliveryStatus': 'READ',
+        'createdAt': '2026-12-20T06:00:00Z',
+        'updatedAt': '2026-12-20T06:01:00Z',
+      }, currentUserId: 'me-1');
+
+      expect(msg.isMe, isTrue);
+      expect(msg.isEdited, isTrue);
+      expect(msg.status, equals(MessageStatus.read));
+    });
+
+    test('ConversationItem parses 0019 requestStatus, lastMessagePreview, peerPresence, and participants', () {
+      final conv = ConversationItem.fromJson({
+        'id': 'conv-0019',
+        'requestStatus': 'REQUEST_PENDING',
+        'initiatedById': 'user-a',
+        'requestMessageCount': 1,
+        'lastMessagePreview': 'Sent a photo',
+        'lastMessageAt': '2026-12-20T07:00:00Z',
+        'lastMessageSenderId': 'user-a',
+        'currentSequence': '1',
+        'unreadCount': 1,
+        'peerPresence': {
+          'userId': 'user-b',
+          'isOnline': true,
+          'lastSeenAt': null,
+        },
+        'participants': [
+          {
+            'userId': 'user-a',
+            'lastReadSequence': '1',
+            'profile': {'displayName': 'Sender Self', 'role': 'BRAND'},
+          },
+          {
+            'userId': 'user-b',
+            'lastReadSequence': '0',
+            'profile': {
+              'displayName': 'Riya Creator',
+              'role': 'CREATOR',
+              'isVerified': true,
+            },
+          },
+        ],
+      }, currentUserId: 'user-a');
+
+      expect(conv.peerId, equals('user-b'));
+      expect(conv.peerName, equals('Riya Creator'));
+      expect(conv.isOnline, isTrue);
+      expect(conv.lastMessage, equals('Sent a photo'));
+      expect(conv.requestStatus, equals(ConversationRequestStatus.requestPending));
+      expect(conv.isPendingRequest, isTrue);
+      expect(conv.isInitiatedBy('user-a'), isTrue);
+      expect(conv.requestMessageCount, equals(1));
+    });
+
+    test('Presence updates online badge without reordering inbox conversations', () async {
+      final now = DateTime.now();
+      final fakeRepo = FakeChatRepository(
+        primaryList: [
+          ConversationItem(
+            id: 'conv-top',
+            peerId: 'peer-top',
+            peerName: 'Top Peer',
+            peerHandle: '@top',
+            peerRole: 'CREATOR',
+            peerAvatar: '',
+            lastMessage: 'Newest msg',
+            lastMessageTime: '1m ago',
+            lastMessageAt: now,
+          ),
+          ConversationItem(
+            id: 'conv-second',
+            peerId: 'peer-second',
+            peerName: 'Second Peer',
+            peerHandle: '@second',
+            peerRole: 'BRAND',
+            peerAvatar: '',
+            lastMessage: 'Older msg',
+            lastMessageTime: '10m ago',
+            lastMessageAt: now.subtract(const Duration(minutes: 10)),
+          ),
+        ],
+      );
+      final fakeSocket = FakeChatSocketService();
+      final notifier = ConversationsNotifier(fakeRepo, fakeSocket);
+      await Future.delayed(const Duration(milliseconds: 50));
+
+      expect(notifier.state.primaryConversations.map((c) => c.id).toList(),
+          equals(['conv-top', 'conv-second']));
+
+      fakeSocket.emitTestPresenceUpdated({
+        'userId': 'peer-second',
+        'isOnline': true,
+        'lastSeenAt': null,
+      });
+      await Future.delayed(const Duration(milliseconds: 30));
+
+      // Still ordered by lastMessageAt, only online flag updated on peer-second
+      expect(notifier.state.primaryConversations.map((c) => c.id).toList(),
+          equals(['conv-top', 'conv-second']));
+      expect(notifier.state.primaryConversations[1].isOnline, isTrue);
+    });
+
+    test('conversation:request_updated moves accepted request to Primary and conversation:blocked evicts thread', () async {
+      final fakeRepo = FakeChatRepository(
+        requestList: [
+          ConversationItem(
+            id: 'conv-req-live',
+            peerId: 'peer-live',
+            peerName: 'Live Sender',
+            peerHandle: '@live',
+            peerRole: 'CREATOR',
+            peerAvatar: '',
+            lastMessage: 'Hey there!',
+            lastMessageTime: 'Just now',
+            requestStatus: ConversationRequestStatus.requestPending,
+            initiatedById: 'peer-live',
+            requestMessageCount: 1,
+            isRequest: true,
+            isAccepted: false,
+          ),
+        ],
+      );
+      final fakeSocket = FakeChatSocketService();
+      final notifier = ConversationsNotifier(fakeRepo, fakeSocket);
+      await Future.delayed(const Duration(milliseconds: 50));
+
+      expect(notifier.state.requestConversations.length, equals(1));
+      expect(notifier.state.primaryConversations.length, equals(0));
+
+      fakeSocket.emitTestRequestUpdated({
+        'conversationId': 'conv-req-live',
+        'requestStatus': 'ACCEPTED',
+      });
+      await Future.delayed(const Duration(milliseconds: 30));
+
+      expect(notifier.state.requestConversations.length, equals(0));
+      expect(notifier.state.primaryConversations.length, equals(1));
+      expect(notifier.state.primaryConversations.first.isPendingRequest, isFalse);
+
+      fakeSocket.emitTestConversationBlocked({
+        'conversationId': 'conv-req-live',
+      });
+      await Future.delayed(const Duration(milliseconds: 30));
+
+      expect(notifier.state.primaryConversations, isEmpty);
+    });
+
+    test('Initiator 1-message pending cap & CHAT_REQUEST_PENDING locks composer cleanly', () async {
+      SharedPreferences.setMockInitialValues({'cc_authenticated_user_id': 'me-1'});
+      const pendingConv = ConversationItem(
+        id: 'conv-cap-1',
+        peerId: 'peer-1',
+        peerName: 'Brand',
+        peerHandle: '@brand',
+        peerRole: 'BRAND',
+        peerAvatar: '',
+        lastMessage: 'First note',
+        lastMessageTime: 'Just now',
+        requestStatus: ConversationRequestStatus.requestPending,
+        initiatedById: 'me-1',
+        requestMessageCount: 0,
+        isRequest: true,
+        isAccepted: false,
+      );
+      final fakeRepo = FakeChatRepository(primaryList: [pendingConv])
+        ..nextSendError = const ChatApiException(
+          statusCode: 403,
+          code: 'CHAT_REQUEST_PENDING',
+          message: 'Wait for recipient to accept.',
+        );
+      final fakeSocket = FakeChatSocketService();
+      fakeSocket.onSendMessageHandler = ({
+        required conversationId,
+        required clientMessageId,
+        required content,
+        mediaAssetIds,
+      }) => null;
+
+      final notifier = ChatThreadNotifier(fakeRepo, fakeSocket, 'conv-cap-1');
+      await Future.delayed(const Duration(milliseconds: 30));
+      expect(notifier.state.isRequestInitiator, isTrue);
+      expect(notifier.state.isComposerLocked, isFalse);
+
+      await notifier.sendMessage('Second note');
+
+      expect(notifier.state.messages, isEmpty);
+      expect(notifier.state.conversation?.requestMessageCount, equals(1));
+      expect(notifier.state.isInitiatorWaitingAcceptance, isTrue);
+      expect(notifier.state.isComposerLocked, isTrue);
+      expect(notifier.state.errorMessage, contains('Wait for recipient'));
+      SharedPreferences.setMockInitialValues({});
+    });
+
+    test('retryMessage reuses identical clientMessageId for idempotency', () async {
+      final fakeRepo = FakeChatRepository();
+      final fakeSocket = FakeChatSocketService();
+      var shouldFail = true;
+      fakeSocket.onSendMessageHandler = ({
+        required conversationId,
+        required clientMessageId,
+        required content,
+        mediaAssetIds,
+      }) {
+        if (shouldFail) throw Exception('Offline');
+        return null;
+      };
+
+      final notifier = ChatThreadNotifier(fakeRepo, fakeSocket, 'conv-retry-1');
+      await notifier.sendMessage('Retry payload');
+      expect(notifier.state.messages.length, equals(1));
+      final originalCid = notifier.state.messages.first.clientMessageId;
+      expect(notifier.state.messages.first.status, equals(MessageStatus.pending));
+
+      shouldFail = false;
+      await notifier.retryMessage(notifier.state.messages.first);
+      expect(fakeRepo.sentClientMessageIds, equals([originalCid]));
+      expect(notifier.state.messages.length, equals(1));
+      expect(notifier.state.messages.first.status, equals(MessageStatus.sent));
+    });
+
+    test('reportMessage forwards MESSAGE targetType, conversationId, and blockUser', () async {
+      final fakeRepo = FakeChatRepository();
+      final fakeSocket = FakeChatSocketService();
+      final notifier = ChatThreadNotifier(fakeRepo, fakeSocket, 'conv-rep-1');
+      notifier.setInitialConversation(
+        const ConversationItem(
+          id: 'conv-rep-1',
+          peerId: 'peer-rep',
+          peerName: 'Abuser',
+          peerHandle: '@abuser',
+          peerRole: 'CREATOR',
+          peerAvatar: '',
+          lastMessage: 'Spam link',
+          lastMessageTime: 'Now',
+        ),
+      );
+
+      await notifier.reportMessage(
+        'msg-bad-1',
+        'Off-platform payment soliciting',
+        details: 'Asked to pay via WhatsApp outside escrow.',
+        blockUser: true,
+      );
+
+      expect(fakeRepo.reportCallCount, equals(1));
+      expect(fakeRepo.lastReportTargetType, equals('MESSAGE'));
+      expect(fakeRepo.lastReportConversationId, equals('conv-rep-1'));
+      expect(fakeRepo.lastReportBlockUser, isTrue);
+      expect(notifier.state.conversation?.isBlocked, isTrue);
+    });
+
+    test('ChatLocalDataSource isolates cached messages by userId and clears on logout', () async {
+      final local = ChatLocalDataSource();
+      await local.clearAllCaches();
+      final msgA = ChatMessage(
+        id: 'm-a',
+        conversationId: 'conv-shared',
+        senderId: 'user-a',
+        sequence: '1',
+        senderName: 'A',
+        isMe: true,
+        text: 'Private A',
+        timestamp: DateTime.now(),
+      );
+
+      await local.saveCachedMessages('conv-shared', [msgA], userId: 'user-a');
+      expect((await local.getCachedMessages('conv-shared', userId: 'user-a'))?.length, equals(1));
+      expect(await local.getCachedMessages('conv-shared', userId: 'user-b'), isNull);
+
+      await local.clearAllCaches();
+      expect(await local.getCachedMessages('conv-shared', userId: 'user-a'), isNull);
     });
   });
 }

@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/animations/app_animations.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../applications_invites/presentation/controllers/applications_invites_controllers.dart';
+import '../../../applications_invites/presentation/screens/h06_invite_detail_screen.dart';
+import '../../../module_g/presentation/controllers/module_g_controllers.dart';
+import '../../../module_g/presentation/screens/g15_dispute_status_screen.dart';
 import '../../domain/entities/discovery_entities.dart';
 import '../controllers/module_d_controllers.dart';
 import 'request_details_screen.dart';
@@ -13,299 +18,551 @@ class D04NotificationCenterScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(notificationCenterProvider);
     final notifier = ref.read(notificationCenterProvider.notifier);
+    final canPop = Navigator.canPop(context);
+    final hPad = MediaQuery.sizeOf(context).width <= 340 ? 16.0 : 20.0;
 
     return Scaffold(
       backgroundColor: AppColors.backgroundPrimary,
       appBar: AppBar(
         backgroundColor: AppColors.backgroundPrimary,
         elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textPrimary),
-          onPressed: () {
-            if (Navigator.canPop(context)) {
-              Navigator.pop(context);
-            }
-          },
+        automaticallyImplyLeading: false,
+        leading: canPop
+            ? IconButton(
+                icon: const Icon(
+                  Icons.arrow_back_rounded,
+                  color: AppColors.textPrimary,
+                ),
+                onPressed: () => Navigator.pop(context),
+              )
+            : null,
+        title: Text(
+          'Notifications',
+          style: AppTypography.headingLarge().copyWith(fontSize: 20),
         ),
-        title: Text('Notifications', style: AppTypography.headingLarge().copyWith(fontSize: 18)),
         actions: [
           if (state.unreadCount > 0)
             TextButton(
-              onPressed: () => notifier.markAllAsRead(),
-              child: const Text('Mark all as read', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: AppColors.textPrimary)),
-            ),
-        ],
-      ),
-      body: Column(
-        children: [
-          // Filter Tabs
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-            child: Row(
-              children: [
-                _buildTabChip(
-                  label: 'All',
-                  isSelected: state.selectedTab == NotificationTab.all,
-                  onTap: () => notifier.setTab(NotificationTab.all),
-                ),
-                const SizedBox(width: 8),
-                _buildTabChip(
-                  label: 'Applications',
-                  isSelected: state.selectedTab == NotificationTab.applications,
-                  onTap: () => notifier.setTab(NotificationTab.applications),
-                ),
-                const SizedBox(width: 8),
-                _buildTabChip(
-                  label: 'System & Reviews',
-                  isSelected: state.selectedTab == NotificationTab.system,
-                  onTap: () => notifier.setTab(NotificationTab.system),
-                ),
-              ],
-            ),
-          ),
-
-          // Notification List
-          Expanded(
-            child: RefreshIndicator(
-              color: AppColors.primary,
-              onRefresh: () async {
-                await notifier.loadNotifications();
+              onPressed: () async {
+                final ok = await notifier.markAllAsRead();
+                if (!ok && context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Could not mark all notifications as read right now.',
+                      ),
+                      backgroundColor: AppColors.error,
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                }
               },
-              child: state.isLoading
-                  ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
-                  : state.filteredItems.isEmpty
-                      ? ListView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          children: [
-                            SizedBox(height: MediaQuery.of(context).size.height * 0.2),
-                            Center(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(Icons.notifications_off_outlined, size: 48, color: AppColors.textMuted),
-                                  const SizedBox(height: 12),
-                                  Text('No notifications yet', style: AppTypography.headingMedium().copyWith(fontSize: 16)),
-                                  const SizedBox(height: 4),
-                                  const Text('When someone accepts your brief or connects, it will show up here.', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-                                ],
-                              ),
-                            ),
-                          ],
-                        )
-                      : ListView.separated(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                          itemCount: state.filteredItems.length,
-                          separatorBuilder: (_, __) => const SizedBox(height: 10),
-                          itemBuilder: (context, idx) {
-                            final item = state.filteredItems[idx];
-                            return _buildNotificationItem(context, ref, item);
-                          },
-                        ),
+              child: const Text(
+                'Mark all read',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 12,
+                  color: AppColors.textPrimary,
+                ),
+              ),
             ),
-          ),
         ],
       ),
-    );
-  }
+      body: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            // Category Chips Row
+            SizedBox(
+              height: 44,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: EdgeInsets.symmetric(horizontal: hPad),
+                children: [
+                  _TabChip(
+                    label: state.unreadCount > 0
+                        ? 'All (${state.unreadCount})'
+                        : 'All',
+                    selected: state.selectedTab == NotificationTab.all,
+                    onTap: () => notifier.setTab(NotificationTab.all),
+                  ),
+                  const SizedBox(width: 8),
+                  _TabChip(
+                    label: 'Applications',
+                    selected: state.selectedTab == NotificationTab.applications,
+                    onTap: () => notifier.setTab(NotificationTab.applications),
+                  ),
+                  const SizedBox(width: 8),
+                  _TabChip(
+                    label: 'System',
+                    selected: state.selectedTab == NotificationTab.system,
+                    onTap: () => notifier.setTab(NotificationTab.system),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
 
-  Widget _buildTabChip({
-    required String label,
-    required bool isSelected,
-    required VoidCallback onTap,
-  }) {
-    return ChoiceChip(
-      label: Text(label),
-      selected: isSelected,
-      onSelected: (_) => onTap(),
-      selectedColor: AppColors.textPrimary,
-      backgroundColor: AppColors.surface,
-      labelStyle: TextStyle(
-        color: isSelected ? Colors.white : AppColors.textPrimary,
-        fontWeight: FontWeight.w700,
-        fontSize: 12,
-      ),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(999),
-        side: BorderSide(color: isSelected ? AppColors.textPrimary : AppColors.border),
-      ),
-    );
-  }
-
-  Widget _buildNotificationItem(BuildContext context, WidgetRef ref, NotificationItemModel item) {
-    return Dismissible(
-      key: ValueKey(item.id),
-      direction: DismissDirection.endToStart,
-      background: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
-        decoration: BoxDecoration(
-          color: const Color(0xFFFBE9E7),
-          borderRadius: BorderRadius.circular(18),
+            // Notification Feed
+            Expanded(
+              child: state.isLoading && state.items.isEmpty
+                  ? ListView.separated(
+                      padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 24),
+                      itemCount: 4,
+                      separatorBuilder: (_, __) => const SizedBox(height: 10),
+                      itemBuilder: (_, __) => const SkeletonBox(
+                        width: double.infinity,
+                        height: 84,
+                        borderRadius: 20,
+                      ),
+                    )
+                  : state.errorMessage != null && state.items.isEmpty
+                  ? _ErrorStateView(
+                      message: state.errorMessage!,
+                      onRetry: () => notifier.loadNotifications(),
+                    )
+                  : RefreshIndicator(
+                      color: AppColors.textPrimary,
+                      backgroundColor: AppColors.primary,
+                      onRefresh: () => notifier.loadNotifications(),
+                      child: state.filteredItems.isEmpty
+                          ? ListView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              padding: EdgeInsets.fromLTRB(hPad, 60, hPad, 24),
+                              children: const [
+                                Icon(
+                                  Icons.notifications_none_rounded,
+                                  size: 46,
+                                  color: AppColors.textMuted,
+                                ),
+                                SizedBox(height: 12),
+                                Text(
+                                  'All caught up!',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                                SizedBox(height: 4),
+                                Text(
+                                  'Updates on applications, messages, and verification appear here.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            )
+                          : ListView.builder(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              padding: EdgeInsets.fromLTRB(hPad, 6, hPad, 28),
+                              itemCount:
+                                  state.filteredItems.length +
+                                  (state.hasMore ? 1 : 0),
+                              itemBuilder: (context, index) {
+                                if (index == state.filteredItems.length) {
+                                  return Padding(
+                                    padding: const EdgeInsets.only(top: 6),
+                                    child: Center(
+                                      child: state.isLoadingMore
+                                          ? const CircularProgressIndicator(
+                                              color: AppColors.primary,
+                                            )
+                                          : OutlinedButton(
+                                              onPressed: () =>
+                                                  notifier.loadMoreNotifications(),
+                                              style: OutlinedButton.styleFrom(
+                                                foregroundColor:
+                                                    AppColors.textPrimary,
+                                                minimumSize: const Size(0, 44),
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius:
+                                                      BorderRadius.circular(999),
+                                                ),
+                                              ),
+                                              child: const Text(
+                                                'Load older notifications',
+                                                style: TextStyle(
+                                                  fontWeight: FontWeight.w800,
+                                                ),
+                                              ),
+                                            ),
+                                    ),
+                                  );
+                                }
+                                final item = state.filteredItems[index];
+                                return _NotificationCard(
+                                  item: item,
+                                  onTap: () => _handleNotificationTap(
+                                    context,
+                                    ref,
+                                    notifier,
+                                    item,
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+            ),
+          ],
         ),
-        child: const Icon(Icons.delete_outline_rounded, color: AppColors.error),
       ),
-      onDismissed: (_) {
-        ref.read(notificationCenterProvider.notifier).markSingleAsRead(item.id);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Notification dismissed'),
-            duration: Duration(seconds: 2),
+    );
+  }
+
+  Future<void> _handleNotificationTap(
+    BuildContext context,
+    WidgetRef ref,
+    NotificationCenterNotifier notifier,
+    NotificationItemModel item,
+  ) async {
+    await notifier.markSingleAsRead(item.id);
+    if (!context.mounted) return;
+
+    ref.invalidate(moduleGMyApplicationsProvider);
+    ref.invalidate(brandMyBriefsProvider);
+    ref.invalidate(myProjectsProvider);
+    ref.read(invitationsProvider.notifier).loadAll();
+
+    final url = (item.actionUrl ?? '').trim();
+    final data = item.data ?? const <String, dynamic>{};
+
+    final disputeId = data['disputeId']?.toString().trim() ?? '';
+    if (disputeId.isNotEmpty || url.startsWith('/disputes/')) {
+      final id = disputeId.isNotEmpty ? disputeId : url.split('/').last.trim();
+      if (id.isNotEmpty) {
+        Navigator.push(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) => G15DisputeStatusScreen(disputeId: id),
           ),
         );
-      },
+        return;
+      }
+    }
+
+    final projectId = data['projectId']?.toString().trim() ?? '';
+    if (projectId.isNotEmpty || url.startsWith('/projects/')) {
+      final id = projectId.isNotEmpty ? projectId : url.split('/').last.trim();
+      if (id.isNotEmpty) {
+        ref.invalidate(projectDetailProvider(id));
+        Navigator.pushNamed(context, '/projects/workspace', arguments: id);
+        return;
+      }
+    }
+
+    if (url.startsWith('/invitations/')) {
+      final id = url.split('/').last.trim();
+      if (id.isNotEmpty) {
+        Navigator.push(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) => H06InviteDetailScreen(inviteId: id),
+          ),
+        );
+        return;
+      }
+    }
+
+    if (url.startsWith('/requests/')) {
+      final id = url.split('/').last;
+      if (id.isNotEmpty) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => RequestDetailsScreen(requestId: id),
+          ),
+        );
+        return;
+      }
+    }
+
+    if (url.startsWith('/profile/')) {
+      final targetId = url.split('/').last;
+      if (targetId.isNotEmpty) {
+        Navigator.pushNamed(context, '/profile/detail', arguments: targetId);
+        return;
+      }
+    }
+
+    final briefId =
+        (data['assignmentId'] ?? data['briefId'])?.toString().trim() ?? '';
+    if (briefId.isNotEmpty || url.startsWith('/assignments/')) {
+      final targetBrief =
+          briefId.isNotEmpty ? briefId : url.split('/').last.trim();
+      if (targetBrief.isNotEmpty) {
+        Navigator.pushNamed(
+          context,
+          '/campaigns/brief-detail',
+          arguments: targetBrief,
+        );
+        return;
+      }
+    }
+
+    final convId = data['conversationId']?.toString().trim() ?? '';
+    if (convId.isNotEmpty) {
+      Navigator.pushNamed(context, '/chat', arguments: convId);
+      return;
+    }
+
+    if (url.startsWith('/conversations') || item.type == 'CONNECTION') {
+      Navigator.pushNamed(context, '/conversations');
+      return;
+    }
+
+    final profileId =
+        (data['profileId'] ?? data['senderId'] ?? data['userId'])
+            ?.toString()
+            .trim() ??
+        '';
+    if (profileId.isNotEmpty) {
+      Navigator.pushNamed(context, '/profile/detail', arguments: profileId);
+      return;
+    }
+
+    if (url.isEmpty && data.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No detail destination attached to this update.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+}
+
+class _TabChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _TabChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: AnimatedContainer(
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.textPrimary : AppColors.surface,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: selected ? AppColors.textPrimary : AppColors.border,
+            width: 1.5,
+          ),
+        ),
+        child: Center(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: selected ? Colors.white : AppColors.textSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NotificationCard extends StatelessWidget {
+  final NotificationItemModel item;
+  final VoidCallback onTap;
+
+  const _NotificationCard({required this.item, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    Color badgeBg;
+    Color badgeBorder;
+    Color badgeFg;
+    IconData iconData;
+    switch (item.type) {
+      case 'APPLICATION':
+        badgeBg = AppColors.textPrimary;
+        badgeBorder = AppColors.textPrimary;
+        badgeFg = AppColors.primary;
+        iconData = Icons.work_outline_rounded;
+        break;
+      case 'CONNECTION':
+        badgeBg = AppColors.successBg;
+        badgeBorder = AppColors.success;
+        badgeFg = AppColors.success;
+        iconData = Icons.person_add_alt_1_rounded;
+        break;
+      case 'REVIEW':
+        badgeBg = AppColors.warningBg;
+        badgeBorder = AppColors.warning;
+        badgeFg = AppColors.warning;
+        iconData = Icons.star_rounded;
+        break;
+      default:
+        badgeBg = AppColors.tintWarm;
+        badgeBorder = AppColors.border;
+        badgeFg = AppColors.textPrimary;
+        iconData = Icons.notifications_outlined;
+        break;
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
       child: InkWell(
-        onTap: () {
-          ref.read(notificationCenterProvider.notifier).markSingleAsRead(item.id);
-          if (item.actionUrl != null && item.actionUrl!.isNotEmpty) {
-            final url = item.actionUrl!;
-            if (url.startsWith('/requests/') || url.startsWith('/invitations/')) {
-              final id = url.split('/').last;
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => RequestDetailsScreen(requestId: id),
-                ),
-              );
-            } else if (url.startsWith('/profile/')) {
-              final id = url.split('/').last;
-              Navigator.pushNamed(context, '/profile/detail', arguments: id);
-            } else if (url == '/conversations') {
-              Navigator.pushNamed(context, '/conversations');
-            }
-          }
-        },
-        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: item.isUnread ? const Color(0xFFFFFDF5) : AppColors.surface,
-            borderRadius: BorderRadius.circular(18),
+            gradient: item.isUnread
+                ? const LinearGradient(
+                    colors: [Color(0xFFFFFDF6), AppColors.surface],
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                  )
+                : null,
+            color: item.isUnread
+                ? null
+                : AppColors.surface.withValues(alpha: 0.78),
+            borderRadius: BorderRadius.circular(20),
             border: Border.all(
-              color: item.isUnread ? AppColors.primary : AppColors.border,
-              width: item.isUnread ? 1.8 : 1.2,
+              color: item.isUnread
+                  ? const Color(0xFFE8CE74)
+                  : AppColors.border,
+              width: 1.5,
             ),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildTypeIcon(item.type),
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: badgeBg,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: badgeBorder, width: 1.2),
+                ),
+                child: Icon(iconData, size: 18, color: badgeFg),
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            item.title,
-                            style: TextStyle(
-                              fontWeight: item.isUnread ? FontWeight.w900 : FontWeight.w700,
-                              fontSize: 13.5,
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        Text(
-                          item.timeAgo,
-                          style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
                     Text(
-                      item.body,
-                      style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.4),
+                      item.title,
+                      style: TextStyle(
+                        fontWeight:
+                            item.isUnread ? FontWeight.w900 : FontWeight.w700,
+                        fontSize: 13,
+                        color: AppColors.textPrimary,
+                      ),
                     ),
-                    if (item.actionUrl != null && item.actionUrl!.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          ElevatedButton(
-                            onPressed: () {
-                              ref.read(notificationCenterProvider.notifier).markSingleAsRead(item.id);
-                              final url = item.actionUrl!;
-                              if (url.startsWith('/requests/') || url.startsWith('/invitations/')) {
-                                final id = url.split('/').last;
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => RequestDetailsScreen(requestId: id),
-                                  ),
-                                );
-                              } else {
-                                Navigator.pushNamed(context, '/conversations');
-                              }
-                            },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.textPrimary,
-                              foregroundColor: Colors.white,
-                              elevation: 0,
-                              minimumSize: const Size(0, 28),
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                            ),
-                            child: const Text('View Brief', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800)),
-                          ),
-                          const SizedBox(width: 8),
-                          OutlinedButton(
-                            onPressed: () => Navigator.pushNamed(context, '/conversations'),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: AppColors.textPrimary,
-                              minimumSize: const Size(0, 28),
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                              side: const BorderSide(color: AppColors.border),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-                            ),
-                            child: const Text('Open Chat', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700)),
-                          ),
-                        ],
+                    if (item.body.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        item.body,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textSecondary,
+                          height: 1.35,
+                        ),
                       ),
                     ],
+                    const SizedBox(height: 5),
+                    Text(
+                      item.timeAgo,
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
                   ],
                 ),
               ),
+              if (item.isUnread) ...[
+                const SizedBox(width: 8),
+                Container(
+                  width: 8,
+                  height: 8,
+                  margin: const EdgeInsets.only(top: 5),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: AppColors.textPrimary, width: 1.2),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
       ),
     );
   }
+}
 
-  Widget _buildTypeIcon(String type) {
-    Color bg;
-    IconData icon;
-    Color iconColor;
+class _ErrorStateView extends StatelessWidget {
+  final String message;
+  final VoidCallback onRetry;
 
-    switch (type) {
-      case 'APPLICATION':
-        bg = const Color(0xFFE6F4EC);
-        icon = Icons.celebration_rounded;
-        iconColor = AppColors.success;
-        break;
-      case 'CONNECTION':
-        bg = const Color(0xFFFFF2D6);
-        icon = Icons.person_add_rounded;
-        iconColor = const Color(0xFFC98A16);
-        break;
-      case 'REVIEW':
-        bg = const Color(0xFFFFF9E6);
-        icon = Icons.star_rounded;
-        iconColor = const Color(0xFFFFB800);
-        break;
-      default:
-        bg = AppColors.backgroundSecondary;
-        icon = Icons.info_outline_rounded;
-        iconColor = AppColors.textSecondary;
-    }
+  const _ErrorStateView({required this.message, required this.onRetry});
 
-    return Container(
-      width: 38,
-      height: 38,
-      decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
-      child: Icon(icon, size: 20, color: iconColor),
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.wifi_off_rounded,
+              size: 42,
+              color: AppColors.textMuted,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 14),
+            OutlinedButton(
+              onPressed: onRetry,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.textPrimary,
+                side: const BorderSide(color: AppColors.textPrimary, width: 1.4),
+                minimumSize: const Size(0, 44),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+              child: const Text(
+                'Retry',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -7,8 +7,6 @@ import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/step_indicator.dart';
 import '../../data/datasources/auth_local_datasource.dart';
 
-import 'account_type_screen.dart';
-
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
 
@@ -41,24 +39,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     _onComplete();
   }
 
-  void _onComplete() {
-    AuthLocalDataSource().setOnboardingCompleted(completed: true);
-    Navigator.of(context).pushReplacement(
-      PageRouteBuilder(
-        pageBuilder: (context, animation, secondaryAnimation) =>
-            const AccountTypeScreen(),
-        transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          return SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(1.0, 0.0),
-              end: Offset.zero,
-            ).chain(CurveTween(curve: Curves.easeOutCubic)).animate(animation),
-            child: child,
-          );
-        },
-        transitionDuration: const Duration(milliseconds: 320),
-      ),
-    );
+  Future<void> _onComplete() async {
+    await AuthLocalDataSource().setOnboardingCompleted(completed: true);
+    if (!mounted) return;
+    Navigator.of(context).pushReplacementNamed('/login');
   }
 
   @override
@@ -137,10 +121,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
                             // Active Step Indicators (capsule + dots)
-                            StepIndicator(
-                              count: 3,
-                              currentIndex: _currentPage,
-                            ),
+                            StepIndicator(count: 3, currentIndex: _currentPage),
 
                             // Next Pill Button
                             AppButton(
@@ -152,10 +133,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         ),
                       ] else ...[
                         // Slide 3 (SCR-04): Centered indicator + Full-width Get Started CTA
-                        StepIndicator(
-                          count: 3,
-                          currentIndex: _currentPage,
-                        ),
+                        StepIndicator(count: 3, currentIndex: _currentPage),
                         const SizedBox(height: AppSpacing.md),
                         AppButton(
                           width: double.infinity,
@@ -165,23 +143,32 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         ),
                         const SizedBox(height: AppSpacing.xs),
                         TextButton(
-                          onPressed: () {
-                            AuthLocalDataSource().setOnboardingCompleted(completed: true);
-                            Navigator.of(context).pushReplacementNamed('/login');
+                          onPressed: () async {
+                            await AuthLocalDataSource().setOnboardingCompleted(
+                              completed: true,
+                            );
+                            if (context.mounted) {
+                              Navigator.of(
+                                context,
+                              ).pushReplacementNamed('/login');
+                            }
                           },
                           child: RichText(
                             text: TextSpan(
                               text: 'Already have an account? ',
-                              style: AppTypography.bodyMedium(color: AppColors.textSecondary),
+                              style: AppTypography.bodyMedium(
+                                color: AppColors.textSecondary,
+                              ),
                               children: [
                                 TextSpan(
                                   text: 'Log in',
-                                  style: AppTypography.buttonLarge(
-                                    color: AppColors.textPrimary,
-                                  ).copyWith(
-                                    decoration: TextDecoration.underline,
-                                    fontSize: 14,
-                                  ),
+                                  style:
+                                      AppTypography.buttonLarge(
+                                        color: AppColors.textPrimary,
+                                      ).copyWith(
+                                        decoration: TextDecoration.underline,
+                                        fontSize: 14,
+                                      ),
                                 ),
                               ],
                             ),
@@ -311,52 +298,43 @@ class _OnboardingValueSlide extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                // Headline with Italic Serif Accent on Collaborate
-                Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: 'Create.\nConnect.\n',
-                        style: AppTypography.displayLarge(
-                          color: AppColors.textPrimary,
-                        ).copyWith(
-                          fontSize: 32,
-                          height: 1.05,
+                  // Headline with Italic Serif Accent on Collaborate
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: 'Create.\nConnect.\n',
+                          style: AppTypography.displayLarge(
+                            color: AppColors.textPrimary,
+                          ).copyWith(fontSize: 32, height: 1.05),
                         ),
-                      ),
-                      TextSpan(
-                        text: 'Collaborate.',
-                        style: AppTypography.displayAccent(
-                          color: AppColors.textPrimary,
-                        ).copyWith(
-                          fontSize: 35,
-                          height: 1.1,
+                        TextSpan(
+                          text: 'Collaborate.',
+                          style: AppTypography.displayAccent(
+                            color: AppColors.textPrimary,
+                          ).copyWith(fontSize: 35, height: 1.1),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
 
-                const SizedBox(height: AppSpacing.md),
+                  const SizedBox(height: AppSpacing.md),
 
-                // Subtitle / Body Description
-                Text(
-                  'One platform where creators, professionals, podcasters and brands build together.',
-                  style: AppTypography.bodyMedium(
-                    color: AppColors.textSecondary,
-                  ).copyWith(
-                    fontSize: 14.5,
-                    height: 1.45,
+                  // Subtitle / Body Description
+                  Text(
+                    'One platform where creators, professionals, podcasters and brands build together.',
+                    style: AppTypography.bodyMedium(
+                      color: AppColors.textSecondary,
+                    ).copyWith(fontSize: 14.5, height: 1.45),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
-      ],
-    ),
-  );
-}
+        ],
+      ),
+    );
+  }
 }
 
 /// SCR-03: Onboarding 2 — Discovery
@@ -419,16 +397,12 @@ class _OnboardingDiscoverySlide extends StatelessWidget {
                                 // Center Yellow Circle
                                 Positioned(
                                   left: 32,
-                                  child: _buildAvatarCircle(
-                                    AppColors.primary,
-                                  ),
+                                  child: _buildAvatarCircle(AppColors.primary),
                                 ),
                                 // Right Pink Circle
                                 Positioned(
                                   left: 64,
-                                  child: _buildAvatarCircle(
-                                    AppColors.accent,
-                                  ),
+                                  child: _buildAvatarCircle(AppColors.accent),
                                 ),
                               ],
                             ),
@@ -444,7 +418,9 @@ class _OnboardingDiscoverySlide extends StatelessWidget {
                             ),
                             decoration: BoxDecoration(
                               color: AppColors.surface,
-                              borderRadius: BorderRadius.circular(AppRadii.chip),
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.chip,
+                              ),
                               boxShadow: const [
                                 BoxShadow(
                                   color: Color(0x14000000),
@@ -455,12 +431,13 @@ class _OnboardingDiscoverySlide extends StatelessWidget {
                             ),
                             child: Text(
                               'Find your people',
-                              style: AppTypography.buttonLarge(
-                                color: AppColors.textPrimary,
-                              ).copyWith(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
-                              ),
+                              style:
+                                  AppTypography.buttonLarge(
+                                    color: AppColors.textPrimary,
+                                  ).copyWith(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                             ),
                           ),
                         ],
@@ -490,28 +467,19 @@ class _OnboardingDiscoverySlide extends StatelessWidget {
                           text: 'Discover the\n',
                           style: AppTypography.displayLarge(
                             color: AppColors.textPrimary,
-                          ).copyWith(
-                            fontSize: 32,
-                            height: 1.05,
-                          ),
+                          ).copyWith(fontSize: 32, height: 1.05),
                         ),
                         TextSpan(
                           text: 'right\n',
                           style: AppTypography.displayAccent(
                             color: AppColors.textPrimary,
-                          ).copyWith(
-                            fontSize: 35,
-                            height: 1.05,
-                          ),
+                          ).copyWith(fontSize: 35, height: 1.05),
                         ),
                         TextSpan(
                           text: 'collaborators',
                           style: AppTypography.displayLarge(
                             color: AppColors.textPrimary,
-                          ).copyWith(
-                            fontSize: 32,
-                            height: 1.05,
-                          ),
+                          ).copyWith(fontSize: 32, height: 1.05),
                         ),
                       ],
                     ),
@@ -524,10 +492,7 @@ class _OnboardingDiscoverySlide extends StatelessWidget {
                     'Search verified creators and production professionals by skill, category and location.',
                     style: AppTypography.bodyMedium(
                       color: AppColors.textSecondary,
-                    ).copyWith(
-                      fontSize: 14.5,
-                      height: 1.45,
-                    ),
+                    ).copyWith(fontSize: 14.5, height: 1.45),
                   ),
                 ],
               ),
@@ -545,10 +510,7 @@ class _OnboardingDiscoverySlide extends StatelessWidget {
       decoration: BoxDecoration(
         color: color,
         shape: BoxShape.circle,
-        border: Border.all(
-          color: AppColors.surface,
-          width: 3.0,
-        ),
+        border: Border.all(color: AppColors.surface, width: 3.0),
         boxShadow: const [
           BoxShadow(
             color: Color(0x10000000),
@@ -626,7 +588,9 @@ class _OnboardingOpportunitySlide extends StatelessWidget {
                                 vertical: 4,
                               ),
                               decoration: BoxDecoration(
-                                color: AppColors.accentMint.withValues(alpha: 0.35),
+                                color: AppColors.accentMint.withValues(
+                                  alpha: 0.35,
+                                ),
                                 borderRadius: BorderRadius.circular(99),
                               ),
                               child: Text(
@@ -677,19 +641,13 @@ class _OnboardingOpportunitySlide extends StatelessWidget {
                           text: 'Find work.\n',
                           style: AppTypography.displayLarge(
                             color: AppColors.textPrimary,
-                          ).copyWith(
-                            fontSize: 32,
-                            height: 1.05,
-                          ),
+                          ).copyWith(fontSize: 32, height: 1.05),
                         ),
                         TextSpan(
                           text: 'Get hired.',
                           style: AppTypography.displayAccent(
                             color: AppColors.textPrimary,
-                          ).copyWith(
-                            fontSize: 35,
-                            height: 1.1,
-                          ),
+                          ).copyWith(fontSize: 35, height: 1.1),
                         ),
                       ],
                     ),
@@ -701,10 +659,7 @@ class _OnboardingOpportunitySlide extends StatelessWidget {
                     'Apply to brand briefs, get shortlisted and grow your professional network.',
                     style: AppTypography.bodyMedium(
                       color: AppColors.textSecondary,
-                    ).copyWith(
-                      fontSize: 14.5,
-                      height: 1.45,
-                    ),
+                    ).copyWith(fontSize: 14.5, height: 1.45),
                   ),
                 ],
               ),

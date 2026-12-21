@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/animations/app_animations.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../module_g/presentation/widgets/authorized_assignment_guard.dart';
 import '../../domain/entities/campaign_entities.dart';
 import '../controllers/campaign_controllers.dart';
 import '../widgets/applicant_card_widget.dart';
@@ -21,6 +22,13 @@ class E06BrandManageApplicantsScreen extends ConsumerStatefulWidget {
 class _E06BrandManageApplicantsScreenState extends ConsumerState<E06BrandManageApplicantsScreen> {
   @override
   Widget build(BuildContext context) {
+    return AuthorizedAssignmentGuard(
+      assignmentId: widget.briefId,
+      builder: (_, __) => _buildAuthorizedBody(context),
+    );
+  }
+
+  Widget _buildAuthorizedBody(BuildContext context) {
     final state = ref.watch(briefApplicantsProvider(widget.briefId));
     final notifier = ref.read(briefApplicantsProvider(widget.briefId).notifier);
 

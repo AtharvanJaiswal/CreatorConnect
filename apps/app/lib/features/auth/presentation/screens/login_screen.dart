@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_text_field.dart';
-import '../../data/datasources/auth_local_datasource.dart';
+import '../../application/auth_bootstrap_service.dart';
+import '../../data/datasources/auth_remote_datasource.dart';
 import '../../data/repositories/auth_repository_impl.dart';
 import '../../domain/repositories/auth_repository.dart';
 import 'account_type_screen.dart';
@@ -13,8 +15,13 @@ import 'google_auth_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   final AuthRepository? authRepository;
+  final String? initialStatusMessage;
 
-  const LoginScreen({super.key, this.authRepository});
+  const LoginScreen({
+    super.key,
+    this.authRepository,
+    this.initialStatusMessage,
+  });
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -52,6 +59,7 @@ class _LoginScreenState extends State<LoginScreen>
       parent: _animController,
       curve: Curves.easeOutCubic,
     ));
+    _errorMessage = widget.initialStatusMessage;
     _animController.forward();
   }
 
@@ -95,45 +103,36 @@ class _LoginScreenState extends State<LoginScreen>
       setState(() => _isLoading = false);
 
       if (response.session != null || _authRepository.isAuthenticated) {
-        final local = AuthLocalDataSource();
-        final userStatus = await local.getUserStatus();
-        if (userStatus == 'SUSPENDED') {
-          await _authRepository.signOut();
-          if (!mounted) return;
-          setState(() {
-            _isLoading = false;
-            _errorMessage = 'Your account has been suspended. Please contact support.';
-          });
-          return;
-        } else if (userStatus == 'DEACTIVATED') {
-          await _authRepository.signOut();
-          if (!mounted) return;
-          setState(() {
-            _isLoading = false;
-            _errorMessage = 'This account has been deactivated.';
-          });
-          return;
-        }
-
-        if (!mounted) return;
-        Navigator.of(context).pushNamedAndRemoveUntil(
-          '/home',
-          (route) => false,
+        await AuthSessionCoordinator.navigateAfterAuth(
+          context,
+          authRepository: _authRepository,
+          customToken: response.session?.accessToken,
         );
+        if (mounted) {
+          setState(() => _isLoading = false);
+        }
       } else {
         setState(() {
+          _isLoading = false;
           _errorMessage =
               'Could not start an active session. Please verify your email or try again.';
         });
       }
-    } catch (e) {
+    } on IdentityConflictException catch (e) {
       if (!mounted) return;
-      final cleanMsg = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
       setState(() {
         _isLoading = false;
-        _errorMessage = cleanMsg.contains('Invalid login')
-            ? "That password isn't right. Try again or reset it."
-            : cleanMsg;
+        _errorMessage = e.message;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _errorMessage = AppErrorHandler.friendlyMessage(
+          e,
+          context: ErrorUiContext.signIn,
+          operation: 'auth.login',
+        );
       });
     }
   }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../domain/entities/profile_entities.dart';
 import '../../domain/repositories/profile_repository.dart';
@@ -44,10 +45,12 @@ class _C13VerificationRequestScreenState extends State<C13VerificationRequestScr
 
   bool _isSubmitting = false;
 
+  String? _loadError;
+
   @override
   void initState() {
     super.initState();
-    _repo = widget.repository ?? ProfileRepositoryImpl();
+    _repo = widget.repository ?? ProfileRepositoryImpl.instance;
     _companyCtrl = TextEditingController();
     _regCtrl = TextEditingController();
     _personCtrl = TextEditingController();
@@ -55,47 +58,59 @@ class _C13VerificationRequestScreenState extends State<C13VerificationRequestScr
   }
 
   Future<void> _loadInitialData() async {
-    final ver = await _repo.getVerificationData();
-    final accounts = await _repo.getSocialAccounts();
-    final basicInfo = await _repo.getBasicInfo();
-    final company = await _repo.getCompanyDetails();
+    setState(() => _loadError = null);
+    try {
+      final ver = await _repo.getVerificationData();
+      final accounts = await _repo.getSocialAccounts();
+      final basicInfo = await _repo.getBasicInfo();
+      final company = await _repo.getCompanyDetails();
 
-    if (!mounted) return;
-    setState(() {
-      if (ver.oneTimeCode.isNotEmpty) {
-        _verificationCode = ver.oneTimeCode;
-      } else {
-        final codeNum = 10000 + (DateTime.now().millisecondsSinceEpoch % 90000);
-        _verificationCode = 'CC-$codeNum';
-      }
+      if (!mounted) return;
+      setState(() {
+        if (ver.oneTimeCode.isNotEmpty) {
+          _verificationCode = ver.oneTimeCode;
+        } else {
+          final codeNum = 10000 + (DateTime.now().millisecondsSinceEpoch % 90000);
+          _verificationCode = 'CC-$codeNum';
+        }
 
-      final connected = accounts
-          .where((a) =>
-              a.status == SocialPlatformStatus.connected ||
-              a.status == SocialPlatformStatus.verified)
-          .toList();
-      _connectedAccounts = connected;
-      if (connected.isNotEmpty) {
-        final first = connected.first;
-        _creatorPlatform = first.platform;
-        _creatorHandle = first.handle ?? basicInfo.displayName;
-        _targetAccount = '${first.platform} @$_creatorHandle';
-      } else {
-        _creatorPlatform = 'Instagram';
-        _creatorHandle = basicInfo.displayName.isNotEmpty ? basicInfo.displayName : 'creator';
-        _targetAccount = '@$_creatorHandle';
-      }
+        final connected = accounts
+            .where((a) =>
+                a.status == SocialPlatformStatus.connected ||
+                a.status == SocialPlatformStatus.verified)
+            .toList();
+        _connectedAccounts = connected;
+        if (connected.isNotEmpty) {
+          final first = connected.first;
+          _creatorPlatform = first.platform;
+          _creatorHandle = first.handle ?? basicInfo.displayName;
+          _targetAccount = '${first.platform} @$_creatorHandle';
+        } else {
+          _creatorPlatform = 'Instagram';
+          _creatorHandle = basicInfo.displayName.isNotEmpty ? basicInfo.displayName : 'creator';
+          _targetAccount = '@$_creatorHandle';
+        }
 
-      if (company.companyName.isNotEmpty) {
-        _companyCtrl.text = company.companyName;
-      }
-      if (company.gstNumber != null && company.gstNumber!.isNotEmpty) {
-        _regCtrl.text = company.gstNumber!;
-      }
-      if (basicInfo.displayName.isNotEmpty) {
-        _personCtrl.text = basicInfo.displayName;
-      }
-    });
+        if (company.companyName.isNotEmpty) {
+          _companyCtrl.text = company.companyName;
+        }
+        if (company.gstNumber != null && company.gstNumber!.isNotEmpty) {
+          _regCtrl.text = company.gstNumber!;
+        }
+        if (basicInfo.displayName.isNotEmpty) {
+          _personCtrl.text = basicInfo.displayName;
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(
+        () => _loadError = AppErrorHandler.friendlyMessage(
+          e,
+          context: ErrorUiContext.profileLoad,
+          operation: 'profile.c13Load',
+        ),
+      );
+    }
   }
 
   void _copyCode() {
@@ -184,7 +199,13 @@ class _C13VerificationRequestScreenState extends State<C13VerificationRequestScr
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Could not attach document: $e'),
+            content: Text(
+              AppErrorHandler.friendlyMessage(
+                e,
+                context: ErrorUiContext.general,
+                operation: 'profile.c13AttachDoc',
+              ),
+            ),
             backgroundColor: const Color(0xFFD32F2F),
           ),
         );
@@ -217,7 +238,13 @@ class _C13VerificationRequestScreenState extends State<C13VerificationRequestScr
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Could not submit verification: $e'),
+              content: Text(
+                AppErrorHandler.friendlyMessage(
+                  e,
+                  context: ErrorUiContext.profileSave,
+                  operation: 'profile.submitCreatorVerification',
+                ),
+              ),
               backgroundColor: const Color(0xFFD32F2F),
             ),
           );
@@ -263,7 +290,13 @@ class _C13VerificationRequestScreenState extends State<C13VerificationRequestScr
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Could not submit business verification: $e'),
+              content: Text(
+                AppErrorHandler.friendlyMessage(
+                  e,
+                  context: ErrorUiContext.profileSave,
+                  operation: 'profile.submitBrandVerification',
+                ),
+              ),
               backgroundColor: const Color(0xFFD32F2F),
             ),
           );
@@ -307,6 +340,14 @@ class _C13VerificationRequestScreenState extends State<C13VerificationRequestScr
       body: SafeArea(
         child: Column(
           children: [
+            if (_loadError != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+                child: Text(
+                  'Could not load latest server details: $_loadError',
+                  style: const TextStyle(fontSize: 12, color: Color(0xFFD32F2F)),
+                ),
+              ),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),

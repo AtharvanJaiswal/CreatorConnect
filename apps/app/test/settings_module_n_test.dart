@@ -298,8 +298,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Settings'), findsOneWidget);
-      expect(find.text('ACCOUNT & IDENTITY'), findsOneWidget);
-      expect(find.text('PREFERENCES'), findsOneWidget);
+      expect(find.text('ACCOUNT & ROLES'), findsOneWidget);
+      expect(find.text('PREFERENCES & PRIVACY'), findsOneWidget);
       expect(find.text('SUPPORT & LEGAL'), findsOneWidget);
       expect(find.text('Log Out of CreatorConnect'), findsOneWidget);
     });
@@ -332,9 +332,9 @@ void main() {
       await tester.pumpWidget(buildTestApp(const PrivacyVisibilityScreen()));
       await tester.pumpAndSettle();
 
-      expect(find.text('Privacy & Visibility'), findsOneWidget);
+      expect(find.text('Privacy & Visibility', findRichText: true), findsOneWidget);
       expect(find.text('Show Profile in Discovery'), findsOneWidget);
-      expect(find.text('Display Verified Commercial Rates'), findsOneWidget);
+      expect(find.text('Show Commercial Rates'), findsOneWidget);
       expect(find.text('Escrow Protection Rule'), findsOneWidget);
     });
 
@@ -351,11 +351,9 @@ void main() {
       await tester.pumpWidget(buildTestApp(const ManageRolesScreen()));
       await tester.pumpAndSettle();
 
-      expect(find.text('My Roles (SOW §2)'), findsOneWidget);
-      expect(find.text('Content Creator'), findsOneWidget);
-      expect(find.text('Primary Role Active'), findsOneWidget);
-      expect(find.text('Production Professional'), findsOneWidget);
-      expect(find.text('Podcaster Profile'), findsOneWidget);
+      expect(find.text('Manage Roles', findRichText: true), findsOneWidget);
+      expect(find.text('Active Workspace'), findsOneWidget);
+      expect(find.text('Add Another Role'), findsOneWidget);
     });
 
     testWidgets('N07 SecurityDevicesScreen displays sessions', (tester) async {

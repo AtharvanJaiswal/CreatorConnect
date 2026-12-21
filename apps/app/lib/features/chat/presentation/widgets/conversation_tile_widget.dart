@@ -5,6 +5,7 @@ import '../../domain/entities/chat_entities.dart';
 
 class ConversationTileWidget extends StatelessWidget {
   final ConversationItem conversation;
+  final String currentUserId;
   final VoidCallback onTap;
   final VoidCallback? onAcceptRequest;
   final VoidCallback? onDeclineRequest;
@@ -12,6 +13,7 @@ class ConversationTileWidget extends StatelessWidget {
   const ConversationTileWidget({
     super.key,
     required this.conversation,
+    this.currentUserId = '',
     required this.onTap,
     this.onAcceptRequest,
     this.onDeclineRequest,
@@ -115,16 +117,49 @@ class ConversationTileWidget extends StatelessWidget {
                 const SizedBox(height: 10),
 
                 // Last Message snippet or Quoted request
-                Text(
-                  conversation.lastMessage,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: conversation.unreadCount > 0 ? AppColors.textPrimary : AppColors.textSecondary,
-                    fontWeight: conversation.unreadCount > 0 ? FontWeight.w700 : FontWeight.normal,
-                    height: 1.35,
-                  ),
+                Row(
+                  children: [
+                    if (currentUserId.isNotEmpty &&
+                        conversation.lastMessageSenderId == currentUserId &&
+                        !conversation.isPendingRequest) ...[
+                      Icon(
+                        (conversation.peerLastReadSequence != null &&
+                                (BigInt.tryParse(conversation.peerLastReadSequence!) ?? BigInt.zero) >=
+                                    (BigInt.tryParse(conversation.currentSequence) ?? BigInt.zero) &&
+                                (BigInt.tryParse(conversation.currentSequence) ?? BigInt.zero) > BigInt.zero)
+                            ? Icons.done_all_rounded
+                            : (conversation.peerLastDeliveredSequence != null &&
+                                    (BigInt.tryParse(conversation.peerLastDeliveredSequence!) ?? BigInt.zero) >=
+                                        (BigInt.tryParse(conversation.currentSequence) ?? BigInt.zero) &&
+                                    (BigInt.tryParse(conversation.currentSequence) ?? BigInt.zero) > BigInt.zero)
+                                ? Icons.done_all_rounded
+                                : Icons.check_rounded,
+                        size: 14,
+                        color: (conversation.peerLastReadSequence != null &&
+                                (BigInt.tryParse(conversation.peerLastReadSequence!) ?? BigInt.zero) >=
+                                    (BigInt.tryParse(conversation.currentSequence) ?? BigInt.zero) &&
+                                (BigInt.tryParse(conversation.currentSequence) ?? BigInt.zero) > BigInt.zero)
+                            ? const Color(0xFF0284C7)
+                            : AppColors.textSecondary,
+                      ),
+                      const SizedBox(width: 5),
+                    ],
+                    Expanded(
+                      child: Text(
+                        conversation.lastMessage.isNotEmpty
+                            ? conversation.lastMessage
+                            : 'Tap to view conversation',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: conversation.unreadCount > 0 ? AppColors.textPrimary : AppColors.textSecondary,
+                          fontWeight: conversation.unreadCount > 0 ? FontWeight.w700 : FontWeight.normal,
+                          height: 1.35,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
 
                 // If Request Tab (SCR-E02), show Accept & Decline inline actions

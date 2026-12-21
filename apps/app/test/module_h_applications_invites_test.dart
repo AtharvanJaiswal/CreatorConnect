@@ -200,11 +200,27 @@ void main() {
     });
   });
 
+  group('Module H: Production Provider Binding', () {
+    test('applicationsInvitesRepositoryProvider defaults to RemoteApplicationsInvitesRepository', () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      expect(
+        container.read(applicationsInvitesRepositoryProvider),
+        isA<RemoteApplicationsInvitesRepository>(),
+      );
+    });
+  });
+
   group('Module H: Widget & Screen Presentation Tests', () {
     testWidgets('H01ApplyAssignmentScreen renders brief info and proposal fields', (tester) async {
       await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
+        ProviderScope(
+          overrides: [
+            applicationsInvitesRepositoryProvider.overrideWithValue(
+              MockApplicationsInvitesRepository(),
+            ),
+          ],
+          child: const MaterialApp(
             home: H01ApplyAssignmentScreen(
               assignmentId: 'asg-demo-1',
               assignmentTitle: 'Summer Reels Campaign',
@@ -226,8 +242,13 @@ void main() {
 
     testWidgets('H02MyApplicationsScreen renders segmented tabs and application cards', (tester) async {
       await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
+        ProviderScope(
+          overrides: [
+            applicationsInvitesRepositoryProvider.overrideWithValue(
+              MockApplicationsInvitesRepository(),
+            ),
+          ],
+          child: const MaterialApp(
             home: H02MyApplicationsScreen(),
           ),
         ),
@@ -243,8 +264,13 @@ void main() {
 
     testWidgets('H03ApplicationDetailScreen renders timeline and proposal details', (tester) async {
       await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
+        ProviderScope(
+          overrides: [
+            applicationsInvitesRepositoryProvider.overrideWithValue(
+              MockApplicationsInvitesRepository(),
+            ),
+          ],
+          child: const MaterialApp(
             home: H03ApplicationDetailScreen(applicationId: 'app-001'),
           ),
         ),
@@ -261,8 +287,13 @@ void main() {
 
     testWidgets('H04SendInviteScreen renders recipient card, toggle and 7-day badge', (tester) async {
       await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
+        ProviderScope(
+          overrides: [
+            applicationsInvitesRepositoryProvider.overrideWithValue(
+              MockApplicationsInvitesRepository(),
+            ),
+          ],
+          child: const MaterialApp(
             home: H04SendInviteScreen(
               recipientId: 'usr-p',
               recipientName: 'Priya Patel',
@@ -282,8 +313,13 @@ void main() {
 
     testWidgets('H05InvitesInboxScreen renders received invites and action buttons', (tester) async {
       await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
+        ProviderScope(
+          overrides: [
+            applicationsInvitesRepositoryProvider.overrideWithValue(
+              MockApplicationsInvitesRepository(),
+            ),
+          ],
+          child: const MaterialApp(
             home: H05InvitesInboxScreen(),
           ),
         ),
@@ -300,8 +336,13 @@ void main() {
 
     testWidgets('H06InviteDetailScreen renders brief deliverables and escrow status', (tester) async {
       await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
+        ProviderScope(
+          overrides: [
+            applicationsInvitesRepositoryProvider.overrideWithValue(
+              MockApplicationsInvitesRepository(),
+            ),
+          ],
+          child: const MaterialApp(
             home: H06InviteDetailScreen(inviteId: 'inv-001'),
           ),
         ),
@@ -317,8 +358,13 @@ void main() {
 
     testWidgets('H07SentInvitesScreen renders outbound invitations list', (tester) async {
       await tester.pumpWidget(
-        const ProviderScope(
-          child: MaterialApp(
+        ProviderScope(
+          overrides: [
+            applicationsInvitesRepositoryProvider.overrideWithValue(
+              MockApplicationsInvitesRepository(),
+            ),
+          ],
+          child: const MaterialApp(
             home: H07SentInvitesScreen(),
           ),
         ),

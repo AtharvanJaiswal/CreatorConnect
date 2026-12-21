@@ -3,12 +3,18 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/safe_image.dart';
+import '../../../chat/presentation/controllers/chat_controllers.dart';
+import '../../../discovery/presentation/controllers/module_d_controllers.dart';
 import '../../../portfolio/data/datasources/media_upload_remote_datasource.dart';
 import '../../../portfolio/domain/entities/portfolio_entities.dart';
 import '../../domain/entities/profile_entities.dart';
 import '../../domain/repositories/profile_repository.dart';
+import '../../domain/services/avatar_image_preprocessor.dart';
 import '../../data/datasources/profile_remote_datasource.dart';
 import '../../data/repositories/profile_repository_impl.dart';
 import '../bottom_sheets/photo_source_sheet.dart';
@@ -16,6 +22,7 @@ import '../bottom_sheets/city_picker_sheet.dart';
 import '../bottom_sheets/multi_select_sheet.dart';
 import '../dialogs/discard_changes_dialog.dart';
 import '../dialogs/city_change_limit_dialog.dart';
+import '../widgets/profile_sync_banner.dart';
 
 class C02BasicInformationScreen extends StatefulWidget {
   final ProfileRepository? repository;
@@ -43,6 +50,8 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
   String? _initialCity;
   bool _isSaving = false;
   bool _isDirty = false;
+  bool _isHydrating = false;
+  String? _saveErrorText;
   bool _isUploadingAvatar = false;
   double _avatarUploadProgress = 0.0;
   String? _avatarStatusText;
@@ -80,7 +89,7 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
   }
 
   void _saveDraft() {
-    if (!mounted) return;
+    if (!mounted || _isHydrating) return;
     _repo.saveBasicInfoDraft(BasicInfoData(
       photoUrl: _photoUrl,
       displayName: _nameCtrl.text.trim(),
@@ -92,9 +101,13 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
     ));
   }
 
-  Future<void> _loadInitialData() async {
+  Future<void> _loadInitialData({bool forceReload = false}) async {
+    if (forceReload) {
+      await _repo.reloadFromBackend();
+    }
     final info = await _repo.getBasicInfo();
     if (!mounted) return;
+    _isHydrating = true;
     setState(() {
       _photoUrl = info.photoUrl;
       _nameCtrl.text = info.displayName;
@@ -106,6 +119,7 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
       _cityLastChangedAt = info.cityLastChangedAt;
       _validateBio(info.bio);
     });
+    _isHydrating = false;
   }
 
   void _validateBio(String text) {
@@ -143,16 +157,29 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
       });
       try {
         await ProfileRemoteDataSource().removeAvatar();
-      } catch (_) {}
-      if (!mounted) return;
-      setState(() {
-        _photoUrl = null;
-        _photoBytes = null;
-        _isUploadingAvatar = false;
-        _avatarStatusText = 'Profile photo removed.';
-        _isDirty = true;
-      });
-      _saveDraft();
+        await _repo.clearUploadedAvatar();
+        _invalidateAvatarConsumers();
+        if (!mounted) return;
+        setState(() {
+          _photoUrl = null;
+          _photoBytes = null;
+          _isUploadingAvatar = false;
+          _avatarStatusText = 'Profile photo removed.';
+          _isDirty = true;
+        });
+        _saveDraft();
+      } catch (e) {
+        if (!mounted) return;
+        setState(() {
+          _isUploadingAvatar = false;
+          _avatarStatusText = null;
+          _avatarErrorText = AppErrorHandler.friendlyMessage(
+            e,
+            context: ErrorUiContext.profileSave,
+            operation: 'profile.removeAvatar',
+          );
+        });
+      }
       return;
     }
 
@@ -161,47 +188,38 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
     try {
       final XFile? image = await picker.pickImage(
         source: source,
-        maxWidth: 1024,
-        maxHeight: 1024,
-        imageQuality: 85,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 92,
       );
       if (image != null && mounted) {
-        final bytes = await image.readAsBytes();
-        if (bytes.isEmpty || bytes.length > 5 * 1024 * 1024) {
-          setState(() {
-            _avatarErrorText = 'Profile image must be between 1 byte and 5 MB.';
-          });
-          return;
-        }
-        final ext = image.name.split('.').last.toLowerCase();
-        final mimeType = switch (ext) {
-          'png' => 'image/png',
-          'webp' => 'image/webp',
-          'jpg' || 'jpeg' => 'image/jpeg',
-          _ => '',
-        };
-        if (mimeType.isEmpty) {
-          setState(() {
-            _avatarErrorText = 'Only JPEG, PNG, and WebP images are supported.';
-          });
-          return;
-        }
-
-        // Preserve previous _photoUrl until S3 upload, ClamAV scan, and binding reach READY
         final cancelToken = CancelToken();
         _avatarCancelToken = cancelToken;
         setState(() {
           _isUploadingAvatar = true;
-          _avatarUploadProgress = 0.05;
-          _avatarStatusText = 'Initiating S3 upload...';
+          _avatarUploadProgress = 0.03;
+          _avatarStatusText = 'Preparing photo...';
           _avatarErrorText = null;
+        });
+
+        final rawBytes = await image.readAsBytes();
+        final prepared = await AvatarImagePreprocessor.prepare(
+          rawBytes,
+          originalName: image.name,
+        );
+        if (!mounted) return;
+
+        // Preserve previous _photoUrl until S3 upload, ClamAV scan, and binding reach READY
+        setState(() {
+          _avatarUploadProgress = 0.08;
+          _avatarStatusText = 'Uploading photo...';
         });
 
         final mediaDs = MediaUploadRemoteDataSource();
         final initData = await mediaDs.initiateUpload(
-          originalName: image.name,
-          mimeType: mimeType,
-          byteSize: bytes.length,
+          originalName: prepared.uploadFilename,
+          mimeType: prepared.mimeType,
+          byteSize: prepared.bytes.length,
           mediaType: MediaType.image,
           purpose: 'PROFILE_AVATAR',
         );
@@ -215,14 +233,14 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
 
         await mediaDs.uploadBinaryBytes(
           uploadUrl: uploadUrl,
-          bytes: bytes,
-          mimeType: mimeType,
+          bytes: prepared.bytes,
+          mimeType: prepared.mimeType,
           requiredHeaders: requiredHeaders,
           cancelToken: cancelToken,
           onProgress: (sent, total) {
             if (!mounted) return;
             setState(() {
-              _avatarUploadProgress = total > 0 ? (sent / total).clamp(0.05, 0.95) : 0.5;
+              _avatarUploadProgress = total > 0 ? (sent / total).clamp(0.08, 0.90) : 0.5;
               _avatarStatusText = 'Uploading (${(_avatarUploadProgress * 100).round()}%)...';
             });
           },
@@ -230,42 +248,55 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
 
         if (!mounted) return;
         setState(() {
-          _avatarUploadProgress = 0.97;
-          _avatarStatusText = 'Scanning & stripping EXIF metadata...';
+          _avatarUploadProgress = 0.94;
+          _avatarStatusText = 'Scanning & verifying photo...';
         });
 
         await mediaDs.confirmUpload(uploadId);
         final activeAsset = await mediaDs.pollUntilActive(assetId, cancelToken: cancelToken);
+        if (!mounted) return;
+        setState(() {
+          _avatarUploadProgress = 0.98;
+          _avatarStatusText = 'Finishing update...';
+        });
         final updatedUser = await ProfileRemoteDataSource().updateUserInfo(
           avatarMediaId: activeAsset.id,
         );
 
         final resolvedUrl =
-            (updatedUser?['avatarUrl'] as String?) ?? activeAsset.previewUrl ?? activeAsset.url;
+            (updatedUser?['avatarUrl'] as String?) ?? activeAsset.previewUrl ?? activeAsset.url ?? '';
+
+        await _repo.syncUploadedAvatar(avatarUrl: resolvedUrl);
+        _invalidateAvatarConsumers();
 
         if (!mounted) return;
         setState(() {
-          _photoBytes = bytes;
-          if (resolvedUrl != null && resolvedUrl.isNotEmpty) {
+          _photoBytes = prepared.bytes;
+          if (resolvedUrl.isNotEmpty) {
             _photoUrl = resolvedUrl;
           }
           _isUploadingAvatar = false;
           _avatarUploadProgress = 1.0;
-          _avatarStatusText = 'Profile photo verified and updated.';
+          _avatarStatusText = 'Profile photo updated.';
           _isDirty = true;
         });
         _saveDraft();
       }
     } catch (e) {
       if (mounted) {
+        final msg = AppErrorHandler.friendlyMessage(
+          e,
+          context: ErrorUiContext.profileSave,
+          operation: 'profile.uploadAvatar',
+        );
         setState(() {
           _isUploadingAvatar = false;
           _avatarStatusText = null;
-          _avatarErrorText = 'Avatar upload failed: $e';
+          _avatarErrorText = msg;
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Could not update profile photo: $e'),
+            content: Text(msg),
             backgroundColor: const Color(0xFFD32F2F),
           ),
         );
@@ -273,6 +304,19 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
     } finally {
       _avatarCancelToken = null;
     }
+  }
+
+  void _invalidateAvatarConsumers() {
+    if (!mounted) return;
+    try {
+      final container = ProviderScope.containerOf(context, listen: false);
+      container.invalidate(homeDashboardProvider);
+      container.invalidate(discoveryFeedProvider);
+      container.invalidate(recommendationsProvider);
+      container.invalidate(conversationsProvider);
+      container.invalidate(publicProfileProvider('self'));
+      container.invalidate(publicProfileProvider('me'));
+    } catch (_) {}
   }
 
   Future<void> _onPickCity() async {
@@ -322,7 +366,10 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
     if (_bioValidationError != null) return;
     if (!_formKey.currentState!.validate()) return;
 
-    setState(() => _isSaving = true);
+    setState(() {
+      _isSaving = true;
+      _saveErrorText = null;
+    });
     try {
       final cityChanged =
           _initialCity != null && _initialCity!.isNotEmpty && _city != _initialCity;
@@ -344,6 +391,7 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
       await _repo.updateBasicInfo(data);
 
       if (mounted) {
+        setState(() => _isDirty = false);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Basic info updated successfully!'),
@@ -355,9 +403,15 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
       }
     } catch (e) {
       if (mounted) {
+        final msg = AppErrorHandler.friendlyMessage(
+          e,
+          context: ErrorUiContext.profileSave,
+          operation: 'profile.saveBasicInfo',
+        );
+        setState(() => _saveErrorText = msg);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Could not save basic info: $e'),
+            content: Text(msg),
             backgroundColor: const Color(0xFFD32F2F),
           ),
         );
@@ -389,9 +443,10 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
         }
       },
       child: Scaffold(
-        backgroundColor: AppColors.backgroundWarm,
+        backgroundColor: const Color(0xFFFAF6EF),
         appBar: AppBar(
-          backgroundColor: Colors.transparent,
+          backgroundColor: const Color(0xFFFAF6EF),
+          surfaceTintColor: Colors.transparent,
           elevation: 0,
           leading: IconButton(
             icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textPrimary),
@@ -426,6 +481,13 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
                   child: ListView(
                     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                     children: [
+                      ProfileSyncStatusBanner(
+                        fetchFailed: _repo.fetchStatus == ProfileFetchStatus.error,
+                        hasUnsyncedDraft: _repo.unsyncedSections.contains('basic'),
+                        errorMessage: _saveErrorText ?? _repo.lastFetchError,
+                        onRetryLoad: () => _loadInitialData(forceReload: true),
+                        onRetrySave: _isSaving ? null : _saveAndContinue,
+                      ),
                       // Avatar picker
                       Center(
                         child: Stack(
@@ -436,10 +498,11 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
                                 if (_photoBytes != null && _photoBytes!.isNotEmpty) {
                                   provider = MemoryImage(_photoBytes!);
                                 } else if (_photoUrl != null && _photoUrl!.isNotEmpty) {
-                                  if (_photoUrl!.startsWith('http://') ||
-                                      _photoUrl!.startsWith('https://')) {
-                                    provider = NetworkImage(_photoUrl!);
-                                  } else if (!kIsWeb && !_photoUrl!.startsWith('blob:')) {
+                                  provider = safeNetworkImage(_photoUrl);
+                                  if (provider == null &&
+                                      !kIsWeb &&
+                                      !_photoUrl!.startsWith('blob:') &&
+                                      !_photoUrl!.startsWith('http')) {
                                     provider = FileImage(File(_photoUrl!));
                                   }
                                 }

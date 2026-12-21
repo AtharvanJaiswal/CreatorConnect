@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/theme/app_colors.dart';
 
 /// F09: Portfolio Banner Setup Screen (Owner Only) matching Module F UI specification.
@@ -35,7 +36,13 @@ class _F09PortfolioBannerScreenState extends State<F09PortfolioBannerScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to select banner image: $e'),
+            content: Text(
+              AppErrorHandler.friendlyMessage(
+                e,
+                context: ErrorUiContext.general,
+                operation: 'portfolio.pickBanner',
+              ),
+            ),
             backgroundColor: AppColors.error,
           ),
         );

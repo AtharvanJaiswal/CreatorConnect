@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../domain/entities/profile_entities.dart';
 import '../../domain/repositories/profile_repository.dart';
 import '../../data/repositories/profile_repository_impl.dart';
 import '../dialogs/discard_changes_dialog.dart';
+import '../widgets/profile_sync_banner.dart';
 
 class C06PodcastDetailsScreen extends StatefulWidget {
   final ProfileRepository? repository;
@@ -28,6 +30,8 @@ class _C06PodcastDetailsScreenState extends State<C06PodcastDetailsScreen> {
 
   bool _isSaving = false;
   bool _isDirty = false;
+  bool _isHydrating = false;
+  String? _saveErrorText;
 
   static const List<String> _podcastCategories = [
     'Business & Creator economy',
@@ -56,7 +60,7 @@ class _C06PodcastDetailsScreenState extends State<C06PodcastDetailsScreen> {
   }
 
   void _saveDraft() {
-    if (!mounted) return;
+    if (!mounted || _isHydrating) return;
     final links = <String>[];
     if (_spotifyUrlCtrl.text.trim().isNotEmpty) links.add(_spotifyUrlCtrl.text.trim());
     if (_appleUrlCtrl.text.trim().isNotEmpty) links.add(_appleUrlCtrl.text.trim());
@@ -69,21 +73,24 @@ class _C06PodcastDetailsScreenState extends State<C06PodcastDetailsScreen> {
     ));
   }
 
-  Future<void> _loadInitialData() async {
+  Future<void> _loadInitialData({bool forceReload = false}) async {
+    if (forceReload) {
+      await _repo.reloadFromBackend();
+    }
     final details = await _repo.getPodcastDetails();
     if (!mounted) return;
+    _isHydrating = true;
     setState(() {
       _showNameCtrl.text = details.showName;
       _category = details.category;
       _descCtrl.text = details.description;
-      if (details.platformLinks.isNotEmpty) {
-        _spotifyUrlCtrl.text = details.platformLinks.first;
-      }
-      if (details.platformLinks.length > 1) {
-        _appleUrlCtrl.text = details.platformLinks[1];
-      }
+      _spotifyUrlCtrl.text =
+          details.platformLinks.isNotEmpty ? details.platformLinks.first : '';
+      _appleUrlCtrl.text =
+          details.platformLinks.length > 1 ? details.platformLinks[1] : '';
       _frequency = details.frequency;
     });
+    _isHydrating = false;
   }
 
   Future<void> _saveAndContinue() async {
@@ -98,7 +105,10 @@ class _C06PodcastDetailsScreenState extends State<C06PodcastDetailsScreen> {
     }
     if (!_formKey.currentState!.validate()) return;
 
-    setState(() => _isSaving = true);
+    setState(() {
+      _isSaving = true;
+      _saveErrorText = null;
+    });
     try {
       final links = <String>[];
       final spotify = _spotifyUrlCtrl.text.trim();
@@ -121,6 +131,7 @@ class _C06PodcastDetailsScreenState extends State<C06PodcastDetailsScreen> {
       await _repo.updatePodcastDetails(data);
 
       if (mounted) {
+        setState(() => _isDirty = false);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Podcast show details saved!'),
@@ -131,9 +142,15 @@ class _C06PodcastDetailsScreenState extends State<C06PodcastDetailsScreen> {
       }
     } catch (e) {
       if (mounted) {
+        final msg = AppErrorHandler.friendlyMessage(
+          e,
+          context: ErrorUiContext.profileSave,
+          operation: 'profile.savePodcast',
+        );
+        setState(() => _saveErrorText = msg);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Could not save podcast details: $e'),
+            content: Text(msg),
             backgroundColor: const Color(0xFFD32F2F),
           ),
         );
@@ -204,6 +221,13 @@ class _C06PodcastDetailsScreenState extends State<C06PodcastDetailsScreen> {
                   child: ListView(
                     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                     children: [
+                      ProfileSyncStatusBanner(
+                        fetchFailed: _repo.fetchStatus == ProfileFetchStatus.error,
+                        hasUnsyncedDraft: _repo.unsyncedSections.contains('podcast'),
+                        errorMessage: _saveErrorText ?? _repo.lastFetchError,
+                        onRetryLoad: () => _loadInitialData(forceReload: true),
+                        onRetrySave: _isSaving ? null : _saveAndContinue,
+                      ),
                       const Text(
                         'Show Name',
                         style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textPrimary),

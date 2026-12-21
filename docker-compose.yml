@@ -122,6 +122,7 @@ services:
       DATABASE_URL: postgresql://postgres:postgres_local_password@postgres:5432/creatorconnect_dev?schema=public
       REDIS_URL: redis://:redis_local_password@redis:6379/0
       S3_ENDPOINT: http://minio:9000
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-http://localhost:9000}
       AWS_ACCESS_KEY_ID: minio_local_user
       AWS_SECRET_ACCESS_KEY: minio_local_password
       R2_BUCKET_NAME: creatorconnect-dev-media
@@ -204,6 +205,7 @@ services:
       DATABASE_URL: postgresql://postgres:postgres_local_password@postgres:5432/creatorconnect_dev?schema=public
       REDIS_URL: redis://:redis_local_password@redis:6379/0
       S3_ENDPOINT: http://minio:9000
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-http://localhost:9000}
       AWS_ACCESS_KEY_ID: minio_local_user
       AWS_SECRET_ACCESS_KEY: minio_local_password
       R2_BUCKET_NAME: creatorconnect-dev-media

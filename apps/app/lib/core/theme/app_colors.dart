@@ -31,9 +31,28 @@ abstract final class AppColors {
 
   // Status Colors
   static const Color success = Color(0xFF2E9E6B);
+  static const Color successBg = Color(0xFFE6F4EC);
   static const Color warning = Color(0xFFC98A16);
+  static const Color warningBg = Color(0xFFFBF1DC);
   static const Color primaryDark = Color(0xFFC98A16); // Used for verification badges and dark accent borders
   static const Color error = Color(0xFFD8483C);
+  static const Color errorBg = Color(0xFFFBE9E7);
+
+  // Module J & D Redesigned Editorial Accents & Card Surface Tints
+  static const Color canvas = Color(0xFFEAE4D9);
+  static const Color gold = Color(0xFFB87D00);
+  static const Color accentGold = Color(0xFFE6A100);
+  static const Color textDarkSecondary = Color(0xFF2B2623);
+  static const Color textMutedWarm = Color(0xFF9E958A);
+  static const Color divider = Color(0xFFEFE9DF);
+  static const Color tintWarm = Color(0xFFFBF7EE);
+  static const Color tintSand = Color(0xFFF4EFE6);
+  static const Color tintSun = Color(0xFFFFFBE8);
+  static const Color tintBlush = Color(0xFFFFF4F7);
+  static const Color tintSky = Color(0xFFF2F8FF);
+  static const Color tintMint = Color(0xFFF1FAF2);
+  static const Color tintLavender = Color(0xFFF6F2FF);
+  static const Color tintPeach = Color(0xFFFFF5EE);
 
   // Semantic Aliases for Warm Theme
   static const Color backgroundWarm = backgroundPrimary;

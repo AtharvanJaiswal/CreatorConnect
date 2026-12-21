@@ -1,12 +1,13 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_button.dart';
-import '../../data/datasources/auth_local_datasource.dart';
-import '../../data/datasources/auth_remote_datasource.dart';
+import '../../application/auth_bootstrap_service.dart';
+import '../../data/repositories/auth_repository_impl.dart';
 import '../../domain/entities/user_role.dart';
 import '../../domain/repositories/auth_repository.dart';
 
@@ -26,11 +27,14 @@ class GoogleAuthScreen extends StatefulWidget {
 
 class _GoogleAuthScreenState extends State<GoogleAuthScreen> {
   StreamSubscription<AuthState>? _authSub;
+  late final AuthRepository _authRepository;
   bool _navigated = false;
+  String? _errorMessage;
 
   @override
   void initState() {
     super.initState();
+    _authRepository = widget.authRepository ?? AuthRepositoryImpl();
     _listenForOAuthSession();
     _initiateGoogleOAuth();
   }
@@ -47,20 +51,15 @@ class _GoogleAuthScreenState extends State<GoogleAuthScreen> {
       _authSub = client.auth.onAuthStateChange.listen((data) async {
         if (data.event == AuthChangeEvent.signedIn &&
             data.session != null &&
-            !_navigated) {
+            !_navigated &&
+            mounted) {
           _navigated = true;
-          final local = AuthLocalDataSource();
-          await local.setOnboardingCompleted(completed: true);
-          final savedRole = await local.getSelectedRole();
-          try {
-            await AuthRemoteDataSource().syncBackendUser(
-              preferredRole: savedRole ?? UserRole.creator.apiValue,
-              customToken: data.session!.accessToken,
-            );
-          } catch (_) {}
-          if (mounted) {
-            Navigator.of(context).pushNamedAndRemoveUntil('/home', (route) => false);
-          }
+          await AuthSessionCoordinator.navigateAfterAuth(
+            context,
+            authRepository: _authRepository,
+            preferredRole: widget.selectedRole,
+            customToken: data.session!.accessToken,
+          );
         }
       });
     } catch (_) {
@@ -68,22 +67,34 @@ class _GoogleAuthScreenState extends State<GoogleAuthScreen> {
     }
   }
 
-  void _initiateGoogleOAuth() async {
+  Future<void> _initiateGoogleOAuth() async {
+    if (mounted && _errorMessage != null) {
+      setState(() => _errorMessage = null);
+    }
     try {
-      if (widget.authRepository != null) {
-        await widget.authRepository!.signInWithGoogle();
+      // In isolated widget tests with no injected authRepository and uninitialized Supabase, skip real launch.
+      if (widget.authRepository == null) {
+        try {
+          Supabase.instance.client;
+        } catch (_) {
+          return;
+        }
+      }
+      final started = await _authRepository.signInWithGoogle();
+      if (!started && mounted) {
+        setState(() {
+          _errorMessage = 'Google sign-in was cancelled or could not start.';
+        });
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: AppColors.textPrimary,
-            content: Text(
-              'Notice: $e',
-              style: AppTypography.caption(color: AppColors.surface),
-            ),
-          ),
-        );
+        setState(() {
+          _errorMessage = AppErrorHandler.friendlyMessage(
+            e,
+            context: ErrorUiContext.signIn,
+            operation: 'auth.googleSignIn',
+          );
+        });
       }
     }
   }
@@ -149,8 +160,29 @@ class _GoogleAuthScreenState extends State<GoogleAuthScreen> {
                   ),
                   const SizedBox(height: AppSpacing.xl),
 
-                  // 3-Dot Pulse Activity Indicator (SCR-10)
-                  const _PulsingDotsIndicator(),
+                  // 3-Dot Pulse Activity Indicator or Error State (SCR-10)
+                  if (_errorMessage != null) ...[
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFEBEE),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: const Color(0xFFEF9A9A)),
+                      ),
+                      child: Text(
+                        _errorMessage!,
+                        style: AppTypography.caption(color: const Color(0xFFC62828)),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    AppButton(
+                      width: double.infinity,
+                      text: 'Retry Google Sign-In',
+                      onPressed: _initiateGoogleOAuth,
+                    ),
+                  ] else
+                    const _PulsingDotsIndicator(),
 
                   const Spacer(),
 

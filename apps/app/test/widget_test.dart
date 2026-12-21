@@ -5,11 +5,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:creatorconnect/main.dart';
 import 'package:creatorconnect/core/widgets/step_indicator.dart';
+import 'package:creatorconnect/features/auth/data/datasources/auth_local_datasource.dart';
 import 'package:creatorconnect/features/auth/domain/entities/user_role.dart';
 import 'package:creatorconnect/features/auth/domain/repositories/auth_repository.dart';
 import 'package:creatorconnect/features/auth/presentation/screens/splash_screen.dart';
 import 'package:creatorconnect/features/auth/presentation/screens/onboarding_screen.dart';
-import 'package:creatorconnect/features/auth/presentation/screens/account_type_screen.dart';
 import 'package:creatorconnect/features/auth/presentation/screens/login_screen.dart';
 
 class FakeSplashAuthRepository implements AuthRepository {
@@ -96,11 +96,12 @@ void main() {
       expect(find.text('CreatorConnect'), findsOneWidget);
       expect(find.text('create together'), findsOneWidget);
 
-      // Verify tap on splash screen navigates to OnboardingScreen for first-time user
+      // First-time launch: tap on Splash navigates to OnboardingScreen
       await tester.tap(find.byType(SplashScreen));
       await tester.pumpAndSettle();
 
       expect(find.byType(OnboardingScreen), findsOneWidget);
+      expect(find.byType(LoginScreen), findsNothing);
     });
 
     testWidgets('Splash bypasses onboarding and navigates to LoginScreen if user already seen onboarding', (
@@ -220,12 +221,15 @@ void main() {
       expect(find.text('Get Started'), findsOneWidget);
     });
 
-    testWidgets('Skip button navigates directly to Account Type Selection', (
+    testWidgets('Skip button completes onboarding and navigates to LoginScreen', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(
-        const MaterialApp(
-          home: OnboardingScreen(),
+        MaterialApp(
+          routes: {
+            '/login': (_) => const LoginScreen(),
+          },
+          home: const OnboardingScreen(),
         ),
       );
       await tester.pumpAndSettle();
@@ -234,8 +238,10 @@ void main() {
       await tester.tap(find.text('Skip'));
       await tester.pumpAndSettle();
 
-      // Per Page 11 spec: "Skip / Get Started -> Account Type Selection"
-      expect(find.byType(AccountTypeScreen), findsOneWidget);
+      // After completing/skipping onboarding, route to Login (with Create account available)
+      expect(find.byType(LoginScreen), findsOneWidget);
+      expect(find.textContaining('Create account'), findsOneWidget);
+      expect(await AuthLocalDataSource().hasCompletedOnboarding(), isTrue);
     });
   });
 }

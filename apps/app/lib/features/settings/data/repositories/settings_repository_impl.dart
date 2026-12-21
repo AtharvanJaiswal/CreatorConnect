@@ -25,44 +25,50 @@ class SettingsRepositoryImpl implements SettingsRepository {
   // ---------------------------------------------------------------------------
   @override
   Future<List<BlockedUserModel>> getBlockedUsers() async {
-    try {
-      return await _remoteDataSource.getBlockedUsers();
-    } catch (e) {
-      debugPrint('SettingsRepo: getBlockedUsers fallback due to: $e');
-      // Return cached/initial list if remote is offline
-      final prefs = await _getPrefs();
-      final cached = prefs.getString('cc_blocked_users_cache');
-      if (cached != null) {
+    final remote = await _remoteDataSource.getBlockedUsers();
+    final prefs = await _getPrefs();
+    final cached = prefs.getString('cc_blocked_users_cache');
+    final cachedByUserId = <String, BlockedUserModel>{};
+    if (cached != null) {
+      try {
         final list = (jsonDecode(cached) as List<dynamic>?) ?? [];
-        return list.map((e) => BlockedUserModel.fromJson(e as Map<String, dynamic>)).toList();
-      }
-      return [
-        BlockedUserModel(
-          id: 'blk-01',
-          blockedUserId: 'usr-zara',
-          displayName: 'Zara India',
-          role: 'Brand Account',
-          blockedAt: DateTime.now().subtract(const Duration(days: 41)),
-        ),
-        BlockedUserModel(
-          id: 'blk-02',
-          blockedUserId: 'usr-rahul',
-          displayName: 'Rahul Mehta',
-          role: 'Photographer',
-          blockedAt: DateTime.now().subtract(const Duration(days: 57)),
-        ),
-      ];
+        for (final raw in list.whereType<Map>()) {
+          final model =
+              BlockedUserModel.fromJson(Map<String, dynamic>.from(raw));
+          if (model.blockedUserId.isNotEmpty) {
+            cachedByUserId[model.blockedUserId] = model;
+          }
+        }
+      } catch (_) {}
     }
+
+    final enriched = remote.map((b) {
+      final cachedMeta = cachedByUserId[b.blockedUserId];
+      if (cachedMeta != null && b.displayName == 'Blocked User') {
+        return BlockedUserModel(
+          id: b.id,
+          blockedUserId: b.blockedUserId,
+          displayName: cachedMeta.displayName,
+          avatarUrl: cachedMeta.avatarUrl,
+          role: cachedMeta.role,
+          blockedAt: b.blockedAt,
+          reason: b.reason ?? cachedMeta.reason,
+        );
+      }
+      return b;
+    }).toList();
+
+    await prefs.setString(
+      'cc_blocked_users_cache',
+      jsonEncode(enriched.map((e) => e.toJson()).toList()),
+    );
+    return enriched;
   }
 
   @override
   Future<void> unblockUser(String blockIdOrUserId) async {
-    try {
-      await _remoteDataSource.unblockUser(blockIdOrUserId);
-    } catch (e) {
-      debugPrint('SettingsRepo: unblockUser remote failed ($e), updating local state');
-    }
-    // Update local cache
+    await _remoteDataSource.unblockUser(blockIdOrUserId);
+    // Update local metadata cache only after authoritative backend success
     final prefs = await _getPrefs();
     final cached = prefs.getString('cc_blocked_users_cache');
     if (cached != null) {
@@ -71,6 +77,7 @@ class SettingsRepositoryImpl implements SettingsRepository {
         final map = item as Map<String, dynamic>;
         return map['id'] != blockIdOrUserId &&
             map['blockedId'] != blockIdOrUserId &&
+            map['blockedUserId'] != blockIdOrUserId &&
             map['targetUserId'] != blockIdOrUserId;
       }).toList();
       await prefs.setString('cc_blocked_users_cache', jsonEncode(updated));
@@ -157,30 +164,13 @@ class SettingsRepositoryImpl implements SettingsRepository {
     String? linkedAssignmentId,
     int? escrowAmount,
   }) async {
-    try {
-      return await _remoteDataSource.createSupportTicket(
-        category: category,
-        subject: subject,
-        description: description,
-        linkedAssignmentId: linkedAssignmentId,
-        escrowAmount: escrowAmount,
-      );
-    } catch (e) {
-      debugPrint('SettingsRepo: createSupportTicket fallback ticket generated: $e');
-      final randomNum = DateTime.now().millisecondsSinceEpoch % 10000;
-      final fallbackTicket = SupportTicketModel(
-        id: 'tkt-${DateTime.now().millisecondsSinceEpoch}',
-        ticketNumber: 'TKT-2026-$randomNum',
-        category: category,
-        status: 'OPEN',
-        subject: subject,
-        description: description,
-        linkedAssignmentId: linkedAssignmentId,
-        escrowAmount: escrowAmount,
-        createdAt: DateTime.now(),
-      );
-      return fallbackTicket;
-    }
+    return await _remoteDataSource.createSupportTicket(
+      category: category,
+      subject: subject,
+      description: description,
+      linkedAssignmentId: linkedAssignmentId,
+      escrowAmount: escrowAmount,
+    );
   }
 
   @override
@@ -234,32 +224,22 @@ class SettingsRepositoryImpl implements SettingsRepository {
   // ---------------------------------------------------------------------------
   @override
   Future<List<DeviceSessionModel>> getActiveSessions() async {
-    return const [
-      DeviceSessionModel(
-        id: 'sess-01',
-        deviceName: 'iPhone 15 Pro',
-        clientName: 'CreatorPeep Mobile',
-        location: 'Mumbai, India',
-        lastActive: 'Active Now',
-        isCurrent: true,
-      ),
-      DeviceSessionModel(
-        id: 'sess-02',
-        deviceName: 'MacBook Pro 16"',
-        clientName: 'Chrome',
-        location: 'Mumbai, India',
-        lastActive: '2 hours ago',
-        isCurrent: false,
-      ),
-      DeviceSessionModel(
-        id: 'sess-03',
-        deviceName: 'iPad Air',
-        clientName: 'Safari',
-        location: 'Goa, India',
-        lastActive: '3 days ago',
-        isCurrent: false,
-      ),
-    ];
+    try {
+      final session = Supabase.instance.client.auth.currentSession;
+      if (session == null) return const [];
+      return const [
+        DeviceSessionModel(
+          id: 'current-session',
+          deviceName: 'This Device',
+          clientName: 'CreatorConnect App',
+          location: 'Active session',
+          lastActive: 'Active Now',
+          isCurrent: true,
+        ),
+      ];
+    } catch (_) {
+      return const [];
+    }
   }
 
   @override
@@ -282,17 +262,40 @@ class SettingsRepositoryImpl implements SettingsRepository {
   @override
   Future<PrivacySettingsModel> getPrivacySettings() async {
     final prefs = await _getPrefs();
+    var showOnline = prefs.getBool('cc_priv_presence') ?? true;
+    var readReceipts = prefs.getBool('cc_priv_read_receipts') ?? true;
+
+    try {
+      final remote = await _remoteDataSource.getMessagingPrivacy();
+      if (remote != null) {
+        if (remote['showOnlineStatus'] is bool) {
+          showOnline = remote['showOnlineStatus'] as bool;
+          await prefs.setBool('cc_priv_presence', showOnline);
+        }
+        if (remote['readReceiptsEnabled'] is bool) {
+          readReceipts = remote['readReceiptsEnabled'] as bool;
+          await prefs.setBool('cc_priv_read_receipts', readReceipts);
+        }
+      }
+    } catch (e) {
+      debugPrint('SettingsRepo: getMessagingPrivacy note: $e');
+    }
+
     return PrivacySettingsModel(
       showInDiscovery: prefs.getBool('cc_priv_discovery') ?? true,
       showCommercialRates: prefs.getBool('cc_priv_rates') ?? true,
-      showOnlineStatus: prefs.getBool('cc_priv_presence') ?? true,
+      showOnlineStatus: showOnline,
       whoCanMessage: prefs.getString('cc_priv_messaging') ?? 'Verified Only',
-      readReceipts: prefs.getBool('cc_priv_read_receipts') ?? true,
+      readReceipts: readReceipts,
     );
   }
 
   @override
   Future<void> updatePrivacySettings(PrivacySettingsModel settings) async {
+    await _remoteDataSource.updateMessagingPrivacy(
+      showOnlineStatus: settings.showOnlineStatus,
+      readReceiptsEnabled: settings.readReceipts,
+    );
     final prefs = await _getPrefs();
     await prefs.setBool('cc_priv_discovery', settings.showInDiscovery);
     await prefs.setBool('cc_priv_rates', settings.showCommercialRates);

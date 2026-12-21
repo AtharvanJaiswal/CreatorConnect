@@ -27,40 +27,76 @@ final authLocalDataSourceProvider = Provider<AuthLocalDataSource>((ref) {
 // -----------------------------------------------------------------------------
 @immutable
 class HomeDashboardState {
+  final String? userId;
   final String role; // 'CREATOR', 'PROFESSIONAL', 'PODCASTER', 'BRAND', 'EMPTY'
   final String greeting;
+  final String displayName;
+  final String handle;
+  final String avatarUrl;
+  final bool isVerified;
+  final bool isAvailable;
+  final bool canEditAvailabilityServerSide;
+  final bool isSavingAvailability;
   final String city;
   final String roleSpecialty;
   final List<String> selectedCategories;
   final String? activeCategoryFilter;
   final bool isOfflineFallback;
+  final bool hasRealDashboardCache;
+  final DateTime? lastSyncedAt;
   final int completionPercentage;
+  final bool isCompletionAvailable;
+  final bool profileFetchFailed;
   final bool isProfileComplete;
+  final bool hasCachedProfile;
+  final bool hasServerProfile;
+  final bool statusBannerDismissed;
   final String? nextActionKey;
+  final List<ProfileSectionItem> completionSections;
+  final List<String> availableRoles;
   final Map<String, dynamic> stats;
   final List<ProfileCardModel> recommendedProfiles;
   final List<OpportunityBrief> nearbyOpportunities;
   final List<BrandBriefProgress> activeCampaigns;
   final List<ProfileCardModel> featuredCreators;
+  final List<Map<String, dynamic>> activeProjects;
   final bool isLoading;
   final String? errorMessage;
 
   const HomeDashboardState({
+    this.userId,
     this.role = 'CREATOR',
-    this.greeting = 'Good morning 👋',
-    this.city = 'Mumbai MMR',
+    this.greeting = 'Welcome back',
+    this.displayName = '',
+    this.handle = '',
+    this.avatarUrl = '',
+    this.isVerified = false,
+    this.isAvailable = false,
+    this.canEditAvailabilityServerSide = false,
+    this.isSavingAvailability = false,
+    this.city = '',
     this.roleSpecialty = '',
     this.selectedCategories = const [],
     this.activeCategoryFilter,
     this.isOfflineFallback = false,
-    this.completionPercentage = 85,
-    this.isProfileComplete = true,
+    this.hasRealDashboardCache = false,
+    this.lastSyncedAt,
+    this.completionPercentage = 0,
+    this.isCompletionAvailable = false,
+    this.profileFetchFailed = false,
+    this.isProfileComplete = false,
+    this.hasCachedProfile = false,
+    this.hasServerProfile = false,
+    this.statusBannerDismissed = false,
     this.nextActionKey,
+    this.completionSections = const [],
+    this.availableRoles = const [],
     this.stats = const {},
     this.recommendedProfiles = const [],
     this.nearbyOpportunities = const [],
     this.activeCampaigns = const [],
     this.featuredCreators = const [],
+    this.activeProjects = const [],
     this.isLoading = false,
     this.errorMessage,
   });
@@ -132,28 +168,57 @@ class HomeDashboardState {
   }
 
   HomeDashboardState copyWith({
+    String? userId,
+    bool clearUserId = false,
     String? role,
     String? greeting,
+    String? displayName,
+    String? handle,
+    String? avatarUrl,
+    bool? isVerified,
+    bool? isAvailable,
+    bool? canEditAvailabilityServerSide,
+    bool? isSavingAvailability,
     String? city,
     String? roleSpecialty,
     List<String>? selectedCategories,
     String? activeCategoryFilter,
     bool clearActiveCategoryFilter = false,
     bool? isOfflineFallback,
+    bool? hasRealDashboardCache,
+    DateTime? lastSyncedAt,
     int? completionPercentage,
+    bool? isCompletionAvailable,
+    bool? profileFetchFailed,
     bool? isProfileComplete,
+    bool? hasCachedProfile,
+    bool? hasServerProfile,
+    bool? statusBannerDismissed,
     String? nextActionKey,
+    List<ProfileSectionItem>? completionSections,
+    List<String>? availableRoles,
     Map<String, dynamic>? stats,
     List<ProfileCardModel>? recommendedProfiles,
     List<OpportunityBrief>? nearbyOpportunities,
     List<BrandBriefProgress>? activeCampaigns,
     List<ProfileCardModel>? featuredCreators,
+    List<Map<String, dynamic>>? activeProjects,
     bool? isLoading,
     String? errorMessage,
+    bool clearErrorMessage = false,
   }) {
     return HomeDashboardState(
+      userId: clearUserId ? null : (userId ?? this.userId),
       role: role ?? this.role,
       greeting: greeting ?? this.greeting,
+      displayName: displayName ?? this.displayName,
+      handle: handle ?? this.handle,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
+      isVerified: isVerified ?? this.isVerified,
+      isAvailable: isAvailable ?? this.isAvailable,
+      canEditAvailabilityServerSide:
+          canEditAvailabilityServerSide ?? this.canEditAvailabilityServerSide,
+      isSavingAvailability: isSavingAvailability ?? this.isSavingAvailability,
       city: city ?? this.city,
       roleSpecialty: roleSpecialty ?? this.roleSpecialty,
       selectedCategories: selectedCategories ?? this.selectedCategories,
@@ -161,37 +226,74 @@ class HomeDashboardState {
           ? null
           : (activeCategoryFilter ?? this.activeCategoryFilter),
       isOfflineFallback: isOfflineFallback ?? this.isOfflineFallback,
+      hasRealDashboardCache:
+          hasRealDashboardCache ?? this.hasRealDashboardCache,
+      lastSyncedAt: lastSyncedAt ?? this.lastSyncedAt,
       completionPercentage: completionPercentage ?? this.completionPercentage,
+      isCompletionAvailable:
+          isCompletionAvailable ?? this.isCompletionAvailable,
+      profileFetchFailed: profileFetchFailed ?? this.profileFetchFailed,
       isProfileComplete: isProfileComplete ?? this.isProfileComplete,
+      hasCachedProfile: hasCachedProfile ?? this.hasCachedProfile,
+      hasServerProfile: hasServerProfile ?? this.hasServerProfile,
+      statusBannerDismissed:
+          statusBannerDismissed ?? this.statusBannerDismissed,
       nextActionKey: nextActionKey ?? this.nextActionKey,
+      completionSections: completionSections ?? this.completionSections,
+      availableRoles: availableRoles ?? this.availableRoles,
       stats: stats ?? this.stats,
       recommendedProfiles: recommendedProfiles ?? this.recommendedProfiles,
       nearbyOpportunities: nearbyOpportunities ?? this.nearbyOpportunities,
       activeCampaigns: activeCampaigns ?? this.activeCampaigns,
       featuredCreators: featuredCreators ?? this.featuredCreators,
+      activeProjects: activeProjects ?? this.activeProjects,
       isLoading: isLoading ?? this.isLoading,
-      errorMessage: errorMessage,
+      errorMessage: clearErrorMessage ? null : (errorMessage ?? this.errorMessage),
     );
   }
 }
 
 class _UserDashboardProfileContext {
+  final String? userId;
   final String displayName;
+  final String handle;
+  final String avatarUrl;
+  final bool isVerified;
+  final bool isAvailable;
+  final bool canEditAvailabilityServerSide;
   final String city;
   final String roleSpecialty;
   final List<String> selectedCategories;
   final int completionPercentage;
+  final bool isCompletionAvailable;
+  final bool profileFetchFailed;
   final bool isLevel1;
+  final bool hasCachedProfile;
+  final bool hasServerProfile;
   final String? nextActionKey;
+  final List<ProfileSectionItem> completionSections;
+  final List<String> availableRoles;
 
   const _UserDashboardProfileContext({
+    this.userId,
     required this.displayName,
+    this.handle = '',
+    this.avatarUrl = '',
+    this.isVerified = false,
+    this.isAvailable = false,
+    this.canEditAvailabilityServerSide = false,
     required this.city,
     required this.roleSpecialty,
     required this.selectedCategories,
     required this.completionPercentage,
-    this.isLevel1 = true,
+    this.isCompletionAvailable = false,
+    this.profileFetchFailed = false,
+    this.isLevel1 = false,
+    this.hasCachedProfile = false,
+    this.hasServerProfile = false,
     this.nextActionKey,
+    this.completionSections = const [],
+    this.availableRoles = const [],
   });
 }
 
@@ -199,22 +301,100 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
   final ModuleDRemoteDataSource _dataSource;
   final AuthLocalDataSource _localDataSource;
   final ProfileRepositoryImpl? _profileRepository;
+  Future<void>? _inFlightInit;
+  late final VoidCallback _profileRevisionListener;
 
   HomeDashboardNotifier(
     this._dataSource, [
     AuthLocalDataSource? localDataSource,
     ProfileRepositoryImpl? profileRepository,
-  ])  : _localDataSource = localDataSource ?? AuthLocalDataSource(),
-        _profileRepository = profileRepository ?? ProfileRepositoryImpl.instance,
-        super(const HomeDashboardState()) {
+  ]) : _localDataSource = localDataSource ?? AuthLocalDataSource(),
+       _profileRepository = profileRepository ?? ProfileRepositoryImpl.instance,
+       super(const HomeDashboardState()) {
+    _profileRevisionListener = () {
+      if (mounted && _profileRepository != null) {
+        _syncOverviewOnly();
+      }
+    };
+    ProfileRepositoryImpl.stateRevision.addListener(_profileRevisionListener);
     initDashboard();
   }
 
-  Future<void> initDashboard() async {
+  @override
+  void dispose() {
+    ProfileRepositoryImpl.stateRevision.removeListener(
+      _profileRevisionListener,
+    );
+    super.dispose();
+  }
+
+  Future<void> _syncOverviewOnly() async {
+    if (!mounted) return;
+    final ctx = await _loadProfileContext(state.role);
+    if (!mounted) return;
+    final persona = DashboardCategoryCatalog.personaForRole(state.role);
+    final updatedGreeting = ctx.displayName.isNotEmpty
+        ? '${persona.defaultGreetingPrefix}, ${ctx.displayName} 👋'
+        : state.greeting;
+    state = state.copyWith(
+      displayName: ctx.displayName,
+      handle: ctx.handle,
+      avatarUrl: ctx.avatarUrl,
+      isVerified: ctx.isVerified,
+      isAvailable: ctx.isAvailable,
+      canEditAvailabilityServerSide: ctx.canEditAvailabilityServerSide,
+      greeting: updatedGreeting,
+      city: ctx.city,
+      roleSpecialty: ctx.roleSpecialty,
+      selectedCategories: ctx.selectedCategories,
+      completionPercentage: ctx.completionPercentage,
+      isCompletionAvailable: ctx.isCompletionAvailable,
+      profileFetchFailed: ctx.profileFetchFailed,
+      isProfileComplete: ctx.isLevel1,
+      hasCachedProfile: ctx.hasCachedProfile,
+      hasServerProfile: ctx.hasServerProfile,
+      statusBannerDismissed: ctx.profileFetchFailed
+          ? state.statusBannerDismissed
+          : false,
+      nextActionKey: ctx.nextActionKey,
+      completionSections: ctx.completionSections,
+      availableRoles: ctx.availableRoles,
+    );
+  }
+
+  String? _currentAuthUserId() {
+    try {
+      return Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> initDashboard() {
+    if (_inFlightInit != null) return _inFlightInit!;
+    final future = _runInitDashboard();
+    _inFlightInit = future;
+    return future.whenComplete(() => _inFlightInit = null);
+  }
+
+  Future<void> _runInitDashboard() async {
+    state = state.copyWith(isLoading: true);
     String? resolvedRole;
     try {
-      resolvedRole = await _localDataSource.getSelectedRole();
+      final repo = _profileRepository;
+      if (repo != null && repo.authoritativeRoles.isNotEmpty) {
+        final active = await repo.resolveActiveRole(
+          fallback: repo.authoritativeRoles.first,
+        );
+        resolvedRole = active.apiValue;
+      }
     } catch (_) {}
+
+    if (resolvedRole == null || resolvedRole.isEmpty) {
+      try {
+        resolvedRole = await _localDataSource.getSelectedRole();
+      } catch (_) {}
+    }
 
     if (resolvedRole == null || resolvedRole.isEmpty) {
       try {
@@ -227,6 +407,9 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
   }
 
   Future<String> _resolveEffectiveRole(String? targetRole) async {
+    final repo = _profileRepository;
+    final allowedRoles = repo?.authoritativeRoles ?? const <UserRole>[];
+
     String? roleToUse = targetRole;
     if (roleToUse == null || roleToUse.isEmpty) {
       try {
@@ -239,20 +422,44 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
         roleToUse = meta?['role'] as String?;
       } catch (_) {}
     }
-    return (roleToUse != null && roleToUse.trim().isNotEmpty)
+
+    final normalized = (roleToUse != null && roleToUse.trim().isNotEmpty)
         ? roleToUse.trim().toUpperCase()
-        : 'CREATOR';
+        : null;
+
+    if (allowedRoles.isNotEmpty) {
+      if (normalized != null &&
+          normalized != 'EMPTY' &&
+          allowedRoles.any((r) => r.apiValue == normalized)) {
+        return normalized;
+      }
+      return allowedRoles.first.apiValue;
+    }
+
+    return normalized ?? 'CREATOR';
   }
 
   Future<_UserDashboardProfileContext> _loadProfileContext(
     String roleKey,
   ) async {
+    final currentUid = _currentAuthUserId();
     var displayName = '';
-    var city = 'Mumbai MMR';
+    var handle = '';
+    var avatarUrl = '';
+    var isVerified = false;
+    var isAvailable = false;
+    final canEditAvailabilityServerSide = roleKey.toUpperCase() == 'PROFESSIONAL';
+    var city = '';
     var specialty = '';
-    var completion = 85;
-    var isLevel1 = true;
+    var completion = 0;
+    var isCompletionAvailable = false;
+    var profileFetchFailed = false;
+    var isLevel1 = false;
+    var hasCachedProfile = false;
+    var hasServerProfile = false;
     String? nextActionKey;
+    var sections = <ProfileSectionItem>[];
+    var availableRoles = <String>[];
     CreatorDetailsData? creatorDetails;
     ProfessionalDetailsData? proDetails;
     PodcastDetailsData? podcastDetails;
@@ -262,23 +469,48 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
     try {
       final repo = _profileRepository;
       if (repo != null) {
-        final overview = await repo.getProfileOverview(
-          role: UserRole.fromString(roleKey),
-        );
+        final roleEnum = UserRole.fromString(roleKey);
+        final overview = await repo.getProfileOverview(role: roleEnum);
         completion = overview.completionPercentage;
-        isLevel1 = overview.isLevel1;
+        isCompletionAvailable = overview.isScoreAvailable;
+        profileFetchFailed = overview.fetchFailed;
+        hasCachedProfile = overview.hasCachedData || repo.hasCachedProfileData;
+        hasServerProfile = overview.hasServerProfile;
+        isVerified = overview.isLevel2;
+        final cachedComplete = repo.hasCachedCompleteProfileForRole(roleEnum);
+        isLevel1 = overview.fetchFailed ? cachedComplete : overview.isLevel1;
         nextActionKey = overview.nextActionKey;
+        sections = [
+          ...overview.requiredSections,
+          ...overview.verificationSections,
+        ];
+        availableRoles = repo.authoritativeRoles
+            .map((r) => r.apiValue)
+            .toList();
         final basic = await repo.getBasicInfo();
         displayName = basic.displayName.trim();
+        avatarUrl = basic.photoUrl?.trim() ?? '';
         if (basic.city.trim().isNotEmpty) {
           city = basic.city.trim();
         }
         selectedCatIds = List<String>.from(repo.selectedCategoryIds);
 
+        try {
+          final socials = await repo.getSocialAccounts();
+          for (final acc in socials) {
+            final h = (acc.handle ?? '').trim();
+            if (h.isNotEmpty) {
+              handle = h.startsWith('@') ? h : '@$h';
+              break;
+            }
+          }
+        } catch (_) {}
+
         switch (roleKey) {
           case 'PROFESSIONAL':
             proDetails = await repo.getProfessionalDetails();
             specialty = proDetails.professionalType.trim();
+            isAvailable = true;
             break;
           case 'PODCASTER':
             podcastDetails = await repo.getPodcastDetails();
@@ -308,16 +540,21 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
       // Safe fallback in isolated unit/widget tests without shared preferences.
     }
 
-    if (displayName.isEmpty) {
+    if (displayName.isEmpty || handle.isEmpty) {
       try {
         final user = Supabase.instance.client.auth.currentUser;
         final meta = user?.userMetadata;
         final metaName =
             (meta?['full_name'] as String?) ?? (meta?['name'] as String?);
-        if (metaName != null && metaName.trim().isNotEmpty) {
-          displayName = metaName.trim();
-        } else if (user?.email != null && user!.email!.contains('@')) {
-          displayName = user.email!.split('@').first;
+        if (displayName.isEmpty) {
+          if (metaName != null && metaName.trim().isNotEmpty) {
+            displayName = metaName.trim();
+          } else if (user?.email != null && user!.email!.contains('@')) {
+            displayName = user.email!.split('@').first;
+          }
+        }
+        if (handle.isEmpty && user?.email != null && user!.email!.contains('@')) {
+          handle = '@${user.email!.split('@').first}';
         }
       } catch (_) {}
     }
@@ -336,39 +573,79 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
     }
 
     return _UserDashboardProfileContext(
+      userId: currentUid,
       displayName: displayName,
+      handle: handle,
+      avatarUrl: avatarUrl,
+      isVerified: isVerified,
+      isAvailable: isAvailable,
+      canEditAvailabilityServerSide: canEditAvailabilityServerSide,
       city: city,
       roleSpecialty: specialty,
       selectedCategories: resolvedCats,
       completionPercentage: completion,
+      isCompletionAvailable: isCompletionAvailable,
+      profileFetchFailed: profileFetchFailed,
       isLevel1: isLevel1,
+      hasCachedProfile: hasCachedProfile,
+      hasServerProfile: hasServerProfile,
       nextActionKey: nextActionKey,
+      completionSections: sections,
+      availableRoles: availableRoles,
     );
   }
 
   Future<void> loadDashboard([String? targetRole, String? userId]) async {
     final requestedRole = await _resolveEffectiveRole(targetRole);
+    final currentUid = userId ?? _currentAuthUserId();
+    final accountChanged =
+        state.userId != null && currentUid != null && state.userId != currentUid;
+
     state = state.copyWith(
+      userId: currentUid ?? state.userId,
       role: requestedRole,
       isLoading: true,
-      errorMessage: null,
+      clearErrorMessage: true,
+      recommendedProfiles: accountChanged ? const [] : null,
+      nearbyOpportunities: accountChanged ? const [] : null,
+      activeCampaigns: accountChanged ? const [] : null,
+      featuredCreators: accountChanged ? const [] : null,
+      activeProjects: accountChanged ? const [] : null,
+      stats: accountChanged ? const {} : null,
+      hasRealDashboardCache: accountChanged ? false : null,
     );
 
     final profileCtx = await _loadProfileContext(requestedRole);
 
     try {
-      final data = await _dataSource.getHomeDashboard(
-        role: requestedRole,
-        userId: userId,
-      );
-      final rawRecs = (data['recommendedProfiles'] ?? data['recommendations']) as List<dynamic>? ?? [];
-      final rawOpps = (data['nearbyOpportunities'] ?? data['opportunities']) as List<dynamic>? ?? [];
-      final rawCampaigns = (data['activeCampaigns'] ?? data['campaignPipeline']) as List<dynamic>? ?? [];
-      final rawFeatured = data['featuredCreators'] as List<dynamic>? ?? [];
+      final results = await Future.wait<dynamic>([
+        _dataSource.getHomeDashboard(
+          role: requestedRole,
+          userId: currentUid,
+        ),
+        _dataSource.getMyProjects(),
+      ]);
+      final data = results[0] as Map<String, dynamic>;
+      final projects = results[1] as List<Map<String, dynamic>>;
+
+      final rawRecs =
+          (data['recommendedProfiles'] ?? data['recommendations'])
+              as List<dynamic>? ??
+          const [];
+      final rawOpps =
+          (data['nearbyOpportunities'] ?? data['opportunities'])
+              as List<dynamic>? ??
+          const [];
+      final rawCampaigns =
+          (data['activeCampaigns'] ?? data['campaignPipeline'])
+              as List<dynamic>? ??
+          const [];
+      final rawFeatured = data['featuredCreators'] as List<dynamic>? ?? const [];
 
       final apiRole = (data['role'] as String?)?.toUpperCase();
       // Preserve PROFESSIONAL / PODCASTER / EMPTY persona even when backend falls back to 'CREATOR'.
-      final resolvedRole = (requestedRole == 'PROFESSIONAL' ||
+      final resolvedRole =
+          (requestedRole == 'PROFESSIONAL' ||
               requestedRole == 'PODCASTER' ||
               requestedRole == 'EMPTY')
           ? requestedRole
@@ -382,107 +659,181 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
 
       final persona = DashboardCategoryCatalog.personaForRole(resolvedRole);
       final fallbackGreeting = profileCtx.displayName.isNotEmpty
-          ? '${persona.defaultGreetingPrefix}, ${profileCtx.displayName} 👋'
-          : '${persona.defaultGreetingPrefix} 👋';
+          ? '${persona.defaultGreetingPrefix}, ${profileCtx.displayName}'
+          : persona.defaultGreetingPrefix;
 
       final parsedRecs = rawRecs.map((e) {
         if (e is ProfileCardModel) return e;
-        return ProfileCardModel.fromJson(e as Map<String, dynamic>);
+        return ProfileCardModel.fromJson(Map<String, dynamic>.from(e as Map));
       }).toList();
 
       final parsedOpps = rawOpps
-          .map((e) => OpportunityBrief.fromJson(e as Map<String, dynamic>))
+          .map(
+            (e) => OpportunityBrief.fromJson(
+              Map<String, dynamic>.from(e as Map),
+            ),
+          )
           .toList();
 
       final parsedCampaigns = rawCampaigns
-          .map((e) => BrandBriefProgress.fromJson(e as Map<String, dynamic>))
+          .map(
+            (e) => BrandBriefProgress.fromJson(
+              Map<String, dynamic>.from(e as Map),
+            ),
+          )
           .toList();
 
       final parsedFeatured = rawFeatured.map((e) {
         if (e is ProfileCardModel) return e;
-        return ProfileCardModel.fromJson(e as Map<String, dynamic>);
+        return ProfileCardModel.fromJson(Map<String, dynamic>.from(e as Map));
       }).toList();
 
       final apiGreeting = data['greeting'] as String?;
-      final effectiveGreeting = (resolvedRole == 'CREATOR' || resolvedRole == 'BRAND') &&
+      final effectiveGreeting =
+          (resolvedRole == 'CREATOR' || resolvedRole == 'BRAND') &&
               apiGreeting != null &&
               apiGreeting.trim().isNotEmpty
           ? apiGreeting
           : (apiGreeting != null && profileCtx.displayName.isEmpty
-              ? apiGreeting
-              : fallbackGreeting);
+                ? apiGreeting
+                : fallbackGreeting);
 
       state = state.copyWith(
+        userId: profileCtx.userId ?? currentUid,
         role: resolvedRole,
         greeting: effectiveGreeting,
+        displayName: profileCtx.displayName,
+        handle: profileCtx.handle,
+        avatarUrl: profileCtx.avatarUrl,
+        isVerified: profileCtx.isVerified,
+        isAvailable: profileCtx.isAvailable,
+        canEditAvailabilityServerSide: profileCtx.canEditAvailabilityServerSide,
         city: profileCtx.city,
         roleSpecialty: profileCtx.roleSpecialty,
         selectedCategories: profileCtx.selectedCategories,
         isOfflineFallback: false,
-        completionPercentage:
-            data['completionPercentage'] as int? ?? profileCtx.completionPercentage,
+        hasRealDashboardCache: true,
+        lastSyncedAt: DateTime.now(),
+        completionPercentage: profileCtx.completionPercentage,
+        isCompletionAvailable: profileCtx.isCompletionAvailable,
+        profileFetchFailed: profileCtx.profileFetchFailed,
         isProfileComplete: profileCtx.isLevel1,
+        hasCachedProfile: profileCtx.hasCachedProfile,
+        hasServerProfile: profileCtx.hasServerProfile,
         nextActionKey: profileCtx.nextActionKey,
-        stats: (data['stats'] as Map<String, dynamic>?) ??
+        completionSections: profileCtx.completionSections,
+        availableRoles: profileCtx.availableRoles,
+        stats:
+            (data['stats'] as Map<String, dynamic>?) ??
             (data['metrics'] as Map<String, dynamic>?) ??
-            {},
+            const {},
         recommendedProfiles: parsedRecs,
         nearbyOpportunities: parsedOpps,
         activeCampaigns: parsedCampaigns,
         featuredCreators: parsedFeatured,
+        activeProjects: projects,
         isLoading: false,
+        clearErrorMessage: true,
       );
     } catch (e, st) {
       debugPrint('ModuleD Dashboard Error: $e\n$st');
       final persona = DashboardCategoryCatalog.personaForRole(requestedRole);
       final greeting = profileCtx.displayName.isNotEmpty
-          ? '${persona.defaultGreetingPrefix}, ${profileCtx.displayName} 👋'
-          : '${persona.defaultGreetingPrefix} 👋';
+          ? '${persona.defaultGreetingPrefix}, ${profileCtx.displayName}'
+          : persona.defaultGreetingPrefix;
 
-      final fallbackProfiles = DashboardCategoryCatalog.buildFallbackProfiles(
-        roleKey: requestedRole,
-        userCategories: profileCtx.selectedCategories,
-        city: profileCtx.city,
-      );
-      final fallbackOpps = DashboardCategoryCatalog.buildFallbackOpportunities(
-        roleKey: requestedRole,
-        userCategories: profileCtx.selectedCategories,
-        city: profileCtx.city,
-      );
-      final fallbackCampaigns =
-          requestedRole == 'BRAND'
-              ? DashboardCategoryCatalog.buildFallbackCampaigns(
-                  userCategories: profileCtx.selectedCategories,
-                )
-              : const <BrandBriefProgress>[];
+      final canReuseSameAccountRealCache =
+          state.hasRealDashboardCache &&
+          (currentUid == null || state.userId == currentUid);
 
       state = state.copyWith(
+        userId: profileCtx.userId ?? currentUid,
         role: requestedRole,
         greeting: greeting,
+        displayName: profileCtx.displayName,
+        handle: profileCtx.handle,
+        avatarUrl: profileCtx.avatarUrl,
+        isVerified: profileCtx.isVerified,
+        isAvailable: profileCtx.isAvailable,
+        canEditAvailabilityServerSide: profileCtx.canEditAvailabilityServerSide,
         city: profileCtx.city,
         roleSpecialty: profileCtx.roleSpecialty,
         selectedCategories: profileCtx.selectedCategories,
         isOfflineFallback: true,
+        hasRealDashboardCache: canReuseSameAccountRealCache,
         completionPercentage: profileCtx.completionPercentage,
+        isCompletionAvailable: profileCtx.isCompletionAvailable,
+        profileFetchFailed: profileCtx.profileFetchFailed,
         isProfileComplete: profileCtx.isLevel1,
+        hasCachedProfile: profileCtx.hasCachedProfile,
+        hasServerProfile: profileCtx.hasServerProfile,
         nextActionKey: profileCtx.nextActionKey,
-        stats: requestedRole == 'BRAND'
-            ? {
-                'totalApplicants': 0,
-                'activeBriefs': fallbackCampaigns.length,
-                'hiredCount': 0,
-              }
-            : {
-                'profileViews': 0,
-                'profileViewsTrend': persona.stat1FallbackTrend,
-                'rating': 0,
-                'openBriefsCount': fallbackOpps.length,
-              },
-        recommendedProfiles: fallbackProfiles,
-        nearbyOpportunities: fallbackOpps,
-        activeCampaigns: fallbackCampaigns,
-        featuredCreators: requestedRole == 'BRAND' ? fallbackProfiles : const [],
+        completionSections: profileCtx.completionSections,
+        availableRoles: profileCtx.availableRoles,
+        stats: canReuseSameAccountRealCache ? state.stats : const {},
+        recommendedProfiles:
+            canReuseSameAccountRealCache ? state.recommendedProfiles : const [],
+        nearbyOpportunities:
+            canReuseSameAccountRealCache ? state.nearbyOpportunities : const [],
+        activeCampaigns:
+            canReuseSameAccountRealCache ? state.activeCampaigns : const [],
+        featuredCreators:
+            canReuseSameAccountRealCache ? state.featuredCreators : const [],
+        activeProjects:
+            canReuseSameAccountRealCache ? state.activeProjects : const [],
         isLoading: false,
+        errorMessage: canReuseSameAccountRealCache
+            ? 'Offline — showing your last synced dashboard.'
+            : 'We could not load your dashboard right now. Please try again.',
+      );
+    }
+  }
+
+  Future<({bool ok, String? message})> toggleAvailability(bool nextValue) async {
+    if (!state.canEditAvailabilityServerSide) {
+      return (
+        ok: false,
+        message:
+            'Availability toggle is currently supported by the backend for Production Pro accounts only.',
+      );
+    }
+    if (state.isSavingAvailability) {
+      return (ok: false, message: null);
+    }
+    final previous = state.isAvailable;
+    state = state.copyWith(isSavingAvailability: true, isAvailable: nextValue);
+    try {
+      final saved = await _dataSource.updateProfessionalAvailability(nextValue);
+      if (!mounted) return (ok: saved, message: null);
+      if (saved) {
+        state = state.copyWith(
+          isSavingAvailability: false,
+          isAvailable: nextValue,
+        );
+        return (
+          ok: true,
+          message: nextValue
+              ? 'Availability set to Open for Collaborations.'
+              : 'Availability paused.',
+        );
+      }
+      state = state.copyWith(
+        isSavingAvailability: false,
+        isAvailable: previous,
+      );
+      return (
+        ok: false,
+        message: 'Could not update availability. Restored previous state.',
+      );
+    } catch (_) {
+      if (!mounted) return (ok: false, message: null);
+      state = state.copyWith(
+        isSavingAvailability: false,
+        isAvailable: previous,
+      );
+      return (
+        ok: false,
+        message: 'Network error updating availability. Previous state restored.',
       );
     }
   }
@@ -497,6 +848,16 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
     }
   }
 
+  void dismissStatusBanner() {
+    state = state.copyWith(statusBannerDismissed: true);
+  }
+
+  Future<void> retryProfileAndDashboard() async {
+    state = state.copyWith(statusBannerDismissed: false, isLoading: true);
+    await _profileRepository?.reloadFromBackend();
+    await loadDashboard(state.role);
+  }
+
   void switchRole(String newRole) {
     state = state.copyWith(clearActiveCategoryFilter: true);
     loadDashboard(newRole);
@@ -505,10 +866,10 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
 
 final homeDashboardProvider =
     StateNotifierProvider<HomeDashboardNotifier, HomeDashboardState>((ref) {
-  final ds = ref.watch(moduleDDataSourceProvider);
-  final localDs = ref.watch(authLocalDataSourceProvider);
-  return HomeDashboardNotifier(ds, localDs);
-});
+      final ds = ref.watch(moduleDDataSourceProvider);
+      final localDs = ref.watch(authLocalDataSourceProvider);
+      return HomeDashboardNotifier(ds, localDs);
+    });
 
 // -----------------------------------------------------------------------------
 // 2. Filter State Controller (D07)
@@ -524,6 +885,17 @@ class FilterStateNotifier extends StateNotifier<FilterState> {
     state = state.copyWith(role: role);
   }
 
+  void setRoleAndSingleCategory(DiscoveryRole role, String? categoryKeyword) {
+    state = state.copyWith(
+      role: role,
+      categories: categoryKeyword == null ? const [] : <String>[categoryKeyword],
+    );
+  }
+
+  void clearAllFilters() {
+    state = const FilterState();
+  }
+
   void toggleCategory(String category) {
     final list = List<String>.from(state.categories);
     if (list.contains(category)) {
@@ -535,7 +907,16 @@ class FilterStateNotifier extends StateNotifier<FilterState> {
   }
 
   void setCity(String? city) {
-    state = state.copyWith(city: city);
+    final trimmed = city?.trim();
+    if (trimmed == null || trimmed.isEmpty) {
+      state = state.copyWith(clearCity: true);
+    } else {
+      state = state.copyWith(city: trimmed);
+    }
+  }
+
+  void setIncludeNearby(bool value) {
+    state = state.copyWith(includeNearby: value);
   }
 
   void setBudgetRange(double min, double max) {
@@ -571,22 +952,35 @@ class FilterStateNotifier extends StateNotifier<FilterState> {
   }
 }
 
-final filterStateProvider = StateNotifierProvider<FilterStateNotifier, FilterState>((ref) {
-  return FilterStateNotifier();
-});
+final filterStateProvider =
+    StateNotifierProvider<FilterStateNotifier, FilterState>((ref) {
+      return FilterStateNotifier();
+    });
+
+final discoverSearchQueryProvider = StateProvider<String>((ref) => '');
 
 // -----------------------------------------------------------------------------
 // 3. Discovery Feed Controller with 350ms Debounce & CancelToken (D05, D06)
 // -----------------------------------------------------------------------------
-class DiscoveryFeedNotifier extends StateNotifier<AsyncValue<List<ProfileCardModel>>> {
+final discoveryTotalCountProvider = StateProvider<int>((ref) => 0);
+
+class DiscoveryFeedNotifier
+    extends StateNotifier<AsyncValue<List<ProfileCardModel>>> {
   final ModuleDRemoteDataSource _dataSource;
   final FilterState _filterState;
+  final void Function(int total)? _onTotalCountUpdated;
   Timer? _debounceTimer;
   CancelToken? _cancelToken;
-  String _currentQuery = '';
+  String _currentQuery;
 
-  DiscoveryFeedNotifier(this._dataSource, this._filterState)
-      : super(const AsyncValue.loading()) {
+  DiscoveryFeedNotifier(
+    this._dataSource,
+    this._filterState, {
+    String initialQuery = '',
+    void Function(int total)? onTotalCountUpdated,
+  }) : _currentQuery = initialQuery,
+       _onTotalCountUpdated = onTotalCountUpdated,
+       super(const AsyncValue.loading()) {
     fetchFeed();
   }
 
@@ -604,16 +998,29 @@ class DiscoveryFeedNotifier extends StateNotifier<AsyncValue<List<ProfileCardMod
 
     state = const AsyncValue.loading();
     try {
-      final results = await _dataSource.getDiscover(
+      final result = await _dataSource.getDiscoverPaged(
         filter: _filterState,
         query: _currentQuery.isEmpty ? null : _currentQuery,
         cancelToken: _cancelToken,
       );
-      state = AsyncValue.data(results);
+      if (!mounted) return;
+      _onTotalCountUpdated?.call(result.totalCount);
+      state = AsyncValue.data(result.items);
     } catch (e, st) {
       if (e is DioException && CancelToken.isCancel(e)) return;
+      if (!mounted) return;
       state = AsyncValue.error(e, st);
     }
+  }
+
+  void removeProfile(String targetId) {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    final updated = current
+        .where((p) => p.id != targetId && p.userId != targetId)
+        .toList();
+    state = AsyncValue.data(updated);
+    _onTotalCountUpdated?.call(updated.length);
   }
 
   @override
@@ -624,11 +1031,25 @@ class DiscoveryFeedNotifier extends StateNotifier<AsyncValue<List<ProfileCardMod
   }
 }
 
-final discoveryFeedProvider = StateNotifierProvider<DiscoveryFeedNotifier, AsyncValue<List<ProfileCardModel>>>((ref) {
-  final ds = ref.watch(moduleDDataSourceProvider);
-  final filter = ref.watch(filterStateProvider);
-  return DiscoveryFeedNotifier(ds, filter);
-});
+final discoveryFeedProvider =
+    StateNotifierProvider<
+      DiscoveryFeedNotifier,
+      AsyncValue<List<ProfileCardModel>>
+    >((ref) {
+      final ds = ref.watch(moduleDDataSourceProvider);
+      final filter = ref.watch(filterStateProvider);
+      final initialQuery = ref.read(discoverSearchQueryProvider);
+      return DiscoveryFeedNotifier(
+        ds,
+        filter,
+        initialQuery: initialQuery,
+        onTotalCountUpdated: (count) {
+          Future.microtask(() {
+            ref.read(discoveryTotalCountProvider.notifier).state = count;
+          });
+        },
+      );
+    });
 
 // -----------------------------------------------------------------------------
 // 4. Autocomplete Suggestions Controller (D06, D14)
@@ -650,7 +1071,10 @@ class AutocompleteNotifier extends StateNotifier<List<AutocompleteSuggestion>> {
       _cancelToken?.cancel();
       _cancelToken = CancelToken();
       try {
-        final res = await _dataSource.getAutocomplete(query, cancelToken: _cancelToken);
+        final res = await _dataSource.getAutocomplete(
+          query,
+          cancelToken: _cancelToken,
+        );
         state = res;
       } catch (_) {}
     });
@@ -668,10 +1092,13 @@ class AutocompleteNotifier extends StateNotifier<List<AutocompleteSuggestion>> {
   }
 }
 
-final autocompleteProvider = StateNotifierProvider<AutocompleteNotifier, List<AutocompleteSuggestion>>((ref) {
-  final ds = ref.watch(moduleDDataSourceProvider);
-  return AutocompleteNotifier(ds);
-});
+final autocompleteProvider =
+    StateNotifierProvider<AutocompleteNotifier, List<AutocompleteSuggestion>>((
+      ref,
+    ) {
+      final ds = ref.watch(moduleDDataSourceProvider);
+      return AutocompleteNotifier(ds);
+    });
 
 // -----------------------------------------------------------------------------
 // 5. Notification Center Controller (D04)
@@ -683,23 +1110,46 @@ class NotificationCenterState {
   final NotificationTab selectedTab;
   final List<NotificationItemModel> items;
   final bool isLoading;
+  final bool isLoadingMore;
+  final bool hasMore;
+  final String? nextCursor;
+  final int? serverUnreadCount;
+  final String? errorMessage;
 
   const NotificationCenterState({
     this.selectedTab = NotificationTab.all,
     this.items = const [],
     this.isLoading = false,
+    this.isLoadingMore = false,
+    this.hasMore = false,
+    this.nextCursor,
+    this.serverUnreadCount,
+    this.errorMessage,
   });
 
-  int get unreadCount => items.where((it) => it.isUnread).length;
+  int get unreadCount {
+    final localUnread = items.where((it) => it.isUnread).length;
+    if (serverUnreadCount != null && items.isEmpty) {
+      return serverUnreadCount!;
+    }
+    if (serverUnreadCount != null && hasMore) {
+      return serverUnreadCount!;
+    }
+    return localUnread;
+  }
 
   List<NotificationItemModel> get filteredItems {
     switch (selectedTab) {
       case NotificationTab.all:
         return items;
       case NotificationTab.applications:
-        return items.where((it) => it.type == 'APPLICATION' || it.type == 'CONNECTION').toList();
+        return items
+            .where((it) => it.type == 'APPLICATION' || it.type == 'CONNECTION')
+            .toList();
       case NotificationTab.system:
-        return items.where((it) => it.type == 'SYSTEM' || it.type == 'REVIEW').toList();
+        return items
+            .where((it) => it.type == 'SYSTEM' || it.type == 'REVIEW')
+            .toList();
     }
   }
 
@@ -707,50 +1157,133 @@ class NotificationCenterState {
     NotificationTab? selectedTab,
     List<NotificationItemModel>? items,
     bool? isLoading,
+    bool? isLoadingMore,
+    bool? hasMore,
+    String? nextCursor,
+    bool clearNextCursor = false,
+    int? serverUnreadCount,
+    String? errorMessage,
+    bool clearErrorMessage = false,
   }) {
     return NotificationCenterState(
       selectedTab: selectedTab ?? this.selectedTab,
       items: items ?? this.items,
       isLoading: isLoading ?? this.isLoading,
+      isLoadingMore: isLoadingMore ?? this.isLoadingMore,
+      hasMore: hasMore ?? this.hasMore,
+      nextCursor: clearNextCursor ? null : (nextCursor ?? this.nextCursor),
+      serverUnreadCount: serverUnreadCount ?? this.serverUnreadCount,
+      errorMessage: clearErrorMessage ? null : (errorMessage ?? this.errorMessage),
     );
   }
 }
 
-class NotificationCenterNotifier extends StateNotifier<NotificationCenterState> {
+class NotificationCenterNotifier
+    extends StateNotifier<NotificationCenterState> {
   final ModuleDRemoteDataSource _dataSource;
+  final Set<String> _markingIds = <String>{};
+  bool _markingAll = false;
 
-  NotificationCenterNotifier(this._dataSource) : super(const NotificationCenterState()) {
+  NotificationCenterNotifier(this._dataSource)
+    : super(const NotificationCenterState()) {
     loadNotifications();
   }
 
   Future<void> loadNotifications() async {
-    state = state.copyWith(isLoading: true);
-    final list = await _dataSource.getNotifications();
-    state = state.copyWith(items: list, isLoading: false);
+    state = state.copyWith(isLoading: true, clearErrorMessage: true);
+    try {
+      final page = await _dataSource.getNotificationsPage();
+      if (!mounted) return;
+      state = state.copyWith(
+        items: page.items,
+        serverUnreadCount: page.unreadCount,
+        nextCursor: page.nextCursor,
+        hasMore: page.hasMore,
+        isLoading: false,
+        clearErrorMessage: true,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: 'Could not load notifications right now.',
+      );
+    }
+  }
+
+  Future<void> loadMoreNotifications() async {
+    if (state.isLoadingMore || !state.hasMore || state.nextCursor == null) {
+      return;
+    }
+    state = state.copyWith(isLoadingMore: true);
+    try {
+      final page = await _dataSource.getNotificationsPage(
+        cursor: state.nextCursor,
+      );
+      if (!mounted) return;
+      final existingIds = state.items.map((e) => e.id).toSet();
+      final merged = [
+        ...state.items,
+        ...page.items.where((e) => !existingIds.contains(e.id)),
+      ];
+      state = state.copyWith(
+        items: merged,
+        serverUnreadCount: page.unreadCount,
+        nextCursor: page.nextCursor,
+        hasMore: page.hasMore,
+        isLoadingMore: false,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      state = state.copyWith(isLoadingMore: false);
+    }
   }
 
   void setTab(NotificationTab tab) {
     state = state.copyWith(selectedTab: tab);
   }
 
-  void markAllAsRead() {
-    _dataSource.markAllNotificationsRead();
-    final updated = state.items.map((it) {
-      return NotificationItemModel(
-        id: it.id,
-        title: it.title,
-        body: it.body,
-        timeAgo: it.timeAgo,
-        type: it.type,
-        isUnread: false,
-        actionUrl: it.actionUrl,
-      );
-    }).toList();
-    state = state.copyWith(items: updated);
+  Future<bool> markAllAsRead() async {
+    if (_markingAll) return false;
+    final previous = state;
+    final hasAnyUnread = state.items.any((it) => it.isUnread) || state.unreadCount > 0;
+    if (!hasAnyUnread) return true;
+
+    _markingAll = true;
+    final updated = state.items
+        .map(
+          (it) => NotificationItemModel(
+            id: it.id,
+            title: it.title,
+            body: it.body,
+            timeAgo: it.timeAgo,
+            type: it.type,
+            rawType: it.rawType,
+            isUnread: false,
+            actionUrl: it.actionUrl,
+            data: it.data,
+            createdAt: it.createdAt,
+          ),
+        )
+        .toList();
+    state = state.copyWith(items: updated, serverUnreadCount: 0);
+
+    final ok = await _dataSource.markAllNotificationsRead();
+    _markingAll = false;
+    if (!ok && mounted) {
+      state = previous;
+    }
+    return ok;
   }
 
-  void markSingleAsRead(String id) {
-    _dataSource.markNotificationRead(id);
+  Future<bool> markSingleAsRead(String id) async {
+    if (id.isEmpty || _markingIds.contains(id)) return false;
+    final targetIndex = state.items.indexWhere((it) => it.id == id);
+    if (targetIndex == -1 || !state.items[targetIndex].isUnread) return true;
+
+    _markingIds.add(id);
+    final previous = state;
+    final prevUnread = state.unreadCount;
     final updated = state.items.map((it) {
       if (it.id == id) {
         return NotificationItemModel(
@@ -759,45 +1292,119 @@ class NotificationCenterNotifier extends StateNotifier<NotificationCenterState> 
           body: it.body,
           timeAgo: it.timeAgo,
           type: it.type,
+          rawType: it.rawType,
           isUnread: false,
           actionUrl: it.actionUrl,
+          data: it.data,
+          createdAt: it.createdAt,
         );
       }
       return it;
     }).toList();
-    state = state.copyWith(items: updated);
+    state = state.copyWith(
+      items: updated,
+      serverUnreadCount: (prevUnread - 1).clamp(0, 9999),
+    );
+
+    final ok = await _dataSource.markNotificationRead(id);
+    _markingIds.remove(id);
+    if (!ok && mounted) {
+      state = previous;
+    }
+    return ok;
   }
 }
 
-final notificationCenterProvider = StateNotifierProvider<NotificationCenterNotifier, NotificationCenterState>((ref) {
-  final ds = ref.watch(moduleDDataSourceProvider);
-  return NotificationCenterNotifier(ds);
-});
+final notificationCenterProvider =
+    StateNotifierProvider<NotificationCenterNotifier, NotificationCenterState>((
+      ref,
+    ) {
+      final ds = ref.watch(moduleDDataSourceProvider);
+      return NotificationCenterNotifier(ds);
+    });
 
 // -----------------------------------------------------------------------------
-// 6. Quota Tracker Controller (Free Tier 5/day - POP-D02)
+// 6. Quota & Relationship Tracker Controllers
 // -----------------------------------------------------------------------------
+final requestedConnectionIdsProvider = StateProvider<Set<String>>(
+  (ref) => <String>{},
+);
+
+final savedCreatorIdsProvider = StateProvider<Set<String>>(
+  (ref) => <String>{},
+);
+
+final blockedUserIdsProvider = StateProvider<Set<String>>(
+  (ref) => <String>{},
+);
+
+/// Incremented whenever any account block or unblock mutation completes across
+/// Chat, Settings, or Public Profiles so open threads revalidate promptly.
+final blockSyncRevisionProvider = StateProvider<int>((ref) => 0);
+
+bool isCurrentUserId(String? targetId) {
+  if (targetId == null || targetId.trim().isEmpty) return false;
+  if (targetId == 'self' || targetId == 'me') return true;
+  try {
+    final current = Supabase.instance.client.auth.currentUser?.id;
+    return current != null && current.isNotEmpty && current == targetId.trim();
+  } catch (_) {
+    return false;
+  }
+}
+
 class ConnectionQuotaNotifier extends StateNotifier<int> {
   final ModuleDRemoteDataSource _dataSource;
 
-  ConnectionQuotaNotifier(this._dataSource) : super(ModuleDRemoteDataSource.dailyConnectionsRemaining) {
+  ConnectionQuotaNotifier(this._dataSource)
+    : super(ModuleDRemoteDataSource.dailyConnectionsRemaining) {
     _init();
   }
 
   Future<void> _init() async {
     await ModuleDRemoteDataSource.initQuota();
-    state = ModuleDRemoteDataSource.dailyConnectionsRemaining;
+    if (mounted) {
+      state = ModuleDRemoteDataSource.dailyConnectionsRemaining;
+    }
+  }
+
+  Future<ConnectionRequestResult> requestConnectionWithResult(
+    String targetUserId, {
+    String? note,
+  }) async {
+    if (isCurrentUserId(targetUserId)) {
+      return const ConnectionRequestResult(
+        success: false,
+        errorMessage: 'You cannot send a connection request to yourself.',
+      );
+    }
+    if (state <= 0) {
+      return const ConnectionRequestResult(
+        success: false,
+        remainingQuota: 0,
+        quotaExceeded: true,
+        errorMessage: 'Daily connection limit reached.',
+      );
+    }
+    final result = await _dataSource.sendConnectionRequestWithResult(
+      targetUserId,
+      note: note,
+    );
+    if (!mounted) return result;
+    if (result.remainingQuota != null) {
+      state = result.remainingQuota!;
+    } else if (result.success) {
+      state = ModuleDRemoteDataSource.dailyConnectionsRemaining;
+    }
+    return result;
   }
 
   Future<bool> requestConnection(String targetUserId, {String? note}) async {
-    if (state <= 0) {
-      return false; // Quota ceiling exceeded
-    }
-    final success = await _dataSource.sendConnectionRequest(targetUserId, note: note);
-    if (success) {
-      state = ModuleDRemoteDataSource.dailyConnectionsRemaining;
-    }
-    return success;
+    final result = await requestConnectionWithResult(
+      targetUserId,
+      note: note,
+    );
+    return result.success;
   }
 
   void resetQuotaForTesting() {
@@ -805,24 +1412,31 @@ class ConnectionQuotaNotifier extends StateNotifier<int> {
   }
 }
 
-final connectionQuotaProvider = StateNotifierProvider<ConnectionQuotaNotifier, int>((ref) {
-  final ds = ref.watch(moduleDDataSourceProvider);
-  return ConnectionQuotaNotifier(ds);
-});
+final connectionQuotaProvider =
+    StateNotifierProvider<ConnectionQuotaNotifier, int>((ref) {
+      final ds = ref.watch(moduleDDataSourceProvider);
+      return ConnectionQuotaNotifier(ds);
+    });
 
 // -----------------------------------------------------------------------------
 // 7. Public Profile Controller (Family Provider - D09, D10)
 // -----------------------------------------------------------------------------
-final publicProfileProvider = FutureProvider.family<PublicProfileModel, String>((ref, profileId) async {
-  final ds = ref.watch(moduleDDataSourceProvider);
-  return ds.getPublicProfile(profileId);
-});
+final publicProfileProvider = FutureProvider.family<PublicProfileModel, String>(
+  (ref, profileId) async {
+    final ds = ref.watch(moduleDDataSourceProvider);
+    return ds.getPublicProfile(profileId);
+  },
+);
 
 // -----------------------------------------------------------------------------
 // 8. Rule-based Recommendations Controller (D12 - SOW §13)
 // -----------------------------------------------------------------------------
-final recommendationsProvider = FutureProvider<List<ProfileCardModel>>((ref) async {
+final recommendationsProvider = FutureProvider<List<ProfileCardModel>>((
+  ref,
+) async {
   final ds = ref.watch(moduleDDataSourceProvider);
   final dashState = ref.watch(homeDashboardProvider);
-  return ds.getRecommendations(role: dashState.role.isNotEmpty ? dashState.role : 'CREATOR');
+  return ds.getRecommendations(
+    role: dashState.role.isNotEmpty ? dashState.role : 'CREATOR',
+  );
 });

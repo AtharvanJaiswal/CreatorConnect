@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../domain/entities/profile_entities.dart';
 import '../../domain/repositories/profile_repository.dart';
 import '../../data/repositories/profile_repository_impl.dart';
 import '../bottom_sheets/city_picker_sheet.dart';
 import '../dialogs/discard_changes_dialog.dart';
+import '../widgets/profile_sync_banner.dart';
 
 class C07CompanyDetailsScreen extends StatefulWidget {
   final ProfileRepository? repository;
@@ -30,6 +32,8 @@ class _C07CompanyDetailsScreenState extends State<C07CompanyDetailsScreen> {
 
   bool _isSaving = false;
   bool _isDirty = false;
+  bool _isHydrating = false;
+  String? _saveErrorText;
 
   static const List<String> _industries = [
     'Home & Lifestyle',
@@ -67,7 +71,7 @@ class _C07CompanyDetailsScreenState extends State<C07CompanyDetailsScreen> {
   }
 
   void _saveDraft() {
-    if (!mounted) return;
+    if (!mounted || _isHydrating) return;
     _repo.saveCompanyDetailsDraft(CompanyDetailsData(
       companyName: _nameCtrl.text.trim(),
       description: _descCtrl.text.trim(),
@@ -79,9 +83,13 @@ class _C07CompanyDetailsScreenState extends State<C07CompanyDetailsScreen> {
     ));
   }
 
-  Future<void> _loadInitialData() async {
+  Future<void> _loadInitialData({bool forceReload = false}) async {
+    if (forceReload) {
+      await _repo.reloadFromBackend();
+    }
     final details = await _repo.getCompanyDetails();
     if (!mounted) return;
+    _isHydrating = true;
     setState(() {
       _nameCtrl.text = details.companyName;
       _descCtrl.text = details.description;
@@ -91,6 +99,7 @@ class _C07CompanyDetailsScreenState extends State<C07CompanyDetailsScreen> {
       _websiteCtrl.text = details.websiteUrl;
       _gstCtrl.text = details.gstNumber ?? '';
     });
+    _isHydrating = false;
   }
 
   Future<void> _pickCity() async {
@@ -134,7 +143,10 @@ class _C07CompanyDetailsScreenState extends State<C07CompanyDetailsScreen> {
       return;
     }
 
-    setState(() => _isSaving = true);
+    setState(() {
+      _isSaving = true;
+      _saveErrorText = null;
+    });
     try {
       final rawWebsite = _websiteCtrl.text.trim();
       final cleanWebsite = rawWebsite.isEmpty
@@ -158,6 +170,7 @@ class _C07CompanyDetailsScreenState extends State<C07CompanyDetailsScreen> {
       await _repo.updateCompanyDetails(data);
 
       if (mounted) {
+        setState(() => _isDirty = false);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Company details saved!'),
@@ -168,9 +181,15 @@ class _C07CompanyDetailsScreenState extends State<C07CompanyDetailsScreen> {
       }
     } catch (e) {
       if (mounted) {
+        final msg = AppErrorHandler.friendlyMessage(
+          e,
+          context: ErrorUiContext.profileSave,
+          operation: 'profile.saveCompany',
+        );
+        setState(() => _saveErrorText = msg);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Could not save company details: $e'),
+            content: Text(msg),
             backgroundColor: const Color(0xFFD32F2F),
           ),
         );
@@ -241,6 +260,13 @@ class _C07CompanyDetailsScreenState extends State<C07CompanyDetailsScreen> {
                   child: ListView(
                     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                     children: [
+                      ProfileSyncStatusBanner(
+                        fetchFailed: _repo.fetchStatus == ProfileFetchStatus.error,
+                        hasUnsyncedDraft: _repo.unsyncedSections.contains('company'),
+                        errorMessage: _saveErrorText ?? _repo.lastFetchError,
+                        onRetryLoad: () => _loadInitialData(forceReload: true),
+                        onRetrySave: _isSaving ? null : _saveAndContinue,
+                      ),
                       const Text(
                         'Registered Company / Brand Name',
                         style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textPrimary),

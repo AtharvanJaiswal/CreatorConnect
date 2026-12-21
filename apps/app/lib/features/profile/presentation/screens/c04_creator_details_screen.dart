@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../domain/entities/profile_entities.dart';
 import '../../domain/repositories/profile_repository.dart';
 import '../../data/repositories/profile_repository_impl.dart';
 import '../dialogs/discard_changes_dialog.dart';
+import '../widgets/profile_sync_banner.dart';
 
 class C04CreatorDetailsScreen extends StatefulWidget {
   final ProfileRepository? repository;
@@ -18,6 +20,7 @@ class _C04CreatorDetailsScreenState extends State<C04CreatorDetailsScreen> {
   late final ProfileRepository _repo;
   final _formKey = GlobalKey<FormState>();
 
+  late final TextEditingController _taglineCtrl;
   late final TextEditingController _minRateCtrl;
   late final TextEditingController _maxRateCtrl;
 
@@ -28,6 +31,8 @@ class _C04CreatorDetailsScreenState extends State<C04CreatorDetailsScreen> {
 
   bool _isSaving = false;
   bool _isDirty = false;
+  bool _isHydrating = false;
+  String? _saveErrorText;
 
   static const List<String> _allFormats = [
     'Reels',
@@ -44,18 +49,21 @@ class _C04CreatorDetailsScreenState extends State<C04CreatorDetailsScreen> {
   void initState() {
     super.initState();
     _repo = widget.repository ?? ProfileRepositoryImpl();
+    _taglineCtrl = TextEditingController();
     _minRateCtrl = TextEditingController();
     _maxRateCtrl = TextEditingController();
+    _taglineCtrl.addListener(_saveDraft);
     _minRateCtrl.addListener(_saveDraft);
     _maxRateCtrl.addListener(_saveDraft);
     _loadInitialData();
   }
 
   void _saveDraft() {
-    if (!mounted) return;
+    if (!mounted || _isHydrating) return;
     final minR = int.tryParse(_minRateCtrl.text.trim());
     final maxR = int.tryParse(_maxRateCtrl.text.trim());
     _repo.saveCreatorDetailsDraft(CreatorDetailsData(
+      tagline: _taglineCtrl.text.trim(),
       contentTypes: _contentTypes,
       minRate: minR,
       maxRate: maxR,
@@ -65,10 +73,15 @@ class _C04CreatorDetailsScreenState extends State<C04CreatorDetailsScreen> {
     ));
   }
 
-  Future<void> _loadInitialData() async {
+  Future<void> _loadInitialData({bool forceReload = false}) async {
+    if (forceReload) {
+      await _repo.reloadFromBackend();
+    }
     final details = await _repo.getCreatorDetails();
     if (!mounted) return;
+    _isHydrating = true;
     setState(() {
+      _taglineCtrl.text = details.tagline;
       _contentTypes = List.from(details.contentTypes);
       _minRateCtrl.text = details.minRate != null ? details.minRate.toString() : '';
       _maxRateCtrl.text = details.maxRate != null ? details.maxRate.toString() : '';
@@ -76,6 +89,7 @@ class _C04CreatorDetailsScreenState extends State<C04CreatorDetailsScreen> {
       _showRate = details.showRateOnProfile;
       _availability = details.availability;
     });
+    _isHydrating = false;
   }
 
   void _toggleFormat(String format) {
@@ -116,9 +130,13 @@ class _C04CreatorDetailsScreenState extends State<C04CreatorDetailsScreen> {
       return;
     }
 
-    setState(() => _isSaving = true);
+    setState(() {
+      _isSaving = true;
+      _saveErrorText = null;
+    });
     try {
       final data = CreatorDetailsData(
+        tagline: _taglineCtrl.text.trim(),
         contentTypes: _contentTypes,
         minRate: minR,
         maxRate: maxR,
@@ -130,6 +148,7 @@ class _C04CreatorDetailsScreenState extends State<C04CreatorDetailsScreen> {
       await _repo.updateCreatorDetails(data);
 
       if (mounted) {
+        setState(() => _isDirty = false);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Creator details saved successfully!'),
@@ -140,9 +159,15 @@ class _C04CreatorDetailsScreenState extends State<C04CreatorDetailsScreen> {
       }
     } catch (e) {
       if (mounted) {
+        final msg = AppErrorHandler.friendlyMessage(
+          e,
+          context: ErrorUiContext.profileSave,
+          operation: 'profile.saveCreator',
+        );
+        setState(() => _saveErrorText = msg);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Could not save creator details: $e'),
+            content: Text(msg),
             backgroundColor: const Color(0xFFD32F2F),
           ),
         );
@@ -156,6 +181,7 @@ class _C04CreatorDetailsScreenState extends State<C04CreatorDetailsScreen> {
 
   @override
   void dispose() {
+    _taglineCtrl.dispose();
     _minRateCtrl.dispose();
     _maxRateCtrl.dispose();
     super.dispose();
@@ -174,9 +200,10 @@ class _C04CreatorDetailsScreenState extends State<C04CreatorDetailsScreen> {
         }
       },
       child: Scaffold(
-        backgroundColor: AppColors.backgroundWarm,
+        backgroundColor: const Color(0xFFFAF6EF),
         appBar: AppBar(
-          backgroundColor: Colors.transparent,
+          backgroundColor: const Color(0xFFFAF6EF),
+          surfaceTintColor: Colors.transparent,
           elevation: 0,
           leading: IconButton(
             icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textPrimary),
@@ -211,6 +238,42 @@ class _C04CreatorDetailsScreenState extends State<C04CreatorDetailsScreen> {
                   child: ListView(
                     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                     children: [
+                      ProfileSyncStatusBanner(
+                        fetchFailed: _repo.fetchStatus == ProfileFetchStatus.error,
+                        hasUnsyncedDraft: _repo.unsyncedSections.contains('creator'),
+                        errorMessage: _saveErrorText ?? _repo.lastFetchError,
+                        onRetryLoad: () => _loadInitialData(forceReload: true),
+                        onRetrySave: _isSaving ? null : _saveAndContinue,
+                      ),
+                      const Text(
+                        'Profile Tagline',
+                        style: TextStyle(
+                          fontFamily: 'Archivo',
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      TextFormField(
+                        controller: _taglineCtrl,
+                        onChanged: (_) => setState(() => _isDirty = true),
+                        maxLength: 160,
+                        decoration: InputDecoration(
+                          hintText: 'e.g. Short-form tech & lifestyle creator',
+                          filled: true,
+                          fillColor: AppColors.surfacePure,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: const BorderSide(color: AppColors.borderLight),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: const BorderSide(color: AppColors.borderLight),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 18),
                       const Text(
                         'Content Formats',
                         style: TextStyle(

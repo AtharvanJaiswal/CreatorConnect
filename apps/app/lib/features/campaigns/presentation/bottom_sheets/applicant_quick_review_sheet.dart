@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/safe_image.dart';
 import '../../domain/entities/campaign_entities.dart';
 import '../widgets/status_badge_widget.dart';
 
@@ -66,11 +67,15 @@ class ApplicantQuickReviewSheet extends StatelessWidget {
           // Applicant Header
           Row(
             children: [
-              CircleAvatar(
-                radius: 26,
+              CreatorAvatarImage(
+                imageUrl: application.applicantAvatar,
+                name: application.applicantName,
+                size: 52,
+                borderRadius: 26,
                 backgroundColor: AppColors.backgroundSecondary,
-                backgroundImage: application.applicantAvatar.isNotEmpty ? NetworkImage(application.applicantAvatar) : null,
-                child: application.applicantAvatar.isEmpty ? const Icon(Icons.person_rounded, size: 26) : null,
+                foregroundColor: AppColors.textPrimary,
+                borderColor: AppColors.border,
+                borderWidth: 1,
               ),
               const SizedBox(width: 14),
               Expanded(

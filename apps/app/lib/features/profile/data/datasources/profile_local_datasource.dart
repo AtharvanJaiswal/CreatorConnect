@@ -14,16 +14,26 @@ class ProfileLocalDataSource {
       : _prefs = prefs,
         _explicitUserId = userId;
 
-  String _key(String base) {
+  static const String _keyUnsyncedSectionsBase = 'unsynced_sections';
+
+  String? get _resolvedUserId {
     if (_explicitUserId != null && _explicitUserId.isNotEmpty) {
-      return 'cc_${_explicitUserId}_$base';
+      return _explicitUserId;
     }
     try {
       final uid = Supabase.instance.client.auth.currentUser?.id;
       if (uid != null && uid.isNotEmpty) {
-        return 'cc_${uid}_$base';
+        return uid;
       }
     } catch (_) {}
+    return null;
+  }
+
+  String _key(String base) {
+    final uid = _resolvedUserId;
+    if (uid != null && uid.isNotEmpty) {
+      return 'cc_${uid}_$base';
+    }
     return 'cc_anon_$base';
   }
 
@@ -36,6 +46,7 @@ class ProfileLocalDataSource {
   String get _keyCompanyDetails => _key('company_details');
   String get _keySocialAccounts => _key('social_accounts');
   String get _keyVerificationData => _key('verification_data');
+  String get _keyUnsyncedSections => _key(_keyUnsyncedSectionsBase);
 
   Future<SharedPreferences> _getPrefs() async {
     return _prefs ?? await SharedPreferences.getInstance();
@@ -216,6 +227,23 @@ class ProfileLocalDataSource {
       }
     } catch (_) {}
     return null;
+  }
+
+  // --- Unsynced Draft Section Tracking ---
+  Future<void> saveUnsyncedSections(Set<String> sections) async {
+    try {
+      final prefs = await _getPrefs();
+      await prefs.setStringList(_keyUnsyncedSections, sections.toList());
+    } catch (_) {}
+  }
+
+  Future<Set<String>> getUnsyncedSections() async {
+    try {
+      final prefs = await _getPrefs();
+      return (prefs.getStringList(_keyUnsyncedSections) ?? const <String>[]).toSet();
+    } catch (_) {
+      return {};
+    }
   }
 
   // --- Clear / Reset ---

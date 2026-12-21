@@ -10,25 +10,25 @@ class FeatureFlags {
   // ===========================================================================
   static bool enableCreatorRegistration = true;
   static bool enablePodcasterRegistration = true;
-  static bool enableProfessionalRegistration = false; // Gated for Phase 2
-  static bool enableBrandRegistration = false;        // Gated for Phase 3
+  static bool enableProfessionalRegistration = true;
+  static bool enableBrandRegistration = true;
 
   // ===========================================================================
   // Corporate Campaigns & Paid Marketplace Gating (Module G & H)
   // ===========================================================================
-  static bool enableCorporateCampaigns = false;     // Module G (Assignments)
-  static bool enableCorporateApplications = false;  // Module H (Applications)
-  static bool enableBrandDashboard = false;         // Screen D02
-  static bool enableEscrowPayments = false;         // Module Q
+  static bool enableCorporateCampaigns = true; // Module G (Assignments)
+  static bool enableCorporateApplications = true; // Module H (Applications)
+  static bool enableBrandDashboard = true; // Screen D02
+  static bool enableEscrowPayments = true; // Module Q
 
   // ===========================================================================
   // Core Creator Capabilities (Always Active in Phase 1)
   // ===========================================================================
-  static bool enableCreatorMessaging = true;       // Module E (Chat & Requests)
-  static bool enableCreatorDiscovery = true;       // Module D (FTS & Filters)
-  static bool enablePortfolioShowcase = true;      // Module F (Lookbooks & Reels)
-  static bool enableBioVerification = true;        // Module C (Bio code verification)
-  static bool enablePeerReviews = true;            // Module K (Peer feedback)
+  static bool enableCreatorMessaging = true; // Module E (Chat & Requests)
+  static bool enableCreatorDiscovery = true; // Module D (FTS & Filters)
+  static bool enablePortfolioShowcase = true; // Module F (Lookbooks & Reels)
+  static bool enableBioVerification = true; // Module C (Bio code verification)
+  static bool enablePeerReviews = true; // Module K (Peer feedback)
 
   /// Returns true when the given backend role key is unlocked in the active phase.
   static bool isRoleEnabled(String roleKey) {
@@ -46,7 +46,24 @@ class FeatureFlags {
     }
   }
 
-  /// Reset to standard production Phase 1 defaults
+  /// Enables all four persona profiles and marketplace capabilities.
+  static void enableAllDefaults() {
+    enableCreatorRegistration = true;
+    enablePodcasterRegistration = true;
+    enableProfessionalRegistration = true;
+    enableBrandRegistration = true;
+    enableCorporateCampaigns = true;
+    enableCorporateApplications = true;
+    enableBrandDashboard = true;
+    enableEscrowPayments = true;
+    enableCreatorMessaging = true;
+    enableCreatorDiscovery = true;
+    enablePortfolioShowcase = true;
+    enableBioVerification = true;
+    enablePeerReviews = true;
+  }
+
+  /// Reset to Phase 1-only defaults (Creator & Podcaster only; used by gating tests).
   static void resetToPhase1Defaults() {
     enableCreatorRegistration = true;
     enablePodcasterRegistration = true;

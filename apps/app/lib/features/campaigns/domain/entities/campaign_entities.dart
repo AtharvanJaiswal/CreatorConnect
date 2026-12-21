@@ -78,6 +78,7 @@ class CampaignBrief {
   final bool isBrandVerified;
   final String title;
   final String description;
+  final String? categoryId;
   final String category;
   final CampaignStatus status;
   final BudgetModel budgetType;
@@ -99,28 +100,25 @@ class CampaignBrief {
     required this.brandId,
     required this.brandName,
     required this.brandLogo,
-    this.isBrandVerified = true,
+    this.isBrandVerified = false,
     required this.title,
     required this.description,
+    this.categoryId,
     required this.category,
     this.status = CampaignStatus.published,
     this.budgetType = BudgetModel.fixed,
     required this.budgetMin,
     required this.budgetMax,
     this.currency = '₹',
-    this.location = 'Pan-India (Remote)',
+    this.location = '',
     required this.deadline,
-    this.deliverableTypes = const ['Reels', 'UGC Video'],
-    this.deliverableCount = 1,
-    this.targetApplicants = 30,
+    this.deliverableTypes = const [],
+    this.deliverableCount = 0,
+    this.targetApplicants = 0,
     this.applicantsCount = 0,
-    this.guidelines = const [
-      'Original 4K footage at 60fps',
-      'Natural aesthetic lighting',
-      'No competitor branding visible',
-    ],
+    this.guidelines = const [],
     this.isBookmarked = false,
-    this.createdAt = 'Just now',
+    this.createdAt = '',
   });
 
   String get budgetFormatted {
@@ -148,6 +146,7 @@ class CampaignBrief {
     bool? isBrandVerified,
     String? title,
     String? description,
+    String? categoryId,
     String? category,
     CampaignStatus? status,
     BudgetModel? budgetType,
@@ -172,6 +171,7 @@ class CampaignBrief {
       isBrandVerified: isBrandVerified ?? this.isBrandVerified,
       title: title ?? this.title,
       description: description ?? this.description,
+      categoryId: categoryId ?? this.categoryId,
       category: category ?? this.category,
       status: status ?? this.status,
       budgetType: budgetType ?? this.budgetType,
@@ -211,24 +211,28 @@ class CampaignBrief {
       brandId: json['brandId'] as String? ?? json['brand']?['id'] as String? ?? '',
       brandName: json['brandName'] as String? ?? json['brand']?['companyName'] as String? ?? 'Brand',
       brandLogo: json['brandLogo'] as String? ?? json['brand']?['avatarUrl'] as String? ?? '',
-      isBrandVerified: json['isBrandVerified'] as bool? ?? true,
+      isBrandVerified: json['isBrandVerified'] as bool? ?? json['brand']?['isVerified'] as bool? ?? false,
       title: json['title'] as String? ?? '',
       description: json['description'] as String? ?? '',
-      category: json['category'] as String? ?? json['category']?['name'] as String? ?? 'Lifestyle',
+      categoryId: json['categoryId'] as String?,
+      category: json['category'] is Map
+          ? (json['category']['name']?.toString() ?? '')
+          : (json['category'] as String? ?? ''),
       status: CampaignStatus.fromString(json['status'] as String?),
       budgetType: BudgetModel.fromString(json['budgetType'] as String?),
-      budgetMin: parseAmount(json['budgetMin'] ?? json['budget'], 25000),
-      budgetMax: parseAmount(json['budgetMax'] ?? json['budget'], 50000),
+      budgetMin: parseAmount(json['budgetMin'] ?? json['budget'], 0),
+      budgetMax: parseAmount(json['budgetMax'] ?? json['budget'], 0),
       currency: json['currency'] as String? ?? '₹',
-      location: json['location'] as String? ?? 'Pan-India (Remote)',
-      deadline: json['deadline'] as String? ?? json['deadlineText'] as String? ?? 'In 5 days',
-      deliverableTypes: typesList.isNotEmpty ? typesList : const ['Reel', 'Story Set'],
-      deliverableCount: json['deliverableCount'] as int? ?? 1,
-      targetApplicants: json['targetApplicants'] as int? ?? json['maxApplicants'] as int? ?? 30,
+      location: json['location'] as String? ??
+          (json['isRemote'] == true ? 'Remote' : ''),
+      deadline: json['deadline'] as String? ?? json['deadlineText'] as String? ?? '',
+      deliverableTypes: typesList,
+      deliverableCount: json['deliverableCount'] as int? ?? 0,
+      targetApplicants: json['targetApplicants'] as int? ?? json['maxApplicants'] as int? ?? 0,
       applicantsCount: json['applicantsCount'] as int? ?? json['appliedCount'] as int? ?? 0,
-      guidelines: guideList.isNotEmpty ? guideList : const ['Clear audio with no background noise', 'Showcase product in first 3s'],
+      guidelines: guideList,
       isBookmarked: json['isBookmarked'] as bool? ?? false,
-      createdAt: json['createdAt'] as String? ?? 'Recent',
+      createdAt: json['createdAt'] as String? ?? '',
     );
   }
 
@@ -240,6 +244,7 @@ class CampaignBrief {
     'isBrandVerified': isBrandVerified,
     'title': title,
     'description': description,
+    if (categoryId != null) 'categoryId': categoryId,
     'category': category,
     'status': status.key,
     'budgetType': budgetType.key,
@@ -293,17 +298,17 @@ class ApplicationItem {
     required this.applicantName,
     required this.applicantHandle,
     required this.applicantAvatar,
-    this.isVerified = true,
-    this.rating = 4.9,
+    this.isVerified = false,
+    this.rating = 0.0,
     required this.proposedRate,
     this.currency = '₹',
     required this.coverLetter,
-    this.deliverablesEstimatedDays = 4,
+    this.deliverablesEstimatedDays = 0,
     this.portfolioLinks = const [],
-    this.matchScore = 92,
+    this.matchScore = 0,
     this.status = ApplicationStatus.submitted,
     this.rejectionReason,
-    this.submittedAt = 'Just now',
+    this.submittedAt = '',
     this.reviewedAt,
   });
 
@@ -363,9 +368,9 @@ class ApplicationItem {
       if (val is num) return val.toInt();
       if (val is String) {
         final d = val.replaceAll(RegExp(r'\D'), '');
-        return int.tryParse(d) ?? 20000;
+        return int.tryParse(d) ?? 0;
       }
-      return 20000;
+      return 0;
     }
 
     final linksRaw = json['portfolioLinks'] as List<dynamic>? ?? [];
@@ -378,19 +383,19 @@ class ApplicationItem {
       brandLogo: json['brandLogo'] as String? ?? json['assignment']?['brand']?['avatarUrl'] as String? ?? '',
       applicantId: json['applicantId'] as String? ?? json['applicant']?['id'] as String? ?? '',
       applicantName: json['applicantName'] as String? ?? json['applicant']?['firstName'] as String? ?? 'Creator',
-      applicantHandle: json['applicantHandle'] as String? ?? '@creator',
+      applicantHandle: json['applicantHandle'] as String? ?? '',
       applicantAvatar: json['applicantAvatar'] as String? ?? json['applicant']?['avatarUrl'] as String? ?? '',
-      isVerified: json['isVerified'] as bool? ?? true,
-      rating: (json['rating'] as num?)?.toDouble() ?? 4.9,
+      isVerified: json['isVerified'] as bool? ?? false,
+      rating: (json['rating'] as num?)?.toDouble() ?? 0.0,
       proposedRate: parseRate(json['proposedRate']),
       currency: json['currency'] as String? ?? '₹',
       coverLetter: json['coverLetter'] as String? ?? '',
-      deliverablesEstimatedDays: json['deliverablesEstimatedDays'] as int? ?? 4,
+      deliverablesEstimatedDays: json['deliverablesEstimatedDays'] as int? ?? 0,
       portfolioLinks: linksRaw.map((e) => e.toString()).toList(),
-      matchScore: json['matchScore'] as int? ?? 92,
+      matchScore: json['matchScore'] as int? ?? 0,
       status: ApplicationStatus.fromString(json['status'] as String?),
       rejectionReason: json['rejectionReason'] as String?,
-      submittedAt: json['submittedAt'] as String? ?? 'Today',
+      submittedAt: json['submittedAt'] as String? ?? json['createdAt'] as String? ?? '',
       reviewedAt: json['reviewedAt'] as String?,
     );
   }

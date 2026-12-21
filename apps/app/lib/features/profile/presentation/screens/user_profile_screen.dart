@@ -1,27 +1,39 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../../../core/theme/app_colors.dart';
+import '../../../../core/animations/app_animations.dart';
+import '../../../../core/config/feature_flags.dart';
+import '../../../../core/errors/app_error_handler.dart';
+import '../../../../core/widgets/safe_image.dart';
 import '../../../auth/domain/entities/user_role.dart';
+import '../../../chat/presentation/controllers/chat_controllers.dart';
+import '../../../discovery/presentation/controllers/module_d_controllers.dart';
+import '../../../discovery/presentation/dialogs/pop_dialogs.dart';
+import '../../../discovery/presentation/screens/d09_creator_public_profile_screen.dart';
+import '../../../discovery/presentation/screens/d10_brand_public_profile_screen.dart';
+import '../../../portfolio/data/datasources/media_upload_remote_datasource.dart';
+import '../../../portfolio/data/datasources/portfolio_remote_datasource.dart';
+import '../../../portfolio/domain/entities/portfolio_entities.dart';
+import '../../data/datasources/profile_remote_datasource.dart';
+import '../../data/repositories/profile_repository_impl.dart';
 import '../../domain/entities/profile_entities.dart';
 import '../../domain/entities/taxonomy_data.dart';
 import '../../domain/repositories/profile_repository.dart';
-import '../../data/repositories/profile_repository_impl.dart';
-import '../../../../core/widgets/safe_image.dart';
+import '../../domain/services/avatar_image_preprocessor.dart';
+import '../bottom_sheets/photo_source_sheet.dart';
+import '../bottom_sheets/quick_edit_profile_sheet.dart';
+import '../widgets/profile_sync_banner.dart';
+import '../widgets/studio_components.dart';
 
-/// Full-featured, production-ready Profile Screen for the authenticated user.
-///
-/// Features:
-/// - Fetches and renders real user identity from Supabase Auth & ProfileRepository.
-/// - Strictly locks Email & Mobile Number as read-only (security credentials).
-/// - Allows editing and updating Display Name, Bio, City, Categories, Rates, etc.
-/// - Synchronizes changes immediately with local storage and backend API.
+/// ME-01: My Profile — Creator Studio Hub (Bottom Nav Tab 5).
+/// Fetches and renders real authenticated profile, completion, portfolio,
+/// social channels, and account security details.
 class UserProfileScreen extends StatefulWidget {
   final ProfileRepository? repository;
 
-  const UserProfileScreen({
-    super.key,
-    this.repository,
-  });
+  const UserProfileScreen({super.key, this.repository});
 
   @override
   State<UserProfileScreen> createState() => _UserProfileScreenState();
@@ -29,333 +41,535 @@ class UserProfileScreen extends StatefulWidget {
 
 class _UserProfileScreenState extends State<UserProfileScreen> {
   late final ProfileRepository _repo;
+  late final VoidCallback _revisionListener;
 
   bool _isLoading = true;
+  bool _isRefreshing = false;
+  bool _isSavingAvailability = false;
+  bool _isUploadingAvatar = false;
+  String? _loadError;
+  int _selectedTab = 0; // 0=Overview, 1=Portfolio, 2=Socials, 3=Account
+
+  String _userId = '';
   String _userEmail = '';
   String _userPhone = '';
-  String _roleName = 'CREATOR';
   UserRole _userRole = UserRole.creator;
 
-  BasicInfoData _basicInfo = const BasicInfoData(
-    displayName: '',
-    bio: '',
-    city: '',
-    hubName: '',
-    languages: [],
-  );
-
-  CreatorDetailsData _creatorDetails = const CreatorDetailsData(
-    contentTypes: [],
-    minRate: null,
-    maxRate: null,
-    rateUnit: RateUnit.perProject,
-    showRateOnProfile: true,
-    availability: AvailabilityStatus.availableNow,
-  );
-
-  ProfessionalDetailsData _professionalDetails = const ProfessionalDetailsData(
-    professionalType: '',
-    experience: '',
-    tools: [],
-    minRate: null,
-    maxRate: null,
-    rateUnit: RateUnit.perProject,
-    hasPortfolioSample: false,
-  );
-
-  PodcastDetailsData _podcastDetails = const PodcastDetailsData(
-    showName: '',
-    category: '',
-    description: '',
-    platformLinks: [],
-    frequency: ReleaseFrequency.weekly,
-  );
-
-  CompanyDetailsData _companyDetails = const CompanyDetailsData(
-    companyName: '',
-    description: '',
-    businessCategory: '',
-    city: '',
-    teamSize: '',
-    websiteUrl: '',
-    gstNumber: null,
-  );
-
-  List<SocialPlatformAccount> _socialAccounts = [];
-  List<UserSkillSelection> _userSkills = [];
+  BasicInfoData _basicInfo = const BasicInfoData();
+  CreatorDetailsData _creatorDetails = const CreatorDetailsData();
+  ProfessionalDetailsData _professionalDetails = const ProfessionalDetailsData();
+  CompanyDetailsData _companyDetails = const CompanyDetailsData();
+  List<SocialPlatformAccount> _socialAccounts = const [];
+  List<UserSkillSelection> _userSkills = const [];
+  List<CategoryItem> _allCategories = const [];
+  List<PortfolioItem> _portfolioItems = const [];
   ProfileOverviewData? _overview;
+  bool _proIsAvailable = true;
 
   @override
   void initState() {
     super.initState();
     _repo = widget.repository ?? ProfileRepositoryImpl.instance;
+    _revisionListener = () {
+      if (mounted && !_isLoading) {
+        _loadProfileData();
+      }
+    };
+    ProfileRepositoryImpl.stateRevision.addListener(_revisionListener);
     _loadProfileData();
   }
 
-  Future<void> _loadProfileData() async {
-    setState(() => _isLoading = true);
+  @override
+  void dispose() {
+    ProfileRepositoryImpl.stateRevision.removeListener(_revisionListener);
+    super.dispose();
+  }
+
+  Future<void> _loadProfileData({bool forceReload = false}) async {
+    if (_isRefreshing) return;
+    if (forceReload) {
+      setState(() {
+        _isRefreshing = true;
+        _loadError = null;
+      });
+    } else if (_overview == null) {
+      setState(() {
+        _isLoading = true;
+        _loadError = null;
+      });
+    }
+
     try {
-      // 1. Authenticated User Identity + Persisted Local Role
+      if (forceReload) {
+        await _repo.reloadFromBackend();
+      }
+
       UserRole resolvedRole = _userRole;
       try {
         final user = Supabase.instance.client.auth.currentUser;
         if (user != null) {
+          _userId = user.id;
           _userEmail = user.email ?? '';
           _userPhone = user.phone ?? '';
-
           final meta = user.userMetadata ?? {};
           final rawRole = (meta['role'] as String?)?.toUpperCase() ?? 'CREATOR';
           resolvedRole = UserRole.fromString(rawRole);
-
           if (_userPhone.isEmpty && meta['phone'] != null) {
             _userPhone = meta['phone'].toString();
           }
         }
       } catch (_) {
-        // Fallback for tests or uninitialized Supabase instance
-        if (_userEmail.isEmpty) _userEmail = 'user@creatorconnect.com';
-        if (_userPhone.isEmpty) _userPhone = '+91 98765 43210';
+        // Isolated widget tests without initialized Supabase
       }
 
       resolvedRole = await _repo.resolveActiveRole(fallback: resolvedRole);
-      _userRole = resolvedRole;
-      _roleName = resolvedRole.apiValue;
 
-      // 2. Profile Repository Data (Aggregated from local & backend)
       final basic = await _repo.getBasicInfo();
       final creator = await _repo.getCreatorDetails();
       final professional = await _repo.getProfessionalDetails();
-      final podcast = await _repo.getPodcastDetails();
       final company = await _repo.getCompanyDetails();
       final socials = await _repo.getSocialAccounts();
       final skills = await _repo.getUserSkills();
-      final overview = await _repo.getProfileOverview(role: _userRole);
+      final categories = await _repo.getCategories();
+      final overview = await _repo.getProfileOverview(role: resolvedRole);
 
-      if (mounted) {
-        setState(() {
-          _basicInfo = basic;
-          _creatorDetails = creator;
-          _professionalDetails = professional;
-          _podcastDetails = podcast;
-          _companyDetails = company;
-          _socialAccounts = socials;
-          _userSkills = skills;
-          _overview = overview;
-          _isLoading = false;
-        });
+      List<PortfolioItem> portfolio = _portfolioItems;
+      if (_userId.isNotEmpty) {
+        try {
+          portfolio = await PortfolioRemoteDataSource().getUserPortfolio(_userId);
+        } catch (_) {}
       }
+
+      if (!mounted) return;
+      setState(() {
+        _userRole = resolvedRole;
+        _basicInfo = basic;
+        _creatorDetails = creator;
+        _professionalDetails = professional;
+        _companyDetails = company;
+        _socialAccounts = socials;
+        _userSkills = skills;
+        _allCategories = categories;
+        _overview = overview;
+        _portfolioItems = portfolio;
+        _isLoading = false;
+        _isRefreshing = false;
+      });
     } catch (e) {
-      debugPrint('UserProfileScreen._loadProfileData error: $e');
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _isRefreshing = false;
+        _loadError = AppErrorHandler.friendlyMessage(
+          e,
+          operation: 'profile.loadStudio',
+        );
+      });
     }
   }
 
   String get _displayName {
+    if (_userRole == UserRole.brand &&
+        _companyDetails.companyName.trim().isNotEmpty) {
+      return _companyDetails.companyName.trim();
+    }
     if (_basicInfo.displayName.trim().isNotEmpty) {
       return _basicInfo.displayName.trim();
     }
-    try {
-      final meta = Supabase.instance.client.auth.currentUser?.userMetadata;
-      final fullName = meta?['full_name'] as String? ?? meta?['name'] as String?;
-      if (fullName != null && fullName.trim().isNotEmpty) {
-        return fullName.trim();
-      }
-    } catch (_) {}
-    if (_userEmail.isNotEmpty) {
+    if (_userEmail.contains('@')) {
       return _userEmail.split('@').first;
     }
-    return 'Creator';
+    return 'Creator Studio';
   }
 
   String get _handle {
-    final prefix = _userEmail.isNotEmpty ? _userEmail.split('@').first : 'creator';
-    final clean = prefix.replaceAll(RegExp(r'[^a-zA-Z0-9._]'), '').toLowerCase();
-    return '@$clean';
+    for (final s in _socialAccounts) {
+      final h = (s.handle ?? '').trim();
+      if (h.isNotEmpty) return h.startsWith('@') ? h : '@$h';
+    }
+    if (_userEmail.contains('@')) {
+      return '@${_userEmail.split('@').first}';
+    }
+    return '';
   }
 
-  String get _initials {
-    final name = _displayName;
-    final parts = name.split(' ').where((p) => p.isNotEmpty).toList();
-    if (parts.length >= 2) {
-      return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+  String get _effectiveCity {
+    if (_userRole == UserRole.brand && _companyDetails.city.trim().isNotEmpty) {
+      return _companyDetails.city.trim();
     }
-    if (name.isNotEmpty) {
-      return name[0].toUpperCase();
+    return _basicInfo.city.trim();
+  }
+
+  String get _startingRateLabel {
+    final minRate = switch (_userRole) {
+      UserRole.professional => _professionalDetails.minRate,
+      UserRole.creator => _creatorDetails.minRate,
+      _ => null,
+    };
+    if (minRate == null || minRate <= 0) return 'Set rate';
+    return '₹$minRate+';
+  }
+
+  List<String> get _selectedCategoryNames {
+    final ids = _repo.selectedCategoryIds;
+    if (ids.isEmpty) return const [];
+    final byId = {for (final c in _allCategories) c.id: c.name};
+    return ids.map((id) => byId[id] ?? id).toList();
+  }
+
+  Future<void> _onTapCamera() async {
+    if (_isUploadingAvatar) return;
+    final hasPhoto = (_basicInfo.photoUrl ?? '').trim().isNotEmpty;
+    final action = await PhotoSourceSheet.show(
+      context,
+      hasExistingPhoto: hasPhoto,
+    );
+    if (action == null || !mounted) return;
+
+    if (action == PhotoSourceAction.remove) {
+      setState(() => _isUploadingAvatar = true);
+      try {
+        await ProfileRemoteDataSource().removeAvatar();
+        await _repo.clearUploadedAvatar();
+        _invalidateAvatarConsumers();
+        if (mounted) {
+          setState(() {
+            _basicInfo = _basicInfo.copyWith(photoUrl: '');
+            _isUploadingAvatar = false;
+          });
+          _showSnack('Profile photo removed.');
+        }
+      } catch (e) {
+        if (mounted) {
+          setState(() => _isUploadingAvatar = false);
+          _showSnack(
+            AppErrorHandler.friendlyMessage(e, operation: 'profile.removeAvatar'),
+            isError: true,
+          );
+        }
+      }
+      return;
     }
-    return 'C';
+
+    final picker = ImagePicker();
+    final picked = await picker.pickImage(
+      source: action == PhotoSourceAction.camera
+          ? ImageSource.camera
+          : ImageSource.gallery,
+      maxWidth: 1600,
+      maxHeight: 1600,
+      imageQuality: 92,
+    );
+    if (picked == null || !mounted) return;
+
+    setState(() => _isUploadingAvatar = true);
+    try {
+      final rawBytes = await picked.readAsBytes();
+      final prepared = await AvatarImagePreprocessor.prepare(
+        rawBytes,
+        originalName: picked.name,
+      );
+      if (!mounted) return;
+
+      final mediaDs = MediaUploadRemoteDataSource();
+      final initData = await mediaDs.initiateUpload(
+        originalName: prepared.uploadFilename,
+        mimeType: prepared.mimeType,
+        byteSize: prepared.bytes.length,
+        mediaType: MediaType.image,
+        purpose: 'PROFILE_AVATAR',
+      );
+      final uploadId = (initData['uploadId'] ?? initData['assetId']) as String;
+      final assetId = (initData['assetId'] ?? uploadId) as String;
+      final uploadUrl = initData['uploadUrl'] as String;
+      final rawHeaders = initData['requiredHeaders'];
+      final requiredHeaders = rawHeaders is Map
+          ? rawHeaders.map((k, v) => MapEntry(k.toString(), v.toString()))
+          : null;
+      await mediaDs.uploadBinaryBytes(
+        uploadUrl: uploadUrl,
+        bytes: prepared.bytes,
+        mimeType: prepared.mimeType,
+        requiredHeaders: requiredHeaders,
+        cancelToken: CancelToken(),
+      );
+      await mediaDs.confirmUpload(uploadId);
+      final asset = await mediaDs.pollUntilActive(assetId);
+      final updatedUser = await ProfileRemoteDataSource().updateUserInfo(
+        avatarMediaId: asset.id,
+      );
+      final newUrl =
+          (updatedUser?['avatarUrl'] as String?) ??
+          asset.previewUrl ??
+          asset.url ??
+          '';
+      await _repo.syncUploadedAvatar(avatarUrl: newUrl);
+      _invalidateAvatarConsumers();
+      if (!mounted) return;
+      setState(() {
+        _basicInfo = _basicInfo.copyWith(photoUrl: newUrl);
+        _isUploadingAvatar = false;
+      });
+      _showSnack('Profile photo updated.');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isUploadingAvatar = false);
+      _showSnack(
+        AppErrorHandler.friendlyMessage(e, operation: 'profile.uploadAvatar'),
+        isError: true,
+      );
+    }
+  }
+
+  void _invalidateAvatarConsumers() {
+    if (!mounted) return;
+    try {
+      final container = ProviderScope.containerOf(context, listen: false);
+      container.invalidate(homeDashboardProvider);
+      container.invalidate(discoveryFeedProvider);
+      container.invalidate(recommendationsProvider);
+      container.invalidate(conversationsProvider);
+      container.invalidate(publicProfileProvider('self'));
+      container.invalidate(publicProfileProvider('me'));
+      if (_userId.isNotEmpty) {
+        container.invalidate(publicProfileProvider(_userId));
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _toggleProAvailability(bool nextValue) async {
+    if (_userRole != UserRole.professional || _isSavingAvailability) return;
+    final prev = _proIsAvailable;
+    setState(() {
+      _proIsAvailable = nextValue;
+      _isSavingAvailability = true;
+    });
+    try {
+      await ProfileRemoteDataSource().updateProfessionalProfile({
+        'isAvailable': nextValue,
+      });
+      if (!mounted) return;
+      setState(() => _isSavingAvailability = false);
+      _showSnack(
+        nextValue
+            ? 'Available Now for Collabs'
+            : 'Availability paused.',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _proIsAvailable = prev;
+        _isSavingAvailability = false;
+      });
+      _showSnack(
+        AppErrorHandler.friendlyMessage(e, operation: 'profile.availability'),
+        isError: true,
+      );
+    }
+  }
+
+  Future<void> _openQuickEdit() async {
+    final saved = await QuickEditProfileSheet.show(
+      context,
+      initialBasicInfo: _basicInfo,
+      email: _userEmail,
+      repository: _repo,
+      onOpenPersonalDetails: () {
+        Navigator.pop(context);
+        Navigator.pushNamed(context, '/settings/account-details');
+      },
+    );
+    if (saved == true && mounted) {
+      await _loadProfileData(forceReload: true);
+      if (mounted) _showSnack('Profile updated.');
+    }
+  }
+
+  void _openPublicView() {
+    final targetId = _userId.isNotEmpty ? _userId : 'self';
+    if (_userRole == UserRole.brand) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => D10BrandPublicProfileScreen(brandId: targetId),
+        ),
+      );
+    } else {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => D09CreatorPublicProfileScreen(profileId: targetId),
+        ),
+      );
+    }
+  }
+
+  void _showSnack(String msg, {bool isError = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        backgroundColor: isError ? StudioColors.error : StudioColors.ink,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    final hPad = width <= 340 ? 14.0 : 16.0;
+
     return Scaffold(
-      backgroundColor: AppColors.backgroundWarm,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        title: const Text(
-          'My Profile',
-          style: TextStyle(
-            color: AppColors.textPrimary,
-            fontWeight: FontWeight.w900,
-            fontSize: 20,
-          ),
-        ),
-        actions: [
-          Container(
-            margin: const EdgeInsets.only(right: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: AppColors.primary.withOpacity(0.18),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.primary, width: 1),
-            ),
-            child: Text(
-              _roleName,
-              style: const TextStyle(
-                color: AppColors.textPrimary,
-                fontWeight: FontWeight.w800,
-                fontSize: 11,
-                letterSpacing: 0.5,
-              ),
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.settings_outlined, color: AppColors.textPrimary),
-            tooltip: 'Settings',
-            onPressed: () => Navigator.pushNamed(context, '/settings'),
-          ),
-          IconButton(
-            icon: const Icon(Icons.logout_rounded, color: AppColors.textPrimary),
-            tooltip: 'Log Out',
-            onPressed: _showLogoutConfirmDialog,
-          ),
-        ],
-      ),
-      body: _isLoading
-          ? const Center(
-              child: CircularProgressIndicator(color: AppColors.primary),
-            )
-          : RefreshIndicator(
-              color: AppColors.primary,
-              onRefresh: _loadProfileData,
-              child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // 1. Main Profile Card
-                    _buildHeroHeaderCard(),
-                    const SizedBox(height: 16),
-
-                    // 2. Profile Setup Completion Progress (Module C link)
-                    if (_overview != null) _buildCompletionNudgeCard(),
-                    const SizedBox(height: 16),
-
-                    // 3. Authentication & Account Credentials (READ ONLY - LOCKED)
-                    _buildAccountSecurityCard(),
-                    const SizedBox(height: 16),
-
-                    // 4. Bio & About
-                    _buildBioCard(),
-                    const SizedBox(height: 16),
-
-                    // 5. Location & Creator Hub
-                    _buildLocationCard(),
-                    const SizedBox(height: 16),
-
-                    // 6. Role Deliverables & Rates / Company Details
-                    if (_userRole == UserRole.brand)
-                      _buildBrandCompanyCard()
-                    else
-                      _buildRoleDetailsCard(),
-                    const SizedBox(height: 16),
-
-                    // 7. Categories & Skills
-                    _buildCategoriesSkillsCard(),
-                    const SizedBox(height: 16),
-
-                    // 8. Connected Social Platforms
-                    _buildSocialAccountsCard(),
-                    const SizedBox(height: 24),
-
-                    // 9. Deep Edit Shortcuts
-                    _buildDeepEditingShortcuts(),
-                    const SizedBox(height: 32),
-                  ],
-                ),
-              ),
-            ),
-    );
-  }
-
-  // ==============================================================================
-  // 1. Hero Header Card
-  // ==============================================================================
-  Widget _buildHeroHeaderCard() {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.cardBg,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.border, width: 1),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              // Avatar with camera badge
-              Stack(
+      backgroundColor: StudioColors.bgPrimary,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            StudioAppBar(
+              titleLeading: 'My',
+              titleItalic: 'Studio',
+              showBack: false,
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  CircleAvatar(
-                    radius: 36,
-                    backgroundColor: AppColors.primary,
-                    backgroundImage: safeNetworkImage(_basicInfo.photoUrl),
-                    child: safeNetworkImage(_basicInfo.photoUrl) == null
-                        ? Text(
-                            _initials,
-                            style: const TextStyle(
-                              color: AppColors.textPrimary,
-                              fontWeight: FontWeight.w900,
-                              fontSize: 22,
-                            ),
-                          )
-                        : null,
-                  ),
-                  Positioned(
-                    bottom: 0,
-                    right: 0,
-                    child: GestureDetector(
-                      onTap: () => _openEditProfileModal(),
-                      child: Container(
-                        padding: const EdgeInsets.all(5),
-                        decoration: BoxDecoration(
-                          color: AppColors.textPrimary,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 2),
-                        ),
-                        child: const Icon(
-                          Icons.camera_alt_rounded,
-                          size: 13,
-                          color: Colors.white,
-                        ),
-                      ),
+                  StudioCircleIconButton(
+                    icon: Icons.share_outlined,
+                    tooltip: 'Share Profile',
+                    onTap: () => PopDialogs.showShareProfileSheet(
+                      context,
+                      name: _displayName,
+                      handle: _handle,
+                      profileId: _userId.isNotEmpty ? _userId : 'self',
                     ),
+                  ),
+                  const SizedBox(width: 8),
+                  StudioCircleIconButton(
+                    icon: Icons.settings_outlined,
+                    tooltip: 'Settings',
+                    onTap: () async {
+                      await Navigator.pushNamed(context, '/settings');
+                      if (mounted) _loadProfileData(forceReload: true);
+                    },
                   ),
                 ],
               ),
-              const SizedBox(width: 16),
-              // Name, Handle, Role
+            ),
+            Expanded(
+              child: _isLoading
+                  ? _buildLoadingSkeleton(hPad)
+                  : _loadError != null && _overview == null
+                      ? _buildErrorState()
+                      : RefreshIndicator(
+                          color: StudioColors.ink,
+                          backgroundColor: StudioColors.primary,
+                          onRefresh: () => _loadProfileData(forceReload: true),
+                          child: ListView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: EdgeInsets.fromLTRB(hPad, 2, hPad, 28),
+                            children: [
+                              if (_overview?.fetchFailed == true) ...[
+                                ProfileSyncStatusBanner(
+                                  fetchFailed: true,
+                                  onRetryLoad: () =>
+                                      _loadProfileData(forceReload: true),
+                                ),
+                                const SizedBox(height: 10),
+                              ],
+                              _buildHeroCard(),
+                              const SizedBox(height: 11),
+                              _buildSetupProgressCard(),
+                              const SizedBox(height: 11),
+                              _buildKpiRow(),
+                              const SizedBox(height: 11),
+                              _buildQuickShortcuts(),
+                              const SizedBox(height: 12),
+                              StudioSegmentedTabs(
+                                labels: const [
+                                  'Overview',
+                                  'Portfolio',
+                                  'Socials',
+                                  'Account',
+                                ],
+                                selectedIndex: _selectedTab,
+                                onChanged: (idx) =>
+                                    setState(() => _selectedTab = idx),
+                              ),
+                              const SizedBox(height: 10),
+                              _buildTabBody(),
+                            ],
+                          ),
+                        ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeroCard() {
+    final isVerified = _overview?.isLevel2 == true;
+    final isL1 = _overview?.isLevel1 == true;
+    final levelText = isVerified
+        ? 'L2 Verified'
+        : (isL1 ? 'L1 Active' : 'L0 Setup');
+    final canToggleAvailability = _userRole == UserRole.professional;
+
+    final subtitleParts = <String>[
+      if (_handle.isNotEmpty) _handle,
+      if (_effectiveCity.isNotEmpty) _effectiveCity,
+    ];
+
+    return DarkStudioHeroCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              GestureDetector(
+                onTap: _onTapCamera,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    CreatorAvatarImage(
+                      imageUrl: _basicInfo.photoUrl,
+                      name: _displayName,
+                      size: 58,
+                      borderRadius: 999,
+                      backgroundColor: StudioColors.primary,
+                      foregroundColor: StudioColors.ink,
+                      borderColor: StudioColors.bgPrimary,
+                      borderWidth: 2,
+                    ),
+                    Positioned(
+                      right: -2,
+                      bottom: -2,
+                      child: Container(
+                        width: 22,
+                        height: 22,
+                        decoration: BoxDecoration(
+                          color: StudioColors.primary,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: StudioColors.ink, width: 2),
+                        ),
+                        child: _isUploadingAvatar
+                            ? const Padding(
+                                padding: EdgeInsets.all(4),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 1.5,
+                                  color: StudioColors.ink,
+                                ),
+                              )
+                            : const Icon(
+                                Icons.camera_alt_outlined,
+                                size: 11,
+                                color: StudioColors.ink,
+                              ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -365,57 +579,73 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                         Flexible(
                           child: Text(
                             _displayName,
-                            style: const TextStyle(
-                              fontSize: 19,
-                              fontWeight: FontWeight.w900,
-                              color: AppColors.textPrimary,
-                            ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w900,
+                              color: StudioColors.bgPrimary,
+                              letterSpacing: -0.2,
+                            ),
                           ),
                         ),
-                        if (_overview?.isLevel2 == true) ...[
-                          const SizedBox(width: 6),
-                          const Icon(
-                            Icons.verified_rounded,
-                            color: Colors.blue,
-                            size: 18,
+                        if (isVerified) ...[
+                          const SizedBox(width: 5),
+                          Container(
+                            width: 15,
+                            height: 15,
+                            decoration: const BoxDecoration(
+                              color: StudioColors.success,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.check_rounded,
+                              size: 10,
+                              color: Colors.white,
+                            ),
                           ),
                         ],
                       ],
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _handle,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: AppColors.textSecondary,
-                        fontWeight: FontWeight.w600,
+                    if (subtitleParts.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitleParts.join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFFBDB5AA),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
+                    ],
+                    const SizedBox(height: 7),
+                    Wrap(
+                      spacing: 5,
+                      runSpacing: 4,
                       children: [
-                        const Icon(
-                          Icons.location_on_rounded,
-                          size: 13,
-                          color: AppColors.textMuted,
+                        StudioPillBadge(
+                          label: _userRole.apiValue,
+                          backgroundColor: StudioColors.primary,
+                          textColor: StudioColors.ink,
                         ),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            _basicInfo.city.isNotEmpty
-                                ? _basicInfo.city
-                                : 'Location not set',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: AppColors.textMuted,
-                              fontWeight: FontWeight.w500,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                        StudioPillBadge(
+                          label: levelText,
+                          backgroundColor: isL1 || isVerified
+                              ? StudioColors.success.withValues(alpha: 0.22)
+                              : Colors.white.withValues(alpha: 0.12),
+                          textColor: isL1 || isVerified
+                              ? const Color(0xFF7CE3B0)
+                              : const Color(0xFFDFD8CE),
+                        ),
+                        if (_basicInfo.hubName.trim().isNotEmpty)
+                          StudioPillBadge(
+                            label: _basicInfo.hubName.trim(),
+                            backgroundColor:
+                                Colors.white.withValues(alpha: 0.10),
+                            textColor: const Color(0xFFDFD8CE),
                           ),
-                        ),
                       ],
                     ),
                   ],
@@ -423,93 +653,234 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          // Prominent Edit Profile Button
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: () => _openEditProfileModal(),
-              icon: const Icon(Icons.edit_outlined, size: 17),
-              label: const Text(
-                'Edit Profile',
-                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: AppColors.textPrimary,
-                elevation: 0,
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
+          const SizedBox(height: 13),
+          Container(
+            padding: const EdgeInsets.only(top: 10),
+            decoration: BoxDecoration(
+              border: Border(
+                top: BorderSide(color: Colors.white.withValues(alpha: 0.12)),
               ),
             ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        canToggleAvailability
+                            ? (_proIsAvailable
+                                ? 'Available Now for Collabs'
+                                : 'Paused — Not Accepting Briefs')
+                            : (_userRole == UserRole.creator
+                                ? _creatorDetails.availability.label
+                                : 'Studio Active'),
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          color: StudioColors.bgPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        canToggleAvailability
+                            ? 'Brands & studios can discover you'
+                            : (_userRole == UserRole.creator
+                                ? 'Manage availability in Creator Details (C04)'
+                                : 'Active ${_userRole.title} profile'),
+                        style: const TextStyle(
+                          fontSize: 9.5,
+                          color: Color(0xFFA89F94),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (canToggleAvailability)
+                  Switch.adaptive(
+                    value: _proIsAvailable,
+                    activeTrackColor: StudioColors.success,
+                    onChanged: _isSavingAvailability
+                        ? null
+                        : _toggleProAvailability,
+                  )
+                else if (_userRole == UserRole.creator)
+                  TextButton(
+                    onPressed: () async {
+                      await Navigator.pushNamed(
+                        context,
+                        '/profile/creator-details',
+                      );
+                      if (mounted) _loadProfileData(forceReload: true);
+                    },
+                    child: const Text(
+                      'Edit →',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: StudioColors.primary,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 11),
+          Row(
+            children: [
+              Expanded(
+                flex: 115,
+                child: SizedBox(
+                  height: 44,
+                  child: ElevatedButton(
+                    onPressed: _openQuickEdit,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: StudioColors.primary,
+                      foregroundColor: StudioColors.ink,
+                      elevation: 0,
+                      minimumSize: const Size(0, 44),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 0,
+                      ),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      shape: const StadiumBorder(),
+                    ),
+                    child: const Text(
+                      'Edit Profile',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        height: 1.15,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 100,
+                child: SizedBox(
+                  height: 44,
+                  child: OutlinedButton(
+                    onPressed: _openPublicView,
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: Colors.white.withValues(alpha: 0.10),
+                      foregroundColor: StudioColors.bgPrimary,
+                      side: BorderSide(
+                        color: Colors.white.withValues(alpha: 0.18),
+                      ),
+                      minimumSize: const Size(0, 44),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 0,
+                      ),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      shape: const StadiumBorder(),
+                    ),
+                    child: const Text(
+                      'Public View',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        height: 1.15,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
 
-  // ==============================================================================
-  // 2. Profile Completion Progress
-  // ==============================================================================
-  Widget _buildCompletionNudgeCard() {
-    final pct = _overview?.completionPercentage ?? 0;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border, width: 1),
-      ),
+  Widget _buildSetupProgressCard() {
+    final overview = _overview;
+    final hasScore = overview != null && overview.isScoreAvailable;
+    final pct = hasScore ? overview.completionPercentage.clamp(0, 100) : 0;
+    final isL1 = overview?.isLevel1 ?? false;
+    final isL2 = overview?.isLevel2 ?? false;
+
+    final statusPill = isL2
+        ? StudioPillBadge.mint('L2 Verified')
+        : (isL1
+            ? StudioPillBadge.mint('L1 Done')
+            : StudioPillBadge.warning('In Progress'));
+
+    final subtitle = !hasScore
+        ? 'Tap Manage to view and complete your profile steps'
+        : (isL2
+            ? 'All L1 & L2 verification milestones complete'
+            : (isL1
+                ? 'Next milestone: Submit L2 social verification badge'
+                : 'Complete remaining setup steps to unlock discovery'));
+
+    return StudioCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      onTap: () async {
+        await Navigator.pushNamed(context, '/profile/completion');
+        if (mounted) _loadProfileData(forceReload: true);
+      },
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
-                child: Text(
-                  'Profile Setup · $pct% Complete',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13.5,
-                    color: AppColors.textPrimary,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      hasScore
+                          ? 'Profile Setup · $pct%'
+                          : 'Profile Setup · Pending sync',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w900,
+                        color: StudioColors.ink,
+                      ),
+                    ),
+                    statusPill,
+                  ],
                 ),
               ),
               const SizedBox(width: 8),
-              TextButton(
-                onPressed: () => Navigator.pushNamed(
-                  context,
-                  '/profile/completion',
-                  arguments: _userRole,
-                ).then((_) => _loadProfileData()),
-                style: TextButton.styleFrom(
-                  padding: EdgeInsets.zero,
-                  minimumSize: const Size(50, 24),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                child: const Text(
-                  'Manage →',
-                  style: TextStyle(
-                    color: AppColors.textPrimary,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 12.5,
-                  ),
+              const Text(
+                'Manage →',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  color: StudioColors.ink,
                 ),
               ),
             ],
           ),
           const SizedBox(height: 8),
           ClipRRect(
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(StudioRadii.pill),
             child: LinearProgressIndicator(
-              value: pct / 100.0,
-              minHeight: 7,
-              backgroundColor: AppColors.backgroundWarm,
-              color: pct >= 80 ? Colors.green : AppColors.primary,
+              value: hasScore ? pct / 100.0 : 0.0,
+              minHeight: 5,
+              backgroundColor: StudioColors.bgSecondary,
+              color: StudioColors.success,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            subtitle,
+            style: const TextStyle(
+              fontSize: 10.5,
+              color: StudioColors.textSecondary,
             ),
           ),
         ],
@@ -517,201 +888,577 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     );
   }
 
-  // ==============================================================================
-  // 3. Authentication & Account Security (STRICTLY READ-ONLY)
-  // ==============================================================================
-  Widget _buildAccountSecurityCard() {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.cardBg,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border, width: 1),
+  Widget _buildKpiRow() {
+    return Row(
+      children: [
+        Expanded(
+          child: StudioMetricTile(
+            value: _startingRateLabel,
+            label: 'Start Rate',
+          ),
+        ),
+        const SizedBox(width: 8),
+        const Expanded(
+          child: StudioMetricTile(value: 'New', label: 'Reviews'),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: StudioMetricTile(
+            value: '${_portfolioItems.length}',
+            label: 'Portfolio',
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildQuickShortcuts() {
+    final isBrand = _userRole == UserRole.brand;
+    final shortcuts = <({String title, String code, VoidCallback onTap})>[
+      if (!isBrand)
+        (
+          title: 'Portfolio',
+          code: 'F01',
+          onTap: () => Navigator.pushNamed(context, '/portfolio'),
+        ),
+      (
+        title: isBrand ? 'Briefs' : 'Applied',
+        code: isBrand ? 'E01' : 'H02',
+        onTap: () => Navigator.pushNamed(
+          context,
+          isBrand
+              ? '/campaigns/brand-dashboard'
+              : (FeatureFlags.enableCorporateApplications
+                  ? '/campaigns/my-applications'
+                  : '/conversations'),
+        ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.shield_outlined,
-                color: AppColors.textPrimary,
-                size: 20,
-              ),
-              const SizedBox(width: 8),
-              const Expanded(
-                child: Text(
-                  'Account & Security',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w900,
-                    fontSize: 15,
-                    color: AppColors.textPrimary,
+      (
+        title: 'Socials',
+        code: 'C08',
+        onTap: () => Navigator.pushNamed(context, '/profile/social-accounts'),
+      ),
+      (
+        title: 'Verify',
+        code: 'C12',
+        onTap: () =>
+            Navigator.pushNamed(context, '/profile/verification-centre'),
+      ),
+    ];
+
+    return Row(
+      children: List.generate(shortcuts.length, (i) {
+        final item = shortcuts[i];
+        return Expanded(
+          child: Padding(
+            padding: EdgeInsets.only(right: i < shortcuts.length - 1 ? 6 : 0),
+            child: StudioCard(
+              padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
+              onTap: () async {
+                item.onTap();
+              },
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    item.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w900,
+                      color: StudioColors.ink,
+                    ),
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                  const SizedBox(height: 1),
+                  Text(
+                    item.code,
+                    style: const TextStyle(
+                      fontSize: 8.5,
+                      fontWeight: FontWeight.w700,
+                      color: StudioColors.textMuted,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: Colors.green.withOpacity(0.12),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.lock_rounded, size: 11, color: Colors.green),
-                    SizedBox(width: 4),
-                    Text(
-                      'LOCKED',
+            ),
+          ),
+        );
+      }),
+    );
+  }
+
+  Widget _buildTabBody() {
+    switch (_selectedTab) {
+      case 0:
+        return _buildOverviewTab();
+      case 1:
+        return _buildPortfolioTab();
+      case 2:
+        return _buildSocialsTab();
+      default:
+        return _buildAccountTab();
+    }
+  }
+
+  Widget _buildOverviewTab() {
+    final cats = _selectedCategoryNames;
+    final bioText = _userRole == UserRole.brand
+        ? _companyDetails.description.trim()
+        : _basicInfo.bio.trim();
+
+    return Column(
+      children: [
+        StudioCard(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const StudioSectionLabel('About'),
+                  InkWell(
+                    onTap: _openQuickEdit,
+                    child: const Text(
+                      'Edit',
                       style: TextStyle(
-                        color: Colors.green,
+                        fontSize: 11,
                         fontWeight: FontWeight.w800,
-                        fontSize: 9.5,
-                        letterSpacing: 0.5,
+                        decoration: TextDecoration.underline,
+                        color: StudioColors.ink,
                       ),
                     ),
-                  ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                bioText.isNotEmpty
+                    ? bioText
+                    : 'Add a short bio so brands and peers know your creative style.',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.45,
+                  color: bioText.isNotEmpty
+                      ? StudioColors.textSecondary
+                      : StudioColors.textMuted,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          const Text(
-            'Your login credentials are encrypted and permanently linked to your account.',
-            style: TextStyle(
-              fontSize: 12,
-              color: AppColors.textMuted,
-            ),
-          ),
-          const SizedBox(height: 14),
-
-          // Email Field (Read Only)
-          _buildLockedField(
-            icon: Icons.email_outlined,
-            label: 'Registered Email',
-            value: _userEmail.isNotEmpty ? _userEmail : 'No email attached',
-            tooltip: 'Email cannot be changed',
-          ),
-          const SizedBox(height: 10),
-
-          // Phone Field (Read Only)
-          _buildLockedField(
-            icon: Icons.phone_outlined,
-            label: 'Registered Mobile Number',
-            value: _userPhone.isNotEmpty ? _userPhone : 'Not linked to SMS OTP',
-            tooltip: 'Mobile number cannot be changed',
-          ),
-
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: Colors.amber.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.amber.withOpacity(0.3)),
-            ),
-            child: const Row(
-              children: [
-                Icon(Icons.info_outline_rounded, size: 16, color: Colors.amber),
-                SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Email and mobile number cannot be edited to maintain account verification and security integrity.',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildLockedField({
-    required IconData icon,
-    required String label,
-    required String value,
-    required String tooltip,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: AppColors.backgroundWarm,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border.withOpacity(0.7)),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, size: 18, color: AppColors.textSecondary),
-          const SizedBox(width: 12),
-          Expanded(
+        ),
+        const SizedBox(height: 11),
+        if (_userRole == UserRole.brand)
+          StudioCard(
+            padding: const EdgeInsets.all(14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  label,
-                  style: const TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textMuted,
-                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const StudioSectionLabel('Company Details'),
+                    InkWell(
+                      onTap: () async {
+                        await Navigator.pushNamed(
+                          context,
+                          '/profile/company-details',
+                        );
+                        if (mounted) _loadProfileData(forceReload: true);
+                      },
+                      child: const Text(
+                        'Edit',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          decoration: TextDecoration.underline,
+                          color: StudioColors.ink,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  value,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
+                const SizedBox(height: 8),
+                if (_companyDetails.businessCategory.isNotEmpty ||
+                    _companyDetails.teamSize.isNotEmpty) ...[
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      if (_companyDetails.businessCategory.isNotEmpty)
+                        StudioPillBadge.yellow(
+                          _companyDetails.businessCategory,
+                        ),
+                      if (_companyDetails.teamSize.isNotEmpty)
+                        StudioPillBadge.gray(
+                          'Team: ${_companyDetails.teamSize}',
+                        ),
+                    ],
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  const SizedBox(height: 10),
+                ],
+                Row(
+                  children: [
+                    Expanded(
+                      child: _NestedInfoTile(
+                        label: 'CITY',
+                        value: _effectiveCity.isNotEmpty
+                            ? _effectiveCity
+                            : 'Not set',
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _NestedInfoTile(
+                        label: 'WEBSITE',
+                        value: _companyDetails.websiteUrl.trim().isNotEmpty
+                            ? _companyDetails.websiteUrl.trim()
+                            : 'Not added',
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
-          ),
-          Tooltip(
-            message: tooltip,
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.lock_outline_rounded, size: 14, color: AppColors.textMuted),
-                SizedBox(width: 4),
-                Text(
-                  'Cannot Change',
+          )
+        else
+          StudioCard(
+            padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const StudioSectionLabel('Categories, Skills & Languages'),
+                  InkWell(
+                    onTap: () async {
+                      await Navigator.pushNamed(
+                        context,
+                        '/profile/category-skills',
+                      );
+                      if (mounted) _loadProfileData(forceReload: true);
+                    },
+                    child: const Text(
+                      'Edit',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        decoration: TextDecoration.underline,
+                        color: StudioColors.ink,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (cats.isEmpty &&
+                  _userSkills.isEmpty &&
+                  _basicInfo.languages.isEmpty)
+                const Text(
+                  'No categories or skills selected yet.',
                   style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textMuted,
+                    fontSize: 12,
+                    color: StudioColors.textMuted,
+                  ),
+                )
+              else
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final c in cats) StudioPillBadge.yellow(c),
+                    for (final s in _userSkills)
+                      StudioPillBadge.gray(
+                        '${s.name} · ${s.proficiency.label.substring(0, 3)}',
+                      ),
+                    if (_basicInfo.languages.isNotEmpty)
+                      StudioPillBadge.gray(_basicInfo.languages.join(' · ')),
+                  ],
+                ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: _NestedInfoTile(
+                      label: 'CITY & HUB',
+                      value: _effectiveCity.isNotEmpty
+                          ? (_basicInfo.hubName.isNotEmpty
+                              ? '$_effectiveCity · ${_basicInfo.hubName}'
+                              : _effectiveCity)
+                          : 'Not set',
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _NestedInfoTile(
+                      label: 'DELIVERABLES',
+                      value: _startingRateLabel,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPortfolioTab() {
+    return StudioCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              StudioSectionLabel('My Portfolio (${_portfolioItems.length})'),
+              SizedBox(
+                height: 34,
+                child: ElevatedButton(
+                  onPressed: () async {
+                    await Navigator.pushNamed(context, '/portfolio');
+                    if (mounted) _loadProfileData(forceReload: true);
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: StudioColors.primary,
+                    foregroundColor: StudioColors.ink,
+                    elevation: 0,
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 0,
+                    ),
+                    shape: const StadiumBorder(),
+                  ),
+                  child: const Text(
+                    '+ Add Work',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      height: 1.15,
+                    ),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
+          const SizedBox(height: 10),
+          if (_portfolioItems.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: StudioColors.tintWarm,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: StudioColors.border),
+              ),
+              child: const Column(
+                children: [
+                  Icon(
+                    Icons.collections_bookmark_outlined,
+                    size: 28,
+                    color: StudioColors.textMuted,
+                  ),
+                  SizedBox(height: 6),
+                  Text(
+                    'No portfolio work added yet',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                      color: StudioColors.ink,
+                    ),
+                  ),
+                  SizedBox(height: 2),
+                  Text(
+                    'Add reels, lookbooks, or external links to showcase your work.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: StudioColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: _portfolioItems.length.clamp(0, 6),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                childAspectRatio: 1.0,
+              ),
+              itemBuilder: (context, index) {
+                final item = _portfolioItems[index];
+                final thumb = item.primaryThumbnailUrl ?? '';
+                return InkWell(
+                  onTap: () => Navigator.pushNamed(context, '/portfolio'),
+                  borderRadius: BorderRadius.circular(13),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: StudioColors.tintWarm,
+                      borderRadius: BorderRadius.circular(13),
+                      border: Border.all(color: StudioColors.border, width: 1.5),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: thumb.isNotEmpty
+                        ? SafeImage(url: thumb, fit: BoxFit.cover)
+                        : Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(6),
+                              child: Text(
+                                item.title,
+                                maxLines: 2,
+                                textAlign: TextAlign.center,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  color: StudioColors.ink,
+                                ),
+                              ),
+                            ),
+                          ),
+                  ),
+                );
+              },
+            ),
         ],
       ),
     );
   }
 
-  // ==============================================================================
-  // 4. Bio Card
-  // ==============================================================================
-  Widget _buildBioCard() {
-    final bioText = _basicInfo.bio.trim();
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.cardBg,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border, width: 1),
+  Widget _buildSocialsTab() {
+    final linked = _socialAccounts
+        .where((s) => s.status != SocialPlatformStatus.notConnected)
+        .toList();
+
+    return StudioCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const StudioSectionLabel('Connected Channels'),
+              InkWell(
+                onTap: () async {
+                  await Navigator.pushNamed(
+                    context,
+                    '/profile/social-accounts',
+                  );
+                  if (mounted) _loadProfileData(forceReload: true);
+                },
+                child: const Text(
+                  'Manage',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    decoration: TextDecoration.underline,
+                    color: StudioColors.ink,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (linked.isEmpty)
+            const Text(
+              'No social channels connected yet. Connect YouTube or Instagram to verify your audience.',
+              style: TextStyle(fontSize: 12, color: StudioColors.textSecondary),
+            )
+          else
+            Column(
+              children: linked.map((acc) {
+                final isVer = acc.status == SocialPlatformStatus.verified;
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: StudioColors.tintYellow,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFF2D874)),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${acc.platform} · ${acc.handle ?? 'Connected'}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w900,
+                                color: StudioColors.ink,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              acc.status.label,
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: isVer
+                                    ? StudioColors.success
+                                    : StudioColors.warning,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      OutlinedButton(
+                        onPressed: () => Navigator.pushNamed(
+                          context,
+                          '/profile/social-account-detail',
+                          arguments: acc,
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 30),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          side: const BorderSide(color: StudioColors.border),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(
+                              StudioRadii.pill,
+                            ),
+                          ),
+                        ),
+                        child: const Text(
+                          'Metrics',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            color: StudioColors.ink,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+            ),
+        ],
       ),
+    );
+  }
+
+  Widget _buildAccountTab() {
+    return StudioCard(
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -719,34 +1466,49 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               const Text(
-                'About',
+                'Account & Security',
                 style: TextStyle(
+                  fontSize: 13.5,
                   fontWeight: FontWeight.w900,
-                  fontSize: 15,
-                  color: AppColors.textPrimary,
+                  color: StudioColors.ink,
                 ),
               ),
-              IconButton(
-                icon: const Icon(Icons.edit_outlined, size: 17),
-                color: AppColors.textPrimary,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-                onPressed: () => _openEditProfileModal(),
-              ),
+              StudioPillBadge.mint('LOCKED'),
             ],
+          ),
+          const SizedBox(height: 10),
+          _NestedInfoTile(
+            label: 'REGISTERED EMAIL · CANNOT CHANGE',
+            value: _userEmail.isNotEmpty ? _userEmail : 'Not available',
           ),
           const SizedBox(height: 8),
-          Text(
-            bioText.isNotEmpty
-                ? bioText
-                : 'No bio added yet. Add a short summary to describe your craft, aesthetic, and vision.',
-            style: TextStyle(
-              fontSize: 13,
-              height: 1.45,
-              color: bioText.isNotEmpty
-                  ? AppColors.textPrimary
-                  : AppColors.textMuted,
-              fontStyle: bioText.isEmpty ? FontStyle.italic : FontStyle.normal,
+          _NestedInfoTile(
+            label: 'REGISTERED MOBILE · CANNOT CHANGE',
+            value: _userPhone.isNotEmpty
+                ? _userPhone
+                : 'Not linked to SMS OTP',
+          ),
+          const SizedBox(height: 10),
+          InkWell(
+            onTap: () =>
+                Navigator.pushNamed(context, '/settings/account-details'),
+            borderRadius: BorderRadius.circular(10),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: StudioColors.tintYellow,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFF2D874)),
+              ),
+              child: const Text(
+                'Credentials are protected for verification integrity. Manage security in Settings → Personal Details (N02).',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  height: 1.4,
+                  color: Color(0xFF7C5804),
+                ),
+              ),
             ),
           ),
         ],
@@ -754,881 +1516,121 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     );
   }
 
-  // ==============================================================================
-  // 5. Location Card
-  // ==============================================================================
-  Widget _buildLocationCard() {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.cardBg,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border, width: 1),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'Location & Creator Hub',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w900,
-                    fontSize: 15,
-                    color: AppColors.textPrimary,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+  Widget _buildLoadingSkeleton(double hPad) {
+    return ListView(
+      padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 24),
+      children: const [
+        SkeletonBox(width: double.infinity, height: 175, borderRadius: 24),
+        SizedBox(height: 12),
+        SkeletonBox(width: double.infinity, height: 76, borderRadius: 20),
+        SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: SkeletonBox(
+                width: double.infinity,
+                height: 60,
+                borderRadius: 15,
               ),
-              IconButton(
-                icon: const Icon(Icons.edit_outlined, size: 17),
-                color: AppColors.textPrimary,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-                onPressed: () =>
-                    Navigator.pushNamed(context, '/profile/basic-info').then((_) => _loadProfileData()),
+            ),
+            SizedBox(width: 8),
+            Expanded(
+              child: SkeletonBox(
+                width: double.infinity,
+                height: 60,
+                borderRadius: 15,
               ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: _infoTile(
-                  icon: Icons.location_city_rounded,
-                  title: 'City',
-                  value: _basicInfo.city.isNotEmpty ? _basicInfo.city : 'Not set',
-                ),
+            ),
+            SizedBox(width: 8),
+            Expanded(
+              child: SkeletonBox(
+                width: double.infinity,
+                height: 60,
+                borderRadius: 15,
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _infoTile(
-                  icon: Icons.hub_rounded,
-                  title: 'Creator Hub',
-                  value: _basicInfo.hubName.isNotEmpty ? _basicInfo.hubName : 'Pan-India',
-                ),
-              ),
-            ],
-          ),
-          if (_basicInfo.languages.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: _basicInfo.languages
-                  .map(
-                    (lang) => Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: AppColors.backgroundWarm,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: Text(
-                        lang,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ),
-                  )
-                  .toList(),
             ),
           ],
-        ],
-      ),
-    );
-  }
-
-  // ==============================================================================
-  // 6. Creator Role Details Card
-  // ==============================================================================
-  Widget _buildRoleDetailsCard() {
-    final isPro = _userRole == UserRole.professional;
-    final isPodcast = _userRole == UserRole.podcaster;
-    final cardTitle = isPro
-        ? 'Professional Details'
-        : (isPodcast ? 'Podcast Details' : 'Deliverables & Pricing');
-
-    final leftTitle = isPro
-        ? 'Base Rate'
-        : (isPodcast ? 'Show Name' : 'Starting Rate');
-    final leftValue = isPro
-        ? (_professionalDetails.minRate != null
-            ? '₹${_professionalDetails.minRate}'
-            : 'Not set')
-        : (isPodcast
-            ? (_podcastDetails.showName.isNotEmpty
-                ? _podcastDetails.showName
-                : 'Not set')
-            : (_creatorDetails.minRate != null
-                ? '₹${_creatorDetails.minRate}'
-                : 'Not set'));
-
-    final rightTitle = isPro
-        ? 'Creative Role'
-        : (isPodcast ? 'Frequency' : 'Availability');
-    final rightValue = isPro
-        ? (_professionalDetails.professionalType.isNotEmpty
-            ? _professionalDetails.professionalType
-            : 'Not set')
-        : (isPodcast
-            ? _podcastDetails.frequency.label
-            : (_creatorDetails.availability == AvailabilityStatus.availableNow
-                ? 'Available Now'
-                : 'Booking Soon'));
-
-    final tags = isPro
-        ? _professionalDetails.tools
-        : (isPodcast
-            ? (_podcastDetails.category.isNotEmpty
-                ? [_podcastDetails.category, ..._podcastDetails.platformLinks]
-                : _podcastDetails.platformLinks)
-            : _creatorDetails.contentTypes);
-
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.cardBg,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border, width: 1),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  cardTitle,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w900,
-                    fontSize: 15,
-                    color: AppColors.textPrimary,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.edit_outlined, size: 17),
-                color: AppColors.textPrimary,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-                onPressed: () => Navigator.pushNamed(
-                  context,
-                  isPro
-                      ? '/profile/professional-details'
-                      : (isPodcast
-                          ? '/profile/podcast-details'
-                          : '/profile/creator-details'),
-                ).then((_) => _loadProfileData()),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: _infoTile(
-                  icon: isPodcast
-                      ? Icons.podcasts_rounded
-                      : Icons.payments_outlined,
-                  title: leftTitle,
-                  value: leftValue,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _infoTile(
-                  icon: isPro
-                      ? Icons.work_outline_rounded
-                      : (isPodcast
-                          ? Icons.schedule_rounded
-                          : Icons.event_available_rounded),
-                  title: rightTitle,
-                  value: rightValue,
-                ),
-              ),
-            ],
-          ),
-          if (tags.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: tags
-                  .map(
-                    (tag) => Chip(
-                      label: Text(
-                        tag,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      backgroundColor: AppColors.primary.withValues(alpha: 0.18),
-                      side: BorderSide.none,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  // ==============================================================================
-  // 6B. Brand Company Card
-  // ==============================================================================
-  Widget _buildBrandCompanyCard() {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.cardBg,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border, width: 1),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'Company Details',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w900,
-                    fontSize: 15,
-                    color: AppColors.textPrimary,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.edit_outlined, size: 17),
-                color: AppColors.textPrimary,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-                onPressed: () =>
-                    Navigator.pushNamed(context, '/profile/company-details').then((_) => _loadProfileData()),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          _infoTile(
-            icon: Icons.business_rounded,
-            title: 'Company Name',
-            value: _companyDetails.companyName.isNotEmpty
-                ? _companyDetails.companyName
-                : 'Not set',
-          ),
-          const SizedBox(height: 8),
-          _infoTile(
-            icon: Icons.category_rounded,
-            title: 'Industry',
-            value: _companyDetails.businessCategory.isNotEmpty
-                ? _companyDetails.businessCategory
-                : 'Not set',
-          ),
-          if (_companyDetails.websiteUrl.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            _infoTile(
-              icon: Icons.link_rounded,
-              title: 'Website',
-              value: _companyDetails.websiteUrl,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  // ==============================================================================
-  // 7. Categories & Skills Card
-  // ==============================================================================
-  Widget _buildCategoriesSkillsCard() {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.cardBg,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border, width: 1),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'Categories & Skills',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w900,
-                    fontSize: 15,
-                    color: AppColors.textPrimary,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.edit_outlined, size: 17),
-                color: AppColors.textPrimary,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-                onPressed: () =>
-                    Navigator.pushNamed(context, '/profile/category-skills').then((_) => _loadProfileData()),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          if (_userSkills.isEmpty)
-            const Text(
-              'No skills added yet. Select your core niche and skills for better brand matching.',
-              style: TextStyle(
-                fontSize: 12.5,
-                color: AppColors.textMuted,
-                fontStyle: FontStyle.italic,
-              ),
-            )
-          else
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: _userSkills
-                  .map(
-                    (s) => Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: AppColors.backgroundWarm,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: Text(
-                        s.name,
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-        ],
-      ),
-    );
-  }
-
-  // ==============================================================================
-  // 8. Social Accounts Card
-  // ==============================================================================
-  Widget _buildSocialAccountsCard() {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.cardBg,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border, width: 1),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'Social Accounts',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w900,
-                    fontSize: 15,
-                    color: AppColors.textPrimary,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              TextButton(
-                onPressed: () =>
-                    Navigator.pushNamed(context, '/profile/social-accounts').then((_) => _loadProfileData()),
-                child: const Text(
-                  'Manage',
-                  style: TextStyle(
-                    color: AppColors.textPrimary,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 12.5,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Column(
-            children: _socialAccounts.map((acc) {
-              final isConnected = acc.status == SocialPlatformStatus.connected ||
-                  acc.status == SocialPlatformStatus.verified;
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  children: [
-                    Icon(
-                      acc.platform.toLowerCase() == 'instagram'
-                          ? Icons.camera_alt_outlined
-                          : (acc.platform.toLowerCase() == 'youtube'
-                              ? Icons.play_circle_outline_rounded
-                              : Icons.link_rounded),
-                      size: 18,
-                      color: AppColors.textPrimary,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        acc.platform,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        isConnected
-                            ? (acc.handle != null ? '@${acc.handle}' : 'Connected')
-                            : 'Not Connected',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: isConnected ? Colors.green : AppColors.textMuted,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.end,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }).toList(),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ==============================================================================
-  // 9. Deep Editing Shortcuts
-  // ==============================================================================
-  Widget _buildDeepEditingShortcuts() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ElevatedButton.icon(
-          onPressed: () => Navigator.pushNamed(context, '/portfolio'),
-          icon: const Icon(Icons.folder_special_outlined, size: 18),
-          label: const Text(
-            'My Portfolio & Showcase',
-            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13.5),
-          ),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.primary,
-            foregroundColor: AppColors.textPrimary,
-            elevation: 0,
-            side: const BorderSide(color: AppColors.textPrimary, width: 2),
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          ),
         ),
-        const SizedBox(height: 10),
-        OutlinedButton.icon(
-          onPressed: () =>
-              Navigator.pushNamed(context, '/profile/completion').then((_) => _loadProfileData()),
-          icon: const Icon(Icons.checklist_rounded, size: 18),
-          label: const Text(
-            'Open Full Profile Setup Checklist',
-            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
-          ),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: AppColors.textPrimary,
-            side: const BorderSide(color: AppColors.border, width: 1.5),
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          ),
-        ),
+        SizedBox(height: 12),
+        SkeletonBox(width: double.infinity, height: 140, borderRadius: 20),
       ],
     );
   }
 
-  Widget _infoTile({
-    required IconData icon,
-    required String title,
-    required String value,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: AppColors.backgroundWarm,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, size: 16, color: AppColors.textSecondary),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textMuted,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  value,
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
+  Widget _buildErrorState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.cloud_off_rounded,
+              size: 42,
+              color: StudioColors.textMuted,
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ==============================================================================
-  // Quick Edit Profile Modal Sheet
-  // ==============================================================================
-  void _openEditProfileModal() {
-    final nameCtrl = TextEditingController(text: _displayName);
-    final bioCtrl = TextEditingController(text: _basicInfo.bio);
-    final cityCtrl = TextEditingController(text: _basicInfo.city);
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        return Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.of(ctx).viewInsets.bottom,
-          ),
-          child: Container(
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-            ),
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Grabber handle
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: AppColors.border,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Edit Profile',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w900,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.close_rounded),
-                        onPressed: () => Navigator.pop(ctx),
-                      ),
-                    ],
-                  ),
-                  const Divider(),
-                  const SizedBox(height: 8),
-
-                  // Display Name
-                  const Text(
-                    'Display Name',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-                  ),
-                  const SizedBox(height: 6),
-                  TextFormField(
-                    controller: nameCtrl,
-                    decoration: InputDecoration(
-                      hintText: 'Enter your name',
-                      filled: true,
-                      fillColor: AppColors.backgroundWarm,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(color: AppColors.border),
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-
-                  // Bio
-                  const Text(
-                    'About / Bio',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-                  ),
-                  const SizedBox(height: 6),
-                  TextFormField(
-                    controller: bioCtrl,
-                    maxLines: 3,
-                    decoration: InputDecoration(
-                      hintText: 'Describe your aesthetic, focus, and content style...',
-                      filled: true,
-                      fillColor: AppColors.backgroundWarm,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(color: AppColors.border),
-                      ),
-                      contentPadding: const EdgeInsets.all(12),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-
-                  // City
-                  const Text(
-                    'City / Location',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-                  ),
-                  const SizedBox(height: 6),
-                  TextFormField(
-                    controller: cityCtrl,
-                    decoration: InputDecoration(
-                      hintText: 'e.g. Mumbai, Delhi NCR, Bengaluru',
-                      filled: true,
-                      fillColor: AppColors.backgroundWarm,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(color: AppColors.border),
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Non-Editable Credentials Notice
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: AppColors.backgroundWarm,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Row(
-                          children: [
-                            Icon(Icons.lock_rounded, size: 14, color: AppColors.textMuted),
-                            SizedBox(width: 6),
-                            Text(
-                              'Locked Authentication Credentials',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Email: $_userEmail',
-                          style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
-                        ),
-                        if (_userPhone.isNotEmpty)
-                          Text(
-                            'Mobile: $_userPhone',
-                            style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
-                          ),
-                        const SizedBox(height: 2),
-                        const Text(
-                          'Security Notice: Contact support if you need to update registered phone or email.',
-                          style: TextStyle(fontSize: 10, fontStyle: FontStyle.italic, color: AppColors.textMuted),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-
-                  // Action Buttons
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => Navigator.pop(ctx),
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          child: const Text('Cancel'),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: () async {
-                            final updatedName = nameCtrl.text.trim();
-                            final updatedBio = bioCtrl.text.trim();
-                            final updatedCity = cityCtrl.text.trim();
-
-                            final messenger = ScaffoldMessenger.of(context);
-                            if (updatedName.length < 2) {
-                              messenger.showSnackBar(
-                                const SnackBar(
-                                  content: Text('Display name must be at least 2 characters'),
-                                  backgroundColor: Color(0xFFD32F2F),
-                                ),
-                              );
-                              return;
-                            }
-                            if (RegExp(
-                                    r'(\+?\d[\d\s\-]{7,}\d)|([\w\.\-]+@[\w\.\-]+\.\w+)|(https?://|www\.)',
-                                    caseSensitive: false)
-                                .hasMatch(updatedBio)) {
-                              messenger.showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                      'Bio cannot contain phone numbers, emails, or external links'),
-                                  backgroundColor: Color(0xFFD32F2F),
-                                ),
-                              );
-                              return;
-                            }
-
-                            final newBasic = _basicInfo.copyWith(
-                              displayName: updatedName,
-                              bio: updatedBio,
-                              city: updatedCity,
-                            );
-
-                            final nav = Navigator.of(ctx);
-                            try {
-                              await _repo.updateBasicInfo(newBasic);
-                              if (mounted) {
-                                nav.pop();
-                                messenger.showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Profile updated successfully!'),
-                                    backgroundColor: Colors.green,
-                                  ),
-                                );
-                                _loadProfileData();
-                              }
-                            } catch (e) {
-                              messenger.showSnackBar(
-                                SnackBar(
-                                  content: Text('Could not update profile: $e'),
-                                  backgroundColor: const Color(0xFFD32F2F),
-                                ),
-                              );
-                            }
-                          },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primary,
-                            foregroundColor: AppColors.textPrimary,
-                            elevation: 0,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          child: const Text(
-                            'Save Changes',
-                            style: TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+            const SizedBox(height: 12),
+            Text(
+              _loadError ?? 'Could not load your Studio profile.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                color: StudioColors.textSecondary,
               ),
             ),
-          ),
-        );
-      },
+            const SizedBox(height: 14),
+            SizedBox(
+              width: 160,
+              child: StudioPrimaryButton(
+                label: 'Retry',
+                height: 44,
+                onPressed: () => _loadProfileData(forceReload: true),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
+}
 
-  void _showLogoutConfirmDialog() {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text(
-          'Log Out',
-          style: TextStyle(fontWeight: FontWeight.w900),
-        ),
-        content: const Text(
-          'Are you sure you want to log out of your CreatorPeep account?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text(
-              'Cancel',
-              style: TextStyle(color: AppColors.textSecondary, fontWeight: FontWeight.w700),
+class _NestedInfoTile extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _NestedInfoTile({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: StudioColors.tintWarm,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: StudioColors.divider),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 9,
+              fontWeight: FontWeight.w800,
+              color: StudioColors.textMuted,
             ),
           ),
-          ElevatedButton(
-            onPressed: () async {
-              Navigator.pop(ctx);
-              try {
-                await Supabase.instance.client.auth.signOut();
-              } catch (_) {
-                // Ignore if Supabase client is not initialized in tests/offline mode.
-              }
-              if (mounted) {
-                Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.redAccent,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-            child: const Text(
-              'Log Out',
-              style: TextStyle(fontWeight: FontWeight.w800),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: StudioColors.ink,
             ),
           ),
         ],

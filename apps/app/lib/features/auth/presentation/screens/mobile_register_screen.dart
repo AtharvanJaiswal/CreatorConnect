@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/app_typography.dart';
@@ -112,7 +113,11 @@ class _MobileRegisterScreenState extends State<MobileRegisterScreen> {
 
       setState(() {
         _isLoading = false;
-        _errorMessage = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
+        _errorMessage = AppErrorHandler.friendlyMessage(
+          e,
+          context: ErrorUiContext.signUp,
+          operation: 'auth.sendOtp',
+        );
       });
     }
   }

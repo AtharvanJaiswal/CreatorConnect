@@ -75,6 +75,7 @@ class ApplicationModel {
   final List<PortfolioAttachment> attachments;
   final ApplicationStatus status;
   final String? brandFeedback;
+  final String? projectId;
   final List<StatusTimelineEvent> timeline;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -93,8 +94,9 @@ class ApplicationModel {
     this.currency = 'INR',
     this.estimatedDays = 4,
     this.attachments = const [],
-    required this.status,
+    this.status = ApplicationStatus.submitted,
     this.brandFeedback,
+    this.projectId,
     this.timeline = const [],
     required this.createdAt,
     required this.updatedAt,
@@ -113,6 +115,7 @@ class ApplicationModel {
   ApplicationModel copyWith({
     ApplicationStatus? status,
     String? brandFeedback,
+    String? projectId,
     List<StatusTimelineEvent>? timeline,
   }) {
     return ApplicationModel(
@@ -131,6 +134,7 @@ class ApplicationModel {
       attachments: attachments,
       status: status ?? this.status,
       brandFeedback: brandFeedback ?? this.brandFeedback,
+      projectId: projectId ?? this.projectId,
       timeline: timeline ?? this.timeline,
       createdAt: createdAt,
       updatedAt: DateTime.now(),

@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/safe_image.dart';
+import '../../../module_g/presentation/screens/g07_manage_assignment_screen.dart';
+import '../../../module_g/presentation/widgets/authorized_assignment_guard.dart';
 import '../../domain/entities/campaign_entities.dart';
 import '../controllers/campaign_controllers.dart';
 
@@ -31,44 +35,75 @@ class _E14AcceptApplicantScreenState extends ConsumerState<E14AcceptApplicantScr
   }
 
   Future<void> _onConfirmHiring() async {
-    final finalRate = int.tryParse(_rateCtrl.text) ?? widget.applicant.proposedRate;
+    if (_isConfirming) return;
+    final finalRate = int.tryParse(_rateCtrl.text.trim());
+    if (finalRate == null || finalRate <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter a valid positive rate.')),
+      );
+      return;
+    }
     setState(() => _isConfirming = true);
 
-    final repo = ref.read(campaignRepositoryProvider);
-    await repo.acceptApplication(
-      widget.applicant.assignmentId,
-      widget.applicant.id,
-      finalRate: finalRate,
-      milestones: [
-        const MilestoneItem(title: 'First Draft & Initial Cut', percentage: 50, amount: 0, dueDate: 'In 3 days'),
-        const MilestoneItem(title: 'Final Approved Asset & Rights Release', percentage: 50, amount: 0, dueDate: 'In 7 days'),
-      ],
-    );
-
-    if (mounted) {
-      setState(() => _isConfirming = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Hired ${widget.applicant.applicantName}! Escrow deposit created. 🎉'),
-          backgroundColor: const Color(0xFF2E7D32),
-        ),
+    try {
+      final repo = ref.read(campaignRepositoryProvider);
+      await repo.acceptApplication(
+        widget.applicant.assignmentId,
+        widget.applicant.id,
+        finalRate: finalRate,
+        milestones: [
+          const MilestoneItem(title: 'First Draft & Initial Cut', percentage: 50, amount: 0, dueDate: 'In 3 days'),
+          const MilestoneItem(title: 'Final Approved Asset & Rights Release', percentage: 50, amount: 0, dueDate: 'In 7 days'),
+        ],
       );
-      Navigator.popUntil(context, (route) => route.isFirst || route.settings.name == '/home');
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Accepted ${widget.applicant.applicantName}. Initialize your Project Workspace next.',
+            ),
+            backgroundColor: const Color(0xFF2E7D32),
+          ),
+        );
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute<void>(
+            builder: (_) => G07ManageAssignmentScreen(
+              assignmentId: widget.applicant.assignmentId,
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              AppErrorHandler.friendlyMessage(e, operation: 'campaign.acceptApplicant'),
+            ),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isConfirming = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.backgroundPrimary,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        title: Text(
-          'Confirm Hiring & Escrow Setup',
-          style: AppTypography.headingMedium(color: AppColors.textPrimary),
+    return AuthorizedAssignmentGuard(
+      assignmentId: widget.applicant.assignmentId,
+      builder: (_, __) => Scaffold(
+        backgroundColor: AppColors.backgroundPrimary,
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          elevation: 0,
+          title: Text(
+            'Confirm Hiring',
+            style: AppTypography.headingMedium(color: AppColors.textPrimary),
+          ),
         ),
-      ),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
@@ -85,12 +120,15 @@ class _E14AcceptApplicantScreenState extends ConsumerState<E14AcceptApplicantScr
                 ),
                 child: Row(
                   children: [
-                    CircleAvatar(
-                      radius: 24,
-                      backgroundImage: widget.applicant.applicantAvatar.isNotEmpty
-                          ? NetworkImage(widget.applicant.applicantAvatar)
-                          : null,
-                      child: widget.applicant.applicantAvatar.isEmpty ? const Icon(Icons.person_rounded, size: 24) : null,
+                    CreatorAvatarImage(
+                      imageUrl: widget.applicant.applicantAvatar,
+                      name: widget.applicant.applicantName,
+                      size: 48,
+                      borderRadius: 24,
+                      backgroundColor: AppColors.backgroundSecondary,
+                      foregroundColor: AppColors.textPrimary,
+                      borderColor: AppColors.border,
+                      borderWidth: 1,
                     ),
                     const SizedBox(width: 14),
                     Expanded(
@@ -122,7 +160,10 @@ class _E14AcceptApplicantScreenState extends ConsumerState<E14AcceptApplicantScr
               ),
               const SizedBox(height: 24),
 
-              const Text('Milestone Tranches (Escrow Secured)', style: TextStyle(fontFamily: 'Archivo', fontSize: 16, fontWeight: FontWeight.w800)),
+              const Text(
+                'Suggested Milestone Split (configure in Project Workspace after hire)',
+                style: TextStyle(fontFamily: 'Archivo', fontSize: 15, fontWeight: FontWeight.w800),
+              ),
               const SizedBox(height: 10),
               _buildMilestoneRow('Tranche 1: First Draft & Initial Cut', '50%', 'In 3 days'),
               _buildMilestoneRow('Tranche 2: Final Approved Asset & Rights Release', '50%', 'In 7 days'),
@@ -141,13 +182,14 @@ class _E14AcceptApplicantScreenState extends ConsumerState<E14AcceptApplicantScr
                   ),
                   child: _isConfirming
                       ? const CircularProgressIndicator(color: AppColors.textPrimary)
-                      : const Text('Deposit Escrow & Hire Creator ⚡', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
+                      : const Text('Confirm & Accept Applicant', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900)),
                 ),
               ),
             ],
           ),
         ),
       ),
+    ),
     );
   }
 

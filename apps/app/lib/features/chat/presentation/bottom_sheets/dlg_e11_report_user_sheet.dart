@@ -5,26 +5,36 @@ import '../../../../core/theme/app_typography.dart';
 class ReportResult {
   final String reason;
   final String? details;
+  final bool blockUser;
 
-  const ReportResult({required this.reason, this.details});
+  const ReportResult({
+    required this.reason,
+    this.details,
+    this.blockUser = false,
+  });
 }
 
-/// DLG-E11: Report User / Conversation Sheet (SOW §7.1)
-/// Incident escalation form routing chat transcripts directly to the Admin moderation queue.
+/// DLG-E11: Report User / Conversation / Message Sheet (SOW §7.1)
 class DlgE11ReportUserSheet extends StatefulWidget {
   final String peerName;
+  final String title;
 
   const DlgE11ReportUserSheet({
     super.key,
     required this.peerName,
+    this.title = 'Report Conversation',
   });
 
-  static Future<ReportResult?> show(BuildContext context, {required String peerName}) {
+  static Future<ReportResult?> show(
+    BuildContext context, {
+    required String peerName,
+    String title = 'Report Conversation',
+  }) {
     return showModalBottomSheet<ReportResult>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => DlgE11ReportUserSheet(peerName: peerName),
+      builder: (ctx) => DlgE11ReportUserSheet(peerName: peerName, title: title),
     );
   }
 
@@ -42,6 +52,8 @@ class _DlgE11ReportUserSheetState extends State<DlgE11ReportUserSheet> {
 
   String _selectedReason = _reportReasons.first;
   final _detailsCtrl = TextEditingController();
+  bool _blockUser = false;
+  String? _validationError;
 
   @override
   void dispose() {
@@ -93,7 +105,7 @@ class _DlgE11ReportUserSheetState extends State<DlgE11ReportUserSheet> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Report Conversation',
+                        widget.title,
                         style: AppTypography.headingMedium(color: AppColors.textPrimary),
                       ),
                       Text(
@@ -152,13 +164,18 @@ class _DlgE11ReportUserSheetState extends State<DlgE11ReportUserSheet> {
 
             const SizedBox(height: 12),
             Text(
-              'Additional Details (Optional)',
+              'Additional Details (Optional, min 10 chars if provided)',
               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: AppColors.textPrimary),
             ),
             const SizedBox(height: 6),
             TextField(
               controller: _detailsCtrl,
               maxLines: 3,
+              onChanged: (_) {
+                if (_validationError != null) {
+                  setState(() => _validationError = null);
+                }
+              },
               style: const TextStyle(fontSize: 13),
               decoration: InputDecoration(
                 hintText: 'Describe what happened or quote specific messages...',
@@ -179,18 +196,53 @@ class _DlgE11ReportUserSheetState extends State<DlgE11ReportUserSheet> {
                 ),
               ),
             ),
-            const SizedBox(height: 20),
+            if (_validationError != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                _validationError!,
+                style: const TextStyle(fontSize: 12, color: AppColors.error, fontWeight: FontWeight.w600),
+              ),
+            ],
+            const SizedBox(height: 10),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              activeColor: AppColors.error,
+              value: _blockUser,
+              onChanged: (val) => setState(() => _blockUser = val ?? false),
+              title: Text(
+                'Also block ${widget.peerName}',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              subtitle: const Text(
+                'Prevents them from messaging you or seeing your updates',
+                style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+              ),
+            ),
+            const SizedBox(height: 12),
 
             // Submit Button
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
                 onPressed: () {
+                  final raw = _detailsCtrl.text.trim();
+                  if (raw.isNotEmpty && raw.length < 10) {
+                    setState(() {
+                      _validationError = 'Please enter at least 10 characters of context or leave blank.';
+                    });
+                    return;
+                  }
                   Navigator.pop(
                     context,
                     ReportResult(
                       reason: _selectedReason,
-                      details: _detailsCtrl.text.trim().isNotEmpty ? _detailsCtrl.text.trim() : null,
+                      details: raw.isNotEmpty ? raw : null,
+                      blockUser: _blockUser,
                     ),
                   );
                 },

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../domain/entities/taxonomy_data.dart';
 import '../../domain/repositories/profile_repository.dart';
@@ -64,7 +65,7 @@ class _C03CategoryAndSkillsScreenState extends State<C03CategoryAndSkillsScreen>
           _allSkills = skills;
           _selectedCategoryIds = savedCats.isNotEmpty
               ? savedCats.toSet()
-              : (categories.isNotEmpty ? {categories.first.id} : <String>{});
+              : <String>{};
           _selectedSkills = map;
           _isLoading = false;
         });
@@ -74,7 +75,13 @@ class _C03CategoryAndSkillsScreenState extends State<C03CategoryAndSkillsScreen>
         setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to load categories: $e'),
+            content: Text(
+              AppErrorHandler.friendlyMessage(
+                e,
+                context: ErrorUiContext.profileLoad,
+                operation: 'profile.loadTaxonomy',
+              ),
+            ),
             backgroundColor: const Color(0xFFD32F2F),
           ),
         );
@@ -166,6 +173,15 @@ class _C03CategoryAndSkillsScreenState extends State<C03CategoryAndSkillsScreen>
   }
 
   Future<void> _saveAndContinue() async {
+    if (_selectedCategoryIds.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please select at least 1 primary category'),
+          backgroundColor: Color(0xFFD32F2F),
+        ),
+      );
+      return;
+    }
     if (_selectedSkills.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -203,7 +219,13 @@ class _C03CategoryAndSkillsScreenState extends State<C03CategoryAndSkillsScreen>
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Could not save categories & skills: $e'),
+            content: Text(
+              AppErrorHandler.friendlyMessage(
+                e,
+                context: ErrorUiContext.profileSave,
+                operation: 'profile.saveSkills',
+              ),
+            ),
             backgroundColor: const Color(0xFFD32F2F),
           ),
         );
@@ -228,9 +250,10 @@ class _C03CategoryAndSkillsScreenState extends State<C03CategoryAndSkillsScreen>
         }
       },
       child: Scaffold(
-        backgroundColor: AppColors.backgroundWarm,
+        backgroundColor: const Color(0xFFFAF6EF),
         appBar: AppBar(
-          backgroundColor: Colors.transparent,
+          backgroundColor: const Color(0xFFFAF6EF),
+          surfaceTintColor: Colors.transparent,
           elevation: 0,
           leading: IconButton(
             icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textPrimary),

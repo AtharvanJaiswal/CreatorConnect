@@ -1,19 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../module_g/domain/entities/module_g_entities.dart';
+import '../../../module_g/presentation/controllers/module_g_controllers.dart';
+import '../../../module_g/presentation/widgets/module_g_widgets.dart';
 import '../../data/repositories/applications_invites_repository.dart';
 import '../../domain/entities/invitation_entities.dart';
 import '../bottom_sheets/dlg_52_invite_sent_sheet.dart';
 import '../controllers/applications_invites_controllers.dart';
 
-/// H04: Send Direct Invite or Collaboration Request (Master Catalogue §H, Page 9 & 23)
+/// H04: Send Direct Invite (Master Catalogue §H, bound to existing Project ID on backend)
 class H04SendInviteScreen extends ConsumerStatefulWidget {
   final String recipientId;
   final String recipientName;
   final String recipientRole;
   final String? recipientAvatarUrl;
   final String followerCount;
+  final String? initialProjectId;
 
   const H04SendInviteScreen({
     super.key,
@@ -21,7 +26,8 @@ class H04SendInviteScreen extends ConsumerStatefulWidget {
     required this.recipientName,
     required this.recipientRole,
     this.recipientAvatarUrl,
-    this.followerCount = '185K followers',
+    this.followerCount = '',
+    this.initialProjectId,
   });
 
   @override
@@ -30,28 +36,54 @@ class H04SendInviteScreen extends ConsumerStatefulWidget {
 
 class _H04SendInviteScreenState extends ConsumerState<H04SendInviteScreen> {
   final _formKey = GlobalKey<FormState>();
-  InviteType _inviteType = InviteType.paidHire;
+  final InviteType _inviteType = InviteType.paidHire;
   late final TextEditingController _titleController;
   late final TextEditingController _budgetController;
   late final TextEditingController _messageController;
-  final List<String> _deliverables = [
-    '1x Dedicated Instagram Reel (60s)',
-    '2x Supporting Instagram Stories',
-  ];
+  final List<String> _deliverables = [];
   final TextEditingController _deliverableInputController =
       TextEditingController();
   bool _isSubmitting = false;
+  List<ModuleGProjectEntity> _clientProjects = const [];
+  String? _selectedProjectId;
+  bool _loadingProjects = false;
 
   @override
   void initState() {
     super.initState();
-    _titleController =
-        TextEditingController(text: 'Monsoon Activewear Dedicated Reel');
-    _budgetController = TextEditingController(text: '22000');
-    _messageController = TextEditingController(
-      text:
-          'We love your fashion transitions and would love to collaborate on styling 2 pieces from our upcoming waterproof activewear line.',
-    );
+    _titleController = TextEditingController();
+    _budgetController = TextEditingController();
+    _messageController = TextEditingController();
+    _selectedProjectId = widget.initialProjectId;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadClientProjects());
+  }
+
+  Future<void> _loadClientProjects() async {
+    final repo = ref.read(applicationsInvitesRepositoryProvider);
+    if (repo is MockApplicationsInvitesRepository) return;
+    if (mounted) setState(() => _loadingProjects = true);
+    try {
+      final projects = await ref
+          .read(moduleGRemoteDataSourceProvider)
+          .listProjects(role: 'client');
+      if (!mounted) return;
+      setState(() {
+        _clientProjects = projects;
+        _loadingProjects = false;
+        if (_selectedProjectId == null && projects.isNotEmpty) {
+          _selectProject(projects.first);
+        }
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loadingProjects = false);
+    }
+  }
+
+  void _selectProject(ModuleGProjectEntity project) {
+    _selectedProjectId = project.id;
+    _titleController.text = project.title;
+    _budgetController.text =
+        (project.totalAmountMinor ~/ 100).toString();
   }
 
   @override
@@ -106,6 +138,7 @@ class _H04SendInviteScreenState extends ConsumerState<H04SendInviteScreen> {
         recipientName: widget.recipientName,
         recipientRole: widget.recipientRole,
         recipientAvatarUrl: widget.recipientAvatarUrl,
+        projectId: _selectedProjectId,
         projectTitle: title,
         inviteType: _inviteType,
         budgetOffered: _inviteType == InviteType.paidHire ? budget : 0,
@@ -132,7 +165,15 @@ class _H04SendInviteScreenState extends ConsumerState<H04SendInviteScreen> {
       if (mounted) {
         setState(() => _isSubmitting = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error sending invite: $e')),
+          SnackBar(
+            content: Text(
+              AppErrorHandler.friendlyMessage(
+                e,
+                context: ErrorUiContext.general,
+                operation: 'invite.send',
+              ),
+            ),
+          ),
         );
       }
     }
@@ -219,7 +260,9 @@ class _H04SendInviteScreenState extends ConsumerState<H04SendInviteScreen> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              '${widget.recipientRole} · ${widget.followerCount}',
+                              widget.followerCount.trim().isNotEmpty
+                                  ? '${widget.recipientRole} · ${widget.followerCount}'
+                                  : widget.recipientRole,
                               style: AppTypography.caption(
                                 color: AppColors.textMuted,
                               ).copyWith(fontWeight: FontWeight.w600),
@@ -230,6 +273,61 @@ class _H04SendInviteScreenState extends ConsumerState<H04SendInviteScreen> {
                     ],
                   ),
                 ),
+
+                if (ref.watch(applicationsInvitesRepositoryProvider)
+                    is! MockApplicationsInvitesRepository) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    'LINK TO EXISTING PROJECT (REQUIRED BY BACKEND)',
+                    style: AppTypography.label(color: AppColors.textSecondary),
+                  ),
+                  const SizedBox(height: 6),
+                  if (_loadingProjects)
+                    const LinearProgressIndicator()
+                  else if (_clientProjects.isEmpty)
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFBF2DE),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: const Color(0xFFEBD09B)),
+                      ),
+                      child: Text(
+                        'No eligible client projects found. Create a brief and accept an application to initialize a project before sending hiring invitations.',
+                        style: AppTypography.caption(
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    )
+                  else
+                    DropdownButtonFormField<String>(
+                      initialValue: _selectedProjectId,
+                      decoration: InputDecoration(
+                        filled: true,
+                        fillColor: Colors.white,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      items: _clientProjects
+                          .map(
+                            (p) => DropdownMenuItem<String>(
+                              value: p.id,
+                              child: Text(
+                                '${p.title} (${p.totalAmountFormatted})',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (val) {
+                        if (val == null) return;
+                        final match =
+                            _clientProjects.firstWhere((p) => p.id == val);
+                        setState(() => _selectProject(match));
+                      },
+                    ),
+                ],
 
                 const SizedBox(height: 18),
 
@@ -250,8 +348,7 @@ class _H04SendInviteScreenState extends ConsumerState<H04SendInviteScreen> {
                     children: [
                       Expanded(
                         child: GestureDetector(
-                          onTap: () => setState(
-                              () => _inviteType = InviteType.paidHire),
+                          onTap: () {},
                           child: Container(
                             padding: const EdgeInsets.symmetric(vertical: 8),
                             decoration: BoxDecoration(
@@ -276,8 +373,14 @@ class _H04SendInviteScreenState extends ConsumerState<H04SendInviteScreen> {
                       ),
                       Expanded(
                         child: GestureDetector(
-                          onTap: () => setState(
-                              () => _inviteType = InviteType.peerCollab),
+                          onTap: () {
+                            BuildingFeatureSheet.show(
+                              context,
+                              title: 'Peer Collab Invites',
+                              description:
+                                  'Creator-to-creator peer collaboration invitations are being built. Currently, invitations require an active brand project.',
+                            );
+                          },
                           child: Container(
                             padding: const EdgeInsets.symmetric(vertical: 8),
                             decoration: BoxDecoration(

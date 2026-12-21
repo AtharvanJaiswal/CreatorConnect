@@ -19,6 +19,7 @@ import type {
 
 export interface S3StorageProviderOptions {
   endpoint?: string | undefined;
+  publicEndpoint?: string | undefined;
   region?: string | undefined;
   accessKeyId?: string | undefined;
   secretAccessKey?: string | undefined;
@@ -207,6 +208,7 @@ export class S3StorageAdapter implements IObjectStorageProvider {
   public readonly providerType: StorageProviderName = 'S3';
   public readonly bucketName: string;
   private readonly client: S3Client;
+  private readonly presignClient: S3Client;
 
   constructor(options: S3StorageProviderOptions = {}) {
     if (options.s3Client) {
@@ -221,12 +223,24 @@ export class S3StorageAdapter implements IObjectStorageProvider {
         throw new Error('S3 storage configuration error: bucket is required.');
       }
       this.client = options.s3Client;
+      this.presignClient = options.s3Client;
       return;
     }
 
     const { bucket, config } = buildAwsS3ClientConfig(options);
     this.bucketName = bucket;
     this.client = getOrCreateSingletonS3Client(config);
+
+    const publicEndpoint = (options.publicEndpoint || process.env.S3_PUBLIC_ENDPOINT || '').trim();
+    if (publicEndpoint && publicEndpoint !== config.endpoint) {
+      const { config: presignConfig } = buildAwsS3ClientConfig({
+        ...options,
+        endpoint: publicEndpoint,
+      });
+      this.presignClient = getOrCreateSingletonS3Client(presignConfig);
+    } else {
+      this.presignClient = this.client;
+    }
   }
 
   public getClient(): S3Client {
@@ -252,7 +266,7 @@ export class S3StorageAdapter implements IObjectStorageProvider {
     }
 
     const command = new PutObjectCommand(commandInput);
-    return getSignedUrl(this.client, command, { expiresIn: expiresInSeconds });
+    return getSignedUrl(this.presignClient, command, { expiresIn: expiresInSeconds });
   }
 
   async getHeadObject(key: string): Promise<StorageHeadResult | null> {
@@ -324,7 +338,7 @@ export class S3StorageAdapter implements IObjectStorageProvider {
       Key: key,
       ResponseCacheControl: 'private, no-store, max-age=0',
     });
-    return getSignedUrl(this.client, command, { expiresIn: expiresInSeconds });
+    return getSignedUrl(this.presignClient, command, { expiresIn: expiresInSeconds });
   }
 
   async deleteObject(key: string): Promise<void> {

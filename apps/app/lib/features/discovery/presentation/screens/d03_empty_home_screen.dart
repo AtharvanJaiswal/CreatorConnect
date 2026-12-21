@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
-import '../../domain/entities/dashboard_category_config.dart';
-import '../widgets/dashboard_category_strip.dart';
+import '../../../../core/widgets/safe_image.dart';
+import '../../../profile/domain/entities/profile_entities.dart';
+import '../../domain/entities/discovery_entities.dart';
+import '../widgets/offline_banner_widget.dart';
 
 class D03EmptyHomeScreen extends StatelessWidget {
   final VoidCallback onContinueProfileSetup;
@@ -11,190 +13,553 @@ class D03EmptyHomeScreen extends StatelessWidget {
   final String roleKey;
   final List<String> selectedCategories;
   final VoidCallback? onPickCategories;
+  final bool isCompletionAvailable;
+  final bool fetchFailed;
+  final VoidCallback? onRetry;
+  final bool bannerDismissed;
+  final VoidCallback? onDismissBanner;
+  final List<ProfileSectionItem> checklistSections;
+  final String displayName;
+  final List<ProfileCardModel> previewProfiles;
+  final ValueChanged<String>? onOpenProfile;
 
   const D03EmptyHomeScreen({
     super.key,
     required this.onContinueProfileSetup,
     required this.onExploreDiscovery,
-    this.completionPercentage = 40,
+    this.completionPercentage = 0,
     this.roleKey = 'EMPTY',
     this.selectedCategories = const [],
     this.onPickCategories,
+    this.isCompletionAvailable = true,
+    this.fetchFailed = false,
+    this.onRetry,
+    this.bannerDismissed = false,
+    this.onDismissBanner,
+    this.checklistSections = const [],
+    this.displayName = '',
+    this.previewProfiles = const [],
+    this.onOpenProfile,
   });
 
   @override
   Widget build(BuildContext context) {
     final safePct = completionPercentage.clamp(0, 100);
-    final persona = DashboardCategoryCatalog.personaForRole(roleKey);
+    final unavailable = fetchFailed || !isCompletionAvailable;
+    final completedCount = checklistSections.where((s) => s.isDone).length;
+    final totalCount = checklistSections.length;
+    final width = MediaQuery.sizeOf(context).width;
+    final hPad = width <= 340 ? 16.0 : 20.0;
 
     return Scaffold(
       backgroundColor: AppColors.backgroundPrimary,
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+          padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 36),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              DashboardRoleBadge(persona: persona),
-              const SizedBox(height: 12),
-              Text('Welcome to CreatorPeep 👋', style: AppTypography.displayLarge().copyWith(fontSize: 24)),
-              const SizedBox(height: 6),
-              Text(
-                'Complete your profile setup to unlock direct collaborations and briefs.',
-                style: AppTypography.bodyMedium().copyWith(fontSize: 13),
-              ),
-              const SizedBox(height: 24),
-
-              // Dynamic Completion Card
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(28),
-                  border: Border.all(color: AppColors.border, width: 1.5),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.04),
-                      blurRadius: 14,
-                      offset: const Offset(0, 4),
+              // 1. Welcome Header (HTML D03)
+              Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: AppColors.tintSand,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: AppColors.textMuted,
+                        width: 1.5,
+                      ),
                     ),
-                  ],
-                ),
-                child: Row(
-                  children: [
-                    Stack(
-                      alignment: Alignment.center,
+                    child: const Icon(
+                      Icons.person_add_alt_1_rounded,
+                      size: 19,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        SizedBox(
-                          width: 64,
-                          height: 64,
-                          child: CircularProgressIndicator(
-                            value: safePct / 100.0,
-                            strokeWidth: 6,
-                            backgroundColor: AppColors.backgroundSecondary,
-                            valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
+                        Text(
+                          displayName.trim().isNotEmpty
+                              ? 'Welcome, ${displayName.trim()}'
+                              : 'Welcome to CreatorConnect',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.headingMedium().copyWith(
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.w900,
                           ),
                         ),
-                        Text(
-                          '$safePct%',
-                          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
+                        const SizedBox(height: 2),
+                        const Text(
+                          'Finish setup to go live and receive briefs',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textMuted,
+                          ),
                         ),
                       ],
                     ),
-                    const SizedBox(width: 18),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Your profile is $safePct% complete',
-                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
-                          ),
-                          const SizedBox(height: 4),
-                          const Text(
-                            'Add your commercial rates and social handles to show up in brand searches.',
-                            style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
-                          ),
-                          const SizedBox(height: 12),
-                          ElevatedButton(
-                            onPressed: onContinueProfileSetup,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.primary,
-                              foregroundColor: AppColors.textPrimary,
-                              elevation: 0,
-                              minimumSize: const Size(0, 34),
-                              padding: const EdgeInsets.symmetric(horizontal: 14),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+
+              if (fetchFailed && !bannerDismissed) ...[
+                OfflineBannerWidget(
+                  message:
+                      'Could not load your latest profile status right now.',
+                  onRetry: onRetry ?? () {},
+                  onDismiss: onDismissBanner,
+                ),
+                const SizedBox(height: 8),
+              ],
+
+              if (unavailable) ...[
+                const Text(
+                  'Profile sync pending',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: AppColors.textSecondary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
+
+              // 2. Highlight Completion Card
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFFFFFDF6), AppColors.surface],
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                  ),
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(
+                    color: const Color(0xFFE8CE74),
+                    width: 1.5,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.textPrimary.withValues(alpha: 0.04),
+                      blurRadius: 10,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 52,
+                          height: 52,
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: AppColors.textPrimary,
+                              width: 3,
                             ),
-                            child: const Text('Continue Profile Setup →', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11.5)),
                           ),
-                        ],
+                          alignment: Alignment.center,
+                          child: Text(
+                            unavailable ? '—' : '$safePct%',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w900,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                unavailable
+                                    ? 'Completion Unavailable'
+                                    : 'Your profile is $safePct% complete',
+                                style: AppTypography.headingMedium().copyWith(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                totalCount > 0
+                                    ? '$completedCount of $totalCount setup steps finished'
+                                    : 'Finish required steps to unlock brand briefs and discovery visibility.',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  color: AppColors.textSecondary,
+                                  height: 1.35,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (!unavailable) ...[
+                      const SizedBox(height: 12),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: LinearProgressIndicator(
+                          value: safePct / 100.0,
+                          minHeight: 6,
+                          backgroundColor: AppColors.backgroundSecondary,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ],
+                    if (checklistSections.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      for (final item in checklistSections)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 16,
+                                height: 16,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: item.isDone
+                                      ? AppColors.success
+                                      : Colors.transparent,
+                                  border: Border.all(
+                                    color: item.isDone
+                                        ? AppColors.success
+                                        : AppColors.textPrimary,
+                                    width: 1.5,
+                                  ),
+                                ),
+                                child: item.isDone
+                                    ? const Icon(
+                                        Icons.check_rounded,
+                                        size: 11,
+                                        color: Colors.white,
+                                      )
+                                    : null,
+                              ),
+                              const SizedBox(width: 9),
+                              Expanded(
+                                child: Text(
+                                  item.title,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: item.isDone
+                                        ? FontWeight.w500
+                                        : FontWeight.w700,
+                                    decoration: item.isDone
+                                        ? TextDecoration.lineThrough
+                                        : null,
+                                    color: item.isDone
+                                        ? AppColors.textMuted
+                                        : AppColors.textPrimary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      height: 48,
+                      child: ElevatedButton(
+                        onPressed: (unavailable && onRetry != null)
+                            ? onRetry
+                            : onContinueProfileSetup,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: AppColors.textPrimary,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                        ),
+                        child: Text(
+                          (unavailable && onRetry != null)
+                              ? 'Retry Loading Profile'
+                              : 'Continue Profile Setup →',
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
+              const SizedBox(height: 14),
+
+              // 3. Selected Categories + Set Preferences Action
+              if (selectedCategories.isNotEmpty || onPickCategories != null)
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: AppColors.border, width: 1.5),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'YOUR NICHES & INTERESTS',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.8,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                          if (onPickCategories != null)
+                            TextButton(
+                              onPressed: onPickCategories,
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(0, 36),
+                              ),
+                              child: const Text(
+                                'Set Preferences',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      if (selectedCategories.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: selectedCategories.map((c) {
+                            return Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.tintWarm,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(color: AppColors.border),
+                              ),
+                              child: Text(
+                                c,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              const SizedBox(height: 14),
+
+              // 4. Honest Value Cards (No invented SLA numbers)
+              Row(
+                children: [
+                  Expanded(
+                    child: _ValueInfoCard(
+                      title: 'Verified Briefs',
+                      subtitle: 'Direct brand campaign applications',
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _ValueInfoCard(
+                      title: 'Creator Network',
+                      subtitle: 'Connect with local studios & brands',
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: 16),
 
-              // 4-Step Gamified Onboarding Checklist (Master Audit §2.3)
+              // 5. Public Discovery Previews (only if real server data is supplied)
+              if (previewProfiles.isNotEmpty) ...[
+                const Text(
+                  'DISCOVER WHILE YOU FINISH SETUP',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.8,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                for (final p in previewProfiles.take(3))
+                  InkWell(
+                    onTap: () => onOpenProfile?.call(p.id),
+                    borderRadius: BorderRadius.circular(22),
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfacePure,
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(
+                          color: const Color(0xFFEBE5D9),
+                          width: 1.0,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.textPrimary.withValues(alpha: 0.04),
+                            blurRadius: 14,
+                            offset: const Offset(0, 5),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        children: [
+                          CreatorAvatarImage(
+                            imageUrl: p.avatarUrl,
+                            name: p.name,
+                            size: 42,
+                            borderRadius: p.role.toUpperCase() == 'BRAND' ? 13 : 999,
+                            backgroundColor: p.role.toUpperCase() == 'BRAND'
+                                ? AppColors.textPrimary
+                                : const Color(0xFFEAE3D4),
+                            foregroundColor: p.role.toUpperCase() == 'BRAND'
+                                ? AppColors.primary
+                                : AppColors.textPrimary,
+                            borderColor: p.role.toUpperCase() == 'BRAND'
+                                ? AppColors.textPrimary
+                                : const Color(0xFF2B2621),
+                            borderWidth: p.role.toUpperCase() == 'BRAND' ? 0 : 1.0,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        p.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w900,
+                                        ),
+                                      ),
+                                    ),
+                                    if (p.isVerified) ...[
+                                      const SizedBox(width: 4),
+                                      const Icon(
+                                        Icons.verified_rounded,
+                                        size: 13,
+                                        color: AppColors.success,
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                                if (p.niche.isNotEmpty || p.city.isNotEmpty)
+                                  Text(
+                                    [
+                                      if (p.niche.isNotEmpty) p.niche,
+                                      if (p.city.isNotEmpty) p.city,
+                                    ].join(' · '),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: AppColors.textMuted,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const Icon(
+                            Icons.chevron_right_rounded,
+                            color: AppColors.textMuted,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 8),
+              ],
+
+              // 6. Calm Discovery Card
               Container(
-                padding: const EdgeInsets.all(18),
+                padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(24),
+                  borderRadius: BorderRadius.circular(18),
                   border: Border.all(color: AppColors.border, width: 1.5),
                 ),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Onboarding Checklist',
-                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFE6F4EC),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: const Text(
-                            'Step 2 of 4',
-                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.success),
-                          ),
-                        ),
-                      ],
+                    const Text(
+                      'Personalized briefs unlock as your setup progresses',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Add your niche, bio, and city so verified brands can find and invite you.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: AppColors.textSecondary,
+                        height: 1.4,
+                      ),
                     ),
                     const SizedBox(height: 12),
-                    _checklistItem(title: 'Basic bio & location', isCompleted: true, points: 'Done'),
-                    _checklistItem(title: 'Connect verified social handles', isCompleted: false, points: '+25%'),
-                    _checklistItem(title: 'Upload 1st portfolio sample', isCompleted: false, points: '+25%'),
-                    _checklistItem(title: 'Set rates & commercial card', isCompleted: false, points: '+10%'),
+                    OutlinedButton(
+                      onPressed: onExploreDiscovery,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.textPrimary,
+                        side: const BorderSide(
+                          color: AppColors.textPrimary,
+                          width: 1.4,
+                        ),
+                        minimumSize: const Size(0, 44),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                      child: const Text(
+                        'Explore Discover →',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 20),
-
-              if (selectedCategories.isNotEmpty) ...[
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: selectedCategories
-                      .map(
-                        (cat) => Chip(
-                          label: Text(cat, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
-                          backgroundColor: AppColors.surface,
-                          side: const BorderSide(color: AppColors.border),
-                        ),
-                      )
-                      .toList(),
-                ),
-                const SizedBox(height: 20),
-              ],
-
-              // Dashed Empty Recommendation Card
-              Text('Recommended Collaborators', style: AppTypography.headingLarge().copyWith(fontSize: 16)),
-              const SizedBox(height: 10),
-              _buildDashedEmptyCard(
-                icon: Icons.people_outline_rounded,
-                title: 'No recommendations yet',
-                subtitle: 'Once you select your primary niche and location, matched creators will appear here.',
-                buttonText: 'Set Preferences',
-                onAction: onPickCategories ?? onContinueProfileSetup,
-              ),
-              const SizedBox(height: 24),
-
-              // Dashed Empty Opportunities Card
-              Text('Collabs & Opportunities Nearby', style: AppTypography.headingLarge().copyWith(fontSize: 16)),
-              const SizedBox(height: 10),
-              _buildDashedEmptyCard(
-                icon: Icons.work_outline_rounded,
-                title: 'No collab calls in your inbox',
-                subtitle: 'Browse verified creators & podcasters and pitch collaborations via Discovery.',
-                buttonText: 'Explore Discover →',
-                onAction: onExploreDiscovery,
               ),
             ],
           ),
@@ -202,103 +567,41 @@ class D03EmptyHomeScreen extends StatelessWidget {
       ),
     );
   }
+}
 
-  Widget _buildDashedEmptyCard({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required String buttonText,
-    required VoidCallback onAction,
-  }) {
+class _ValueInfoCard extends StatelessWidget {
+  final String title;
+  final String subtitle;
+
+  const _ValueInfoCard({required this.title, required this.subtitle});
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(22),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.backgroundSecondary.withOpacity(0.5),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: AppColors.border,
-          width: 1.5,
-          style: BorderStyle.solid,
-        ),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border, width: 1.5),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              shape: BoxShape.circle,
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w900,
+              color: AppColors.textPrimary,
             ),
-            child: Icon(icon, color: AppColors.textSecondary, size: 24),
           ),
-          const SizedBox(height: 12),
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-          const SizedBox(height: 4),
+          const SizedBox(height: 3),
           Text(
             subtitle,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-          ),
-          const SizedBox(height: 14),
-          OutlinedButton(
-            onPressed: onAction,
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.textPrimary,
-              side: const BorderSide(color: AppColors.textPrimary, width: 1.5),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-              minimumSize: const Size(0, 36),
-            ),
-            child: Text(buttonText, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _checklistItem({
-    required String title,
-    required bool isCompleted,
-    required String points,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(
-        children: [
-          Container(
-            width: 22,
-            height: 22,
-            decoration: BoxDecoration(
-              color: isCompleted ? AppColors.success : Colors.transparent,
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: isCompleted ? AppColors.success : AppColors.border,
-                width: 1.5,
-              ),
-            ),
-            child: isCompleted
-                ? const Icon(Icons.check_rounded, size: 14, color: Colors.white)
-                : null,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              title,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: isCompleted ? FontWeight.w600 : FontWeight.w500,
-                color: isCompleted ? AppColors.textPrimary : AppColors.textSecondary,
-                decoration: isCompleted ? TextDecoration.lineThrough : null,
-              ),
-            ),
-          ),
-          Text(
-            points,
-            style: TextStyle(
+            style: const TextStyle(
               fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: isCompleted ? AppColors.success : const Color(0xFFC98A16),
+              color: AppColors.textSecondary,
+              height: 1.35,
             ),
           ),
         ],

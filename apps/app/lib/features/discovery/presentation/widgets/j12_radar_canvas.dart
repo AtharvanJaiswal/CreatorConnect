@@ -1,9 +1,11 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/safe_image.dart';
 import '../../domain/entities/discovery_entities.dart';
 
-/// J12 Radar Canvas: CustomPainter with animated pulsing rings and creator markers
+/// J12 Radar Canvas: CustomPainter with enlarged responsive layout,
+/// smooth restrained rotating sweep, pulsing rings, and distinct profile markers.
 class J12RadarCanvas extends StatefulWidget {
   final List<ProfileCardModel> creators;
   final ProfileCardModel? selectedCreator;
@@ -21,21 +23,66 @@ class J12RadarCanvas extends StatefulWidget {
 }
 
 class _J12RadarCanvasState extends State<J12RadarCanvas>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
+    with TickerProviderStateMixin, WidgetsBindingObserver {
+  late final AnimationController _sweepController;
+  late final AnimationController _pulseController;
+  bool _appResumed = true;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
+    WidgetsBinding.instance.addObserver(this);
+    // Restrained, slow rotating sweep (8 seconds full rotation)
+    _sweepController = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 6),
-    )..repeat();
+      duration: const Duration(seconds: 8),
+    );
+
+    // Subtle breathing pulse for concentric rings and selected marker (3 seconds)
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 3000),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncAnimationState();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _appResumed = state == AppLifecycleState.resumed;
+    _syncAnimationState();
+  }
+
+  void _syncAnimationState() {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final tickerEnabled = TickerMode.of(context);
+    final shouldAnimate = !reduceMotion && tickerEnabled && _appResumed;
+    if (shouldAnimate) {
+      if (!_sweepController.isAnimating) {
+        _sweepController.repeat();
+      }
+      if (!_pulseController.isAnimating) {
+        _pulseController.repeat(reverse: true);
+      }
+    } else {
+      if (_sweepController.isAnimating) {
+        _sweepController.stop();
+      }
+      if (_pulseController.isAnimating) {
+        _pulseController.stop();
+      }
+    }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    _sweepController.dispose();
+    _pulseController.dispose();
     super.dispose();
   }
 
@@ -44,14 +91,14 @@ class _J12RadarCanvasState extends State<J12RadarCanvas>
     final count = math.min(widget.creators.length, 6);
     final positions = <_RadarMarkerPosition>[];
 
-    // Predefined pleasing angles (in radians) and normalized radii (0.35 to 0.85)
+    // Predefined pleasing angles (in radians) and normalized radii (0.38 to 0.82)
     final presetConfigs = [
-      (angle: -math.pi / 4, rFactor: 0.55),     // Top-right (~2 o'clock)
-      (angle: -3 * math.pi / 4, rFactor: 0.65), // Top-left (~10 o'clock)
-      (angle: math.pi / 3, rFactor: 0.80),      // Bottom-right (~4 o'clock)
-      (angle: 5 * math.pi / 6, rFactor: 0.50),  // Bottom-left (~8 o'clock)
-      (angle: -math.pi / 12, rFactor: 0.85),    // Right (~3 o'clock)
-      (angle: -11 * math.pi / 12, rFactor: 0.38),// Left (~9 o'clock)
+      (angle: -math.pi / 4, rFactor: 0.58),      // Top-right (~2 o'clock)
+      (angle: -3 * math.pi / 4, rFactor: 0.65),  // Top-left (~10 o'clock)
+      (angle: math.pi / 3, rFactor: 0.78),       // Bottom-right (~4 o'clock)
+      (angle: 5 * math.pi / 6, rFactor: 0.52),   // Bottom-left (~8 o'clock)
+      (angle: -math.pi / 14, rFactor: 0.82),     // Right (~3 o'clock)
+      (angle: -11 * math.pi / 12, rFactor: 0.40),// Left (~9 o'clock)
     ];
 
     for (int i = 0; i < count; i++) {
@@ -70,75 +117,100 @@ class _J12RadarCanvasState extends State<J12RadarCanvas>
 
   @override
   Widget build(BuildContext context) {
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+
     return LayoutBuilder(
       builder: (context, constraints) {
-        final size = math.min(constraints.maxWidth, 260.0);
-        final radius = size / 2 - 16;
+        // Fill available width cleanly on 320–430dp screens while keeping a square aspect ratio.
+        final maxAvailable = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : 320.0;
+        final size = maxAvailable.clamp(240.0, 360.0);
+        final radius = (size / 2) - 24;
         final positions = _computePositions(radius);
 
-        return SizedBox(
-          width: size,
-          height: size,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              // Background radar grid and sweeping animation
-              AnimatedBuilder(
-                animation: _controller,
-                builder: (context, child) {
-                  return CustomPaint(
-                    size: Size(size, size),
-                    painter: _RadarBackgroundPainter(
-                      sweepAngle: _controller.value * 2 * math.pi,
-                      radius: radius,
-                    ),
-                  );
-                },
-              ),
+        return Center(
+          child: SizedBox(
+            width: size,
+            height: size,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                // Background radar grid and sweeping animation
+                AnimatedBuilder(
+                  animation: Listenable.merge([_sweepController, _pulseController]),
+                  builder: (context, child) {
+                    final sweepVal = reducedMotion ? 0.0 : _sweepController.value;
+                    final pulseVal = reducedMotion ? 0.5 : _pulseController.value;
 
-              // Center "YOU" marker
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: AppColors.primary,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: AppColors.textPrimary, width: 2),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.primary.withValues(alpha: 0.5),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
+                    return CustomPaint(
+                      size: Size(size, size),
+                      painter: _RadarBackgroundPainter(
+                        sweepAngle: sweepVal * 2 * math.pi,
+                        pulseFactor: pulseVal,
+                        radius: radius,
+                      ),
+                    );
+                  },
                 ),
-                alignment: Alignment.center,
-                child: const Text(
-                  'YOU',
-                  style: TextStyle(
-                    fontSize: 9,
-                    fontWeight: FontWeight.w900,
-                    color: AppColors.textPrimary,
+
+                // Center "YOU" marker
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: AppColors.textPrimary, width: 2.2),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.primary.withValues(alpha: 0.45),
+                        blurRadius: 10,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
                   ),
-                ),
-              ),
-
-              // Creator Marker Badges
-              for (final pos in positions) ...[
-                Positioned(
-                  left: (size / 2) + pos.offset.dx - 18,
-                  top: (size / 2) + pos.offset.dy - 18,
-                  child: GestureDetector(
-                    onTap: () => widget.onSelectCreator(pos.creator),
-                    child: _RadarMarkerWidget(
-                      creator: pos.creator,
-                      isSelected: widget.selectedCreator?.id == pos.creator.id,
-                      index: pos.index,
+                  alignment: Alignment.center,
+                  child: const Text(
+                    'YOU',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w900,
+                      color: AppColors.textPrimary,
+                      letterSpacing: 0.5,
                     ),
                   ),
                 ),
+
+                // Creator Marker Badges (up to 6 visible markers on canvas)
+                for (final pos in positions) ...[
+                  Positioned(
+                    left: (size / 2) + pos.offset.dx - 24,
+                    top: (size / 2) + pos.offset.dy - 24,
+                    child: SizedBox(
+                      width: 48,
+                      height: 48,
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(24),
+                          onTap: () => widget.onSelectCreator(pos.creator),
+                          child: Center(
+                            child: _RadarMarkerWidget(
+                              creator: pos.creator,
+                              isSelected: widget.selectedCreator?.id == pos.creator.id,
+                              index: pos.index,
+                              pulseAnimation: _pulseController,
+                              reducedMotion: reducedMotion,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         );
       },
@@ -162,11 +234,15 @@ class _RadarMarkerWidget extends StatelessWidget {
   final ProfileCardModel creator;
   final bool isSelected;
   final int index;
+  final Animation<double> pulseAnimation;
+  final bool reducedMotion;
 
   const _RadarMarkerWidget({
     required this.creator,
     required this.isSelected,
     required this.index,
+    required this.pulseAnimation,
+    required this.reducedMotion,
   });
 
   static const _markerColors = [
@@ -184,32 +260,76 @@ class _RadarMarkerWidget extends StatelessWidget {
     final initials = creator.name.isNotEmpty
         ? creator.name.trim().split(' ').map((w) => w.isNotEmpty ? w[0] : '').take(2).join('').toUpperCase()
         : 'CR';
+    final hasPhoto = creator.avatarUrl.isNotEmpty;
 
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
-      width: isSelected ? 38 : 34,
-      height: isSelected ? 38 : 34,
-      decoration: BoxDecoration(
-        color: bgColor,
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: isSelected ? AppColors.textPrimary : AppColors.textPrimary.withValues(alpha: 0.7),
-          width: isSelected ? 2.5 : 1.5,
-        ),
-        boxShadow: [
-          if (isSelected)
-            BoxShadow(
-              color: AppColors.textPrimary.withValues(alpha: 0.25),
-              blurRadius: 6,
-              spreadRadius: 1,
+    return AnimatedBuilder(
+      animation: pulseAnimation,
+      builder: (context, child) {
+        final haloScale = isSelected && !reducedMotion ? (1.0 + (pulseAnimation.value * 0.18)) : 1.0;
+        final haloAlpha = isSelected && !reducedMotion ? (0.28 - (pulseAnimation.value * 0.12)) : 0.0;
+
+        return Stack(
+          alignment: Alignment.center,
+          children: [
+            // Selected pulsing halo
+            if (isSelected)
+              Transform.scale(
+                scale: haloScale,
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AppColors.primary.withValues(alpha: haloAlpha),
+                  ),
+                ),
+              ),
+
+            // Main avatar badge
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 240),
+              curve: Curves.easeOutCubic,
+              width: isSelected ? 40 : 34,
+              height: isSelected ? 40 : 34,
+              decoration: BoxDecoration(
+                color: bgColor,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: isSelected ? AppColors.textPrimary : AppColors.textPrimary.withValues(alpha: 0.8),
+                  width: isSelected ? 2.5 : 1.6,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: isSelected
+                        ? AppColors.primary.withValues(alpha: 0.45)
+                        : Colors.black.withValues(alpha: 0.08),
+                    blurRadius: isSelected ? 8 : 4,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: ClipOval(
+                child: hasPhoto
+                    ? SafeImage(
+                        url: creator.avatarUrl,
+                        fit: BoxFit.cover,
+                        errorWidget: _buildInitials(initials),
+                      )
+                    : _buildInitials(initials),
+              ),
             ),
-        ],
-      ),
-      alignment: Alignment.center,
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildInitials(String initials) {
+    return Center(
       child: Text(
         initials,
         style: TextStyle(
-          fontSize: isSelected ? 11 : 9.5,
+          fontSize: isSelected ? 11.5 : 10,
           fontWeight: FontWeight.w900,
           color: AppColors.textPrimary,
         ),
@@ -220,10 +340,12 @@ class _RadarMarkerWidget extends StatelessWidget {
 
 class _RadarBackgroundPainter extends CustomPainter {
   final double sweepAngle;
+  final double pulseFactor;
   final double radius;
 
   _RadarBackgroundPainter({
     required this.sweepAngle,
+    required this.pulseFactor,
     required this.radius,
   });
 
@@ -232,27 +354,38 @@ class _RadarBackgroundPainter extends CustomPainter {
     final center = Offset(size.width / 2, size.height / 2);
 
     final linePaint = Paint()
-      ..color = AppColors.border.withValues(alpha: 0.8)
-      ..strokeWidth = 1.0
-      ..style = PaintingStyle.stroke;
-
-    final dashPaint = Paint()
-      ..color = AppColors.primary.withValues(alpha: 0.8)
+      ..color = AppColors.border.withValues(alpha: 0.85)
       ..strokeWidth = 1.2
       ..style = PaintingStyle.stroke;
 
-    // Crosshairs
-    canvas.drawLine(Offset(center.dx, center.dy - radius), Offset(center.dx, center.dy + radius), linePaint);
-    canvas.drawLine(Offset(center.dx - radius, center.dy), Offset(center.dx + radius, center.dy), linePaint);
+    final softPulsePaint = Paint()
+      ..color = AppColors.primary.withValues(alpha: 0.15 + (pulseFactor * 0.12))
+      ..strokeWidth = 1.0 + (pulseFactor * 0.6)
+      ..style = PaintingStyle.stroke;
 
-    // Outer Ring
+    final dashPaint = Paint()
+      ..color = AppColors.primary.withValues(alpha: 0.75)
+      ..strokeWidth = 1.3
+      ..style = PaintingStyle.stroke;
+
+    // Outer boundary ring
     canvas.drawCircle(center, radius, linePaint);
+
+    // Soft pulsing breathing ring
+    canvas.drawCircle(center, radius * (0.85 + (pulseFactor * 0.04)), softPulsePaint);
 
     // Middle Ring
     canvas.drawCircle(center, radius * 0.66, linePaint);
 
     // Inner Dotted Ring
-    _drawDashedCircle(canvas, center, radius * 0.33, dashPaint);
+    _drawDashedCircle(canvas, center, radius * 0.36, dashPaint);
+
+    // Subtle Crosshairs
+    final crossHairPaint = Paint()
+      ..color = AppColors.border.withValues(alpha: 0.65)
+      ..strokeWidth = 1.0;
+    canvas.drawLine(Offset(center.dx, center.dy - radius), Offset(center.dx, center.dy + radius), crossHairPaint);
+    canvas.drawLine(Offset(center.dx - radius, center.dy), Offset(center.dx + radius, center.dy), crossHairPaint);
 
     // Rotating Sweep Radar Line & Sector Gradient
     final sweepPaint = Paint()
@@ -262,26 +395,26 @@ class _RadarBackgroundPainter extends CustomPainter {
         endAngle: sweepAngle,
         colors: [
           AppColors.primary.withValues(alpha: 0.0),
-          AppColors.primary.withValues(alpha: 0.20),
+          AppColors.primary.withValues(alpha: 0.22),
         ],
       ).createShader(Rect.fromCircle(center: center, radius: radius))
       ..style = PaintingStyle.fill;
 
     canvas.drawCircle(center, radius, sweepPaint);
 
-    // Leading line of sweep
+    // Leading line of sweep with subtle glow
     final sweepLinePaint = Paint()
-      ..color = AppColors.primary.withValues(alpha: 0.6)
-      ..strokeWidth = 1.5;
+      ..color = AppColors.primary.withValues(alpha: 0.75)
+      ..strokeWidth = 1.8;
     final endPoint = Offset(
       center.dx + radius * math.cos(sweepAngle),
       center.dy + radius * math.sin(sweepAngle),
     );
     canvas.drawLine(center, endPoint, sweepLinePaint);
 
-    // Distance Labels on Rings
-    _drawText(canvas, '~5 km', Offset(center.dx + radius * 0.36, center.dy - 6));
-    _drawText(canvas, '~15 km', Offset(center.dx + radius * 0.70, center.dy - 6));
+    // Truthful Ring Labels: Concentric illustrative zones, strictly NOT fake km distances
+    _drawText(canvas, 'City Core', Offset(center.dx + radius * 0.38, center.dy - 7));
+    _drawText(canvas, 'Metro Area', Offset(center.dx + radius * 0.68, center.dy - 7));
   }
 
   void _drawDashedCircle(Canvas canvas, Offset center, double r, Paint paint) {
@@ -305,8 +438,9 @@ class _RadarBackgroundPainter extends CustomPainter {
         text: text,
         style: const TextStyle(
           color: AppColors.textMuted,
-          fontSize: 8,
+          fontSize: 8.5,
           fontWeight: FontWeight.w700,
+          letterSpacing: 0.2,
         ),
       ),
       textDirection: TextDirection.ltr,
@@ -316,6 +450,8 @@ class _RadarBackgroundPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _RadarBackgroundPainter oldDelegate) {
-    return oldDelegate.sweepAngle != sweepAngle || oldDelegate.radius != radius;
+    return oldDelegate.sweepAngle != sweepAngle ||
+        oldDelegate.pulseFactor != pulseFactor ||
+        oldDelegate.radius != radius;
   }
 }

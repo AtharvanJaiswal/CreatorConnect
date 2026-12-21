@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/config/feature_flags.dart';
+import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../auth/domain/entities/user_role.dart';
 import '../../domain/repositories/profile_repository.dart';
@@ -30,7 +31,7 @@ class _C15AddAnotherRoleScreenState extends State<C15AddAnotherRoleScreen> {
   @override
   void initState() {
     super.initState();
-    _repo = widget.repository ?? ProfileRepositoryImpl();
+    _repo = widget.repository ?? ProfileRepositoryImpl.instance;
     _effectiveCurrentRole = widget.currentRole;
   }
 
@@ -68,12 +69,20 @@ class _C15AddAnotherRoleScreenState extends State<C15AddAnotherRoleScreen> {
       setState(() => _isAdding = true);
       try {
         await _repo.addSecondaryRole(_selectedRole!);
+        final serverRoles = _repo.authoritativeRoles;
+        final syncedOnServer = serverRoles.any((r) => r == _selectedRole);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('${_selectedRole!.title} role added to your account!'),
-              backgroundColor: const Color(0xFF2E7D32),
-              duration: const Duration(seconds: 2),
+              content: Text(
+                syncedOnServer || serverRoles.isEmpty
+                    ? '${_selectedRole!.title} role selected!'
+                    : '${_selectedRole!.title} switched locally (server only grants: ${serverRoles.map((r) => r.apiValue).join(', ')})',
+              ),
+              backgroundColor: syncedOnServer || serverRoles.isEmpty
+                  ? const Color(0xFF2E7D32)
+                  : const Color(0xFFE65100),
+              duration: const Duration(seconds: 3),
             ),
           );
           Navigator.pop(context, true);
@@ -82,7 +91,13 @@ class _C15AddAnotherRoleScreenState extends State<C15AddAnotherRoleScreen> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Could not switch/add role: $e'),
+              content: Text(
+                AppErrorHandler.friendlyMessage(
+                  e,
+                  context: ErrorUiContext.profileSave,
+                  operation: 'profile.addRole',
+                ),
+              ),
               backgroundColor: const Color(0xFFD32F2F),
             ),
           );

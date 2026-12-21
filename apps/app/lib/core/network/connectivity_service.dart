@@ -76,10 +76,39 @@ class NetworkConnectivityNotifier
     bool online = false;
     String? resolvedHost;
 
-    final candidateHosts = {
-      if (EnvironmentConfig.activeHost.isNotEmpty) EnvironmentConfig.activeHost,
-      if (EnvironmentConfig.currentEnv == AppEnvironment.local) ...[
+    const customApiBaseUrl = String.fromEnvironment(
+      'API_BASE_URL',
+      defaultValue: '',
+    );
+    if (customApiBaseUrl.trim().isNotEmpty ||
+        EnvironmentConfig.currentEnv != AppEnvironment.local) {
+      final apiUri = Uri.tryParse(EnvironmentConfig.current.apiBaseUrl);
+      if (apiUri != null && apiUri.hasScheme && apiUri.host.isNotEmpty) {
+        final healthUri = Uri(
+          scheme: apiUri.scheme,
+          host: apiUri.host,
+          port: apiUri.hasPort ? apiUri.port : null,
+          path: '/health',
+        );
+        try {
+          final res = await _probeDio.get(healthUri.toString());
+          if (res.statusCode == 200) {
+            online = true;
+            resolvedHost = apiUri.host;
+          }
+        } catch (_) {
+          // Remote API health endpoint unavailable
+        }
+      }
+    } else {
+      final candidateHosts = {
+        if (EnvironmentConfig.activeHost.isNotEmpty)
+          EnvironmentConfig.activeHost,
         '127.0.0.1',
+        '192.168.1.116',
+        '192.168.1.134',
+        '192.168.1.137',
+        '192.168.137.1',
         '192.168.1.119',
         '192.168.1.121',
         '10.0.2.2',
@@ -88,25 +117,25 @@ class NetworkConnectivityNotifier
         '192.168.1.103',
         '192.168.1.42',
         '192.168.1.108',
-      ],
-    }.where((h) => h.trim().isNotEmpty).toList();
+      }.where((h) => h.trim().isNotEmpty).toList();
 
-    await Future.wait(
-      candidateHosts.map((host) async {
-        try {
-          final res = await _probeDio.get('http://$host:3000/health');
-          if (res.statusCode == 200 && !online) {
-            online = true;
-            resolvedHost = host;
-            if (host != EnvironmentConfig.activeHost) {
-              EnvironmentConfig.setActiveHost(host);
+      await Future.wait(
+        candidateHosts.map((host) async {
+          try {
+            final res = await _probeDio.get('http://$host:3000/health');
+            if (res.statusCode == 200 && !online) {
+              online = true;
+              resolvedHost = host;
+              if (host != EnvironmentConfig.activeHost) {
+                EnvironmentConfig.setActiveHost(host);
+              }
             }
+          } catch (_) {
+            // Probe candidate unavailable
           }
-        } catch (_) {
-          // Probe candidate unavailable
-        }
-      }),
-    );
+        }),
+      );
+    }
 
     final wasOffline = !state.isOnline;
     state = state.copyWith(
