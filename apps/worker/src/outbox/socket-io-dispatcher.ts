@@ -73,6 +73,14 @@ export const SOCKET_IO_PASSTHROUGH_EVENT_TYPES = new Set<string>([
   'support.ticket.internal_note.created.v1',
   'support.ticket.status.changed.v1',
   'support.ticket.resolved.v1',
+  'creator_collaboration.request.published.v1',
+  'creator_collaboration.request.filled.v1',
+  'creator_collaboration.request.closed.v1',
+  'creator_collaboration.request.cancelled.v1',
+  'creator_collaboration.interest.submitted.v1',
+  'creator_collaboration.interest.shortlisted.v1',
+  'creator_collaboration.interest.selected.v1',
+  'creator_collaboration.interest.declined.v1',
 ]);
 
 /**

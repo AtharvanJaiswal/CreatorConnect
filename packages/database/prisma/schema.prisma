@@ -64,6 +64,7 @@ enum MediaUploadPurpose {
   PORTFOLIO_IMAGE
   DELIVERABLE
   CHAT_ATTACHMENT
+  COLLABORATION_ATTACHMENT
   GENERAL
 }
 
@@ -202,6 +203,15 @@ enum NotificationType {
   MESSAGE_REQUEST_RECEIVED
   MESSAGE_REQUEST_ACCEPTED
   MESSAGE_REQUEST_DECLINED
+
+  // Creator Collaboration Requests Notification Types
+  COLLAB_INTEREST_RECEIVED
+  COLLAB_INTEREST_SHORTLISTED
+  COLLAB_INTEREST_SELECTED
+  COLLAB_INTEREST_DECLINED
+  COLLAB_REQUEST_FILLED
+  COLLAB_REQUEST_CLOSED
+  COLLAB_REQUEST_CANCELLED
 }
 
 // ==============================================================================
@@ -333,6 +343,10 @@ model User {
   socialVerifications           SocialVerification[]      @relation("SocialVerificationOwner")
   socialVerificationsReviewed   SocialVerification[]      @relation("SocialVerificationReviewer")
 
+  // Creator Collaboration Requests Relations
+  authoredCollabRequests        CreatorCollaborationRequest[]  @relation("AuthoredCollabRequests")
+  respondedCollabInterests      CreatorCollaborationInterest[] @relation("RespondedCollabInterests")
+
   @@index([email])
   @@index([supabaseAuthId])
   @@map("users")
@@ -397,6 +411,7 @@ model Category {
 
   creatorProfiles CreatorProfileCategory[]
   assignments     Assignment[]
+  collabRequests  CreatorCollaborationRequest[]
 
   @@map("categories")
 }
@@ -408,7 +423,8 @@ model Skill {
   isActive  Boolean  @default(true) @map("is_active")
   createdAt DateTime @default(now()) @map("created_at")
 
-  userSkills UserSkill[]
+  userSkills          UserSkill[]
+  collabRequestSkills CreatorCollaborationSkill[]
 
   @@map("skills")
 }
@@ -612,6 +628,7 @@ model MediaAsset {
   supportTicketMessages  SupportTicketMessage[]
   socialVerificationProofs SocialVerification[]         @relation("SocialVerificationProofMedia")
   communitiesCover       Community[]                    @relation("CommunityCoverMedia")
+  collaborationMedia     CreatorCollaborationMedia[]
 
   @@index([userId])
   @@index([status])
@@ -722,34 +739,37 @@ model ApplicationStatusHistory {
 // ==============================================================================
 
 model Conversation {
-  id                  String                    @id @db.Uuid
-  type                ConversationType          @default(DIRECT)
-  title               String?                   @db.VarChar(150)
-  assignmentId        String?                   @map("assignment_id") @db.Uuid
-  applicationId       String?                   @map("application_id") @db.Uuid
-  currentSequence     BigInt                    @default(0) @map("current_sequence")
-  lastMessageAt       DateTime?                 @map("last_message_at")
-  lastMessagePreview  String?                   @map("last_message_preview") @db.VarChar(200)
-  lastMessageSenderId String?                   @map("last_message_sender_id") @db.Uuid
-  requestStatus       ConversationRequestStatus @default(ACCEPTED) @map("request_status")
-  initiatedById       String?                   @map("initiated_by_id") @db.Uuid
-  respondedAt         DateTime?                 @map("responded_at")
-  requestMessageCount Int                       @default(0) @map("request_message_count")
-  deletedAt           DateTime?                 @map("deleted_at")
-  createdAt           DateTime                  @default(now()) @map("created_at")
-  updatedAt           DateTime                  @updatedAt @map("updated_at")
+  id                     String                    @id @db.Uuid
+  type                   ConversationType          @default(DIRECT)
+  title                  String?                   @db.VarChar(150)
+  assignmentId           String?                   @map("assignment_id") @db.Uuid
+  applicationId          String?                   @map("application_id") @db.Uuid
+  collaborationRequestId String?                   @map("collaboration_request_id") @db.Uuid
+  currentSequence        BigInt                    @default(0) @map("current_sequence")
+  lastMessageAt          DateTime?                 @map("last_message_at")
+  lastMessagePreview     String?                   @map("last_message_preview") @db.VarChar(200)
+  lastMessageSenderId    String?                   @map("last_message_sender_id") @db.Uuid
+  requestStatus          ConversationRequestStatus @default(ACCEPTED) @map("request_status")
+  initiatedById          String?                   @map("initiated_by_id") @db.Uuid
+  respondedAt            DateTime?                 @map("responded_at")
+  requestMessageCount    Int                       @default(0) @map("request_message_count")
+  deletedAt              DateTime?                 @map("deleted_at")
+  createdAt              DateTime                  @default(now()) @map("created_at")
+  updatedAt              DateTime                  @updatedAt @map("updated_at")
 
-  assignment   Assignment?               @relation(fields: [assignmentId], references: [id], onDelete: SetNull)
-  application  Application?              @relation(fields: [applicationId], references: [id], onDelete: SetNull)
-  participants ConversationParticipant[]
-  messages     Message[]
-  messageRequests MessageRequest[]
-  reports      Report[]
+  assignment           Assignment?                  @relation(fields: [assignmentId], references: [id], onDelete: SetNull)
+  application          Application?                 @relation(fields: [applicationId], references: [id], onDelete: SetNull)
+  collaborationRequest CreatorCollaborationRequest? @relation(fields: [collaborationRequestId], references: [id], onDelete: SetNull)
+  participants         ConversationParticipant[]
+  messages             Message[]
+  messageRequests      MessageRequest[]
+  reports              Report[]
 
   @@index([deletedAt, createdAt])
   @@index([deletedAt, requestStatus, lastMessageAt(sort: Desc), id(sort: Desc)])
   @@index([assignmentId])
   @@index([applicationId])
+  @@index([collaborationRequestId])
   @@map("conversations")
 }
 
@@ -2261,6 +2281,150 @@ model SocialVerification {
   @@index([status, createdAt])
   @@index([platform, normalizedHandle, status])
   @@map("social_verifications")
+}
+
+// ==============================================================================
+// Creator Collaboration Requests (Non-Paid Peer Collaboration)
+// ==============================================================================
+
+enum CollabRequestStatus {
+  DRAFT
+  PUBLISHED
+  PAUSED
+  FILLED
+  CLOSED
+  CANCELLED
+  EXPIRED
+}
+
+enum CollabWorkMode {
+  REMOTE
+  HYBRID
+  IN_PERSON
+}
+
+enum CollabInterestStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  SHORTLISTED
+  SELECTED
+  DECLINED
+  WITHDRAWN
+}
+
+model CreatorCollaborationRequest {
+  id                 String              @id @db.Uuid
+  authorUserId       String              @map("author_user_id") @db.Uuid
+  categoryId         String?             @map("category_id") @db.Uuid
+  title              String              @db.VarChar(160)
+  summary            String              @db.Text
+  collaborationGoal  String              @map("collaboration_goal") @db.VarChar(240)
+  deliverableSummary String?             @map("deliverable_summary") @db.Text
+  workMode           CollabWorkMode      @map("work_mode")
+  countryCode        String?             @map("country_code") @db.VarChar(2)
+  city               String?             @db.VarChar(100)
+  timezone           String?             @db.VarChar(64)
+  vibeTags           String[]            @default([]) @map("vibe_tags")
+  status             CollabRequestStatus @default(DRAFT)
+  responseDeadline   DateTime?           @map("response_deadline") @db.Timestamptz(3)
+  publishedAt        DateTime?           @map("published_at") @db.Timestamptz(3)
+  closedAt           DateTime?           @map("closed_at") @db.Timestamptz(3)
+  cancelledAt        DateTime?           @map("cancelled_at") @db.Timestamptz(3)
+  cancellationReason String?             @map("cancellation_reason") @db.VarChar(500)
+  isHiddenByMod      Boolean             @default(false) @map("is_hidden_by_mod")
+  moderationReason   String?             @map("moderation_reason") @db.VarChar(500)
+  version            Int                 @default(1)
+  deletedAt          DateTime?           @map("deleted_at") @db.Timestamptz(3)
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  author        User                                   @relation("AuthoredCollabRequests", fields: [authorUserId], references: [id], onDelete: Cascade)
+  category      Category?                              @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  roles         CreatorCollaborationRoleRequirement[]
+  skills        CreatorCollaborationSkill[]
+  media         CreatorCollaborationMedia[]
+  interests     CreatorCollaborationInterest[]
+  conversations Conversation[]
+
+  @@index([status, isHiddenByMod, deletedAt, publishedAt(sort: Desc), id(sort: Desc)], map: "ccr_discovery_published_idx")
+  @@index([status, isHiddenByMod, deletedAt, responseDeadline(sort: Asc), id(sort: Asc)], map: "ccr_discovery_deadline_idx")
+  @@index([categoryId, status, deletedAt], map: "ccr_category_status_idx")
+  @@index([workMode, countryCode, city, status, deletedAt], map: "ccr_work_mode_loc_idx")
+  @@index([authorUserId, status, deletedAt, createdAt(sort: Desc)], map: "ccr_author_status_idx")
+  @@map("creator_collaboration_requests")
+}
+
+model CreatorCollaborationRoleRequirement {
+  id            String   @id @db.Uuid
+  requestId     String   @map("request_id") @db.Uuid
+  roleTitle     String   @map("role_title") @db.VarChar(100)
+  description   String?  @db.VarChar(500)
+  requiredCount Int      @default(1) @map("required_count")
+  selectedCount Int      @default(0) @map("selected_count")
+  displayOrder  Int      @default(0) @map("display_order")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  request   CreatorCollaborationRequest    @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  interests CreatorCollaborationInterest[]
+
+  @@index([requestId, displayOrder], map: "ccrr_request_order_idx")
+  @@map("creator_collaboration_role_requirements")
+}
+
+model CreatorCollaborationSkill {
+  requestId String @map("request_id") @db.Uuid
+  skillId   String @map("skill_id") @db.Uuid
+
+  request CreatorCollaborationRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  skill   Skill                       @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@id([requestId, skillId])
+  @@index([skillId], map: "ccs_skill_id_idx")
+  @@map("creator_collaboration_skills")
+}
+
+model CreatorCollaborationMedia {
+  id           String   @id @db.Uuid
+  requestId    String   @map("request_id") @db.Uuid
+  mediaAssetId String   @map("media_asset_id") @db.Uuid
+  displayOrder Int      @default(0) @map("display_order")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  request    CreatorCollaborationRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  mediaAsset MediaAsset                  @relation(fields: [mediaAssetId], references: [id], onDelete: Cascade)
+
+  @@unique([requestId, mediaAssetId], map: "ccm_request_media_uniq")
+  @@index([mediaAssetId], map: "ccm_media_asset_idx")
+  @@map("creator_collaboration_media")
+}
+
+model CreatorCollaborationInterest {
+  id                 String               @id @db.Uuid
+  requestId          String               @map("request_id") @db.Uuid
+  roleRequirementId  String               @map("role_requirement_id") @db.Uuid
+  responderUserId    String               @map("responder_user_id") @db.Uuid
+  pitch              String               @db.Text
+  portfolioLinks     String[]             @default([]) @map("portfolio_links")
+  attachmentIds      String[]             @default([]) @map("attachment_ids") @db.Uuid
+  status             CollabInterestStatus @default(SUBMITTED)
+  authorDecisionNote String?              @map("author_decision_note") @db.VarChar(500)
+  selectedAt         DateTime?            @map("selected_at") @db.Timestamptz(3)
+  declinedAt         DateTime?            @map("declined_at") @db.Timestamptz(3)
+  withdrawnAt        DateTime?            @map("withdrawn_at") @db.Timestamptz(3)
+  version            Int                  @default(1)
+  createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  request         CreatorCollaborationRequest         @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  roleRequirement CreatorCollaborationRoleRequirement @relation(fields: [roleRequirementId], references: [id], onDelete: Cascade)
+  responder       User                                @relation("RespondedCollabInterests", fields: [responderUserId], references: [id], onDelete: Cascade)
+
+  @@unique([requestId, responderUserId], map: "cci_request_responder_uniq")
+  @@index([requestId, status, createdAt(sort: Desc)], map: "cci_request_status_created_idx")
+  @@index([responderUserId, status, createdAt(sort: Desc)], map: "cci_responder_status_created_idx")
+  @@index([roleRequirementId, status], map: "cci_role_status_idx")
+  @@map("creator_collaboration_interests")
 }
 
 

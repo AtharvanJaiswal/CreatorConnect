@@ -198,6 +198,19 @@ export class AdminModerationService {
           createdAt: msg.createdAt.toISOString(),
         };
       }
+    } else if (report.targetType === 'CREATOR_COLLABORATION_REQUEST') {
+      targetDetails = await this.prisma.creatorCollaborationRequest.findUnique({
+        where: { id: report.targetId },
+        select: {
+          id: true,
+          title: true,
+          authorUserId: true,
+          workMode: true,
+          status: true,
+          isHiddenByMod: true,
+          createdAt: true,
+        },
+      });
     }
 
     return {
@@ -289,6 +302,19 @@ export class AdminModerationService {
 
           await redisCache.invalidateUser(updatedTarget.id, updatedTarget.supabaseAuthId);
         }
+      }
+
+      if (
+        input.action === 'CONTENT_REMOVED' &&
+        report.targetType === 'CREATOR_COLLABORATION_REQUEST'
+      ) {
+        await tx.creatorCollaborationRequest.updateMany({
+          where: { id: report.targetId },
+          data: {
+            isHiddenByMod: true,
+            moderationReason: input.notes.slice(0, 500),
+          },
+        });
       }
 
       // 3. Emit Audit Log

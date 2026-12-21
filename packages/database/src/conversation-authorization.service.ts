@@ -279,7 +279,29 @@ export class ConversationAuthorizationService implements IConversationAuthorizat
       select: { id: true },
     });
 
-    return Boolean(qualifyingInvitation);
+    if (qualifyingInvitation) {
+      return true;
+    }
+
+    // 6. Peer Collaboration Exception: Selected Creator Collaboration Interest
+    const qualifyingCollab = await this.prisma.creatorCollaborationInterest.findFirst({
+      where: {
+        status: 'SELECTED',
+        OR: [
+          {
+            responderUserId: initiatorUserId,
+            request: { authorUserId: recipientUserId, deletedAt: null },
+          },
+          {
+            responderUserId: recipientUserId,
+            request: { authorUserId: initiatorUserId, deletedAt: null },
+          },
+        ],
+      },
+      select: { id: true },
+    });
+
+    return Boolean(qualifyingCollab);
   }
 
   public async resolveDirectConversationStartPolicy(

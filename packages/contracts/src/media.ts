@@ -23,6 +23,7 @@ export const MediaUploadPurposeSchema = Type.Union([
   Type.Literal('PORTFOLIO_IMAGE'),
   Type.Literal('DELIVERABLE'),
   Type.Literal('CHAT_ATTACHMENT'),
+  Type.Literal('COLLABORATION_ATTACHMENT'),
   Type.Literal('GENERAL'),
 ]);
 export type MediaUploadPurpose = Static<typeof MediaUploadPurposeSchema>;

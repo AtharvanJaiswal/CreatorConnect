@@ -18,12 +18,29 @@ import { AdminButton } from '../../../components/admin/ui/AdminButton';
 import { AdminErrorBanner } from '../../../components/admin/ui/AdminErrorBanner';
 import { apiClient } from '../../../lib/api-client';
 import { parseAdminApiError, type AdminErrorState } from '../../../lib/admin-error';
-import type { DashboardOverviewResponse } from '@creatorconnect/contracts';
+import { useAuth } from '../../../providers/auth-provider';
+import { hasAnyAdminPermission, type AdminUserLike } from '../../../lib/admin-permissions';
+import type {
+  AdminClientListResponse,
+  AdminCreatorListResponse,
+  DashboardOverviewResponse,
+} from '@creatorconnect/contracts';
 
 type DashboardMetrics = DashboardOverviewResponse['metrics'];
 
 export default function AdminDashboardPage() {
+  const { user } = useAuth();
+  const adminUser = user as AdminUserLike | null | undefined;
+  const canReadUsers = hasAnyAdminPermission(adminUser, ['users.read']);
+
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
+  const [pendingVerifications, setPendingVerifications] = useState<{
+    creators: number;
+    clients: number;
+  } | null>(null);
+  const [verificationCountStatus, setVerificationCountStatus] = useState<
+    'idle' | 'loading' | 'loaded' | 'error' | 'forbidden'
+  >('idle');
   const [period, setPeriod] = useState<string>('30d');
   const [isLoading, setIsLoading] = useState(true);
   const [fetchError, setFetchError] = useState<AdminErrorState | null>(null);
@@ -33,26 +50,73 @@ export default function AdminDashboardPage() {
     setIsLoading(true);
     setFetchError(null);
     try {
-      const data = await apiClient.get<DashboardOverviewResponse>(
+      const overviewPromise = apiClient.get<DashboardOverviewResponse>(
         '/api/v1/admin/dashboard/overview',
         { params: { period } },
       );
+
+      if (canReadUsers) {
+        setVerificationCountStatus('loading');
+      } else {
+        setPendingVerifications(null);
+        setVerificationCountStatus('forbidden');
+      }
+
+      const [overviewResult, creatorsResult, clientsResult] = await Promise.allSettled([
+        overviewPromise,
+        canReadUsers
+          ? apiClient.get<AdminCreatorListResponse>('/api/v1/admin/creators', {
+              params: { isVerified: false, limit: 1 },
+            })
+          : Promise.resolve(null),
+        canReadUsers
+          ? apiClient.get<AdminClientListResponse>('/api/v1/admin/clients', {
+              params: { isVerified: false, limit: 1 },
+            })
+          : Promise.resolve(null),
+      ]);
+
+      if (overviewResult.status === 'rejected') {
+        throw overviewResult.reason;
+      }
+
+      const data = overviewResult.value;
       if (data?.metrics) {
         setMetrics(data.metrics);
         if (data.period) setPeriod(data.period);
       } else {
         setMetrics(null);
       }
+
+      if (canReadUsers) {
+        if (
+          creatorsResult.status === 'fulfilled' &&
+          creatorsResult.value &&
+          clientsResult.status === 'fulfilled' &&
+          clientsResult.value
+        ) {
+          setPendingVerifications({
+            creators: creatorsResult.value.total ?? 0,
+            clients: clientsResult.value.total ?? 0,
+          });
+          setVerificationCountStatus('loaded');
+        } else {
+          setPendingVerifications(null);
+          setVerificationCountStatus('error');
+        }
+      }
+
       setLastRefreshed(new Date());
     } catch (err) {
       setMetrics(null);
+      setPendingVerifications(null);
       setFetchError(
         parseAdminApiError(err, 'Failed to load executive overview telemetry from backend API.'),
       );
     } finally {
       setIsLoading(false);
     }
-  }, [period]);
+  }, [period, canReadUsers]);
 
   useEffect(() => {
     fetchOverview();
@@ -294,8 +358,20 @@ export default function AdminDashboardPage() {
                     <h4 className="text-sm font-bold text-[#14110F]">
                       Creator Verification Submissions
                     </h4>
+                    {/*
+                    Static copy replaced by live counts from GET /api/v1/admin/creators & /clients:
                     <p className="text-xs text-[#6F675E]">
                       New showreels and profile badge applications
+                    </p>
+                    */}
+                    <p className="text-xs text-[#6F675E]">
+                      {verificationCountStatus === 'loaded' && pendingVerifications
+                        ? `${pendingVerifications.creators} unverified creator(s) and ${pendingVerifications.clients} brand(s) in queue`
+                        : verificationCountStatus === 'forbidden'
+                          ? 'Requires users.read permission to view live queue count'
+                          : verificationCountStatus === 'error'
+                            ? 'Live verification queue count unavailable'
+                            : 'Loading verification queue counts...'}
                     </p>
                   </div>
                 </div>
@@ -314,8 +390,16 @@ export default function AdminDashboardPage() {
                   </div>
                   <div>
                     <h4 className="text-sm font-bold text-[#14110F]">Open Contract Disputes</h4>
+                    {/*
+                    Static copy replaced by live metrics.projectsDisputed from GET /api/v1/admin/dashboard/overview:
                     <p className="text-xs text-[#6F675E]">
                       Active escrow freezes pending arbitration adjudication
+                    </p>
+                    */}
+                    <p className="text-xs text-[#6F675E]">
+                      {metrics
+                        ? `${metrics.projectsDisputed} disputed contract(s) pending arbitration`
+                        : 'Loading open contract disputes...'}
                     </p>
                   </div>
                 </div>
@@ -349,8 +433,14 @@ export default function AdminDashboardPage() {
                 <span className="text-[10px] font-bold text-[#6F675E] uppercase tracking-wider block">
                   Realtime Gateway
                 </span>
+                {/*
+                COMMENTED OUT HARDCODED STATUS — apps/api does not yet expose a Realtime Gateway telemetry proxy endpoint:
                 <span className="text-sm font-bold text-[#14110F] flex items-center gap-1.5 mt-1">
                   <span>Socket.IO Active</span>
+                </span>
+                */}
+                <span className="text-xs font-semibold text-[#6F675E] flex items-center gap-1.5 mt-1">
+                  <span>Telemetry endpoint N/A</span>
                 </span>
               </div>
               <div className="p-3.5 rounded-xl bg-[#FAF6EF] border border-[#E7E0D5]">

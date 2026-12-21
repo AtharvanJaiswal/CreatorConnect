@@ -752,3 +752,71 @@ export class SupportStaffUnauthorizedError extends AppError {
     super(403, 'SUPPORT_STAFF_UNAUTHORIZED', 'Staff Authorization Required', detail);
   }
 }
+
+// ==============================================================================
+// Creator Collaboration Requests Domain Errors
+// ==============================================================================
+
+export class CollabRequestNotFoundError extends AppError {
+  constructor(detail = 'Creator collaboration request was not found.') {
+    super(404, 'COLLAB_REQUEST_NOT_FOUND', 'Collaboration Request Not Found', detail);
+  }
+}
+
+export class CollabRequestClosedError extends AppError {
+  constructor(detail = 'This collaboration request is closed or paused to new interests.') {
+    super(409, 'COLLAB_REQUEST_CLOSED', 'Collaboration Request Closed', detail);
+  }
+}
+
+export class CollabRequestExpiredError extends AppError {
+  constructor(detail = 'This collaboration request has passed its response deadline.') {
+    super(410, 'COLLAB_REQUEST_EXPIRED', 'Collaboration Request Expired', detail);
+  }
+}
+
+export class CollabSelfResponseForbiddenError extends AppError {
+  constructor(
+    detail = 'You cannot submit an interest response to your own collaboration request.',
+  ) {
+    super(403, 'COLLAB_SELF_RESPONSE_FORBIDDEN', 'Self-Response Forbidden', detail);
+  }
+}
+
+export class CollabInterestAlreadyExistsError extends AppError {
+  constructor(detail = 'You have already submitted an interest for this collaboration request.') {
+    super(409, 'COLLAB_INTEREST_ALREADY_EXISTS', 'Interest Already Exists', detail);
+  }
+}
+
+export class CollabInterestNotFoundError extends AppError {
+  constructor(detail = 'Collaboration interest response was not found.') {
+    super(404, 'COLLAB_INTEREST_NOT_FOUND', 'Collaboration Interest Not Found', detail);
+  }
+}
+
+export class CollabCapacityFilledError extends AppError {
+  constructor(detail = 'All required slots for this collaboration role have already been filled.') {
+    super(409, 'COLLAB_CAPACITY_FILLED', 'Role Capacity Filled', detail);
+  }
+}
+
+export class CollabVersionConflictError extends AppError {
+  constructor(
+    detail = 'Collaboration request was updated by another actor. Refresh and retry with the latest version.',
+  ) {
+    super(409, 'COLLAB_VERSION_CONFLICT', 'Collaboration Version Conflict', detail);
+  }
+}
+
+export class CollabMediaNotAuthorizedError extends AppError {
+  constructor(detail = 'One or more media assets are not owned by the caller or not ACTIVE.') {
+    super(403, 'COLLAB_MEDIA_NOT_AUTHORIZED', 'Media Asset Not Authorized', detail);
+  }
+}
+
+export class CollabInvalidTransitionError extends AppError {
+  constructor(detail = 'Requested collaboration state transition is not permitted.') {
+    super(409, 'COLLAB_INVALID_TRANSITION', 'Invalid State Transition', detail);
+  }
+}

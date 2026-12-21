@@ -107,6 +107,7 @@ export const ReportTargetTypeSchema = Type.Union([
   Type.Literal('COMMUNITY_COMMENT'),
   Type.Literal('COMMUNITY_EVENT'),
   Type.Literal('COMMUNITY'),
+  Type.Literal('CREATOR_COLLABORATION_REQUEST'),
 ]);
 export type ReportTargetType = Static<typeof ReportTargetTypeSchema>;
 
@@ -196,6 +197,7 @@ export const CreateDirectConversationInputSchema = Type.Object({
   recipientId: UuidSchema,
   assignmentId: Type.Optional(UuidSchema),
   applicationId: Type.Optional(UuidSchema),
+  collaborationRequestId: Type.Optional(UuidSchema),
 });
 export type CreateDirectConversationInput = Static<typeof CreateDirectConversationInputSchema>;
 
@@ -231,6 +233,7 @@ export const DirectConversationResponseSchema = Type.Object({
   title: Type.Union([Type.String({ maxLength: 150 }), Type.Null()]),
   assignmentId: Type.Union([UuidSchema, Type.Null()]),
   applicationId: Type.Union([UuidSchema, Type.Null()]),
+  collaborationRequestId: Type.Optional(Type.Union([UuidSchema, Type.Null()])),
   currentSequence: SequenceStringSchema,
   lastMessageAt: Type.Optional(Type.Union([IsoDateTimeSchema, Type.Null()])),
   lastMessagePreview: Type.Optional(Type.Union([Type.String({ maxLength: 200 }), Type.Null()])),

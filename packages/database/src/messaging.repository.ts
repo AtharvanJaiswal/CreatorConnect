@@ -151,6 +151,7 @@ export interface IMessagingRepository {
     context?: {
       assignmentId?: string;
       applicationId?: string;
+      collaborationRequestId?: string;
       requestStatus?: 'ACCEPTED' | 'REQUEST_PENDING';
     },
   ): Promise<DirectConversationResponse>;
@@ -305,6 +306,7 @@ export class MessagingRepository implements IMessagingRepository {
     context?: {
       assignmentId?: string;
       applicationId?: string;
+      collaborationRequestId?: string;
       requestStatus?: 'ACCEPTED' | 'REQUEST_PENDING';
     },
   ): Promise<DirectConversationResponse> {
@@ -400,6 +402,7 @@ export class MessagingRepository implements IMessagingRepository {
           title: null,
           assignmentId: context?.assignmentId ?? null,
           applicationId: context?.applicationId ?? null,
+          collaborationRequestId: context?.collaborationRequestId ?? null,
           currentSequence: 0n,
           requestStatus: desiredStatus,
           initiatedById: desiredStatus === 'REQUEST_PENDING' ? initiatorUserId : null,
@@ -2059,6 +2062,23 @@ export class MessagingRepository implements IMessagingRepository {
           throw new ReportTargetNotFoundError('Target community was not found.');
         }
       }
+    } else if (targetType === 'CREATOR_COLLABORATION_REQUEST') {
+      const collab = await this.prisma.creatorCollaborationRequest.findUnique({
+        where: { id: targetId },
+        select: {
+          id: true,
+          authorUserId: true,
+          status: true,
+          isHiddenByMod: true,
+          deletedAt: true,
+        },
+      });
+      if (!collab || collab.deletedAt || collab.isHiddenByMod || collab.status === 'DRAFT') {
+        throw new ReportTargetNotFoundError('Target collaboration request was not found.');
+      }
+      if (collab.authorUserId === reporterId) {
+        throw new SelfReportNotAllowedError('You cannot report your own collaboration request.');
+      }
     }
 
     // 3. Atomically check for duplicate pending report and create within transaction
@@ -2254,6 +2274,7 @@ export class MessagingRepository implements IMessagingRepository {
       title: c.title,
       assignmentId: c.assignmentId,
       applicationId: c.applicationId,
+      collaborationRequestId: c.collaborationRequestId ?? null,
       currentSequence: c.currentSequence.toString(),
       lastMessageAt: c.lastMessageAt ? c.lastMessageAt.toISOString() : null,
       lastMessagePreview: c.lastMessagePreview ?? null,
