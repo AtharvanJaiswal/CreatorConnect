@@ -81,7 +81,17 @@ describe('Admin-Only Architecture & Security Audits', () => {
         '/profile/verification/request',
         '/profile/verification/result',
         '/profile/add-role',
+        '/profile/priya-sharma',
         '/dashboard',
+        '/home',
+        '/brand/home',
+        '/brand/zara-india',
+        '/welcome',
+        '/notifications',
+        '/discover',
+        '/discover/search',
+        '/discover/filters',
+        '/discover/recommendations',
       ];
 
       for (const path of allowedRoutes) {

@@ -71,9 +71,20 @@ const PUBLIC_AND_USER_EXACT_ROUTES = new Set([
   '/forgot-password',
   '/reset-password',
   '/dashboard',
+  '/home',
+  '/welcome',
+  '/notifications',
 ]);
 
-const PUBLIC_AND_USER_PREFIXES = ['/welcome/', '/signup/', '/auth/', '/onboarding/', '/profile/'];
+const PUBLIC_AND_USER_PREFIXES = [
+  '/welcome/',
+  '/signup/',
+  '/auth/',
+  '/onboarding/',
+  '/profile/',
+  '/brand/',
+  '/discover/',
+];
 
 export function isAllowedWebRoute(pathname: string): boolean {
   if (pathname === '/admin' || pathname.startsWith('/admin/')) {
