@@ -1,17 +1,43 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Bell, LogOut } from 'lucide-react';
 import { useAuth } from '../../providers/auth-provider';
 import { CcLogoSquare } from '../ui/cc-brand';
 import { AuthButton } from '../auth/AuthButton';
+import { messagingWorkflowService } from '../../lib/messaging-workflow-service';
+import { computeTotalUnreadCount } from '../../lib/messaging-utils';
 
 export function CreatorUserNavbar() {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, signOut } = useAuth();
+  const { user, accessToken, signOut } = useAuth();
+  const [unreadMessagesCount, setUnreadMessagesCount] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    if (!accessToken) {
+      setUnreadMessagesCount(0);
+      return;
+    }
+
+    messagingWorkflowService
+      .listConversations({ bucket: 'inbox', limit: 30 }, accessToken)
+      .then((res) => {
+        if (active) {
+          setUnreadMessagesCount(computeTotalUnreadCount(res.items));
+        }
+      })
+      .catch(() => {
+        // Non-fatal badge fetch error
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [accessToken, pathname]);
 
   const roles = Array.isArray(user?.roles) ? user.roles : [];
   const isBrand = roles.includes('BRAND');
@@ -32,6 +58,7 @@ export function CreatorUserNavbar() {
     pathname === '/welcome' ||
     pathname === '/dashboard';
   const isDiscoverActive = pathname?.startsWith('/discover');
+  const isMessagesActive = pathname?.startsWith('/messages');
   const isNotificationsActive = pathname === '/notifications';
   const isProfileActive =
     (pathname?.startsWith('/profile') || pathname?.startsWith('/onboarding')) && !isHomeActive;
@@ -109,6 +136,22 @@ export function CreatorUserNavbar() {
         </nav>
 
         <div className="flex items-center gap-2.5">
+          <Link
+            href="/messages"
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border-[1.5px] text-[11.5px] font-extrabold transition-colors ${
+              isMessagesActive
+                ? 'bg-[#FFD64A] border-[#14110F] text-[#14110F]'
+                : 'bg-[#FAF6EF] border-[#14110F] text-[#14110F] hover:bg-[#F2ECE1]'
+            }`}
+          >
+            <span>Messages</span>
+            {unreadMessagesCount > 0 ? (
+              <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#FFD64A] text-[#14110F] text-[10.5px] font-black inline-grid place-items-center">
+                {unreadMessagesCount}
+              </span>
+            ) : null}
+          </Link>
+
           <Link
             href="/notifications"
             aria-label="Notifications"

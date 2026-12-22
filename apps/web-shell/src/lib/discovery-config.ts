@@ -77,9 +77,10 @@ export const HOW_MATCHING_WORKS_RULES = [
 ] as const;
 
 export const REPORT_CATEGORIES = [
-  { id: 'SPAM', label: 'Spam or unsolicited outreach' },
-  { id: 'FAKE_PROFILE', label: 'Fake profile or impersonation' },
+  { id: 'SCAM', label: 'Off-platform payment soliciting' },
   { id: 'HARASSMENT', label: 'Harassment or abusive conduct' },
-  { id: 'OFF_PLATFORM_PAYMENT', label: 'Off-platform payment solicitation' },
+  { id: 'SPAM', label: 'Spam or deceptive advertising' },
+  { id: 'INAPPROPRIATE_CONTENT', label: 'Inappropriate media / copyright' },
+  { id: 'ABUSE', label: 'Platform abuse or impersonation' },
   { id: 'OTHER', label: 'Other policy concern' },
 ] as const;

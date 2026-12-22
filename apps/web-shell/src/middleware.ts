@@ -74,6 +74,7 @@ const PUBLIC_AND_USER_EXACT_ROUTES = new Set([
   '/home',
   '/welcome',
   '/notifications',
+  '/messages',
 ]);
 
 const PUBLIC_AND_USER_PREFIXES = [
@@ -84,6 +85,7 @@ const PUBLIC_AND_USER_PREFIXES = [
   '/profile/',
   '/brand/',
   '/discover/',
+  '/messages/',
 ];
 
 export function isAllowedWebRoute(pathname: string): boolean {
