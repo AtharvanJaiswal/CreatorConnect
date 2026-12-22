@@ -188,6 +188,18 @@ class ConversationsNotifier extends StateNotifier<ConversationsState> {
       }),
     );
 
+    var hasSeenSocketDisconnectOrInitial = false;
+    _subs.add(
+      _socketService.onConnectionChange.listen((connected) {
+        if (!connected) {
+          hasSeenSocketDisconnectOrInitial = true;
+        } else if (hasSeenSocketDisconnectOrInitial) {
+          // Reconcile inbox via REST after socket reconnection
+          loadInbox();
+        }
+      }),
+    );
+
     await loadInbox();
   }
 

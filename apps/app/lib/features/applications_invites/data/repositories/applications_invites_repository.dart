@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../module_g/data/datasources/module_g_remote_datasource.dart';
@@ -15,6 +16,7 @@ final applicationsInvitesRepositoryProvider =
 });
 
 abstract class ApplicationsInvitesRepository {
+  bool get supportsProjectContext => true;
   Future<MonthlyQuotaInfo> getMonthlyQuota();
   Future<bool> checkAlreadyApplied(String assignmentId);
   Future<ApplicationModel> submitApplication({
@@ -53,7 +55,10 @@ abstract class ApplicationsInvitesRepository {
   Future<bool> cancelInvite(String id);
 }
 
+@visibleForTesting
 class MockApplicationsInvitesRepository implements ApplicationsInvitesRepository {
+  @override
+  bool get supportsProjectContext => false;
   MonthlyQuotaInfo _quota = MonthlyQuotaInfo(
     remaining: 4,
     total: 5,
@@ -509,6 +514,9 @@ class RemoteApplicationsInvitesRepository
     ModuleGRemoteDataSource? moduleG,
   })  : _dio = dio ?? ApiClient.createDio(),
         _moduleG = moduleG ?? ModuleGRemoteDataSource();
+
+  @override
+  bool get supportsProjectContext => true;
 
   @override
   Future<MonthlyQuotaInfo> getMonthlyQuota() async {

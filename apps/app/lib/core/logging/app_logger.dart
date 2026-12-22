@@ -50,6 +50,13 @@ class AppLogger {
       r'$1=[REDACTED]',
     );
     out = out.replaceAll(
+      RegExp(
+        r'\?(?:X-Amz-|Signature=|Expires=|token=|code=|access_token=)[^\s"\]}]+',
+        caseSensitive: false,
+      ),
+      '?[REDACTED_SIGNED_QUERY]',
+    );
+    out = out.replaceAll(
       RegExp(r'[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}'),
       '[REDACTED_EMAIL]',
     );

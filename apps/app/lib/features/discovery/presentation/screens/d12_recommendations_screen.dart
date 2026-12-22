@@ -421,13 +421,13 @@ class _D12RecommendationsScreenState
   }
 }
 
-class _RecommendationCard extends StatelessWidget {
+class _RecommendationCard extends StatefulWidget {
   final ProfileCardModel profile;
   final bool highlighted;
   final bool isRequested;
   final VoidCallback onOpenProfile;
   final VoidCallback onQuickView;
-  final VoidCallback onConnect;
+  final Future<void> Function() onConnect;
 
   const _RecommendationCard({
     required this.profile,
@@ -439,28 +439,85 @@ class _RecommendationCard extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final subtitleParts = <String>[
-      if (profile.category.isNotEmpty) profile.category,
-      if (profile.city.isNotEmpty) profile.city,
-      if (profile.reviewCount > 0) '★ ${profile.rating.toStringAsFixed(1)}',
-    ];
+  State<_RecommendationCard> createState() => _RecommendationCardState();
+}
 
+class _RecommendationCardState extends State<_RecommendationCard> {
+  bool _isSubmitting = false;
+
+  Future<void> _handleConnectTap() async {
+    if (_isSubmitting || widget.isRequested) return;
+    setState(() => _isSubmitting = true);
+    try {
+      await widget.onConnect();
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final profile = widget.profile;
+    final roleTitle = profile.category.isNotEmpty
+        ? profile.category
+        : DiscoveryRoleExtension.fromString(profile.role).displayName;
+    final secondaryParts = <String>[
+      if (profile.city.isNotEmpty) profile.city,
+      if (profile.reviewCount > 0 && profile.rating > 0)
+        '★ ${profile.rating.toStringAsFixed(1)} (${profile.reviewCount})'
+      else
+        'New',
+    ];
     final isBrand = profile.role.toUpperCase() == 'BRAND';
+
+    Widget buildConnectButton({bool expand = false}) {
+      return ElevatedButton(
+        onPressed: (widget.isRequested || _isSubmitting)
+            ? null
+            : _handleConnectTap,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: widget.isRequested
+              ? AppColors.backgroundSecondary
+              : AppColors.primary,
+          foregroundColor: AppColors.textPrimary,
+          disabledBackgroundColor: AppColors.backgroundSecondary,
+          disabledForegroundColor: AppColors.textSecondary,
+          elevation: 0,
+          minimumSize: Size(expand ? double.infinity : 0, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          tapTargetSize: MaterialTapTargetSize.padded,
+          shape: const StadiumBorder(),
+        ),
+        child: Text(
+          widget.isRequested
+              ? 'Request sent'
+              : (_isSubmitting ? 'Sending…' : 'Connect'),
+          style: const TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      );
+    }
+
     return Material(
       color: AppColors.surfacePure,
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: BorderRadius.circular(20),
       child: InkWell(
-        onTap: onOpenProfile,
-        onLongPress: onQuickView,
-        borderRadius: BorderRadius.circular(24),
+        onTap: widget.onOpenProfile,
+        onLongPress: widget.onQuickView,
+        borderRadius: BorderRadius.circular(20),
         child: Container(
           padding: const EdgeInsets.all(15),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(24),
+            borderRadius: BorderRadius.circular(20),
             border: Border.all(
-              color: highlighted ? AppColors.textPrimary : const Color(0xFFEBE5D9),
-              width: highlighted ? 1.4 : 1.0,
+              color: widget.highlighted
+                  ? AppColors.textPrimary
+                  : const Color(0xFFEBE5D9),
+              width: widget.highlighted ? 1.4 : 1.0,
             ),
             boxShadow: [
               BoxShadow(
@@ -470,162 +527,132 @@ class _RecommendationCard extends StatelessWidget {
               ),
             ],
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final narrow = constraints.maxWidth < 310;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  CreatorAvatarImage(
-                    imageUrl: profile.avatarUrl,
-                    name: profile.name,
-                    size: 44,
-                    borderRadius: isBrand ? 14 : 999,
-                    backgroundColor:
-                        isBrand ? AppColors.textPrimary : const Color(0xFFEAE3D4),
-                    foregroundColor:
-                        isBrand ? AppColors.primary : AppColors.textPrimary,
-                    borderColor:
-                        isBrand ? AppColors.textPrimary : const Color(0xFF2B2621),
-                    borderWidth: isBrand ? 0 : 1.0,
-                  ),
-                  const SizedBox(width: 11),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      CreatorAvatarImage(
+                        imageUrl: profile.avatarUrl,
+                        name: profile.name,
+                        size: 50,
+                        borderRadius: 999,
+                        backgroundColor: isBrand
+                            ? AppColors.textPrimary
+                            : const Color(0xFFEAE3D4),
+                        foregroundColor: isBrand
+                            ? AppColors.primary
+                            : AppColors.textPrimary,
+                        borderColor: isBrand
+                            ? AppColors.textPrimary
+                            : const Color(0xFF2B2621),
+                        borderWidth: isBrand ? 0 : 1.0,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Flexible(
-                              child: Text(
-                                profile.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w900,
-                                  color: AppColors.textPrimary,
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    profile.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 15.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
                                 ),
+                                if (profile.isVerified) ...[
+                                  const SizedBox(width: 5),
+                                  const Icon(
+                                    Icons.verified_rounded,
+                                    size: 15,
+                                    color: AppColors.success,
+                                  ),
+                                ],
+                              ],
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              roleTitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textSecondary,
                               ),
                             ),
-                            if (profile.isVerified) ...[
-                              const SizedBox(width: 5),
-                              Container(
-                                width: 15,
-                                height: 15,
-                                decoration: const BoxDecoration(
-                                  color: AppColors.textPrimary,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(
-                                  Icons.check_rounded,
-                                  size: 10,
-                                  color: AppColors.primary,
-                                ),
+                            const SizedBox(height: 2),
+                            Text(
+                              secondaryParts.join(' · '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textMuted,
                               ),
-                            ],
+                            ),
                           ],
                         ),
-                        if (subtitleParts.isNotEmpty) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            subtitleParts.join(' · '),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                      ),
+                      if (!narrow) ...[
+                        const SizedBox(width: 10),
+                        buildConnectButton(),
+                      ],
+                    ],
+                  ),
+                  if (narrow) ...[
+                    const SizedBox(height: 10),
+                    buildConnectButton(expand: true),
+                  ],
+                  if (profile.matchReasons.isNotEmpty ||
+                      profile.matchReason.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: (profile.matchReasons.isNotEmpty
+                              ? profile.matchReasons.map((r) => r.label)
+                              : [profile.matchReason])
+                          .where((label) => label.trim().isNotEmpty)
+                          .map((label) {
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: widget.highlighted
+                                ? AppColors.primary.withValues(alpha: 0.35)
+                                : AppColors.tintSand,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: Text(
+                            label,
                             style: const TextStyle(
-                              fontSize: 11.5,
-                              color: AppColors.textSecondary,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
                             ),
                           ),
-                        ],
-                      ],
+                        );
+                      }).toList(),
                     ),
-                  ),
+                  ],
                 ],
-              ),
-              if (profile.matchReasons.isNotEmpty ||
-                  profile.matchReason.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: (profile.matchReasons.isNotEmpty
-                          ? profile.matchReasons.map((r) => r.label)
-                          : [profile.matchReason])
-                      .where((label) => label.trim().isNotEmpty)
-                      .map((label) {
-                    return Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 9,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: highlighted
-                            ? AppColors.primary.withValues(alpha: 0.35)
-                            : AppColors.tintSand,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: Text(
-                        label,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ],
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: onOpenProfile,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.textPrimary,
-                        minimumSize: const Size(0, 40),
-                        side: const BorderSide(
-                          color: AppColors.textPrimary,
-                          width: 1.5,
-                        ),
-                        shape: const StadiumBorder(),
-                      ),
-                      child: const Text(
-                        'Profile',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: isRequested ? null : onConnect,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: isRequested
-                            ? AppColors.backgroundSecondary
-                            : AppColors.primary,
-                        foregroundColor: AppColors.textPrimary,
-                        elevation: 0,
-                        minimumSize: const Size(0, 40),
-                        shape: const StadiumBorder(),
-                      ),
-                      child: Text(
-                        isRequested ? 'Requested ✓' : 'Connect',
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+              );
+            },
           ),
         ),
       ),

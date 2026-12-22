@@ -13,6 +13,7 @@ import '../../domain/entities/discovery_entities.dart';
 import '../bottom_sheets/d11_profile_more_options_sheet.dart';
 import '../controllers/module_d_controllers.dart';
 import '../dialogs/pop_dialogs.dart';
+import '../widgets/follow_connect_buttons.dart';
 import 'd09_creator_public_profile_screen.dart';
 
 /// D10: Public Profile — Brand View
@@ -172,9 +173,9 @@ class _D10BrandPublicProfileScreenState
                                 fit: BoxFit.cover,
                               )
                             else
-                              Container(color: AppColors.textPrimary),
+                              const _DefaultAgencyBrandBanner(),
                             Container(
-                              color: Colors.black.withValues(alpha: 0.45),
+                              color: Colors.black.withValues(alpha: 0.25),
                             ),
                           ],
                         ),
@@ -368,32 +369,21 @@ class _D10BrandPublicProfileScreenState
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Container(
-                              width: 72,
-                              height: 72,
-                              decoration: BoxDecoration(
-                                color: AppColors.surfacePure,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: AppColors.textPrimary,
-                                  width: 3,
-                                ),
-                                image: safeDecorationImage(profile.avatarUrl),
+                              padding: const EdgeInsets.all(3),
+                              decoration: const BoxDecoration(
+                                color: AppColors.backgroundPrimary,
+                                shape: BoxShape.circle,
                               ),
-                              child: safeDecorationImage(profile.avatarUrl) ==
-                                      null
-                                  ? Center(
-                                      child: Text(
-                                        profile.name.isNotEmpty
-                                            ? profile.name[0].toUpperCase()
-                                            : 'B',
-                                        style: const TextStyle(
-                                          fontSize: 24,
-                                          fontWeight: FontWeight.w900,
-                                          color: AppColors.textPrimary,
-                                        ),
-                                      ),
-                                    )
-                                  : null,
+                              child: CreatorAvatarImage(
+                                imageUrl: profile.avatarUrl,
+                                name: profile.name,
+                                size: 72,
+                                borderRadius: 999,
+                                backgroundColor: AppColors.textPrimary,
+                                foregroundColor: AppColors.primary,
+                                borderColor: AppColors.textPrimary,
+                                borderWidth: 2.5,
+                              ),
                             ),
                             if ((profile.companySize ?? '').isNotEmpty)
                               Container(
@@ -433,17 +423,38 @@ class _D10BrandPublicProfileScreenState
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Text(
                                 profile.name,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
                                 style: AppTypography.headingLarge().copyWith(
                                   fontSize: 22,
                                   fontWeight: FontWeight.w900,
                                 ),
                               ),
+                            ),
+                            if (!isOwnProfile) ...[
+                              const SizedBox(width: 8),
+                              FollowButton(
+                                state: FollowButtonState.unavailable,
+                                isSupported: false,
+                                isOwnProfile: isOwnProfile,
+                                targetName: profile.name,
+                                compact: true,
+                              ),
+                            ],
+                          ],
+                        ),
                               if (subtitle.isNotEmpty) ...[
                                 const SizedBox(height: 3),
                                 Text(
                                   subtitle,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
                                     fontSize: 13,
                                     color: AppColors.textSecondary,
@@ -468,11 +479,18 @@ class _D10BrandPublicProfileScreenState
                                 child: Row(
                                   children: [
                                     _BrandStatBox(
-                                      value: profile.followersCount.isNotEmpty
+                                      value: profile.hasFollowerCount
                                           ? profile.followersCount
                                           : '—',
-                                      label: 'REACH',
+                                      label: 'FOLLOWERS',
                                     ),
+                                    if (profile.followingCountValue != null) ...[
+                                      _BrandStatDivider(),
+                                      _BrandStatBox(
+                                        value: '${profile.followingCountValue}',
+                                        label: 'FOLLOWING',
+                                      ),
+                                    ],
                                     _BrandStatDivider(),
                                     _BrandStatBox(
                                       value: profile.reviewCount > 0
@@ -577,7 +595,69 @@ class _D10BrandPublicProfileScreenState
                         ),
                       ),
                     )
-                  : Row(
+                  : isBlocked
+                      ? Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'You blocked ${profile.name}. Messaging & saving are disabled.',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            OutlinedButton(
+                              onPressed: () async {
+                                final ok = await ref
+                                    .read(moduleDDataSourceProvider)
+                                    .unblockUser(targetUserId);
+                                if (!context.mounted) return;
+                                if (!ok) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Could not unblock brand right now.',
+                                      ),
+                                    ),
+                                  );
+                                  return;
+                                }
+                                final nextBlocked = Set<String>.from(
+                                  ref.read(blockedUserIdsProvider),
+                                )..remove(targetUserId);
+                                ref.read(blockedUserIdsProvider.notifier).state =
+                                    nextBlocked;
+                                ref
+                                    .read(blockSyncRevisionProvider.notifier)
+                                    .state++;
+                                ref.invalidate(blockedUsersProvider);
+                                ref.invalidate(conversationsProvider);
+                                ref.invalidate(
+                                  publicProfileProvider(widget.brandId),
+                                );
+                              },
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.textPrimary,
+                                minimumSize: const Size(0, 44),
+                                side: const BorderSide(
+                                  color: AppColors.textPrimary,
+                                  width: 1.4,
+                                ),
+                                shape: const StadiumBorder(),
+                              ),
+                              child: const Text(
+                                'Unblock',
+                                style: TextStyle(fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                          ],
+                        )
+                      : Row(
                       children: [
                         Expanded(
                           child: OutlinedButton(
@@ -1155,4 +1235,98 @@ class _BrandTabButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Architectural warm-charcoal, muted gold, and cream fallback company cover
+/// banner used strictly when a brand has not uploaded a custom coverUrl.
+class _DefaultAgencyBrandBanner extends StatelessWidget {
+  const _DefaultAgencyBrandBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            Color(0xFF14110F),
+            Color(0xFF211C17),
+            Color(0xFF2B2319),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: CustomPaint(
+        painter: _AgencyBannerPainter(),
+      ),
+    );
+  }
+}
+
+class _AgencyBannerPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final goldGlow = Paint()
+      ..shader = RadialGradient(
+        colors: [
+          const Color(0xFFFFD64A).withValues(alpha: 0.22),
+          const Color(0xFFD4AF37).withValues(alpha: 0.06),
+          Colors.transparent,
+        ],
+      ).createShader(
+        Rect.fromCircle(
+          center: Offset(size.width * 0.84, size.height * 0.28),
+          radius: size.width * 0.45,
+        ),
+      );
+    canvas.drawRect(Offset.zero & size, goldGlow);
+
+    final creamGlow = Paint()
+      ..shader = RadialGradient(
+        colors: [
+          const Color(0xFFFAF6EF).withValues(alpha: 0.12),
+          Colors.transparent,
+        ],
+      ).createShader(
+        Rect.fromCircle(
+          center: Offset(size.width * 0.20, size.height * 0.85),
+          radius: size.width * 0.40,
+        ),
+      );
+    canvas.drawRect(Offset.zero & size, creamGlow);
+
+    final archPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2
+      ..color = const Color(0xFFFFD64A).withValues(alpha: 0.18);
+
+    canvas.drawCircle(
+      Offset(size.width * 0.84, size.height * 0.30),
+      size.height * 0.48,
+      archPaint,
+    );
+    canvas.drawCircle(
+      Offset(size.width * 0.84, size.height * 0.30),
+      size.height * 0.72,
+      archPaint,
+    );
+
+    final diagPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0
+      ..color = const Color(0xFFFAF6EF).withValues(alpha: 0.08);
+    canvas.drawLine(
+      Offset(size.width * 0.35, 0),
+      Offset(size.width * 0.62, size.height),
+      diagPaint,
+    );
+    canvas.drawLine(
+      Offset(size.width * 0.48, 0),
+      Offset(size.width * 0.75, size.height),
+      diagPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

@@ -5,6 +5,9 @@ import '../../../../core/network/connectivity_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/safe_image.dart';
+import '../../../creator_collaboration/presentation/controllers/creator_collab_controllers.dart';
+import '../../../creator_collaboration/presentation/screens/collab_detail_screen.dart';
+import '../../../creator_collaboration/presentation/widgets/creator_collab_card.dart';
 import '../../../module_g/presentation/screens/g10_project_workspace_screen.dart';
 import '../../domain/entities/discovery_entities.dart';
 import '../controllers/module_d_controllers.dart';
@@ -67,6 +70,8 @@ class _D02BrandHomeScreenState extends ConsumerState<D02BrandHomeScreen> {
     final unreadCount = ref.watch(notificationCenterProvider).unreadCount;
     final visibleCampaigns = _applyPipelineFilter(state.filteredCampaigns);
     final visibleFeatured = state.filteredFeaturedCreators;
+    final collabState = ref.watch(collabDiscoveryProvider);
+    final visibleCollabs = collabState.items.take(2).toList();
     final width = MediaQuery.sizeOf(context).width;
     final hPad = width <= 340 ? 16.0 : 20.0;
 
@@ -122,14 +127,14 @@ class _D02BrandHomeScreenState extends ConsumerState<D02BrandHomeScreen> {
                     children: [
                       InkWell(
                         onTap: () => widget.onOpenProfile('self'),
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(999),
                         child: CreatorAvatarImage(
                           imageUrl: state.avatarUrl,
                           name: state.displayName.isNotEmpty
                               ? state.displayName
                               : 'Brand',
                           size: 42,
-                          borderRadius: 14,
+                          borderRadius: 999,
                           backgroundColor: AppColors.textPrimary,
                           foregroundColor: AppColors.primary,
                           singleInitial: true,
@@ -276,7 +281,119 @@ class _D02BrandHomeScreenState extends ConsumerState<D02BrandHomeScreen> {
                   ),
                 )
               else ...[
-                // 2. Metrics Row (Applicants | Active Briefs | Hired So Far)
+                // 2. AI Matchmaking Quick Shortcut Card (AI13)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 12),
+                    child: Container(
+                      padding: const EdgeInsets.all(15),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [
+                            Color(0xFFFFFDF7),
+                            Color(0xFFF4EEFD),
+                            Color(0xFFEDE2FC),
+                          ],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: AppColors.secondary,
+                          width: 1.4,
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '✦ AI SHORTCUT',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 0.7,
+                                        color: Color(0xFF4A377D),
+                                      ),
+                                    ),
+                                    SizedBox(height: 2),
+                                    Text(
+                                      'AI Matchmaking',
+                                      style: TextStyle(
+                                        fontSize: 17.5,
+                                        fontWeight: FontWeight.w900,
+                                        color: AppColors.textPrimary,
+                                      ),
+                                    ),
+                                    SizedBox(height: 2),
+                                    Text(
+                                      'Describe your campaign and find suitable creators.',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Container(
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(
+                                  color: AppColors.textPrimary,
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: const Icon(
+                                  Icons.auto_awesome_rounded,
+                                  color: AppColors.primary,
+                                  size: 20,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 11),
+                          SizedBox(
+                            width: double.infinity,
+                            height: 44,
+                            child: ElevatedButton(
+                              onPressed: () {
+                                if (widget.onQuickAction != null) {
+                                  widget.onQuickAction!('matchmaking');
+                                } else {
+                                  Navigator.pushNamed(
+                                    context,
+                                    '/brand/matchmaking',
+                                  );
+                                }
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primary,
+                                foregroundColor: AppColors.textPrimary,
+                                elevation: 0,
+                                shape: const StadiumBorder(),
+                              ),
+                              child: const Text(
+                                'Find Creators →',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13.5,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+
+                // 3. Metrics Row (Applicants | Active Briefs | Hired So Far)
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 12),
@@ -490,6 +607,62 @@ class _D02BrandHomeScreenState extends ConsumerState<D02BrandHomeScreen> {
                       },
                     ),
                   ),
+
+                // 5B. Creator Collaborations (read-only browse for brands)
+                if (visibleCollabs.isNotEmpty) ...[
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 8),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'CREATOR COLLABORATIONS',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.9,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                          Text(
+                            'Browse only',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  SliverPadding(
+                    padding: EdgeInsets.symmetric(horizontal: hPad),
+                    sliver: SliverList.builder(
+                      itemCount: visibleCollabs.length,
+                      itemBuilder: (context, index) {
+                        final req = visibleCollabs[index];
+                        return CreatorCollabCard(
+                          request: req,
+                          compact: true,
+                          canExpressInterest: false,
+                          onTapCard: () => Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => CollabDetailScreen(
+                                requestId: req.id,
+                                initialRequest: req,
+                              ),
+                            ),
+                          ),
+                          onTapAuthor: () =>
+                              widget.onOpenProfile(req.authorUserId),
+                        );
+                      },
+                    ),
+                  ),
+                ],
 
                 // 5. Deliverables Awaiting Approval (ONLY when backend projects exist in IN_REVIEW)
                 if (pendingApprovalProjects.isNotEmpty)

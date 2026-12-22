@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Staging release: permits HTTP only for staging ALB; HTTPS enforced everywhere else -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">cc-staging-alb-1828127537.ap-southeast-2.elb.amazonaws.com</domain>
+    </domain-config>
+</network-security-config>

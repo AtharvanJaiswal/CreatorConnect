@@ -1,15 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../../../core/theme/app_colors.dart';
 
-/// Shared 5-slot bottom navigation bar matching the Module J redesigned spec:
-/// Home | Discover | + (Community entry point) | Alerts | Profile.
-/// Tapping the center '+' control animates a short lift + scale press and opens
-/// the Community feed (J01), while keeping post creation strictly inside J01.
+/// Shared 5-slot bottom navigation bar:
+/// - Creator / Pro / Podcaster: Home | Discover | Community | Collab | Profile
+/// - Brand: Home | Discover | Matchmaking (elevated circular mustard button) | Community | Profile
 class FloatingPlusBottomNavBar extends StatefulWidget {
   final int currentIndex;
   final int unreadAlertsCount;
   final ValueChanged<int> onSelectTab;
   final VoidCallback onTapPlus;
+  final bool isBrandMode;
 
   const FloatingPlusBottomNavBar({
     super.key,
@@ -17,6 +18,7 @@ class FloatingPlusBottomNavBar extends StatefulWidget {
     required this.onSelectTab,
     required this.onTapPlus,
     this.unreadAlertsCount = 0,
+    this.isBrandMode = false,
   });
 
   @override
@@ -25,61 +27,152 @@ class FloatingPlusBottomNavBar extends StatefulWidget {
 }
 
 class _FloatingPlusBottomNavBarState extends State<FloatingPlusBottomNavBar>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _fabController;
-  late final Animation<double> _scale;
-  late final Animation<double> _lift;
+    with TickerProviderStateMixin {
+  static const Cubic _silkCurve = Cubic(0.22, 1.0, 0.36, 1.0);
+
+  late final AnimationController _pressController;
+  late final AnimationController _fxController;
+  late final Animation<double> _pressScale;
+  late final Animation<double> _fxLift;
+  late final Animation<double> _haloProgress;
+  late final Animation<double> _sheenProgress;
+  late final Animation<double> _iconBounce;
+
+  bool _isPressed = false;
 
   @override
   void initState() {
     super.initState();
-    _fabController = AnimationController(
+    _pressController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 200),
+      duration: const Duration(milliseconds: 120),
+      reverseDuration: const Duration(milliseconds: 300),
     );
-    final curved = CurvedAnimation(
-      parent: _fabController,
-      curve: Curves.easeOutCubic,
-      reverseCurve: Curves.easeInCubic,
+    _pressScale = Tween<double>(begin: 1.0, end: 0.90).animate(
+      CurvedAnimation(
+        parent: _pressController,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeOutBack,
+      ),
     );
-    _scale = TweenSequence<double>([
-      TweenSequenceItem(tween: Tween(begin: 1.0, end: 0.92), weight: 40),
-      TweenSequenceItem(tween: Tween(begin: 0.92, end: 1.08), weight: 60),
-    ]).animate(curved);
-    _lift = Tween<double>(begin: 0.0, end: -4.0).animate(curved);
+
+    _fxController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 680),
+    );
+
+    _fxLift = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween<double>(
+          begin: 0.0,
+          end: -5.5,
+        ).chain(CurveTween(curve: Curves.easeOutCubic)),
+        weight: 34,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(
+          begin: -5.5,
+          end: 0.0,
+        ).chain(CurveTween(curve: Curves.easeOutBack)),
+        weight: 66,
+      ),
+    ]).animate(_fxController);
+
+    _haloProgress = CurvedAnimation(
+      parent: _fxController,
+      curve: const Interval(0.0, 0.85, curve: _silkCurve),
+    );
+
+    _sheenProgress = CurvedAnimation(
+      parent: _fxController,
+      curve: const Interval(0.08, 0.92, curve: _silkCurve),
+    );
+
+    _iconBounce = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween<double>(
+          begin: 1.0,
+          end: 1.14,
+        ).chain(CurveTween(curve: Curves.easeOutCubic)),
+        weight: 35,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(
+          begin: 1.14,
+          end: 1.0,
+        ).chain(CurveTween(curve: Curves.easeOutBack)),
+        weight: 65,
+      ),
+    ]).animate(_fxController);
+  }
+
+  @override
+  void didUpdateWidget(covariant FloatingPlusBottomNavBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.currentIndex == 2 &&
+        oldWidget.currentIndex != 2 &&
+        !MediaQuery.disableAnimationsOf(context)) {
+      _fxController.forward(from: 0.0);
+    }
   }
 
   @override
   void dispose() {
-    _fabController.dispose();
+    _pressController.dispose();
+    _fxController.dispose();
     super.dispose();
   }
 
-  Future<void> _handlePlusTap() async {
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    if (!reduceMotion) {
-      await _fabController.forward();
-      if (mounted) {
-        await _fabController.reverse();
-      }
+  void _handleTapDown(TapDownDetails _) {
+    if (_isPressed) return;
+    _isPressed = true;
+    if (!MediaQuery.disableAnimationsOf(context)) {
+      _pressController.forward();
     }
-    if (mounted) {
-      widget.onTapPlus();
+  }
+
+  void _handleTapCancel() {
+    if (!_isPressed) return;
+    _isPressed = false;
+    if (!MediaQuery.disableAnimationsOf(context)) {
+      _pressController.reverse();
     }
+  }
+
+  void _handleCommunityTap() {
+    _isPressed = false;
+    HapticFeedback.selectionClick();
+    if (!MediaQuery.disableAnimationsOf(context)) {
+      _pressController.reverse();
+      _fxController.forward(from: 0.0);
+    }
+    widget.onTapPlus();
+  }
+
+  void _handleSelectTab(int index) {
+    if (widget.currentIndex != index) {
+      HapticFeedback.selectionClick();
+    }
+    widget.onSelectTab(index);
   }
 
   @override
   Widget build(BuildContext context) {
     final isCommunitySelected = widget.currentIndex == 2;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final smoothDuration = reduceMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 280);
+
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.surface.withValues(alpha: 0.96),
+        color: AppColors.surface.withValues(alpha: 0.97),
         border: const Border(top: BorderSide(color: AppColors.border, width: 1)),
         boxShadow: [
           BoxShadow(
             color: AppColors.textPrimary.withValues(alpha: 0.06),
-            blurRadius: 14,
-            offset: const Offset(0, -3),
+            blurRadius: 16,
+            offset: const Offset(0, -4),
           ),
         ],
       ),
@@ -90,7 +183,7 @@ class _FloatingPlusBottomNavBarState extends State<FloatingPlusBottomNavBar>
           child: LayoutBuilder(
             builder: (context, constraints) {
               final compact = constraints.maxWidth < 350;
-              final plusDiameter = compact ? 48.0 : 50.0;
+              final badgeDiameter = compact ? 48.0 : 52.0;
               final slotWidth = constraints.maxWidth / 5.0;
 
               return Stack(
@@ -107,7 +200,7 @@ class _FloatingPlusBottomNavBarState extends State<FloatingPlusBottomNavBar>
                           label: 'Home',
                           isSelected: widget.currentIndex == 0,
                           compact: compact,
-                          onTap: () => widget.onSelectTab(0),
+                          onTap: () => _handleSelectTab(0),
                         ),
                       ),
                       Expanded(
@@ -117,19 +210,22 @@ class _FloatingPlusBottomNavBarState extends State<FloatingPlusBottomNavBar>
                           label: 'Discover',
                           isSelected: widget.currentIndex == 1,
                           compact: compact,
-                          onTap: () => widget.onSelectTab(1),
+                          onTap: () => _handleSelectTab(1),
                         ),
                       ),
                       SizedBox(width: slotWidth),
                       Expanded(
                         child: _NavDestinationItem(
-                          icon: Icons.notifications_none_rounded,
-                          activeIcon: Icons.notifications_rounded,
-                          label: 'Alerts',
+                          icon: widget.isBrandMode
+                              ? Icons.groups_outlined
+                              : Icons.handshake_outlined,
+                          activeIcon: widget.isBrandMode
+                              ? Icons.groups_rounded
+                              : Icons.handshake_rounded,
+                          label: widget.isBrandMode ? 'Community' : 'Collab',
                           isSelected: widget.currentIndex == 3,
                           compact: compact,
-                          badgeCount: widget.unreadAlertsCount,
-                          onTap: () => widget.onSelectTab(3),
+                          onTap: () => _handleSelectTab(3),
                         ),
                       ),
                       Expanded(
@@ -139,106 +235,310 @@ class _FloatingPlusBottomNavBarState extends State<FloatingPlusBottomNavBar>
                           label: 'Profile',
                           isSelected: widget.currentIndex == 4,
                           compact: compact,
-                          onTap: () => widget.onSelectTab(4),
+                          onTap: () => _handleSelectTab(4),
                         ),
                       ),
                     ],
                   ),
 
-                  // Center Circular '+' Control -> Community Entry Point (J01)
+                  // Center Animated Circular Community Control (J01)
                   Positioned(
-                    top: -11,
-                    left: (constraints.maxWidth - plusDiameter) / 2.0,
+                    top: -12,
+                    left: (constraints.maxWidth - badgeDiameter) / 2.0,
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         AnimatedBuilder(
-                          animation: _fabController,
-                          builder: (context, child) {
+                          animation: Listenable.merge([
+                            _pressController,
+                            _fxController,
+                          ]),
+                          builder: (context, _) {
                             final selectedLift =
-                                isCommunitySelected ? -2.0 : 0.0;
+                                isCommunitySelected ? -2.5 : 0.0;
+                            final haloT = _haloProgress.value;
+                            final sheenT = _sheenProgress.value;
+                            final showHalo =
+                                !reduceMotion &&
+                                _fxController.isAnimating &&
+                                haloT > 0.0 &&
+                                haloT < 1.0;
+
                             return Transform.translate(
-                              offset: Offset(0, selectedLift + _lift.value),
+                              offset: Offset(0, selectedLift + _fxLift.value),
                               child: Transform.scale(
-                                scale: _scale.value,
-                                child: child,
+                                scale: _pressScale.value,
+                                child: Stack(
+                                  alignment: Alignment.center,
+                                  clipBehavior: Clip.none,
+                                  children: [
+                                    if (showHalo)
+                                      IgnorePointer(
+                                        child: Transform.scale(
+                                          scale: 1.0 + (haloT * 0.44),
+                                          child: Container(
+                                            width: badgeDiameter,
+                                            height: badgeDiameter,
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              border: Border.all(
+                                                color: AppColors.primary
+                                                    .withValues(
+                                                  alpha: (1.0 - haloT) * 0.55,
+                                                ),
+                                                width: 2.2 * (1.0 - haloT * 0.5),
+                                              ),
+                                              boxShadow: [
+                                                BoxShadow(
+                                                  color: AppColors.primary
+                                                      .withValues(
+                                                    alpha:
+                                                        (1.0 - haloT) * 0.24,
+                                                  ),
+                                                  blurRadius: 12,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    Semantics(
+                                      button: true,
+                                      selected: isCommunitySelected,
+                                      label: widget.isBrandMode
+                                          ? 'Matchmaking'
+                                          : 'Community',
+                                      hint: widget.isBrandMode
+                                          ? 'Opens AI Brand Matchmaking finder'
+                                          : 'Opens City Community Hub feed',
+                                      child: Tooltip(
+                                        message: widget.isBrandMode
+                                            ? 'Matchmaking'
+                                            : 'Community',
+                                        child: Material(
+                                          color: Colors.transparent,
+                                          shape: const CircleBorder(),
+                                          child: InkWell(
+                                            onTapDown: _handleTapDown,
+                                            onTapCancel: _handleTapCancel,
+                                            onTap: _handleCommunityTap,
+                                            customBorder: const CircleBorder(),
+                                            splashColor: AppColors.primary
+                                                .withValues(alpha: 0.24),
+                                            highlightColor: AppColors.primary
+                                                .withValues(alpha: 0.12),
+                                            child: AnimatedContainer(
+                                              duration: smoothDuration,
+                                              curve: _silkCurve,
+                                              width: badgeDiameter,
+                                              height: badgeDiameter,
+                                              decoration: BoxDecoration(
+                                                gradient: LinearGradient(
+                                                  begin: Alignment.topLeft,
+                                                  end: Alignment.bottomRight,
+                                                  colors: (widget.isBrandMode ||
+                                                          isCommunitySelected)
+                                                      ? const [
+                                                          AppColors.primary,
+                                                          AppColors
+                                                              .primaryPressed,
+                                                        ]
+                                                      : const [
+                                                          AppColors.surface,
+                                                          AppColors.tintSun,
+                                                        ],
+                                                ),
+                                                shape: BoxShape.circle,
+                                                border: Border.all(
+                                                  color: isCommunitySelected
+                                                      ? AppColors.textPrimary
+                                                      : AppColors.primary,
+                                                  width: isCommunitySelected
+                                                      ? 2.2
+                                                      : 2.0,
+                                                ),
+                                                boxShadow: [
+                                                  BoxShadow(
+                                                    color: AppColors.primary
+                                                        .withValues(
+                                                      alpha: isCommunitySelected
+                                                          ? 0.56
+                                                          : 0.34,
+                                                    ),
+                                                    blurRadius:
+                                                        isCommunitySelected
+                                                            ? 16
+                                                            : 11,
+                                                    offset: const Offset(0, 4),
+                                                  ),
+                                                  BoxShadow(
+                                                    color: AppColors.textPrimary
+                                                        .withValues(
+                                                      alpha: isCommunitySelected
+                                                          ? 0.18
+                                                          : 0.10,
+                                                    ),
+                                                    blurRadius: 7,
+                                                    offset: const Offset(0, 2),
+                                                  ),
+                                                ],
+                                              ),
+                                              child: ClipOval(
+                                                child: Stack(
+                                                  fit: StackFit.expand,
+                                                  alignment: Alignment.center,
+                                                  children: [
+                                                    if (!reduceMotion &&
+                                                        _fxController
+                                                            .isAnimating &&
+                                                        sheenT > 0.0 &&
+                                                        sheenT < 1.0)
+                                                      Positioned.fill(
+                                                        child:
+                                                            FractionalTranslation(
+                                                          translation: Offset(
+                                                            (sheenT * 2.4) -
+                                                                1.2,
+                                                            0,
+                                                          ),
+                                                          child: Transform.rotate(
+                                                            angle: -0.45,
+                                                            child: Container(
+                                                              width:
+                                                                  badgeDiameter *
+                                                                      0.48,
+                                                              decoration:
+                                                                  BoxDecoration(
+                                                                gradient:
+                                                                    LinearGradient(
+                                                                  colors: [
+                                                                    Colors.white
+                                                                        .withValues(
+                                                                      alpha: 0,
+                                                                    ),
+                                                                    Colors.white
+                                                                        .withValues(
+                                                                      alpha:
+                                                                          0.44,
+                                                                    ),
+                                                                    Colors.white
+                                                                        .withValues(
+                                                                      alpha: 0,
+                                                                    ),
+                                                                  ],
+                                                                ),
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    Center(
+                                                      child: Transform.scale(
+                                                        scale: _iconBounce.value,
+                                                        child: AnimatedSwitcher(
+                                                          duration: reduceMotion
+                                                              ? Duration.zero
+                                                              : const Duration(
+                                                                  milliseconds:
+                                                                      240,
+                                                                ),
+                                                          switchInCurve:
+                                                              _silkCurve,
+                                                          switchOutCurve: Curves
+                                                              .easeInCubic,
+                                                          transitionBuilder: (
+                                                            child,
+                                                            animation,
+                                                          ) {
+                                                            return FadeTransition(
+                                                              opacity:
+                                                                  animation,
+                                                              child:
+                                                                  ScaleTransition(
+                                                                scale: Tween<
+                                                                  double
+                                                                >(
+                                                                  begin: 0.84,
+                                                                  end: 1.0,
+                                                                ).animate(
+                                                                  animation,
+                                                                ),
+                                                                child: child,
+                                                              ),
+                                                            );
+                                                          },
+                                                          child: Icon(
+                                                            widget.isBrandMode
+                                                                ? Icons
+                                                                    .auto_awesome_rounded
+                                                                : (isCommunitySelected
+                                                                    ? Icons
+                                                                        .groups_rounded
+                                                                    : Icons
+                                                                        .groups_outlined),
+                                                            key: ValueKey<String>(
+                                                              '${widget.isBrandMode}_$isCommunitySelected',
+                                                            ),
+                                                            size: compact
+                                                                ? 24
+                                                                : 26,
+                                                            color: isCommunitySelected
+                                                                ? AppColors
+                                                                    .textPrimary
+                                                                : AppColors
+                                                                    .textDarkSecondary,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             );
                           },
-                          child: Semantics(
-                            button: true,
-                            selected: isCommunitySelected,
-                            label: 'Community',
-                            hint: 'Opens City Community Hub feed',
-                            child: Tooltip(
-                              message: 'Community',
-                              child: Material(
-                                color: Colors.transparent,
-                                shape: const CircleBorder(),
-                                child: InkWell(
-                                  onTap: _handlePlusTap,
-                                  customBorder: const CircleBorder(),
-                                  child: AnimatedContainer(
-                                    duration:
-                                        MediaQuery.disableAnimationsOf(context)
-                                        ? Duration.zero
-                                        : const Duration(milliseconds: 180),
-                                    width: plusDiameter,
-                                    height: plusDiameter,
-                                    decoration: BoxDecoration(
-                                      color: isCommunitySelected
-                                          ? AppColors.primary
-                                          : AppColors.surface,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: isCommunitySelected
-                                            ? AppColors.textPrimary
-                                            : AppColors.primary,
-                                        width: isCommunitySelected ? 2.2 : 2.0,
-                                      ),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: AppColors.primary.withValues(
-                                            alpha: isCommunitySelected
-                                                ? 0.55
-                                                : 0.38,
-                                          ),
-                                          blurRadius: isCommunitySelected
-                                              ? 14
-                                              : 10,
-                                          offset: const Offset(0, 4),
-                                        ),
-                                        BoxShadow(
-                                          color: AppColors.textPrimary
-                                              .withValues(alpha: 0.14),
-                                          blurRadius: 6,
-                                          offset: const Offset(0, 2),
-                                        ),
-                                      ],
-                                    ),
-                                    child: Icon(
-                                      Icons.add_rounded,
-                                      size: compact ? 25 : 27,
-                                      color: AppColors.textPrimary,
-                                    ),
-                                  ),
-                                ),
+                        ),
+                        if (widget.isBrandMode) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            'Matchmaking',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: compact ? 9 : 10,
+                              fontWeight: isCommunitySelected
+                                  ? FontWeight.w900
+                                  : FontWeight.w700,
+                              color: isCommunitySelected
+                                  ? AppColors.textPrimary
+                                  : AppColors.textSecondary,
+                            ),
+                          ),
+                        ] else ...[
+                          const SizedBox(height: 5),
+                          AnimatedOpacity(
+                            opacity: isCommunitySelected ? 1.0 : 0.0,
+                            duration: smoothDuration,
+                            curve: _silkCurve,
+                            child: AnimatedContainer(
+                              duration: smoothDuration,
+                              curve: _silkCurve,
+                              width: isCommunitySelected ? 16 : 0,
+                              height: 3.5,
+                              decoration: BoxDecoration(
+                                color: AppColors.textPrimary,
+                                borderRadius: BorderRadius.circular(999),
                               ),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 5),
-                        AnimatedContainer(
-                          duration: MediaQuery.disableAnimationsOf(context)
-                              ? Duration.zero
-                              : const Duration(milliseconds: 180),
-                          width: isCommunitySelected ? 14 : 0,
-                          height: 3.5,
-                          decoration: BoxDecoration(
-                            color: AppColors.textPrimary,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                        ),
+                        ],
                       ],
                     ),
                   ),
@@ -258,7 +558,6 @@ class _NavDestinationItem extends StatelessWidget {
   final String label;
   final bool isSelected;
   final bool compact;
-  final int badgeCount;
   final VoidCallback onTap;
 
   const _NavDestinationItem({
@@ -268,20 +567,27 @@ class _NavDestinationItem extends StatelessWidget {
     required this.isSelected,
     required this.compact,
     required this.onTap,
-    this.badgeCount = 0,
   });
+
+  static const Cubic _silkCurve = Cubic(0.22, 1.0, 0.36, 1.0);
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final animDuration = reduceMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 240);
     final clampedScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.25);
 
     return Semantics(
       button: true,
       selected: isSelected,
-      label: badgeCount > 0 ? '$label, $badgeCount unread' : label,
+      label: label,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(14),
+        splashColor: AppColors.primary.withValues(alpha: 0.16),
+        highlightColor: AppColors.primary.withValues(alpha: 0.08),
         child: Padding(
           padding: EdgeInsets.symmetric(
             horizontal: compact ? 2 : 4,
@@ -290,60 +596,47 @@ class _NavDestinationItem extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  AnimatedScale(
-                    scale: isSelected ? 1.08 : 1.0,
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 180),
-                    curve: Curves.easeOutCubic,
+              AnimatedSlide(
+                offset: isSelected ? const Offset(0, -0.05) : Offset.zero,
+                duration: animDuration,
+                curve: _silkCurve,
+                child: AnimatedScale(
+                  scale: isSelected ? 1.09 : 1.0,
+                  duration: animDuration,
+                  curve: _silkCurve,
+                  child: AnimatedSwitcher(
+                    duration: animDuration,
+                    switchInCurve: _silkCurve,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, animation) => FadeTransition(
+                      opacity: animation,
+                      child: ScaleTransition(
+                        scale: Tween<double>(
+                          begin: 0.88,
+                          end: 1.0,
+                        ).animate(animation),
+                        child: child,
+                      ),
+                    ),
                     child: Icon(
                       isSelected ? activeIcon : icon,
+                      key: ValueKey<bool>(isSelected),
                       size: compact ? 22 : 24,
                       color: isSelected
                           ? AppColors.textPrimary
                           : AppColors.textMuted,
                     ),
                   ),
-                  if (badgeCount > 0)
-                    Positioned(
-                      top: -3,
-                      right: -6,
-                      child: Container(
-                        constraints: const BoxConstraints(minWidth: 16),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 4,
-                          vertical: 1.5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.error,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: Colors.white, width: 1.2),
-                        ),
-                        child: Text(
-                          badgeCount > 99 ? '99+' : '$badgeCount',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 8.5,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
+                ),
               ),
               const SizedBox(height: 3),
               MediaQuery(
                 data: MediaQuery.of(context).copyWith(
                   textScaler: TextScaler.linear(clampedScale),
                 ),
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                child: AnimatedDefaultTextStyle(
+                  duration: animDuration,
+                  curve: _silkCurve,
                   style: TextStyle(
                     fontSize: compact ? 9.5 : 10.5,
                     fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
@@ -351,18 +644,27 @@ class _NavDestinationItem extends StatelessWidget {
                         ? AppColors.textPrimary
                         : AppColors.textMuted,
                   ),
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ),
               const SizedBox(height: 2),
-              AnimatedContainer(
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 180),
-                width: isSelected ? 14 : 0,
-                height: 3,
-                decoration: BoxDecoration(
-                  color: AppColors.textPrimary,
-                  borderRadius: BorderRadius.circular(999),
+              AnimatedOpacity(
+                opacity: isSelected ? 1.0 : 0.0,
+                duration: animDuration,
+                curve: _silkCurve,
+                child: AnimatedContainer(
+                  duration: animDuration,
+                  curve: _silkCurve,
+                  width: isSelected ? 16 : 0,
+                  height: 3,
+                  decoration: BoxDecoration(
+                    color: AppColors.textPrimary,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
                 ),
               ),
             ],

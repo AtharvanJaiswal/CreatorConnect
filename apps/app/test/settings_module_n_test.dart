@@ -298,9 +298,16 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Settings'), findsOneWidget);
-      expect(find.text('ACCOUNT & ROLES'), findsOneWidget);
-      expect(find.text('PREFERENCES & PRIVACY'), findsOneWidget);
+      expect(find.text('ACCOUNT'), findsOneWidget);
+      expect(find.text('PREFERENCES'), findsOneWidget);
       expect(find.text('SUPPORT & LEGAL'), findsOneWidget);
+      expect(find.text('Personal Details'), findsOneWidget);
+      expect(find.text('Notifications'), findsOneWidget);
+      expect(find.text('Blocked Users'), findsOneWidget);
+      expect(find.text('Manage Roles'), findsNothing);
+      expect(find.text('Security & Login'), findsNothing);
+      expect(find.text('Privacy & Visibility'), findsNothing);
+      expect(find.text('Deactivate or Delete Account'), findsNothing);
       expect(find.text('Log Out of CreatorConnect'), findsOneWidget);
     });
 

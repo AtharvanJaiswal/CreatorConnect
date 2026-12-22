@@ -3,10 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
-import '../../../discovery/presentation/controllers/module_d_controllers.dart';
-import '../../../discovery/presentation/screens/d04_notification_center_screen.dart';
 import '../../../discovery/presentation/screens/module_d_shell_screen.dart';
-import '../../data/datasources/community_realtime_service.dart';
 import '../../domain/entities/community_entities.dart';
 import '../controllers/community_controllers.dart';
 import '../dialogs/dlg_75_guidelines_sheet.dart';
@@ -105,18 +102,6 @@ class _J01CommunityHomeScreenState extends ConsumerState<J01CommunityHomeScreen>
       MaterialPageRoute(
         builder: (_) => const J08HubsScreen(autofocusSearch: true),
       ),
-    );
-  }
-
-  void _openNotifications() {
-    final shellScope = ModuleDShellScope.maybeOf(context);
-    if (shellScope != null) {
-      shellScope.openAlertsTab();
-      return;
-    }
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const D04NotificationCenterScreen()),
     );
   }
 
@@ -627,13 +612,11 @@ class _J01CommunityHomeScreenState extends ConsumerState<J01CommunityHomeScreen>
   @override
   Widget build(BuildContext context) {
     ref.watch(communityRealtimeCoordinatorProvider);
-    final liveStatus = ref.watch(communityLiveStatusProvider).valueOrNull;
     final activeCommunity = ref.watch(activeCommunityProvider);
     final selectedCity = ref.watch(currentHubCityProvider);
     final currentCity = activeCommunity?.city ?? selectedCity;
     final activeFilter = ref.watch(communityFeedFilterProvider);
     final feedAsync = ref.watch(communityFeedProvider);
-    final unreadNotifs = ref.watch(notificationCenterProvider).unreadCount;
     final currentUserId = ref.watch(currentCommunityUserIdProvider);
     final hasShellFab =
         ModuleDShellScope.maybeOf(context)?.hasFloatingPlus == true;
@@ -673,7 +656,7 @@ class _J01CommunityHomeScreenState extends ConsumerState<J01CommunityHomeScreen>
             controller: _scrollController,
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
-              // 1. HTML-Aligned Header: Prominent City/Community Hub Pill + Search & Notifications
+              // 1. Header: Hub Selector + Community Members Pill (left of Search) + Search Icon
               SliverToBoxAdapter(
                 child: Container(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
@@ -683,56 +666,26 @@ class _J01CommunityHomeScreenState extends ConsumerState<J01CommunityHomeScreen>
                       bottom: BorderSide(color: Color(0xFFEFE9DF), width: 1),
                     ),
                   ),
-                  child: Row(
-                    children: [
-                      Flexible(
-                        fit: FlexFit.tight,
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: _HubHeaderSelectorPill(
-                            activeCommunity: activeCommunity,
-                            fallbackCity: currentCity,
-                            onTap: _showCommunitySwitcher,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final compact = constraints.maxWidth < 340;
+                      return Row(
+                        children: [
+                          Expanded(
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: _HubHeaderSelectorPill(
+                                activeCommunity: activeCommunity,
+                                fallbackCity: currentCity,
+                                onTap: _showCommunitySwitcher,
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      _HeaderCircleAction(
-                        icon: Icons.search_rounded,
-                        tooltip: 'Search communities & hubs',
-                        onPressed: _openSearch,
-                      ),
-                      const SizedBox(width: 4),
-                      _HeaderCircleAction(
-                        icon: Icons.notifications_none_rounded,
-                        tooltip: 'Notifications',
-                        badgeCount: unreadNotifs,
-                        onPressed: _openNotifications,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // 2. Compact Membership & Live Status Metadata Strip (only when relevant)
-              if (activeCommunity != null ||
-                  (liveStatus != null &&
-                      liveStatus !=
-                          CommunityLiveConnectionStatus.disconnected))
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      alignment: WrapAlignment.spaceBetween,
-                      children: [
-                        if (activeCommunity != null)
-                          _buildMembershipPill(activeCommunity),
-                        if (activeCommunity != null)
-                          InkWell(
-                            onTap: () {
+                          const SizedBox(width: 6),
+                          _HeaderMembersButton(
+                            membersCount: activeCommunity?.membersCount,
+                            compact: compact,
+                            onPressed: () {
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
@@ -743,46 +696,19 @@ class _J01CommunityHomeScreenState extends ConsumerState<J01CommunityHomeScreen>
                                 ),
                               );
                             },
-                            borderRadius: BorderRadius.circular(999),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.surface,
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(color: AppColors.border),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(
-                                    Icons.people_outline_rounded,
-                                    size: 13,
-                                    color: AppColors.textSecondary,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    '${activeCommunity.membersCount} members',
-                                    style: const TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
                           ),
-                        if (liveStatus != null &&
-                            liveStatus !=
-                                CommunityLiveConnectionStatus.disconnected)
-                          _buildLiveStatusChip(liveStatus),
-                      ],
-                    ),
+                          const SizedBox(width: 4),
+                          _HeaderCircleAction(
+                            icon: Icons.search_rounded,
+                            tooltip: 'Search communities & hubs',
+                            onPressed: _openSearch,
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ),
+              ),
 
               // 3. Non-blocking refresh error banner (preserves already-loaded posts)
               if (feedAsync.valueOrNull?.refreshError != null)
@@ -1214,77 +1140,6 @@ class _J01CommunityHomeScreenState extends ConsumerState<J01CommunityHomeScreen>
     );
   }
 
-  Widget _buildMembershipPill(ManagedCommunity community) {
-    final isActive = community.isActiveMember;
-    final isPending = community.isPending;
-    final isBanned = community.isBanned;
-
-    final (bgColor, borderColor, textColor, label, icon) = isBanned
-        ? (
-            const Color(0xFFFEF2F2),
-            AppColors.error,
-            AppColors.error,
-            'Restricted',
-            Icons.block_rounded,
-          )
-        : isActive
-        ? (
-            const Color(0xFFE6F4EC),
-            const Color(0xFF2E9E6B),
-            const Color(0xFF1B5E20),
-            'Member ✓',
-            Icons.check_circle_rounded,
-          )
-        : isPending
-        ? (
-            const Color(0xFFFFF9E6),
-            AppColors.primary,
-            const Color(0xFF7A5900),
-            'Pending',
-            Icons.hourglass_top_rounded,
-          )
-        : (
-            AppColors.primary,
-            AppColors.textPrimary,
-            AppColors.textPrimary,
-            community.joinPolicy == CommunityJoinPolicy.approvalRequired
-                ? 'Request Join'
-                : 'Join Community',
-            Icons.add_circle_outline_rounded,
-          );
-
-    return InkWell(
-      onTap: isBanned ? null : () => _handleMembershipAction(community),
-      borderRadius: BorderRadius.circular(999),
-      child: AnimatedContainer(
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
-        decoration: BoxDecoration(
-          color: bgColor,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: borderColor, width: 1.2),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 13.5, color: textColor),
-            const SizedBox(width: 4),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w800,
-                color: textColor,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _buildPrivateCommunityGate(ManagedCommunity community) {
     return Container(
       margin: const EdgeInsets.all(16),
@@ -1398,57 +1253,85 @@ class _J01CommunityHomeScreenState extends ConsumerState<J01CommunityHomeScreen>
     }
     return const SizedBox.shrink();
   }
+}
 
-  Widget _buildLiveStatusChip(CommunityLiveConnectionStatus status) {
-    final (label, color, icon) = switch (status) {
-      CommunityLiveConnectionStatus.connected => (
-        'Live',
-        AppColors.success,
-        Icons.circle,
-      ),
-      CommunityLiveConnectionStatus.reconnecting ||
-      CommunityLiveConnectionStatus.connecting => (
-        'Syncing...',
-        const Color(0xFFD97706),
-        Icons.sync_rounded,
-      ),
-      CommunityLiveConnectionStatus.serverUnsupported => (
-        'Manual refresh',
-        AppColors.textMuted,
-        Icons.refresh_rounded,
-      ),
-      CommunityLiveConnectionStatus.disconnected => (
-        'Offline',
-        AppColors.error,
-        Icons.cloud_off_rounded,
-      ),
-    };
+class _HeaderMembersButton extends StatelessWidget {
+  final int? membersCount;
+  final bool compact;
+  final VoidCallback onPressed;
 
-    return Tooltip(
-      message: status == CommunityLiveConnectionStatus.serverUnsupported
-          ? 'Live community socket broadcast is not enabled on the server yet; pull down to refresh.'
-          : 'Community connection status: $label',
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
+  const _HeaderMembersButton({
+    required this.membersCount,
+    required this.compact,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final label = membersCount != null
+        ? (compact ? '$membersCount' : '$membersCount members')
+        : (compact ? '' : 'Members');
+    final clampedScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.2);
+
+    return Semantics(
+      button: true,
+      label: membersCount != null
+          ? 'Community members ($membersCount)'
+          : 'Community members',
+      child: Tooltip(
+        message: 'All community members',
+        child: Material(
           color: AppColors.surface,
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 8, color: color),
-            const SizedBox(width: 4),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w800,
-                color: color,
+          child: InkWell(
+            onTap: onPressed,
+            borderRadius: BorderRadius.circular(999),
+            child: Container(
+              constraints: BoxConstraints(
+                minHeight: 40,
+                minWidth: 40,
+                maxWidth: compact ? 76 : 112,
+              ),
+              padding: EdgeInsets.symmetric(
+                horizontal: compact ? 10 : 11,
+                vertical: 8,
+              ),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: AppColors.border, width: 1.2),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.people_outline_rounded,
+                    size: 17,
+                    color: AppColors.textPrimary,
+                  ),
+                  if (label.isNotEmpty) ...[
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: MediaQuery(
+                        data: MediaQuery.of(context).copyWith(
+                          textScaler: TextScaler.linear(clampedScale),
+                        ),
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -1571,20 +1454,18 @@ class _HeaderCircleAction extends StatelessWidget {
   final IconData icon;
   final String tooltip;
   final VoidCallback onPressed;
-  final int badgeCount;
 
   const _HeaderCircleAction({
     required this.icon,
     required this.tooltip,
     required this.onPressed,
-    this.badgeCount = 0,
   });
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: badgeCount > 0 ? '$tooltip, $badgeCount unread' : tooltip,
+      label: tooltip,
       child: Tooltip(
         message: tooltip,
         child: InkWell(
@@ -1594,46 +1475,15 @@ class _HeaderCircleAction extends StatelessWidget {
             width: 48,
             height: 48,
             child: Center(
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: AppColors.border, width: 1.2),
-                    ),
-                    child: Icon(icon, size: 20, color: AppColors.textPrimary),
-                  ),
-                  if (badgeCount > 0)
-                    Positioned(
-                      top: -2,
-                      right: -2,
-                      child: Container(
-                        constraints: const BoxConstraints(minWidth: 16),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 4,
-                          vertical: 1.5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.error,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: Colors.white, width: 1.2),
-                        ),
-                        child: Text(
-                          badgeCount > 99 ? '99+' : '$badgeCount',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 8.5,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
+              child: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AppColors.border, width: 1.2),
+                ),
+                child: Icon(icon, size: 20, color: AppColors.textPrimary),
               ),
             ),
           ),

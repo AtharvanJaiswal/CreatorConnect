@@ -20,7 +20,6 @@ class SettingsHomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final dashState = ref.watch(homeDashboardProvider);
     final blockedAsync = ref.watch(blockedUsersProvider);
-    final privacyAsync = ref.watch(privacySettingsControllerProvider);
 
     User? user;
     try {
@@ -42,13 +41,10 @@ class SettingsHomeScreen extends ConsumerWidget {
     final secondaryRoles = serverRoles
         .where((r) => r.apiValue != roleName.toUpperCase())
         .toList();
-    final activeRoleCount = serverRoles.isNotEmpty ? serverRoles.length : 1;
 
     final blockedTrailing = (blockedAsync.isLoading || blockedAsync.error != null)
         ? null
         : '${blockedAsync.users.length}';
-    final visibilityLabel =
-        privacyAsync.settings.showInDiscovery ? 'Public' : 'Hidden';
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
@@ -125,9 +121,9 @@ class SettingsHomeScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 20),
 
-                      // Group 1: Account & Roles
+                      // Group 1: Account
                       SettingsGroupCard(
-                        title: 'ACCOUNT & ROLES',
+                        title: 'ACCOUNT',
                         children: [
                           SettingsNavTile(
                             leading: const StudioIconWell(
@@ -140,38 +136,13 @@ class SettingsHomeScreen extends ConsumerWidget {
                               '/settings/account-details',
                             ),
                           ),
-                          const Divider(height: 1, color: StudioColors.divider),
-                          SettingsNavTile(
-                            leading: const StudioIconWell(
-                              icon: Icons.badge_outlined,
-                            ),
-                            title: 'Manage Roles',
-                            subtitle: 'Switch or add roles',
-                            trailingText: '$activeRoleCount Active',
-                            onTap: () => Navigator.pushNamed(
-                              context,
-                              '/settings/roles',
-                            ),
-                          ),
-                          const Divider(height: 1, color: StudioColors.divider),
-                          SettingsNavTile(
-                            leading: const StudioIconWell(
-                              icon: Icons.lock_outline_rounded,
-                            ),
-                            title: 'Security & Login',
-                            subtitle: 'Active sessions and sign-in security',
-                            onTap: () => Navigator.pushNamed(
-                              context,
-                              '/settings/security',
-                            ),
-                          ),
                         ],
                       ),
                       const SizedBox(height: 18),
 
-                      // Group 2: Preferences & Privacy
+                      // Group 2: Preferences
                       SettingsGroupCard(
-                        title: 'PREFERENCES & PRIVACY',
+                        title: 'PREFERENCES',
                         children: [
                           SettingsNavTile(
                             leading: const StudioIconWell(
@@ -182,19 +153,6 @@ class SettingsHomeScreen extends ConsumerWidget {
                             onTap: () => Navigator.pushNamed(
                               context,
                               '/settings/notifications',
-                            ),
-                          ),
-                          const Divider(height: 1, color: StudioColors.divider),
-                          SettingsNavTile(
-                            leading: const StudioIconWell(
-                              icon: Icons.visibility_outlined,
-                            ),
-                            title: 'Privacy & Visibility',
-                            subtitle: 'Discovery, requests, receipts',
-                            trailingText: visibilityLabel,
-                            onTap: () => Navigator.pushNamed(
-                              context,
-                              '/settings/privacy',
                             ),
                           ),
                           const Divider(height: 1, color: StudioColors.divider),
@@ -257,19 +215,6 @@ class SettingsHomeScreen extends ConsumerWidget {
                             onTap: () => Navigator.pushNamed(
                               context,
                               '/settings/about',
-                            ),
-                          ),
-                          const Divider(height: 1, color: StudioColors.divider),
-                          SettingsNavTile(
-                            leading: const StudioIconWell(
-                              icon: Icons.no_accounts_outlined,
-                              tone: StudioIconWellTone.danger,
-                            ),
-                            title: 'Deactivate or Delete Account',
-                            isDestructive: true,
-                            onTap: () => Navigator.pushNamed(
-                              context,
-                              '/settings/deactivate',
                             ),
                           ),
                         ],

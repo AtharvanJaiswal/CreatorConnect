@@ -1,4 +1,5 @@
 import java.io.FileInputStream
+import java.util.Base64
 import java.util.Properties
 import java.util.concurrent.TimeUnit
 
@@ -32,10 +33,36 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["usesCleartextTraffic"] = "false"
+        manifestPlaceholders["networkSecurityConfig"] = "@xml/network_security_config_strict"
     }
 
     buildTypes {
+        debug {
+            manifestPlaceholders["usesCleartextTraffic"] = "true"
+            manifestPlaceholders["networkSecurityConfig"] = "@xml/network_security_config_staging"
+        }
         release {
+            // Permit staging HTTP ALB only when explicitly built with --dart-define=ENV=staging
+            val rawDefines = project.findProperty("dart-defines") as? String ?: ""
+            val decodedDefines = rawDefines
+                .split(",")
+                .filter { it.isNotBlank() }
+                .mapNotNull { encoded ->
+                    try {
+                        String(Base64.getDecoder().decode(encoded), Charsets.UTF_8)
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+            val isStagingBuild = decodedDefines.any {
+                it.equals("ENV=staging", ignoreCase = true) ||
+                    it.equals("APP_ENV=staging", ignoreCase = true)
+            }
+            manifestPlaceholders["usesCleartextTraffic"] = if (isStagingBuild) "true" else "false"
+            manifestPlaceholders["networkSecurityConfig"] =
+                if (isStagingBuild) "@xml/network_security_config_staging"
+                else "@xml/network_security_config_strict"
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")

@@ -5,6 +5,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../applications_invites/presentation/controllers/applications_invites_controllers.dart';
 import '../../../applications_invites/presentation/screens/h06_invite_detail_screen.dart';
+import '../../../creator_collaboration/presentation/screens/collab_detail_screen.dart';
 import '../../../module_g/presentation/controllers/module_g_controllers.dart';
 import '../../../module_g/presentation/screens/g15_dispute_status_screen.dart';
 import '../../domain/entities/discovery_entities.dart';
@@ -229,6 +230,19 @@ class D04NotificationCenterScreen extends ConsumerWidget {
 
     final url = (item.actionUrl ?? '').trim();
     final data = item.data ?? const <String, dynamic>{};
+
+    final collabRequestId = data['requestId']?.toString().trim() ?? '';
+    final kind = data['kind']?.toString().trim() ?? '';
+    if (collabRequestId.isNotEmpty &&
+        kind.startsWith('creator_collaboration')) {
+      Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => CollabDetailScreen(requestId: collabRequestId),
+        ),
+      );
+      return;
+    }
 
     final disputeId = data['disputeId']?.toString().trim() ?? '';
     if (disputeId.isNotEmpty || url.startsWith('/disputes/')) {

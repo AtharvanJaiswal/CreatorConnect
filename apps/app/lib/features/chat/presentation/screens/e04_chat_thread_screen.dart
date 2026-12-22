@@ -813,34 +813,16 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen>
       titleSpacing: 0,
       title: Row(
         children: [
-          Stack(
-            children: [
-              CircleAvatar(
-                radius: 18,
-                backgroundColor: AppColors.backgroundSecondary,
-                backgroundImage: safeNetworkImage(conv?.peerAvatar),
-                child: safeNetworkImage(conv?.peerAvatar) == null
-                    ? Text(
-                        conv != null && conv.peerName.isNotEmpty ? conv.peerName[0].toUpperCase() : '?',
-                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: AppColors.textPrimary),
-                      )
-                    : null,
-              ),
-              if (conv?.isOnline == true)
-                Positioned(
-                  right: 0,
-                  bottom: 0,
-                  child: Container(
-                    width: 10,
-                    height: 10,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF22C55E),
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 2),
-                    ),
-                  ),
-                ),
-            ],
+          CreatorAvatarImage(
+            imageUrl: conv?.peerAvatar,
+            name: conv?.peerName ?? '?',
+            size: 36,
+            borderRadius: 999,
+            backgroundColor: AppColors.backgroundSecondary,
+            foregroundColor: AppColors.textPrimary,
+            borderColor: AppColors.border,
+            borderWidth: 1,
+            showOnlineDot: conv?.isOnline == true,
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -969,16 +951,15 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen>
             ),
             child: Row(
               children: [
-                CircleAvatar(
-                  radius: 22,
+                CreatorAvatarImage(
+                  imageUrl: peerAvatar,
+                  name: peerName,
+                  size: 44,
+                  borderRadius: 999,
                   backgroundColor: Colors.white,
-                  backgroundImage: safeNetworkImage(peerAvatar),
-                  child: safeNetworkImage(peerAvatar) == null
-                      ? Text(
-                          peerName.isNotEmpty ? peerName[0].toUpperCase() : '?',
-                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppColors.textPrimary),
-                        )
-                      : null,
+                  foregroundColor: AppColors.textPrimary,
+                  borderColor: AppColors.border,
+                  borderWidth: 1,
                 ),
                 const SizedBox(width: 12),
                 Expanded(

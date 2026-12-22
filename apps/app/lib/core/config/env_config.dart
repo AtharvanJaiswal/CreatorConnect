@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart'
-    show kIsWeb, kDebugMode, defaultTargetPlatform, TargetPlatform;
+    show kIsWeb, kReleaseMode, defaultTargetPlatform, TargetPlatform;
 
 enum AppEnvironment { local, dev, staging, prod }
 
@@ -9,6 +9,7 @@ class EnvironmentConfig {
   final String realtimeUrl;
   final String supabaseUrl;
   final String supabaseAnonKey;
+  final String googleWebClientId;
 
   const EnvironmentConfig({
     required this.environment,
@@ -16,13 +17,17 @@ class EnvironmentConfig {
     required this.realtimeUrl,
     required this.supabaseUrl,
     required this.supabaseAnonKey,
+    this.googleWebClientId = defaultGoogleWebClientId,
   });
 
   static const String defaultProjectRef = 'jlmbsosbmhyafjlqvbgl';
   static const String defaultSupabaseUrl =
       'https://$defaultProjectRef.supabase.co';
-  static const String defaultSupabaseAnonKey =
-      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpsbWJzb3NibWh5YWZqbHF2YmdsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk0MTk5NTcsImV4cCI6MjEwNDk5NTk1N30.10Bc9jUdHW0wpQ0kvCfryaAK9jtmIk-tBpkFiHmxYc0';
+  static const String stagingAlbHost =
+      'cc-staging-alb-1828127537.ap-southeast-2.elb.amazonaws.com';
+  static const String stagingHttpOrigin = 'http://$stagingAlbHost';
+  static const String defaultGoogleWebClientId =
+      '62584845810-kuqcc20oh1audcaspm0fnheoo8imaa56.apps.googleusercontent.com';
 
   static AppEnvironment _currentEnv = _resolveDefaultEnvironment();
 
@@ -33,7 +38,10 @@ class EnvironmentConfig {
   }
 
   static AppEnvironment _resolveDefaultEnvironment() {
-    const envString = String.fromEnvironment('ENV', defaultValue: '');
+    const appEnvString = String.fromEnvironment('APP_ENV', defaultValue: '');
+    const envString = appEnvString != ''
+        ? appEnvString
+        : String.fromEnvironment('ENV', defaultValue: '');
     if (envString.isNotEmpty) {
       switch (envString.toLowerCase()) {
         case 'local':
@@ -47,10 +55,74 @@ class EnvironmentConfig {
           return AppEnvironment.dev;
       }
     }
-    return kDebugMode ? AppEnvironment.local : AppEnvironment.dev;
+    // In release builds without explicit APP_ENV/ENV, default to HTTPS prod so production builds
+    // never ship HTTP staging endpoints. Debug/profile/test builds default to live AWS staging.
+    return kReleaseMode ? AppEnvironment.prod : AppEnvironment.staging;
+  }
+
+  /// Validates required startup environment configuration without logging secrets.
+  /// Returns null when valid, or a safe diagnostic message if missing/malformed.
+  static String? validateRequired([EnvironmentConfig? overrideConfig]) {
+    final cfg = overrideConfig ?? current;
+    final apiUri = Uri.tryParse(cfg.apiBaseUrl.trim());
+    if (apiUri == null ||
+        !apiUri.hasScheme ||
+        apiUri.host.trim().isEmpty ||
+        (apiUri.scheme != 'http' && apiUri.scheme != 'https')) {
+      return 'API_BASE_URL is invalid or missing. Provide a valid backend URL via --dart-define=API_BASE_URL=...';
+    }
+    if (cfg.environment == AppEnvironment.prod && apiUri.scheme != 'https') {
+      return 'Production builds require an HTTPS API_BASE_URL.';
+    }
+    final supaUri = Uri.tryParse(cfg.supabaseUrl.trim());
+    if (supaUri == null ||
+        supaUri.scheme != 'https' ||
+        supaUri.host.trim().isEmpty) {
+      return 'SUPABASE_URL is missing or not HTTPS. Provide --dart-define=SUPABASE_URL=https://<project>.supabase.co';
+    }
+    if (cfg.supabaseAnonKey.trim().isEmpty) {
+      return 'SUPABASE_ANON_KEY is missing. Pass --dart-define=SUPABASE_ANON_KEY=<public_anon_key> to launch authentication.';
+    }
+    return null;
   }
 
   static String _activeHost = '';
+
+  /// Single source of truth for local Wi-Fi LAN, Windows Hotspot, USB adb-reverse, and emulator host candidates.
+  static const List<String> localHostCandidates = [
+    '192.168.1.114',
+    '192.168.137.1',
+    '192.168.1.116',
+    '192.168.1.134',
+    '192.168.1.137',
+    '192.168.1.119',
+    '192.168.1.121',
+    '192.168.1.104',
+    '192.168.16.134',
+    '192.168.1.103',
+    '192.168.1.42',
+    '192.168.1.108',
+    '127.0.0.1',
+    '10.0.2.2',
+  ];
+
+  static const String customApiHost = String.fromEnvironment(
+    'API_HOST',
+    defaultValue: '',
+  );
+
+  static const String customApiBaseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: '',
+  );
+
+  static const String customRealtimeUrl = String.fromEnvironment(
+    'REALTIME_URL',
+    defaultValue: '',
+  );
+
+  static bool get hasExplicitLocalTarget =>
+      customApiBaseUrl.trim().isNotEmpty || customApiHost.trim().isNotEmpty;
 
   static void setActiveHost(String host) {
     _activeHost = host;
@@ -59,74 +131,114 @@ class EnvironmentConfig {
   static String get activeHost => _localHost;
 
   static String get _localHost {
+    if (customApiHost.trim().isNotEmpty) return customApiHost.trim();
     if (_activeHost.isNotEmpty) return _activeHost;
-    const customHost = String.fromEnvironment('API_HOST', defaultValue: '');
-    if (customHost.isNotEmpty) return customHost;
     if (kIsWeb) return '127.0.0.1';
-    // Default to 127.0.0.1 so 'adb reverse tcp:3000 tcp:3000' works seamlessly over USB.
-    // ApiClient.probeBestLocalHost() and NetworkConnectivityService also dynamically probe
-    // 127.0.0.1, 192.168.1.119 (current Wi-Fi LAN IP), 192.168.1.121, and 10.0.2.2.
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      return '127.0.0.1';
+      return '192.168.1.114';
     }
     return '127.0.0.1';
   }
 
+  static String _withApiV1(String rawBase) {
+    var base = rawBase.trim();
+    while (base.endsWith('/')) {
+      base = base.substring(0, base.length - 1);
+    }
+    return base.endsWith('/api/v1') ? base : '$base/api/v1';
+  }
+
   static EnvironmentConfig get current {
+    const envSupabaseUrl = String.fromEnvironment(
+      'SUPABASE_URL',
+      defaultValue: defaultSupabaseUrl,
+    );
     const envAnonKey = String.fromEnvironment(
       'SUPABASE_ANON_KEY',
       defaultValue: '',
     );
-
-    final resolvedAnonKey = envAnonKey.isNotEmpty
-        ? envAnonKey
-        : defaultSupabaseAnonKey;
-
-    const customApiBaseUrl = String.fromEnvironment(
-      'API_BASE_URL',
-      defaultValue: '',
+    const envGoogleClientId = String.fromEnvironment(
+      'GOOGLE_WEB_CLIENT_ID',
+      defaultValue: defaultGoogleWebClientId,
     );
+
+    final resolvedSupabaseUrl = envSupabaseUrl.trim().isNotEmpty
+        ? envSupabaseUrl.trim()
+        : defaultSupabaseUrl;
+    final resolvedAnonKey = envAnonKey.trim();
+    final resolvedGoogleClientId = envGoogleClientId.trim().isNotEmpty
+        ? envGoogleClientId.trim()
+        : defaultGoogleWebClientId;
+
+    final customBase = customApiBaseUrl.trim();
+    final customRt = customRealtimeUrl.trim();
 
     switch (_currentEnv) {
       case AppEnvironment.local:
         final host = _localHost;
         return EnvironmentConfig(
           environment: AppEnvironment.local,
-          apiBaseUrl: customApiBaseUrl.isNotEmpty
-              ? customApiBaseUrl
+          apiBaseUrl: customBase.isNotEmpty
+              ? _withApiV1(customBase)
               : 'http://$host:3000/api/v1',
-          realtimeUrl: 'http://$host:3001',
-          supabaseUrl: defaultSupabaseUrl,
+          realtimeUrl: customRt.isNotEmpty ? customRt : 'http://$host:3001',
+          supabaseUrl: resolvedSupabaseUrl,
           supabaseAnonKey: resolvedAnonKey,
+          googleWebClientId: resolvedGoogleClientId,
         );
 
       case AppEnvironment.dev:
         return EnvironmentConfig(
           environment: AppEnvironment.dev,
-          apiBaseUrl: 'https://dev-api.creatorconnect.com/api/v1',
-          realtimeUrl: 'wss://dev-realtime.creatorconnect.com',
-          supabaseUrl: defaultSupabaseUrl,
+          apiBaseUrl: customBase.isNotEmpty
+              ? _withApiV1(customBase)
+              : 'https://dev-api.creatorconnect.com/api/v1',
+          realtimeUrl: customRt.isNotEmpty
+              ? customRt
+              : 'wss://dev-realtime.creatorconnect.com',
+          supabaseUrl: resolvedSupabaseUrl,
           supabaseAnonKey: resolvedAnonKey,
+          googleWebClientId: resolvedGoogleClientId,
         );
 
       case AppEnvironment.staging:
         return EnvironmentConfig(
           environment: AppEnvironment.staging,
-          apiBaseUrl: 'https://staging-api.creatorconnect.com/api/v1',
-          realtimeUrl: 'wss://staging-realtime.creatorconnect.com',
-          supabaseUrl: defaultSupabaseUrl,
+          apiBaseUrl: customBase.isNotEmpty
+              ? _withApiV1(customBase)
+              : '$stagingHttpOrigin/api/v1',
+          realtimeUrl: customRt.isNotEmpty ? customRt : stagingHttpOrigin,
+          supabaseUrl: resolvedSupabaseUrl,
           supabaseAnonKey: resolvedAnonKey,
+          googleWebClientId: resolvedGoogleClientId,
         );
 
       case AppEnvironment.prod:
         return EnvironmentConfig(
           environment: AppEnvironment.prod,
-          apiBaseUrl: 'https://api.creatorconnect.com/api/v1',
-          realtimeUrl: 'wss://realtime.creatorconnect.com',
-          supabaseUrl: defaultSupabaseUrl,
+          apiBaseUrl: customBase.isNotEmpty
+              ? _withApiV1(customBase)
+              : 'https://api.creatorconnect.com/api/v1',
+          realtimeUrl: customRt.isNotEmpty
+              ? customRt
+              : 'wss://realtime.creatorconnect.com',
+          supabaseUrl: resolvedSupabaseUrl,
           supabaseAnonKey: resolvedAnonKey,
+          googleWebClientId: resolvedGoogleClientId,
         );
     }
+  }
+
+  /// Root origin URL (without `/api/v1`) for root health probes such as `/health` and `/ready`.
+  static String get rootBaseUrl {
+    var base = current.apiBaseUrl.trim();
+    while (base.endsWith('/')) {
+      base = base.substring(0, base.length - 1);
+    }
+    if (base.endsWith('/api/v1')) {
+      return base.substring(0, base.length - 7);
+    }
+    return base;
   }
 
   /// Normalizes any endpoint path cleanly against apiBaseUrl, avoiding
@@ -142,6 +254,10 @@ class EnvironmentConfig {
     }
     if (!cleanPath.startsWith('/')) {
       cleanPath = '/$cleanPath';
+    }
+    // Root infrastructure probes live outside `/api/v1`
+    if (cleanPath == '/health' || cleanPath == '/ready') {
+      return '$rootBaseUrl$cleanPath';
     }
     // If base already ends with /api/v1 and path starts with /api/v1/, strip from path
     if (base.endsWith('/api/v1') && cleanPath.startsWith('/api/v1/')) {

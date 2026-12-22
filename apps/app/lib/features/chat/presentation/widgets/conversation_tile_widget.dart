@@ -43,35 +43,17 @@ class ConversationTileWidget extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        CircleAvatar(
-                          radius: 24,
-                          backgroundColor: AppColors.backgroundSecondary,
-                          backgroundImage: safeNetworkImage(conversation.peerAvatar),
-                          child: safeNetworkImage(conversation.peerAvatar) == null
-                              ? Text(
-                                  conversation.peerName.isNotEmpty ? conversation.peerName[0].toUpperCase() : '?',
-                                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppColors.textPrimary),
-                                )
-                              : null,
-                        ),
-                        if (conversation.isOnline && !conversation.isRequest)
-                          Positioned(
-                            bottom: 0,
-                            right: 0,
-                            child: Container(
-                              width: 12,
-                              height: 12,
-                              decoration: BoxDecoration(
-                                color: AppColors.success,
-                                shape: BoxShape.circle,
-                                border: Border.all(color: Colors.white, width: 2),
-                              ),
-                            ),
-                          ),
-                      ],
+                    CreatorAvatarImage(
+                      imageUrl: conversation.peerAvatar,
+                      name: conversation.peerName,
+                      size: 48,
+                      borderRadius: 999,
+                      backgroundColor: AppColors.backgroundSecondary,
+                      foregroundColor: AppColors.textPrimary,
+                      borderColor: AppColors.border,
+                      borderWidth: 1,
+                      showOnlineDot:
+                          conversation.isOnline && !conversation.isRequest,
                     ),
                     const SizedBox(width: 12),
                     Expanded(

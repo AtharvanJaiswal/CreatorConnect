@@ -5,6 +5,11 @@ import '../../../../core/network/connectivity_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/safe_image.dart';
+import '../../../creator_collaboration/domain/entities/creator_collab_entities.dart';
+import '../../../creator_collaboration/presentation/controllers/creator_collab_controllers.dart';
+import '../../../creator_collaboration/presentation/screens/collab_detail_screen.dart';
+import '../../../creator_collaboration/presentation/screens/express_interest_sheet.dart';
+import '../../../creator_collaboration/presentation/widgets/creator_collab_card.dart';
 import '../../../module_g/domain/entities/assignment_permissions.dart';
 import '../../../module_g/domain/entities/module_g_entities.dart';
 import '../../../module_g/presentation/controllers/module_g_controllers.dart';
@@ -62,6 +67,14 @@ class D01CreatorHomeScreen extends ConsumerWidget {
         .map((a) => a.assignmentId)
         .toSet();
     final visibleAssignments = moduleGBriefs.sortedItems.take(3).toList();
+    final collabState = ref.watch(collabDiscoveryProvider);
+    final visibleCollabs = collabState.items.take(3).toList();
+    final canExpressCollab = roleContext == null
+        ? true
+        : CollabRolePolicy.hasEligibleRole(
+            roleContext.roles,
+            roleContext.activeRole,
+          );
     final width = MediaQuery.sizeOf(context).width;
     final hPad = width <= 340 ? 16.0 : 20.0;
 
@@ -75,6 +88,7 @@ class D01CreatorHomeScreen extends ConsumerWidget {
             await Future.wait([
               notifier.loadDashboard(state.role),
               ref.read(assignmentDiscoveryProvider.notifier).refresh(),
+              ref.read(collabDiscoveryProvider.notifier).refresh(),
               ref.read(moduleGMyApplicationsProvider.notifier).load(),
             ]);
           },
@@ -185,6 +199,89 @@ class D01CreatorHomeScreen extends ConsumerWidget {
                     ),
                   ),
                 ),
+                if (canExpressCollab)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 4),
+                      child: Material(
+                        color: AppColors.primary,
+                        borderRadius: BorderRadius.circular(18),
+                        child: InkWell(
+                          onTap: () =>
+                              Navigator.pushNamed(context, '/collab/create'),
+                          borderRadius: BorderRadius.circular(18),
+                          child: Container(
+                            constraints: const BoxConstraints(minHeight: 56),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 11,
+                            ),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(
+                                color: AppColors.textPrimary,
+                                width: 1.2,
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 36,
+                                  height: 36,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.textPrimary,
+                                    borderRadius: BorderRadius.circular(11),
+                                  ),
+                                  child: const Icon(
+                                    Icons.handshake_outlined,
+                                    size: 19,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                                const SizedBox(width: 11),
+                                const Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        'Post Collaboration',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w900,
+                                          color: AppColors.textPrimary,
+                                        ),
+                                      ),
+                                      SizedBox(height: 1),
+                                      Text(
+                                        'Share a creative idea and find collaborators.',
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.textPrimary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                const Icon(
+                                  Icons.arrow_forward_rounded,
+                                  size: 18,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
 
                 // 6. Active Deliverable / Project Section (only from real GET /api/v1/projects)
                 if (state.activeProjects.isNotEmpty)
@@ -387,6 +484,87 @@ class D01CreatorHomeScreen extends ConsumerWidget {
                     ),
                   ),
 
+                // 9B. Creative Collaborations (Peer Creator Collaboration Requests)
+                SliverToBoxAdapter(
+                  child: _SectionHeader(
+                    title: 'CREATIVE COLLABORATIONS',
+                    actionLabel: 'View All',
+                    horizontalPadding: hPad,
+                    onAction: () =>
+                        Navigator.pushNamed(context, '/collab/mine'),
+                  ),
+                ),
+                if (collabState.isLoading && visibleCollabs.isEmpty)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: hPad),
+                      child: const ModuleGLoadingSkeleton(count: 1),
+                    ),
+                  )
+                else if (visibleCollabs.isEmpty)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: hPad),
+                      child: _EmptySectionCard(
+                        icon: Icons.groups_outlined,
+                        title: 'No peer collaborations posted yet',
+                        subtitle:
+                            'Share a creative idea and find collaborators for shoots, videos, or podcasts.',
+                        actionLabel: 'Post Collaboration',
+                        onAction: () =>
+                            Navigator.pushNamed(context, '/collab/create'),
+                      ),
+                    ),
+                  )
+                else
+                  SliverPadding(
+                    padding: EdgeInsets.symmetric(horizontal: hPad),
+                    sliver: SliverList.builder(
+                      itemCount: visibleCollabs.length,
+                      itemBuilder: (context, index) {
+                        final collab = visibleCollabs[index];
+                        return CreatorCollabCard(
+                          request: collab,
+                          compact: true,
+                          currentUserId: roleContext?.userId,
+                          canExpressInterest: canExpressCollab,
+                          onTapCard: () => Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => CollabDetailScreen(
+                                requestId: collab.id,
+                                initialRequest: collab,
+                              ),
+                            ),
+                          ),
+                          onTapAuthor: () => onOpenProfile(collab.authorUserId),
+                          onTapAction: () async {
+                            if (canExpressCollab &&
+                                !collab.isOwnedByUser(roleContext?.userId) &&
+                                collab.effectiveStatus ==
+                                    CollabRequestStatus.published &&
+                                collab.totalOpenSlots > 0) {
+                              await ExpressInterestSheet.show(
+                                context,
+                                request: collab,
+                              );
+                            } else {
+                              await Navigator.push(
+                                context,
+                                MaterialPageRoute<void>(
+                                  builder: (_) => CollabDetailScreen(
+                                    requestId: collab.id,
+                                    initialRequest: collab,
+                                  ),
+                                ),
+                              );
+                            }
+                          },
+                        );
+                      },
+                    ),
+                  ),
+
                 // 10. Recommended Profiles Carousel
                 SliverToBoxAdapter(
                   child: _SectionHeader(
@@ -420,7 +598,7 @@ class D01CreatorHomeScreen extends ConsumerWidget {
                 else
                   SliverToBoxAdapter(
                     child: SizedBox(
-                      height: 158,
+                      height: 164,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         padding: EdgeInsets.symmetric(horizontal: hPad),
@@ -1682,11 +1860,11 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
-class _RecommendedProfileCard extends ConsumerWidget {
+class _RecommendedProfileCard extends ConsumerStatefulWidget {
   final ProfileCardModel profile;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
-  final VoidCallback onConnect;
+  final Future<void> Function() onConnect;
 
   const _RecommendedProfileCard({
     required this.profile,
@@ -1696,48 +1874,76 @@ class _RecommendedProfileCard extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final requested = ref
-        .watch(requestedConnectionIdsProvider)
-        .contains(profile.id);
+  ConsumerState<_RecommendedProfileCard> createState() =>
+      _RecommendedProfileCardState();
+}
+
+class _RecommendedProfileCardState
+    extends ConsumerState<_RecommendedProfileCard> {
+  bool _isSubmitting = false;
+
+  Future<void> _handleConnectTap() async {
+    if (_isSubmitting) return;
+    setState(() => _isSubmitting = true);
+    try {
+      await widget.onConnect();
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final profile = widget.profile;
+    final requestedIds = ref.watch(requestedConnectionIdsProvider);
+    final requested = requestedIds.contains(profile.id) ||
+        requestedIds.contains(profile.effectiveUserId);
     final isBrand = profile.role.toUpperCase() == 'BRAND';
     final isSelf = isCurrentUserId(profile.effectiveUserId);
-    final sub = [
-      DiscoveryRoleExtension.fromString(profile.role).displayName,
+    final roleLabel = profile.niche.isNotEmpty
+        ? profile.niche
+        : DiscoveryRoleExtension.fromString(profile.role).displayName;
+    final secondaryParts = <String>[
       if (profile.city.isNotEmpty) profile.city,
-    ].join(' · ');
+      if (profile.reviewCount > 0 && profile.rating > 0)
+        '★ ${profile.rating.toStringAsFixed(1)}',
+    ];
 
     return Material(
       color: AppColors.surfacePure,
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: BorderRadius.circular(20),
       child: InkWell(
-        onTap: onTap,
-        onLongPress: onLongPress,
-        borderRadius: BorderRadius.circular(24),
+        onTap: widget.onTap,
+        onLongPress: widget.onLongPress,
+        borderRadius: BorderRadius.circular(20),
         child: Container(
-          width: 192,
-          padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+          width: 210,
+          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(24),
+            borderRadius: BorderRadius.circular(20),
             border: Border.all(color: const Color(0xFFEBE5D9), width: 1.0),
             boxShadow: [
               BoxShadow(
                 color: AppColors.textPrimary.withValues(alpha: 0.045),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
+                blurRadius: 14,
+                offset: const Offset(0, 5),
               ),
             ],
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   CreatorAvatarImage(
                     imageUrl: profile.avatarUrl,
                     name: profile.name,
-                    size: 44,
-                    borderRadius: isBrand ? 14 : 999,
+                    size: 48,
+                    borderRadius: 999,
                     backgroundColor:
                         isBrand ? AppColors.textPrimary : const Color(0xFFEAE3D4),
                     foregroundColor:
@@ -1751,6 +1957,7 @@ class _RecommendedProfileCard extends ConsumerWidget {
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Row(
                           children: [
@@ -1762,7 +1969,7 @@ class _RecommendedProfileCard extends ConsumerWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  fontSize: 13.5,
+                                  fontSize: 15,
                                   fontWeight: FontWeight.w800,
                                   color: AppColors.textPrimary,
                                   letterSpacing: -0.1,
@@ -1770,10 +1977,10 @@ class _RecommendedProfileCard extends ConsumerWidget {
                               ),
                             ),
                             if (profile.isVerified) ...[
-                              const SizedBox(width: 3),
+                              const SizedBox(width: 4),
                               const Icon(
                                 Icons.verified_rounded,
-                                size: 13,
+                                size: 14,
                                 color: AppColors.success,
                               ),
                             ],
@@ -1781,49 +1988,64 @@ class _RecommendedProfileCard extends ConsumerWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          sub,
+                          roleLabel,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w500,
-                            color: Color(0xFF7D756B),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textSecondary,
                           ),
                         ),
+                        if (secondaryParts.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            secondaryParts.join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w500,
+                              color: Color(0xFF7D756B),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
                 ],
               ),
-              const Spacer(),
+              const SizedBox(height: 10),
               if (!isSelf)
                 SizedBox(
                   width: double.infinity,
-                  height: 40,
+                  height: 44,
                   child: (isBrand && !requested)
                       ? OutlinedButton(
-                          onPressed: onConnect,
+                          onPressed: _isSubmitting ? null : _handleConnectTap,
                           style: OutlinedButton.styleFrom(
                             backgroundColor: AppColors.surfacePure,
                             foregroundColor: AppColors.textPrimary,
                             side: const BorderSide(
                               color: AppColors.textPrimary,
-                              width: 1.1,
+                              width: 1.15,
                             ),
                             elevation: 0,
-                            padding: EdgeInsets.zero,
+                            minimumSize: const Size(0, 44),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
                             shape: const StadiumBorder(),
                           ),
-                          child: const Text(
-                            'Follow',
-                            style: TextStyle(
+                          child: Text(
+                            _isSubmitting ? 'Sending…' : 'Connect',
+                            style: const TextStyle(
                               fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
                         )
                       : ElevatedButton(
-                          onPressed: requested ? null : onConnect,
+                          onPressed:
+                              (requested || _isSubmitting) ? null : _handleConnectTap,
                           style: ElevatedButton.styleFrom(
                             backgroundColor: requested
                                 ? const Color(0xFFF3EFE6)
@@ -1832,14 +2054,17 @@ class _RecommendedProfileCard extends ConsumerWidget {
                             disabledBackgroundColor: const Color(0xFFF3EFE6),
                             disabledForegroundColor: AppColors.textSecondary,
                             elevation: 0,
-                            padding: EdgeInsets.zero,
+                            minimumSize: const Size(0, 44),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
                             shape: const StadiumBorder(),
                           ),
                           child: Text(
-                            requested ? 'Requested ✓' : 'Follow',
+                            requested
+                                ? 'Request sent'
+                                : (_isSubmitting ? 'Sending…' : 'Connect'),
                             style: const TextStyle(
                               fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
                         ),
@@ -1847,14 +2072,15 @@ class _RecommendedProfileCard extends ConsumerWidget {
               else
                 SizedBox(
                   width: double.infinity,
-                  height: 40,
+                  height: 44,
                   child: OutlinedButton(
-                    onPressed: onTap,
+                    onPressed: widget.onTap,
                     style: OutlinedButton.styleFrom(
                       backgroundColor: AppColors.surfacePure,
                       foregroundColor: AppColors.textPrimary,
                       side: const BorderSide(color: Color(0xFFE0D9CC), width: 1),
-                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(0, 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
                       shape: const StadiumBorder(),
                     ),
                     child: const Text(

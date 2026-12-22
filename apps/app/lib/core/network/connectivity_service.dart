@@ -50,23 +50,31 @@ class NetworkConnectivityNotifier
            dio ??
            Dio(
              BaseOptions(
-               connectTimeout: const Duration(milliseconds: 1800),
-               receiveTimeout: const Duration(milliseconds: 1800),
+               connectTimeout: const Duration(milliseconds: 2500),
+               receiveTimeout: const Duration(milliseconds: 2500),
              ),
            ),
        super(const NetworkConnectivityState()) {
     if (enablePeriodicMonitoring) {
+      // Check once on startup; avoid hammering /health on every rebuild/interval when online.
       probeConnectivity();
-      _startPeriodicMonitoring();
     }
   }
 
-  void _startPeriodicMonitoring() {
-    _periodicTimer?.cancel();
-    _periodicTimer = Timer.periodic(const Duration(seconds: 8), (_) {
+  void _ensureOfflineRecoveryPolling(bool isOnline) {
+    if (!enablePeriodicMonitoring) return;
+    if (isOnline) {
+      _periodicTimer?.cancel();
+      _periodicTimer = null;
+      return;
+    }
+    if (_periodicTimer?.isActive == true) return;
+    _periodicTimer = Timer.periodic(const Duration(seconds: 25), (_) {
       probeConnectivity();
     });
   }
+
+  Future<bool> retryConnectivity() => probeConnectivity();
 
   /// Probes the backend /health endpoint to verify end-to-end network & database reachability.
   Future<bool> probeConnectivity() async {
@@ -76,11 +84,7 @@ class NetworkConnectivityNotifier
     bool online = false;
     String? resolvedHost;
 
-    const customApiBaseUrl = String.fromEnvironment(
-      'API_BASE_URL',
-      defaultValue: '',
-    );
-    if (customApiBaseUrl.trim().isNotEmpty ||
+    if (EnvironmentConfig.hasExplicitLocalTarget ||
         EnvironmentConfig.currentEnv != AppEnvironment.local) {
       final apiUri = Uri.tryParse(EnvironmentConfig.current.apiBaseUrl);
       if (apiUri != null && apiUri.hasScheme && apiUri.host.isNotEmpty) {
@@ -101,40 +105,36 @@ class NetworkConnectivityNotifier
         }
       }
     } else {
-      final candidateHosts = {
+      final candidateHosts = <String>{
         if (EnvironmentConfig.activeHost.isNotEmpty)
           EnvironmentConfig.activeHost,
-        '127.0.0.1',
-        '192.168.1.116',
-        '192.168.1.134',
-        '192.168.1.137',
-        '192.168.137.1',
-        '192.168.1.119',
-        '192.168.1.121',
-        '10.0.2.2',
-        '192.168.1.104',
-        '192.168.16.134',
-        '192.168.1.103',
-        '192.168.1.42',
-        '192.168.1.108',
+        ...EnvironmentConfig.localHostCandidates,
       }.where((h) => h.trim().isNotEmpty).toList();
 
+      final reachable = <String>{};
       await Future.wait(
         candidateHosts.map((host) async {
           try {
             final res = await _probeDio.get('http://$host:3000/health');
-            if (res.statusCode == 200 && !online) {
-              online = true;
-              resolvedHost = host;
-              if (host != EnvironmentConfig.activeHost) {
-                EnvironmentConfig.setActiveHost(host);
-              }
+            if (res.statusCode == 200) {
+              reachable.add(host);
             }
           } catch (_) {
             // Probe candidate unavailable
           }
         }),
       );
+
+      for (final host in candidateHosts) {
+        if (reachable.contains(host)) {
+          online = true;
+          resolvedHost = host;
+          if (host != EnvironmentConfig.activeHost) {
+            EnvironmentConfig.setActiveHost(host);
+          }
+          break;
+        }
+      }
     }
 
     final wasOffline = !state.isOnline;
@@ -144,6 +144,7 @@ class NetworkConnectivityNotifier
       lastChecked: DateTime.now(),
       activeHost: resolvedHost ?? state.activeHost,
     );
+    _ensureOfflineRecoveryPolling(online);
 
     // Automatic recovery trigger: when connection transitions from offline -> online,
     // automatically refresh stale Riverpod providers without requiring manual app restart.

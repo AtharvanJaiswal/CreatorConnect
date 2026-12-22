@@ -1,0 +1,1124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CreatorConnect — Profile Setup, Social &amp; Verification UI Screens</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --canvas-bg: #EFEAE0;
+      --bg: #FAF6EF;
+      --bg-secondary: #F2ECE1;
+      --surface: #FFFFFF;
+      --primary: #FFD64A;
+      --primary-hover: #F0C52F;
+      --lavender: #C9B6F7;
+      --lavender-soft: rgba(201, 182, 247, 0.22);
+      --ink: #14110F;
+      --text-secondary: #6F675E;
+      --text-muted: #A39A8F;
+      --border: #E7E0D5;
+      --success: #2E9E6B;
+      --success-bg: #EAF7F0;
+      --warning: #C98A16;
+      --warning-bg: #FFF8E6;
+      --error: #D8483C;
+      --error-bg: #FDF0EE;
+      --radius-board: 28px;
+      --radius-card: 20px;
+      --radius-input: 14px;
+      --radius-pill: 999px;
+      --shadow-board: 0 20px 54px rgba(20, 17, 15, 0.085);
+      --shadow-card: 0 3px 12px rgba(20, 17, 15, 0.04);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      font-family: 'Archivo', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--canvas-bg);
+      background-image: radial-gradient(rgba(20, 17, 15, 0.07) 1px, transparent 1px);
+      background-size: 22px 22px;
+      color: var(--ink);
+      line-height: 1.5;
+      overflow-x: hidden;
+    }
+
+    .board-wrap {
+      max-width: 1020px;
+      margin: 0 auto;
+      padding: 44px 20px 88px;
+    }
+
+    /* ===== COVER HEADER ===== */
+    .cover {
+      margin-bottom: 38px;
+    }
+
+    .cover-eyebrow {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-secondary);
+      margin-bottom: 8px;
+    }
+
+    .cover-title {
+      font-size: clamp(32px, 5vw, 48px);
+      font-weight: 900;
+      letter-spacing: -0.035em;
+      line-height: 1.06;
+      margin-bottom: 10px;
+    }
+
+    .cover-title em {
+      font-family: 'Instrument Serif', serif;
+      font-style: italic;
+      font-weight: 400;
+    }
+
+    .cover-sub {
+      font-size: 15px;
+      color: var(--text-secondary);
+      max-width: 680px;
+    }
+
+    /* ===== FLOW CONNECTOR BETWEEN PAGES ===== */
+    .flow-connector {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 22px 0;
+      gap: 6px;
+    }
+
+    .flow-line {
+      width: 1.5px;
+      height: 22px;
+      background: #CFC6B7;
+    }
+
+    .flow-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 14px;
+      border-radius: var(--radius-pill);
+      background: rgba(255, 255, 255, 0.9);
+      border: 1px solid #DCD4C6;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+
+    /* ===== PAGE LABEL BAR (CLEAN NAME + PATH ONLY) ===== */
+    .page-meta-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 10px;
+      padding: 0 6px;
+      flex-wrap: wrap;
+    }
+
+    .page-meta-name {
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--ink);
+      letter-spacing: -0.015em;
+    }
+
+    .page-meta-path {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      background: rgba(255, 255, 255, 0.82);
+      border: 1px solid #DCD4C6;
+      padding: 4px 12px;
+      border-radius: var(--radius-pill);
+    }
+
+    /* ===== FRAMELESS DESKTOP WEB ARTBOARD ===== */
+    .web-page {
+      background: var(--bg);
+      border: 1px solid #DFD7C9;
+      border-radius: var(--radius-board);
+      box-shadow: var(--shadow-board);
+      overflow: hidden;
+    }
+
+    /* REAL WEBSITE NAVBAR INSIDE EACH PAGE */
+    .web-nav {
+      background: rgba(255, 255, 255, 0.86);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .web-brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 15px;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+    }
+
+    .web-logo {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      background: var(--ink);
+      color: var(--primary);
+      display: grid;
+      place-items: center;
+      font-size: 12px;
+      font-weight: 900;
+    }
+
+    .web-nav-links {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+
+    .web-nav-links span.active {
+      color: var(--ink);
+      border-bottom: 2px solid var(--primary);
+      padding-bottom: 2px;
+    }
+
+    .web-user {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+
+    .web-avatar-xs {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--primary);
+      display: grid;
+      place-items: center;
+      font-size: 11px;
+      font-weight: 900;
+      border: 1.5px solid var(--ink);
+    }
+
+    /* INNER PAGE CONTENT */
+    .web-body {
+      padding: 28px 32px 32px;
+    }
+
+    @media (max-width: 680px) {
+      .web-nav { padding: 12px 18px; }
+      .web-nav-links { display: none; }
+      .web-body { padding: 20px 18px 24px; }
+    }
+
+    .crumb {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
+    }
+
+    .h1 {
+      font-size: 26px;
+      font-weight: 900;
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+      color: var(--ink);
+    }
+
+    .sub {
+      font-size: 13.5px;
+      color: var(--text-secondary);
+      margin-top: 4px;
+    }
+
+    .head-row {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 22px;
+      flex-wrap: wrap;
+    }
+
+    /* LAYOUT GRIDS */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+
+    .grid-main-aside {
+      display: grid;
+      grid-template-columns: 1.55fr 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 760px) {
+      .grid-2, .grid-3, .grid-main-aside { grid-template-columns: 1fr; }
+    }
+
+    /* CARDS */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      padding: 22px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .card-soft {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      padding: 20px;
+    }
+
+    /* BUTTONS */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-height: 42px;
+      padding: 9px 18px;
+      border-radius: var(--radius-pill);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 800;
+      border: 1px solid transparent;
+    }
+    .btn-primary { background: var(--primary); color: var(--ink); }
+    .btn-ink { background: var(--ink); color: #FFFFFF; }
+    .btn-outline { background: var(--surface); color: var(--ink); border-color: var(--border); }
+    .btn-danger { background: var(--error-bg); color: var(--error); border-color: rgba(216, 72, 60, 0.24); }
+    .btn-sm { min-height: 34px; padding: 6px 13px; font-size: 12px; }
+
+    /* PILLS & CHIPS */
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 11px;
+      border-radius: var(--radius-pill);
+      font-size: 11.5px;
+      font-weight: 700;
+      background: var(--bg-secondary);
+      color: var(--ink);
+    }
+    .pill-success { background: var(--success-bg); color: var(--success); }
+    .pill-warning { background: var(--warning-bg); color: var(--warning); }
+    .pill-error { background: var(--error-bg); color: var(--error); }
+    .pill-lavender { background: var(--lavender-soft); color: #4A377D; }
+    .pill-selected { background: var(--primary); color: var(--ink); border: 1.5px solid var(--ink); }
+
+    /* FORM FIELDS */
+    .field { margin-bottom: 16px; }
+    .field:last-child { margin-bottom: 0; }
+    .label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 800;
+      margin-bottom: 6px;
+    }
+    .input-box {
+      width: 100%;
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      border-radius: var(--radius-input);
+      padding: 10px 14px;
+      font-size: 13.5px;
+      color: var(--ink);
+    }
+    .input-box.muted { background: var(--bg); color: var(--text-secondary); }
+    .hint { font-size: 11.5px; color: var(--text-secondary); margin-top: 5px; }
+
+    /* CHECKLIST ROW */
+    .check-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 15px;
+      padding: 13px 16px;
+      margin-bottom: 9px;
+    }
+    .check-row:last-child { margin-bottom: 0; }
+    .dot {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 13px;
+      font-weight: 900;
+      flex-shrink: 0;
+    }
+    .dot-done { background: var(--success-bg); color: var(--success); }
+    .dot-todo { background: var(--bg-secondary); color: var(--text-muted); border: 1.5px solid var(--border); }
+
+    .progress-track {
+      height: 9px;
+      border-radius: 999px;
+      background: var(--bg-secondary);
+      overflow: hidden;
+      margin-top: 10px;
+    }
+    .progress-fill { height: 100%; background: var(--success); border-radius: 999px; }
+
+    .footer-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 20px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+
+    .social-badge {
+      width: 42px;
+      height: 42px;
+      border-radius: 13px;
+      display: grid;
+      place-items: center;
+      font-weight: 900;
+      font-size: 14px;
+      flex-shrink: 0;
+    }
+
+    .code-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg);
+      border: 1.5px dashed var(--ink);
+      border-radius: 14px;
+      padding: 14px 16px;
+      margin: 12px 0;
+    }
+
+    .dropzone {
+      border: 1.5px dashed #C7BEB0;
+      background: var(--bg);
+      border-radius: 16px;
+      padding: 22px 16px;
+      text-align: center;
+      margin-bottom: 12px;
+    }
+
+    .section-divider {
+      margin: 44px 0 22px;
+      padding-bottom: 10px;
+      border-bottom: 1.5px solid var(--ink);
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="board-wrap">
+    <!-- COVER -->
+    <header class="cover">
+      <div class="cover-eyebrow">CreatorConnect · Desktop Web UI Screens</div>
+      <h1 class="cover-title">Profile Setup, Social &amp; <em>Verification</em></h1>
+      <p class="cover-sub">
+        All individual web pages laid out in exact sequential flow from onboarding handoff through profile completion, role details, social linking, and Level 2 verification.
+      </p>
+    </header>
+    <!-- PREDEFINED NAVBAR STANDARD (CREATOR VS BRAND) -->
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:14px; margin-bottom:32px;">
+      <div class="card" style="padding:16px 18px;">
+        <div style="font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.07em; color:var(--text-muted); margin-bottom:10px;">Predefined Creator Navbar</div>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; background:var(--bg); border:1px solid var(--border); border-radius:14px; padding:10px 14px; font-size:12px; font-weight:700; flex-wrap:wrap;">
+          <span style="color:var(--text-secondary);">Home</span>
+          <span style="color:var(--text-secondary);">Discover</span>
+          <span class="pill pill-selected" style="padding:3px 10px; font-size:11.5px;">Collab</span>
+          <span style="color:var(--text-secondary);">Community</span>
+          <span style="color:var(--ink); border-bottom:2px solid var(--primary);">Profile</span>
+        </div>
+      </div>
+      <div class="card" style="padding:16px 18px;">
+        <div style="font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.07em; color:var(--text-muted); margin-bottom:10px;">Predefined Brand Navbar</div>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; background:var(--bg); border:1px solid var(--border); border-radius:14px; padding:10px 14px; font-size:12px; font-weight:700; flex-wrap:wrap;">
+          <span style="color:var(--text-secondary);">Home</span>
+          <span style="color:var(--text-secondary);">Discover</span>
+          <span class="pill" style="background:var(--ink); color:var(--primary); padding:3px 10px; font-size:11.5px;">✦ Matchmaking</span>
+          <span style="color:var(--text-secondary);">Community</span>
+          <span style="color:var(--ink); border-bottom:2px solid var(--primary);">Profile</span>
+        </div>
+      </div>
+    </div>
+
+
+    <!-- =========================================================
+         PAGE 1: PROFILE SETUP OVERVIEW
+         ========================================================= -->
+    <div class="page-meta-bar">
+      <span class="page-meta-name">Profile Setup Overview</span>
+      <span class="page-meta-path">/profile/setup</span>
+    </div>
+    <section class="web-page">
+      <div class="web-nav">
+        <div class="web-brand"><span class="web-logo">CC</span><span>CreatorConnect</span></div>
+        <div class="web-nav-links"><span>Home</span><span>Discover</span><span class="pill pill-selected" style="padding:4px 11px; font-size:12px;">Collab</span><span>Community</span><span class="active">Profile</span></div>
+        <div class="web-user"><span class="web-avatar-xs">NK</span><span>Nikhil Kumar</span></div>
+      </div>
+      <div class="web-body">
+        <div class="head-row">
+          <div>
+            <div class="crumb">Profile / Setup</div>
+            <h2 class="h1">Profile Setup</h2>
+            <p class="sub">Complete your creator profile to apply for campaigns and unlock Level 2 verification.</p>
+          </div>
+          <span class="btn btn-primary">Continue Setup →</span>
+        </div>
+
+        <div class="grid-main-aside">
+          <div>
+            <div class="card" style="margin-bottom:14px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+                <div>
+                  <div style="font-size:22px; font-weight:900;">70% completed</div>
+                  <div style="font-size:12.5px; color:var(--text-secondary);">Finish your social account &amp; verification to unlock Level 2.</div>
+                </div>
+                <span class="pill pill-success">Level 1 Active</span>
+              </div>
+              <div class="progress-track"><div class="progress-fill" style="width:70%;"></div></div>
+            </div>
+
+            <div class="check-row">
+              <div style="display:flex; align-items:center; gap:12px;">
+                <span class="dot dot-done">✓</span>
+                <div><div style="font-size:14px; font-weight:800;">Basic Information</div><div style="font-size:12px; color:var(--text-secondary);">Display name, bio, Gurugram, 2 languages</div></div>
+              </div>
+              <span style="font-size:12.5px; font-weight:800; color:var(--text-secondary);">Edit →</span>
+            </div>
+            <div class="check-row">
+              <div style="display:flex; align-items:center; gap:12px;">
+                <span class="dot dot-done">✓</span>
+                <div><div style="font-size:14px; font-weight:800;">Category &amp; Skills</div><div style="font-size:12px; color:var(--text-secondary);">2 categories, 3 skills added</div></div>
+              </div>
+              <span style="font-size:12.5px; font-weight:800; color:var(--text-secondary);">Edit →</span>
+            </div>
+            <div class="check-row">
+              <div style="display:flex; align-items:center; gap:12px;">
+                <span class="dot dot-done">✓</span>
+                <div><div style="font-size:14px; font-weight:800;">Creator Details</div><div style="font-size:12px; color:var(--text-secondary);">Tagline &amp; starting rate ₹8,000 – ₹15,000</div></div>
+              </div>
+              <span style="font-size:12.5px; font-weight:800; color:var(--text-secondary);">Edit →</span>
+            </div>
+            <div class="check-row">
+              <div style="display:flex; align-items:center; gap:12px;">
+                <span class="dot dot-todo">○</span>
+                <div><div style="font-size:14px; font-weight:800;">Social Accounts</div><div style="font-size:12px; color:var(--text-secondary);">Link Instagram, YouTube, LinkedIn, or X</div></div>
+              </div>
+              <span style="font-size:12.5px; font-weight:800; color:var(--ink);">Start →</span>
+            </div>
+            <div class="check-row">
+              <div style="display:flex; align-items:center; gap:12px;">
+                <span class="dot dot-todo">○</span>
+                <div><div style="font-size:14px; font-weight:800;">Verification</div><div style="font-size:12px; color:var(--text-secondary);">Verify bio code for Verified badge &amp; 20 daily requests</div></div>
+              </div>
+              <span style="font-size:12.5px; font-weight:800; color:var(--ink);">Start →</span>
+            </div>
+          </div>
+
+          <div class="card" style="background:linear-gradient(180deg,#FFFFFF 0%,#FAF6EF 100%);">
+            <div style="font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted); margin-bottom:12px;">Public Profile Preview</div>
+            <div style="display:flex; align-items:center; gap:12px; margin-bottom:12px;">
+              <div style="width:54px; height:54px; border-radius:50%; background:var(--primary); border:2px solid var(--ink); display:grid; place-items:center; font-size:18px; font-weight:900;">NK</div>
+              <div>
+                <div style="font-size:16px; font-weight:900;">Nikhil Kumar</div>
+                <div style="font-size:12px; color:var(--text-secondary);">Creator · Gurugram</div>
+              </div>
+            </div>
+            <p style="font-size:12.5px; color:var(--text-secondary); margin-bottom:12px;">Tech &amp; smartphone creator sharing hands-on gadget reviews and camera comparisons.</p>
+            <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px;">
+              <span class="pill">Tech</span><span class="pill">Education &amp; Career</span>
+            </div>
+            <div style="padding-top:12px; border-top:1px solid var(--border); font-size:12px; color:var(--text-secondary);">
+              <strong>Next milestone:</strong> Link a social account and verify to raise daily message requests from 5 to 20.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="flow-connector"><div class="flow-line"></div><span class="flow-pill">↓ Step 1 · Basic Information</span><div class="flow-line"></div></div>
+
+    <!-- =========================================================
+         PAGE 2: BASIC INFORMATION
+         ========================================================= -->
+    <div class="page-meta-bar">
+      <span class="page-meta-name">Basic Information</span>
+      <span class="page-meta-path">/profile/basic-info</span>
+    </div>
+    <section class="web-page">
+      <div class="web-nav">
+        <div class="web-brand"><span class="web-logo">CC</span><span>CreatorConnect</span></div>
+        <div class="web-nav-links"><span>Home</span><span>Discover</span><span class="pill pill-selected" style="padding:4px 11px; font-size:12px;">Collab</span><span>Community</span><span class="active">Profile</span></div>
+        <div class="web-user"><span class="web-avatar-xs">NK</span><span>Nikhil Kumar</span></div>
+      </div>
+      <div class="web-body">
+        <div class="head-row">
+          <div>
+            <div class="crumb">Profile Setup / Basic Information</div>
+            <h2 class="h1">Basic Information</h2>
+            <p class="sub">Your public display name, bio, hub city, and content languages.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex; align-items:center; gap:16px; padding-bottom:18px; margin-bottom:18px; border-bottom:1px solid var(--border); flex-wrap:wrap;">
+            <div style="width:68px; height:68px; border-radius:50%; background:var(--primary); border:2px solid var(--ink); display:grid; place-items:center; font-size:22px; font-weight:900;">NK</div>
+            <div style="flex:1;">
+              <div style="font-size:14.5px; font-weight:800;">Profile Photo</div>
+              <div style="font-size:12px; color:var(--text-secondary);">Clear square photo recommended · JPG or PNG up to 5 MB</div>
+            </div>
+            <span class="btn btn-outline btn-sm">Change Photo</span>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <div class="label"><span>Display Name</span><span style="color:var(--text-muted); font-weight:600;">12 / 50</span></div>
+              <div class="input-box">Nikhil Kumar</div>
+            </div>
+            <div class="field">
+              <div class="label"><span>Location &amp; Creator Hub</span><span style="color:var(--warning); font-size:11px;">1 change / 30 days</span></div>
+              <div style="display:flex; gap:8px;">
+                <div class="input-box muted" style="flex:1;">Gurugram</div>
+                <span class="btn btn-outline">Change</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="field">
+            <div class="label"><span>About / Bio</span><span style="color:var(--text-muted); font-weight:600;">94 / 500</span></div>
+            <div class="input-box" style="min-height:84px;">Tech &amp; smartphone creator based in Gurugram creating practical gadget reviews and camera comparisons for Indian buyers.</div>
+            <div class="hint">Phone numbers, email addresses, and external URLs are not permitted in your bio.</div>
+          </div>
+
+          <div class="field">
+            <div class="label"><span>Languages Spoken (2 of 5)</span><span style="font-size:12px; color:var(--text-secondary);">+ Add language</span></div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <span class="pill pill-selected">English ×</span>
+              <span class="pill pill-selected">Hindi ×</span>
+              <span class="pill">+ Add language</span>
+            </div>
+          </div>
+
+          <div class="footer-row">
+            <span class="btn btn-outline">← Back to Setup</span>
+            <span class="btn btn-primary">Save &amp; Continue →</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="flow-connector"><div class="flow-line"></div><span class="flow-pill">↓ Step 2 · Category &amp; Skills</span><div class="flow-line"></div></div>
+
+    <!-- =========================================================
+         PAGE 3: CATEGORY & SKILLS
+         ========================================================= -->
+    <div class="page-meta-bar">
+      <span class="page-meta-name">Category &amp; Skills</span>
+      <span class="page-meta-path">/profile/category-skills</span>
+    </div>
+    <section class="web-page">
+      <div class="web-nav">
+        <div class="web-brand"><span class="web-logo">CC</span><span>CreatorConnect</span></div>
+        <div class="web-nav-links"><span>Home</span><span>Discover</span><span class="pill pill-selected" style="padding:4px 11px; font-size:12px;">Collab</span><span>Community</span><span class="active">Profile</span></div>
+        <div class="web-user"><span class="web-avatar-xs">NK</span><span>Nikhil Kumar</span></div>
+      </div>
+      <div class="web-body">
+        <div class="head-row">
+          <div>
+            <div class="crumb">Profile Setup / Category &amp; Skills</div>
+            <h2 class="h1">Category &amp; Skills</h2>
+            <p class="sub">Select 1 to 3 primary categories and up to 10 skills with your proficiency level.</p>
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom:16px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+            <div style="font-size:15px; font-weight:800;">Primary Categories</div>
+            <span class="pill">2 of 3 selected</span>
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:8px;">
+            <span class="pill pill-selected" style="padding:7px 14px;">✓ Tech</span>
+            <span class="pill pill-selected" style="padding:7px 14px;">✓ Education &amp; Career</span>
+            <span class="pill" style="padding:7px 14px; background:#FFFFFF; border:1px solid var(--border);">Fashion &amp; Lifestyle</span>
+            <span class="pill" style="padding:7px 14px; background:#FFFFFF; border:1px solid var(--border);">Food</span>
+            <span class="pill" style="padding:7px 14px; background:#FFFFFF; border:1px solid var(--border);">Fitness</span>
+            <span class="pill" style="padding:7px 14px; background:#FFFFFF; border:1px solid var(--border);">Gaming &amp; Esports</span>
+            <span class="pill" style="padding:7px 14px; background:#FFFFFF; border:1px solid var(--border);">Travel</span>
+            <span class="pill" style="padding:7px 14px; background:#FFFFFF; border:1px solid var(--border);">Entertainment</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+            <div style="font-size:15px; font-weight:800;">Skills &amp; Expertise</div>
+            <span class="pill">3 of 10 skills</span>
+          </div>
+          <div class="input-box muted" style="margin-bottom:12px;">Search skills (e.g. Color Grading, Drone Operation)...</div>
+          <div class="check-row" style="border-color:var(--ink); background:#FFFDF7;">
+            <div style="display:flex; align-items:center; gap:10px;"><span class="dot dot-done">✓</span><span style="font-size:13.5px; font-weight:800;">Smartphone Reviews</span></div>
+            <span class="pill pill-lavender">Expert ↻</span>
+          </div>
+          <div class="check-row" style="border-color:var(--ink); background:#FFFDF7;">
+            <div style="display:flex; align-items:center; gap:10px;"><span class="dot dot-done">✓</span><span style="font-size:13.5px; font-weight:800;">Color Grading</span></div>
+            <span class="pill pill-lavender">Intermediate ↻</span>
+          </div>
+          <div class="check-row">
+            <div style="display:flex; align-items:center; gap:10px;"><span class="dot dot-todo">+</span><span style="font-size:13.5px; font-weight:700;">Commercial Photography</span></div>
+            <span style="font-size:12px; color:var(--text-muted);">Tap to add</span>
+          </div>
+          <div class="footer-row">
+            <span class="btn btn-outline">← Basic Information</span>
+            <span class="btn btn-primary">Save &amp; Continue →</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="flow-connector"><div class="flow-line"></div><span class="flow-pill">↓ Step 3 · Role-Specific Details (Creator / Professional / Podcaster / Brand)</span><div class="flow-line"></div></div>
+
+    <!-- =========================================================
+         PAGE 4: CREATOR DETAILS
+         ========================================================= -->
+    <div class="page-meta-bar">
+      <span class="page-meta-name">Creator Details</span>
+      <span class="page-meta-path">/profile/creator-details</span>
+    </div>
+    <section class="web-page" style="margin-bottom:24px;">
+      <div class="web-nav">
+        <div class="web-brand"><span class="web-logo">CC</span><span>CreatorConnect</span></div>
+        <div class="web-nav-links"><span>Home</span><span>Discover</span><span class="pill pill-selected" style="padding:4px 11px; font-size:12px;">Collab</span><span>Community</span><span class="active">Profile</span></div>
+        <div class="web-user"><span class="web-avatar-xs">NK</span><span>Nikhil Kumar</span></div>
+      </div>
+      <div class="web-body">
+        <div class="head-row">
+          <div>
+            <div class="crumb">Profile Setup / Creator Details</div>
+            <h2 class="h1">Creator Details</h2>
+            <p class="sub">Set your creator tagline, collaboration pricing range in INR, and booking availability.</p>
+          </div>
+        </div>
+        <div class="card">
+          <div class="field">
+            <div class="label"><span>Creator Tagline</span></div>
+            <div class="input-box">Honest smartphone &amp; gadget reviews for Indian buyers</div>
+          </div>
+          <div class="grid-2">
+            <div class="field"><div class="label"><span>Starting Rate (₹ INR)</span></div><div class="input-box">₹8,000</div></div>
+            <div class="field"><div class="label"><span>Upper Typical Rate (₹ INR)</span></div><div class="input-box">₹15,000</div></div>
+          </div>
+          <div class="grid-2">
+            <div class="field"><div class="label"><span>Availability</span></div><div class="input-box">Available this week</div></div>
+            <div class="field"><div class="label"><span>Public Rate Visibility</span></div><div class="btn btn-ink" style="width:100%;">✓ Show Rate Range on Public Profile</div></div>
+          </div>
+          <div class="footer-row">
+            <span class="btn btn-outline">← Category &amp; Skills</span>
+            <span class="btn btn-primary">Save &amp; Continue →</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         PAGE 5: PROFESSIONAL, PODCAST & BRAND ROLE VARIATIONS
+         ========================================================= -->
+    <div class="page-meta-bar">
+      <span class="page-meta-name">Other Role Detail Pages (Professional · Podcast · Brand)</span>
+      <span class="page-meta-path">/profile/professional-details · /podcast-details · /company-details</span>
+    </div>
+    <section class="web-page">
+      <div class="web-body">
+        <div class="grid-3">
+          <div class="card">
+            <span class="pill pill-lavender" style="margin-bottom:10px;">/profile/professional-details</span>
+            <h3 style="font-size:17px; font-weight:900; margin-bottom:12px;">Professional Details</h3>
+            <div class="field"><div class="label"><span>Specialization</span></div><div class="input-box">Commercial Video Editor</div></div>
+            <div class="field"><div class="label"><span>Tools &amp; Software</span></div><div class="input-box">DaVinci Resolve, Premiere Pro</div></div>
+            <div class="field"><div class="label"><span>Portfolio Link</span></div><div class="input-box">portfolio.nikhilkumar.in</div></div>
+          </div>
+
+          <div class="card">
+            <span class="pill" style="background:#EAF7E2; margin-bottom:10px;">/profile/podcast-details</span>
+            <h3 style="font-size:17px; font-weight:900; margin-bottom:12px;">Podcast Details</h3>
+            <div class="field"><div class="label"><span>Podcast Show Name</span></div><div class="input-box">Tech Pulse India</div></div>
+            <div class="field"><div class="label"><span>Spotify / YouTube URL</span></div><div class="input-box">open.spotify.com/show/...</div></div>
+            <div class="field"><div class="label"><span>Release Cadence</span></div><div class="input-box">Weekly · Thursdays</div></div>
+          </div>
+
+          <div class="card">
+            <span class="pill pill-selected" style="margin-bottom:10px;">/profile/company-details</span>
+            <h3 style="font-size:17px; font-weight:900; margin-bottom:12px;">Brand Company Details</h3>
+            <div class="field"><div class="label"><span>Company Name</span></div><div class="input-box">NovaPulse Electronics</div></div>
+            <div class="field"><div class="label"><span>Industry &amp; Website</span></div><div class="input-box">Consumer Tech · novapulse.in</div></div>
+            <div class="field"><div class="label"><span>GSTIN (Private)</span></div><div class="input-box muted">07AAACN1234F1Z5 · 🔒</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="flow-connector"><div class="flow-line"></div><span class="flow-pill">↓ Step 4 · Social Accounts</span><div class="flow-line"></div></div>
+
+    <!-- =========================================================
+         PAGE 6: SOCIAL ACCOUNTS HUB
+         ========================================================= -->
+    <div class="page-meta-bar">
+      <span class="page-meta-name">Social Accounts</span>
+      <span class="page-meta-path">/profile/social-accounts</span>
+    </div>
+    <section class="web-page" style="margin-bottom:24px;">
+      <div class="web-nav">
+        <div class="web-brand"><span class="web-logo">CC</span><span>CreatorConnect</span></div>
+        <div class="web-nav-links"><span>Home</span><span>Discover</span><span class="pill pill-selected" style="padding:4px 11px; font-size:12px;">Collab</span><span>Community</span><span class="active">Profile</span></div>
+        <div class="web-user"><span class="web-avatar-xs">NK</span><span>Nikhil Kumar</span></div>
+      </div>
+      <div class="web-body">
+        <div class="head-row">
+          <div>
+            <div class="crumb">Profile Setup / Social Accounts</div>
+            <h2 class="h1">Social Accounts</h2>
+            <p class="sub">Connect your public social profiles so brands can verify your reach and authenticity.</p>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:14px;">
+              <div style="display:flex; align-items:center; gap:12px;">
+                <span class="social-badge" style="background:#FCE8F1; color:#B8336A;">IG</span>
+                <div><div style="font-size:15px; font-weight:800;">Instagram</div><div style="font-size:12px; color:var(--text-secondary);">@nikhil.creates</div></div>
+              </div>
+              <span class="pill pill-success">Connected · Unverified</span>
+            </div>
+            <div style="display:flex; gap:16px; background:var(--bg); padding:10px 12px; border-radius:12px; font-size:12.5px; margin-bottom:14px;">
+              <div><strong>12.4K</strong> Followers</div><div><strong>84</strong> Posts</div>
+            </div>
+            <span class="btn btn-outline btn-sm" style="width:100%;">Manage Account</span>
+          </div>
+
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:14px;">
+              <div style="display:flex; align-items:center; gap:12px;">
+                <span class="social-badge" style="background:#FDECEC; color:#C9342C;">YT</span>
+                <div><div style="font-size:15px; font-weight:800;">YouTube</div><div style="font-size:12px; color:var(--text-secondary);">Not linked yet</div></div>
+              </div>
+              <span class="pill">Not Connected</span>
+            </div>
+            <div style="font-size:12.5px; color:var(--text-secondary); margin-bottom:14px;">Link your YouTube channel to display subscriber count and review videos.</div>
+            <span class="btn btn-primary btn-sm" style="width:100%;">Connect YouTube</span>
+          </div>
+
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:14px;">
+              <div style="display:flex; align-items:center; gap:12px;">
+                <span class="social-badge" style="background:#E8F1FD; color:#1D5FA8;">IN</span>
+                <div><div style="font-size:15px; font-weight:800;">LinkedIn</div><div style="font-size:12px; color:var(--text-secondary);">in/nikhilkumar</div></div>
+              </div>
+              <span class="pill pill-warning">Session Expired</span>
+            </div>
+            <div style="font-size:12.5px; color:var(--text-secondary); margin-bottom:14px;">Your LinkedIn authorization expired. Reconnect to keep stats updated.</div>
+            <span class="btn btn-ink btn-sm" style="width:100%;">Reconnect LinkedIn</span>
+          </div>
+
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:14px;">
+              <div style="display:flex; align-items:center; gap:12px;">
+                <span class="social-badge" style="background:#F2ECE1; color:#14110F;">X</span>
+                <div><div style="font-size:15px; font-weight:800;">X (Twitter)</div><div style="font-size:12px; color:var(--text-secondary);">Not linked yet</div></div>
+              </div>
+              <span class="pill">Not Connected</span>
+            </div>
+            <div style="font-size:12.5px; color:var(--text-secondary); margin-bottom:14px;">Connect X to verify your tech commentary and community threads.</div>
+            <span class="btn btn-primary btn-sm" style="width:100%;">Connect X</span>
+          </div>
+        </div>
+
+        <div class="footer-row">
+          <span class="btn btn-outline">← Role Details</span>
+          <span class="btn btn-primary">Continue to Verification →</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         PAGE 7: CONNECT SOCIAL ACCOUNT SUB-STATES
+         ========================================================= -->
+    <div class="page-meta-bar">
+      <span class="page-meta-name">Social Account Connection States</span>
+      <span class="page-meta-path">/profile/social-accounts/connect</span>
+    </div>
+    <section class="web-page">
+      <div class="web-body">
+        <div class="grid-3">
+          <div class="card" style="text-align:center;">
+            <span class="pill pill-lavender" style="margin-bottom:12px;">Connecting</span>
+            <div style="font-size:26px; margin-bottom:8px;">🔗</div>
+            <div style="font-size:15px; font-weight:800; margin-bottom:6px;">Authorizing YouTube...</div>
+            <p style="font-size:12.5px; color:var(--text-secondary);">Finish sign-in in the secure pop-up window. We only read public handle and channel stats.</p>
+          </div>
+
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+              <span style="font-size:14.5px; font-weight:800;">@nikhil.creates</span>
+              <span class="pill pill-success">Linked</span>
+            </div>
+            <div class="field"><div class="label"><span>Followers (Optional)</span></div><div class="input-box">12.4K</div></div>
+            <div class="field"><div class="label"><span>Posts (Optional)</span></div><div class="input-box">84</div></div>
+            <span class="btn btn-primary btn-sm" style="width:100%;">Request Verification →</span>
+          </div>
+
+          <div class="card" style="text-align:center;">
+            <span class="pill pill-error" style="margin-bottom:12px;">Connection Error</span>
+            <div style="font-size:26px; margin-bottom:8px;">⚠️</div>
+            <div style="font-size:15px; font-weight:800; margin-bottom:6px;">Could not connect account</div>
+            <p style="font-size:12.5px; color:var(--text-secondary); margin-bottom:14px;">Authorization was cancelled or timed out. No changes were saved.</p>
+            <span class="btn btn-outline btn-sm">Try Again</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="flow-connector"><div class="flow-line"></div><span class="flow-pill">↓ Step 5 · Verification Centre</span><div class="flow-line"></div></div>
+
+    <!-- =========================================================
+         PAGE 8: VERIFICATION CENTRE
+         ========================================================= -->
+    <div class="page-meta-bar">
+      <span class="page-meta-name">Verification Centre</span>
+      <span class="page-meta-path">/profile/verification</span>
+    </div>
+    <section class="web-page">
+      <div class="web-nav">
+        <div class="web-brand"><span class="web-logo">CC</span><span>CreatorConnect</span></div>
+        <div class="web-nav-links"><span>Home</span><span>Discover</span><span class="pill pill-selected" style="padding:4px 11px; font-size:12px;">Collab</span><span>Community</span><span class="active">Profile</span></div>
+        <div class="web-user"><span class="web-avatar-xs">NK</span><span>Nikhil Kumar</span></div>
+      </div>
+      <div class="web-body">
+        <div class="head-row">
+          <div>
+            <div class="crumb">Profile Setup / Verification</div>
+            <h2 class="h1">Verification Centre</h2>
+            <p class="sub">Earn the Level 2 Verified badge to build trust and unlock 20 daily message requests.</p>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <span class="pill pill-lavender" style="margin-bottom:10px;">Not Started</span>
+            <h3 style="font-size:18px; font-weight:900; margin-bottom:10px;">Unlock Level 2 Verified Badge</h3>
+            <div style="display:flex; flex-direction:column; gap:9px; font-size:13px; margin-bottom:18px;">
+              <div><strong>✓ Verified Badge:</strong> Highlighted across search &amp; applications.</div>
+              <div><strong>✓ 4× Daily Outreach:</strong> Raises daily requests from 5 to 20.</div>
+              <div><strong>✓ ~48 Hour Review:</strong> Up to 3 attempts every 30 days.</div>
+            </div>
+            <span class="btn btn-primary">Start Verification →</span>
+          </div>
+
+          <div class="card" style="background:var(--bg-secondary);">
+            <span class="pill pill-warning" style="margin-bottom:10px;">Under Review · ~48h SLA</span>
+            <h3 style="font-size:18px; font-weight:900; margin-bottom:8px;">Review in Progress</h3>
+            <p style="font-size:12.5px; color:var(--text-secondary); margin-bottom:14px;">Keep your verification code in your bio until our trust team completes the check.</p>
+            <div style="display:flex; flex-direction:column; gap:8px; font-size:12.5px;">
+              <div><strong>✓ Submitted</strong> — Today, 1:12 PM</div>
+              <div><strong>● In Review</strong> — Checking account ownership</div>
+              <div style="color:var(--text-muted);">○ Decision — Expected within 48 hours</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="flow-connector"><div class="flow-line"></div><span class="flow-pill">↓ Step 6 · Submit Verification</span><div class="flow-line"></div></div>
+
+    <!-- =========================================================
+         PAGE 9: SUBMIT VERIFICATION (CREATOR & BRAND)
+         ========================================================= -->
+    <div class="page-meta-bar">
+      <span class="page-meta-name">Submit Verification (Creator Bio Code &amp; Brand Documents)</span>
+      <span class="page-meta-path">/profile/verification/request</span>
+    </div>
+    <section class="web-page">
+      <div class="web-nav">
+        <div class="web-brand"><span class="web-logo">CC</span><span>CreatorConnect</span></div>
+        <div class="web-nav-links"><span>Home</span><span>Discover</span><span class="pill" style="background:var(--ink); color:var(--primary); padding:4px 11px; font-size:12px;">✦ Matchmaking</span><span>Community</span><span class="active">Profile</span></div>
+        <div class="web-user"><span class="web-avatar-xs" style="background:var(--ink); color:var(--primary);">NP</span><span>NovaPulse Tech</span></div>
+      </div>
+      <div class="web-body">
+        <div class="grid-2">
+          <div class="card">
+            <span class="pill pill-selected" style="margin-bottom:10px;">For Creators</span>
+            <h3 style="font-size:18px; font-weight:900; margin-bottom:6px;">Add One-Time Bio Code</h3>
+            <p style="font-size:12.5px; color:var(--text-secondary);">Paste this code into your linked Instagram bio (@nikhil.creates), then submit.</p>
+            <div class="code-box">
+              <span style="font-family:'JetBrains Mono',monospace; font-size:20px; font-weight:800; letter-spacing:0.08em;">CC-4F9K2</span>
+              <span class="btn btn-ink btn-sm">Copy Code</span>
+            </div>
+            <span class="btn btn-primary" style="width:100%;">I've Added the Code · Submit →</span>
+          </div>
+
+          <div class="card">
+            <span class="pill pill-lavender" style="margin-bottom:10px;">For Brands</span>
+            <h3 style="font-size:18px; font-weight:900; margin-bottom:6px;">Upload Business Documents</h3>
+            <p style="font-size:12.5px; color:var(--text-secondary); margin-bottom:10px;">Encrypted &amp; private. Never shown publicly.</p>
+            <div class="dropzone">
+              <div style="font-size:22px; margin-bottom:4px;">📄</div>
+              <div style="font-size:13px; font-weight:800;">Drop GST / Incorporation Certificate</div>
+              <div style="font-size:11.5px; color:var(--text-secondary);">PDF, JPG, PNG · Up to 10 MB each (max 5 files)</div>
+            </div>
+            <span class="btn btn-primary" style="width:100%;">Submit Documents →</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="flow-connector"><div class="flow-line"></div><span class="flow-pill">↓ Step 7 · Verification Decision</span><div class="flow-line"></div></div>
+
+    <!-- =========================================================
+         PAGE 10: VERIFICATION DECISION
+         ========================================================= -->
+    <div class="page-meta-bar">
+      <span class="page-meta-name">Verification Decision (Approved &amp; Changes Needed)</span>
+      <span class="page-meta-path">/profile/verification/result</span>
+    </div>
+    <section class="web-page">
+      <div class="web-body">
+        <div class="grid-2">
+          <div class="card" style="text-align:center;">
+            <div style="width:56px; height:56px; border-radius:50%; background:var(--success-bg); color:var(--success); display:grid; place-items:center; font-size:26px; font-weight:900; margin:0 auto 12px;">✓</div>
+            <h3 style="font-size:20px; font-weight:900; margin-bottom:6px;">You're Level 2 Verified!</h3>
+            <p style="font-size:13px; color:var(--text-secondary); margin-bottom:16px;">Your Verified badge is live across CreatorConnect and daily message requests are now 20/day.</p>
+            <span class="btn btn-primary">Go to Dashboard →</span>
+          </div>
+
+          <div class="card">
+            <span class="pill pill-error" style="margin-bottom:10px;">Changes Needed · 2 of 3 attempts left</span>
+            <h3 style="font-size:19px; font-weight:900; margin-bottom:8px;">Bio code not found</h3>
+            <div style="background:var(--error-bg); border-radius:13px; padding:12px 14px; font-size:12.5px; margin-bottom:16px;">
+              <strong>Reviewer note:</strong> Code <code style="font-family:'JetBrains Mono',monospace;">CC-4F9K2</code> was not visible on @nikhil.creates. Ensure your account is public and resubmit.
+            </div>
+            <span class="btn btn-primary">Fix &amp; Resubmit →</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="flow-connector"><div class="flow-line"></div><span class="flow-pill">↓ Optional · Add Another Role</span><div class="flow-line"></div></div>
+
+    <!-- =========================================================
+         PAGE 11: ADD ANOTHER ROLE
+         ========================================================= -->
+    <div class="page-meta-bar">
+      <span class="page-meta-name">Add Another Role</span>
+      <span class="page-meta-path">/profile/add-role</span>
+    </div>
+    <section class="web-page">
+      <div class="web-body">
+        <div class="head-row">
+          <div>
+            <div class="crumb">Profile Setup / Add Another Role</div>
+            <h2 class="h1">Add Another Role</h2>
+            <p class="sub">Combine Creator, Professional, and Podcaster roles under one account.</p>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; margin-bottom:6px;"><strong>Creator / Influencer</strong><span class="pill pill-success">Active</span></div>
+            <p style="font-size:12.5px; color:var(--text-secondary);">Collaborate on paid brand briefs, reels, and sponsored videos.</p>
+          </div>
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; margin-bottom:6px;"><strong>Creative Professional</strong><span class="pill pill-selected">+ Add Role</span></div>
+            <p style="font-size:12.5px; color:var(--text-secondary);">Offer editing, photography, scripting, or production services.</p>
+          </div>
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; margin-bottom:6px;"><strong>Podcaster</strong><span class="pill pill-selected">+ Add Role</span></div>
+            <p style="font-size:12.5px; color:var(--text-secondary);">List your podcast show for sponsorships and guest swaps.</p>
+          </div>
+          <div class="card-soft">
+            <div style="display:flex; justify-content:space-between; margin-bottom:6px;"><strong>Brand / Company</strong><span class="pill">Separate Account</span></div>
+            <p style="font-size:12.5px; color:var(--text-secondary);">Requires a dedicated company login to keep GST &amp; campaign billing separate.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         KEY WEB MODALS
+         ========================================================= -->
+    <div class="section-divider">
+      <h2 style="font-size:20px; font-weight:900;">Supporting Modals</h2>
+      <span style="font-size:12.5px; color:var(--text-secondary);">Centered desktop dialogs triggered from forms &amp; settings</span>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <div style="font-size:16px; font-weight:900; margin-bottom:5px;">Change Creator Hub City</div>
+        <p style="font-size:12.5px; color:var(--text-secondary); margin-bottom:12px;">You can change your city once every 30 days to keep local brand discovery accurate.</p>
+        <div class="input-box" style="margin-bottom:14px;">Gurugram</div>
+        <div style="display:flex; justify-content:flex-end; gap:8px;"><span class="btn btn-outline btn-sm">Cancel</span><span class="btn btn-primary btn-sm">Save City</span></div>
+      </div>
+
+      <div class="card">
+        <div style="font-size:16px; font-weight:900; margin-bottom:5px;">Languages Spoken (1–5)</div>
+        <p style="font-size:12.5px; color:var(--text-secondary); margin-bottom:12px;">Choose languages you create content in.</p>
+        <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px;">
+          <span class="pill pill-selected">✓ English</span><span class="pill pill-selected">✓ Hindi</span><span class="pill">Punjabi</span><span class="pill">Tamil</span><span class="pill">Marathi</span>
+        </div>
+        <div style="display:flex; justify-content:flex-end;"><span class="btn btn-primary btn-sm">Done</span></div>
+      </div>
+
+      <div class="card">
+        <div style="font-size:16px; font-weight:900; margin-bottom:5px;">Unsaved Changes</div>
+        <p style="font-size:12.5px; color:var(--text-secondary); margin-bottom:14px;">You have unsaved edits on this page. Do you want to leave without saving?</p>
+        <div style="display:flex; justify-content:flex-end; gap:8px;"><span class="btn btn-outline btn-sm">Keep Editing</span><span class="btn btn-danger btn-sm">Discard</span></div>
+      </div>
+
+      <div class="card">
+        <div style="font-size:16px; font-weight:900; margin-bottom:5px;">Disconnect Social Account?</div>
+        <p style="font-size:12.5px; color:var(--text-secondary); margin-bottom:14px;">Removing @nikhil.creates will unlink it from your public profile and require re-verification.</p>
+        <div style="display:flex; justify-content:flex-end; gap:8px;"><span class="btn btn-outline btn-sm">Cancel</span><span class="btn btn-danger btn-sm">Disconnect</span></div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

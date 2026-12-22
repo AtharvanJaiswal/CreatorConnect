@@ -791,8 +791,8 @@ class AssignmentCard extends StatelessWidget {
                       CreatorAvatarImage(
                         imageUrl: brandLogo,
                         name: displayBrandName,
-                        size: 36,
-                        borderRadius: 11,
+                        size: 38,
+                        borderRadius: 999,
                         backgroundColor: ModuleGColors.ink,
                         foregroundColor: ModuleGColors.primary,
                         singleInitial: true,

@@ -8,11 +8,15 @@ import '../../../../core/config/feature_flags.dart';
 import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/widgets/safe_image.dart';
 import '../../../auth/domain/entities/user_role.dart';
+import '../../../campaigns/data/repositories/campaign_repository_impl.dart';
+import '../../../campaigns/domain/entities/campaign_entities.dart';
+import '../../../campaigns/domain/repositories/campaign_repository.dart';
 import '../../../chat/presentation/controllers/chat_controllers.dart';
 import '../../../discovery/presentation/controllers/module_d_controllers.dart';
 import '../../../discovery/presentation/dialogs/pop_dialogs.dart';
 import '../../../discovery/presentation/screens/d09_creator_public_profile_screen.dart';
 import '../../../discovery/presentation/screens/d10_brand_public_profile_screen.dart';
+import '../../../module_g/presentation/controllers/module_g_controllers.dart';
 import '../../../portfolio/data/datasources/media_upload_remote_datasource.dart';
 import '../../../portfolio/data/datasources/portfolio_remote_datasource.dart';
 import '../../../portfolio/domain/entities/portfolio_entities.dart';
@@ -32,8 +36,13 @@ import '../widgets/studio_components.dart';
 /// social channels, and account security details.
 class UserProfileScreen extends StatefulWidget {
   final ProfileRepository? repository;
+  final CampaignRepository? campaignRepository;
 
-  const UserProfileScreen({super.key, this.repository});
+  const UserProfileScreen({
+    super.key,
+    this.repository,
+    this.campaignRepository,
+  });
 
   @override
   State<UserProfileScreen> createState() => _UserProfileScreenState();
@@ -41,6 +50,7 @@ class UserProfileScreen extends StatefulWidget {
 
 class _UserProfileScreenState extends State<UserProfileScreen> {
   late final ProfileRepository _repo;
+  late final CampaignRepository _campaignRepo;
   late final VoidCallback _revisionListener;
 
   bool _isLoading = true;
@@ -49,6 +59,11 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   bool _isUploadingAvatar = false;
   String? _loadError;
   int _selectedTab = 0; // 0=Overview, 1=Portfolio, 2=Socials, 3=Account
+
+  bool _isLoadingApplications = false;
+  String? _applicationsError;
+  List<ApplicationItem> _applications = const [];
+  List<CampaignBrief> _brandBriefs = const [];
 
   String _userId = '';
   String _userEmail = '';
@@ -70,6 +85,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   void initState() {
     super.initState();
     _repo = widget.repository ?? ProfileRepositoryImpl.instance;
+    _campaignRepo = widget.campaignRepository ?? CampaignRepositoryImpl.instance;
     _revisionListener = () {
       if (mounted && !_isLoading) {
         _loadProfileData();
@@ -155,6 +171,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         _isLoading = false;
         _isRefreshing = false;
       });
+      await _loadQuickActionCounts(role: resolvedRole);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -912,79 +929,252 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     );
   }
 
+  Future<void> _loadQuickActionCounts({UserRole? role}) async {
+    final targetRole = role ?? _userRole;
+    if (!mounted) return;
+    setState(() {
+      _isLoadingApplications = true;
+      _applicationsError = null;
+    });
+    try {
+      if (targetRole == UserRole.brand) {
+        final briefs = await _campaignRepo.getBrandBriefs();
+        if (!mounted) return;
+        setState(() {
+          _brandBriefs = briefs;
+          _isLoadingApplications = false;
+        });
+      } else {
+        final apps = await _campaignRepo.getMyApplications();
+        if (!mounted) return;
+        setState(() {
+          _applications = apps;
+          _isLoadingApplications = false;
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoadingApplications = false;
+        _applicationsError = 'Unavailable';
+      });
+    }
+  }
+
+  void _showReferUnavailableSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: StudioColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: StudioColors.border,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: StudioColors.tintYellow,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFFF2D874)),
+                    ),
+                    child: const Icon(
+                      Icons.card_giftcard_rounded,
+                      color: StudioColors.ink,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Referrals Not Available Yet',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w900,
+                            color: StudioColors.ink,
+                          ),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          'Invite links & referral tracking',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: StudioColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'CreatorConnect referral codes, invite links, and referral reward tracking are awaiting backend API support in a future release.',
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.45,
+                  color: StudioColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                child: StudioPrimaryButton(
+                  label: 'Got it',
+                  height: 46,
+                  onPressed: () => Navigator.pop(ctx),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildQuickShortcuts() {
     final isBrand = _userRole == UserRole.brand;
-    final shortcuts = <({String title, String code, VoidCallback onTap})>[
-      if (!isBrand)
-        (
-          title: 'Portfolio',
-          code: 'F01',
-          onTap: () => Navigator.pushNamed(context, '/portfolio'),
-        ),
-      (
-        title: isBrand ? 'Briefs' : 'Applied',
-        code: isBrand ? 'E01' : 'H02',
-        onTap: () => Navigator.pushNamed(
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final animDuration =
+        reduceMotion ? Duration.zero : const Duration(milliseconds: 200);
+
+    final shortlistedCount = _applications
+        .where((a) => a.status == ApplicationStatus.shortlisted)
+        .length;
+    final pendingCount = _applications
+        .where(
+          (a) =>
+              a.status == ApplicationStatus.submitted ||
+              a.status == ApplicationStatus.underReview,
+        )
+        .length;
+
+    final String primaryTitle = isBrand ? 'My Briefs' : 'My Applications';
+    final String primarySubtitle;
+    final String? primaryBadge;
+
+    if (_isLoadingApplications) {
+      primarySubtitle = 'Syncing status…';
+      primaryBadge = null;
+    } else if (_applicationsError != null) {
+      primarySubtitle = 'Tap to view or retry';
+      primaryBadge = null;
+    } else if (isBrand) {
+      final activeCount = _brandBriefs
+          .where((b) => b.status == CampaignStatus.published)
+          .length;
+      primarySubtitle = _brandBriefs.isEmpty
+          ? '0 briefs posted'
+          : '${_brandBriefs.length} posted';
+      primaryBadge = activeCount > 0 ? '$activeCount active' : null;
+    } else {
+      primarySubtitle = _applications.isEmpty
+          ? '0 submitted'
+          : '${_applications.length} submitted';
+      if (shortlistedCount > 0) {
+        primaryBadge = '$shortlistedCount shortlisted';
+      } else if (pendingCount > 0) {
+        primaryBadge = '$pendingCount pending';
+      } else {
+        primaryBadge = null;
+      }
+    }
+
+    final appliedCard = _Me01QuickActionCard(
+      icon: isBrand
+          ? Icons.campaign_outlined
+          : Icons.assignment_turned_in_outlined,
+      title: primaryTitle,
+      subtitle: primarySubtitle,
+      badgeLabel: primaryBadge,
+      isLoading: _isLoadingApplications,
+      isHighlighted: true,
+      animationDuration: animDuration,
+      onTap: () async {
+        await Navigator.pushNamed(
           context,
           isBrand
               ? '/campaigns/brand-dashboard'
               : (FeatureFlags.enableCorporateApplications
                   ? '/campaigns/my-applications'
                   : '/conversations'),
-        ),
-      ),
-      (
-        title: 'Socials',
-        code: 'C08',
-        onTap: () => Navigator.pushNamed(context, '/profile/social-accounts'),
-      ),
-      (
-        title: 'Verify',
-        code: 'C12',
-        onTap: () =>
-            Navigator.pushNamed(context, '/profile/verification-centre'),
-      ),
-    ];
+        );
+        if (!mounted) return;
+        try {
+          ProviderScope.containerOf(context, listen: false)
+              .invalidate(moduleGMyApplicationsProvider);
+        } catch (_) {}
+        await _loadQuickActionCounts();
+      },
+    );
 
-    return Row(
-      children: List.generate(shortcuts.length, (i) {
-        final item = shortcuts[i];
-        return Expanded(
-          child: Padding(
-            padding: EdgeInsets.only(right: i < shortcuts.length - 1 ? 6 : 0),
-            child: StudioCard(
-              padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
-              onTap: () async {
-                item.onTap();
-              },
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    item.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w900,
-                      color: StudioColors.ink,
-                    ),
-                  ),
-                  const SizedBox(height: 1),
-                  Text(
-                    item.code,
-                    style: const TextStyle(
-                      fontSize: 8.5,
-                      fontWeight: FontWeight.w700,
-                      color: StudioColors.textMuted,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+    final referCard = isBrand
+        ? _Me01QuickActionCard(
+            icon: Icons.bookmark_border_rounded,
+            title: 'Shortlisted',
+            subtitle: 'Saved creators',
+            badgeLabel: null,
+            isLoading: false,
+            isHighlighted: false,
+            animationDuration: animDuration,
+            onTap: () async {
+              await Navigator.pushNamed(context, '/brand/shortlist');
+            },
+          )
+        : _Me01QuickActionCard(
+            icon: Icons.card_giftcard_rounded,
+            title: 'Refer',
+            subtitle: 'Unavailable yet',
+            badgeLabel: null,
+            isLoading: false,
+            isHighlighted: false,
+            animationDuration: animDuration,
+            onTap: _showReferUnavailableSheet,
+          );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 260) {
+          return Column(
+            children: [
+              appliedCard,
+              const SizedBox(height: 12),
+              referCard,
+            ],
+          );
+        }
+        return IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: appliedCard),
+              const SizedBox(width: 12),
+              Expanded(child: referCard),
+            ],
           ),
         );
-      }),
+      },
     );
   }
 
@@ -1634,6 +1824,149 @@ class _NestedInfoTile extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _Me01QuickActionCard extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final String? badgeLabel;
+  final bool isLoading;
+  final bool isHighlighted;
+  final Duration animationDuration;
+  final VoidCallback onTap;
+
+  const _Me01QuickActionCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    this.badgeLabel,
+    required this.isLoading,
+    required this.isHighlighted,
+    required this.animationDuration,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return BouncingScaleTap(
+      onTap: onTap,
+      child: Material(
+        color: StudioColors.surface,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: AnimatedContainer(
+            duration: animationDuration,
+            curve: Curves.easeOutCubic,
+            constraints: const BoxConstraints(minHeight: 84),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: isHighlighted
+                    ? const Color(0xFFE7DFCF)
+                    : StudioColors.border,
+                width: 1.1,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: StudioColors.ink.withValues(alpha: 0.04),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    AnimatedContainer(
+                      duration: animationDuration,
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: isHighlighted
+                            ? StudioColors.tintYellow
+                            : StudioColors.tintWarm,
+                        borderRadius: BorderRadius.circular(11),
+                        border: Border.all(
+                          color: isHighlighted
+                              ? const Color(0xFFF2D874)
+                              : StudioColors.border,
+                        ),
+                      ),
+                      child: AnimatedOpacity(
+                        duration: animationDuration,
+                        opacity: isLoading ? 0.55 : 1.0,
+                        child: Icon(icon, size: 17, color: StudioColors.ink),
+                      ),
+                    ),
+                    if (badgeLabel != null)
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: StudioColors.tintYellow,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: const Color(0xFFF2D874)),
+                          ),
+                          child: Text(
+                            badgeLabel!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              color: StudioColors.ink,
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        size: 18,
+                        color: StudioColors.textMuted,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w900,
+                    color: StudioColors.ink,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: StudioColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

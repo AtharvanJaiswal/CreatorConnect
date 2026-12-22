@@ -414,6 +414,7 @@ class FilterState {
 
   int get activeFilterCount {
     int count = 0;
+    if (role != DiscoveryRole.all) count++;
     if (categories.isNotEmpty) count += categories.length;
     if (city != null && city!.isNotEmpty) count++;
     if (verifiedOnly) count++;
@@ -580,6 +581,9 @@ class PublicProfileModel {
   final String? websiteUrl;
   final String? companySize;
   final String followersCount;
+  final int? followersCountValue;
+  final int? followingCountValue;
+  final bool hasFollowerCount;
   final double rating;
   final int reviewCount;
   final int collabsCompleted;
@@ -591,6 +595,7 @@ class PublicProfileModel {
   final Map<String, dynamic>? latestReview;
   final List<OpportunityBrief> activeBriefs;
   final bool isSaved;
+  final bool isFollowing;
   final bool isBlocked;
   final bool isConnectionRequested;
 
@@ -617,6 +622,9 @@ class PublicProfileModel {
     this.websiteUrl,
     this.companySize,
     this.followersCount = '',
+    this.followersCountValue,
+    this.followingCountValue,
+    this.hasFollowerCount = false,
     this.rating = 0.0,
     this.reviewCount = 0,
     this.collabsCompleted = 0,
@@ -628,12 +636,14 @@ class PublicProfileModel {
     this.latestReview,
     this.activeBriefs = const [],
     this.isSaved = false,
+    this.isFollowing = false,
     this.isBlocked = false,
     this.isConnectionRequested = false,
   });
 
   PublicProfileModel copyWith({
     bool? isSaved,
+    bool? isFollowing,
     bool? isBlocked,
     bool? isConnectionRequested,
     List<OpportunityBrief>? activeBriefs,
@@ -661,6 +671,9 @@ class PublicProfileModel {
       websiteUrl: websiteUrl,
       companySize: companySize,
       followersCount: followersCount,
+      followersCountValue: followersCountValue,
+      followingCountValue: followingCountValue,
+      hasFollowerCount: hasFollowerCount,
       rating: rating ?? this.rating,
       reviewCount: reviewCount ?? this.reviewCount,
       collabsCompleted: collabsCompleted ?? this.collabsCompleted,
@@ -672,6 +685,7 @@ class PublicProfileModel {
       latestReview: latestReview ?? this.latestReview,
       activeBriefs: activeBriefs ?? this.activeBriefs,
       isSaved: isSaved ?? this.isSaved,
+      isFollowing: isFollowing ?? this.isFollowing,
       isBlocked: isBlocked ?? this.isBlocked,
       isConnectionRequested:
           isConnectionRequested ?? this.isConnectionRequested,
@@ -712,20 +726,32 @@ class PublicProfileModel {
     final briefsRaw = json['activeBriefs'] as List<dynamic>? ?? const [];
 
     String parsedFollowers = '';
-    if (json['followersFormatted'] is String) {
+    int? parsedFollowersInt;
+    bool hasFollowerMetric = false;
+    if (json['followersCount'] is num) {
+      hasFollowerMetric = true;
+      parsedFollowersInt = (json['followersCount'] as num).toInt();
+      parsedFollowers = parsedFollowersInt >= 1000
+          ? '${(parsedFollowersInt / 1000).toStringAsFixed(1)}K'
+          : parsedFollowersInt.toString();
+    } else if (json['followersFormatted'] is String) {
       final f = (json['followersFormatted'] as String).trim();
-      if (f.isNotEmpty && f != '0') parsedFollowers = f;
-    } else if (json['followersCount'] is num) {
-      final intVal = (json['followersCount'] as num).toInt();
-      if (intVal > 0) {
-        parsedFollowers = intVal >= 1000
-            ? '${(intVal / 1000).toStringAsFixed(1)}K'
-            : intVal.toString();
+      if (f.isNotEmpty) {
+        hasFollowerMetric = true;
+        parsedFollowers = f;
+        parsedFollowersInt = int.tryParse(f);
       }
     } else if (json['followersCount'] is String) {
       final s = (json['followersCount'] as String).trim();
-      if (s.isNotEmpty && s != '0') parsedFollowers = s;
+      if (s.isNotEmpty) {
+        hasFollowerMetric = true;
+        parsedFollowers = s;
+        parsedFollowersInt = int.tryParse(s);
+      }
     }
+
+    final int? parsedFollowingInt =
+        (json['followingCount'] as num?)?.toInt();
 
     final parsedRating =
         (json['rating'] as num?)?.toDouble() ??
@@ -780,6 +806,9 @@ class PublicProfileModel {
       websiteUrl: json['websiteUrl'] as String?,
       companySize: json['companySize'] as String?,
       followersCount: parsedFollowers,
+      followersCountValue: parsedFollowersInt,
+      followingCountValue: parsedFollowingInt,
+      hasFollowerCount: hasFollowerMetric,
       rating: parsedRating,
       reviewCount: parsedReviews,
       collabsCompleted: parsedCollabs,
@@ -794,6 +823,7 @@ class PublicProfileModel {
           .map((e) => OpportunityBrief.fromJson(Map<String, dynamic>.from(e)))
           .toList(),
       isSaved: json['isSaved'] as bool? ?? false,
+      isFollowing: json['isFollowing'] as bool? ?? false,
       isBlocked: json['isBlocked'] as bool? ?? false,
       isConnectionRequested: json['isConnectionRequested'] as bool? ?? false,
     );

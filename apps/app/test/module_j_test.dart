@@ -650,7 +650,10 @@ void main() {
 
         expect(find.text('Noida Creators'), findsOneWidget);
         expect(find.byIcon(Icons.search_rounded), findsOneWidget);
-        expect(find.byIcon(Icons.notifications_none_rounded), findsOneWidget);
+        expect(find.byIcon(Icons.people_outline_rounded), findsOneWidget);
+        expect(find.byIcon(Icons.notifications_none_rounded), findsNothing);
+        expect(find.text('Manual refresh'), findsNothing);
+        expect(find.text('Member ✓'), findsNothing);
         expect(find.text('New Post'), findsOneWidget);
         expect(find.byIcon(Icons.edit_rounded), findsWidgets);
         expect(find.text('All Feed'), findsOneWidget);
@@ -658,6 +661,11 @@ void main() {
           find.text('Best natural-light studios near Sector 62?'),
           findsOneWidget,
         );
+
+        // Tapping community members pill opens all members directory
+        await tester.tap(find.byIcon(Icons.people_outline_rounded));
+        await tester.pumpAndSettle();
+        expect(find.byType(J04MemberDirectoryScreen), findsOneWidget);
       },
     );
 
@@ -2407,10 +2415,11 @@ void main() {
 
           expect(find.text('Home'), findsOneWidget);
           expect(find.text('Discover'), findsOneWidget);
-          expect(find.text('Alerts'), findsOneWidget);
+          expect(find.text('Collab'), findsOneWidget);
           expect(find.text('Profile'), findsOneWidget);
           expect(find.bySemanticsLabel('Community'), findsOneWidget);
-          expect(find.byIcon(Icons.add_rounded), findsOneWidget);
+          expect(find.byIcon(Icons.groups_rounded), findsOneWidget);
+          expect(find.byIcon(Icons.add_rounded), findsNothing);
           expect(tester.takeException(), isNull);
         }
 

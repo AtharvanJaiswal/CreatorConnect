@@ -1110,10 +1110,11 @@ class PopDialogs {
     );
   }
 
-  // POP-D09: First Connection Request Note Modal (optional 140-char project intro note)
+  // POP-D09: First Connection Request Note Modal (optional intro note)
   static Future<String?> showFirstConnectionNoteDialog(
     BuildContext context, {
     required String recipientName,
+    int maxLength = 140,
   }) {
     final controller = TextEditingController();
     return showDialog<String>(
@@ -1152,7 +1153,7 @@ class PopDialogs {
               children: [
                 TextField(
                   controller: controller,
-                  maxLength: 140,
+                  maxLength: maxLength,
                   maxLines: 3,
                   autofocus: true,
                   onChanged: (_) => setState(() {}),
@@ -1173,7 +1174,7 @@ class PopDialogs {
                       borderRadius: BorderRadius.circular(16),
                       borderSide: const BorderSide(color: AppColors.textPrimary, width: 1.5),
                     ),
-                    counterText: '$count / 140',
+                    counterText: '$count / $maxLength',
                   ),
                 ),
                 const SizedBox(height: 6),

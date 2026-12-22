@@ -1,0 +1,1501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CreatorConnect — Web Onboarding &amp; Authentication Design Set</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ==========================================================================
+   CREATORCONNECT · WEB ONBOARDING & AUTHENTICATION DESIGN SYSTEM
+   Exact Approved Tokens from Mobile Design Set — Adapted for Desktop Web
+   ========================================================================== */
+:root {
+  color-scheme: light;
+  /* 01. Approved Colour Tokens (Zero Loose Hex Values) */
+  --bg-primary: #FAF6EF;
+  --bg-secondary: #F2ECE1;
+  --surface: #FFFFFF;
+  --primary: #FFD64A;
+  --primary-press: #F0C52F;
+  --secondary: #C9B6F7;
+  --accent: #FFB6C8;
+  --accent-mint: #B6E09B;
+  --accent-sky: #A6CCF7;
+  --text-primary: #14110F;
+  --text-secondary: #6F675E;
+  --text-muted: #A39A8F;
+  --border: #E7E0D5;
+  --success: #2E9E6B;
+  --warning: #C98A16;
+  --error: #D8483C;
+  --disabled: #D8D1C6;
+
+  /* Derived Canvas & Soft Tints */
+  --canvas: #EAE4D9;
+  --divider: #EFE9DF;
+  --success-bg: #E8F5EE;
+  --warning-bg: #FBF2DE;
+  --error-bg: #FDECEB;
+  --tint-yellow: #FFF8DF;
+
+  /* 03. Web Radius & Elevation Tokens */
+  --r-btn: 999px;
+  --r-input: 16px;
+  --r-card: 28px;
+  --r-modal: 28px;
+  --r-image: 24px;
+  --r-chip: 999px;
+
+  --sh-card: 0 8px 28px rgba(20, 17, 15, 0.06);
+  --sh-browser: 0 22px 54px rgba(20, 17, 15, 0.12), 0 4px 12px rgba(20, 17, 15, 0.06);
+  --sh-modal: 0 24px 60px rgba(20, 17, 15, 0.24);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+
+body {
+  font-family: 'Archivo', -apple-system, BlinkMacSystemFont, sans-serif;
+  background-color: var(--canvas);
+  background-image: radial-gradient(rgba(20, 17, 15, 0.065) 1px, transparent 1px);
+  background-size: 22px 22px;
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+  line-height: 1.5;
+}
+
+.page { max-width: 1380px; margin: 0 auto; padding: 40px 28px 104px; }
+
+/* ---- Document Header ---- */
+.doc-head { margin-bottom: 44px; }
+.doc-kicker {
+  font-size: 11px; font-weight: 800; letter-spacing: 0.14em;
+  text-transform: uppercase; color: var(--text-muted); margin-bottom: 8px;
+}
+.doc-title {
+  font-size: clamp(30px, 4vw, 46px); font-weight: 900;
+  letter-spacing: -0.03em; line-height: 1.06; color: var(--text-primary);
+}
+.doc-title em {
+  font-family: 'Instrument Serif', Georgia, serif; font-style: italic;
+  font-weight: 400; color: var(--text-primary);
+}
+.doc-sub {
+  margin-top: 12px; font-size: 14.5px; color: var(--text-secondary);
+  max-width: 780px; line-height: 1.55;
+}
+
+/* ---- Section Headers ---- */
+.sec { margin-top: 64px; }
+.sec:first-of-type { margin-top: 24px; }
+.sec-head {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 16px; flex-wrap: wrap;
+  border-bottom: 2px solid var(--text-primary);
+  padding-bottom: 10px; margin-bottom: 26px;
+}
+.sec-left { display: flex; align-items: baseline; gap: 10px; }
+.sec-n {
+  font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700;
+  color: var(--text-muted);
+}
+.sec-t { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+.sec-note { font-size: 12.5px; color: var(--text-secondary); font-weight: 600; }
+
+/* ---- 01. Colour Swatches ---- */
+.swatch-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(146px, 1fr));
+  gap: 14px;
+}
+.swatch {
+  background: var(--surface); border: 1.5px solid var(--border);
+  border-radius: 18px; overflow: hidden; box-shadow: 0 2px 8px rgba(20,17,15,.03);
+  transition: transform .18s ease;
+}
+.swatch:hover { transform: translateY(-2px); }
+.swatch-color { height: 64px; border-bottom: 1px solid var(--divider); }
+.swatch-meta { padding: 10px 12px; }
+.swatch-name { font-size: 11.5px; font-weight: 800; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.swatch-hex { font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--text-muted); margin-top: 2px; }
+
+/* ---- 02. Typography Spec ---- */
+.callout {
+  background: var(--surface); border: 1.5px solid var(--border);
+  border-left: 4px solid var(--primary); border-radius: 18px;
+  padding: 16px 20px; margin-bottom: 18px; font-size: 13px; color: var(--text-secondary);
+}
+.callout b { color: var(--text-primary); }
+.type-card {
+  background: var(--surface); border: 1.5px solid var(--border);
+  border-radius: 24px; padding: 8px 24px;
+}
+.type-row {
+  display: grid; grid-template-columns: 240px 1fr 140px; gap: 16px;
+  align-items: center; padding: 18px 0; border-bottom: 1px solid var(--divider);
+}
+.type-row:last-child { border-bottom: none; }
+.type-meta-name { font-size: 12px; font-weight: 800; color: var(--text-primary); }
+.type-meta-spec { font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--text-muted); margin-top: 2px; }
+.type-badge {
+  font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 600;
+  color: var(--text-secondary); background: var(--bg-secondary);
+  padding: 4px 10px; border-radius: 999px; justify-self: end;
+}
+
+/* ---- 03. Spacing, Radius & Motion Tokens ---- */
+.token-row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+.token-pill {
+  background: var(--surface); border: 1.5px solid var(--border);
+  border-radius: 16px; padding: 12px 16px; min-width: 112px;
+}
+.token-bar { height: 6px; border-radius: 999px; background: var(--secondary); margin-bottom: 8px; }
+.token-name { font-size: 12px; font-weight: 800; }
+.token-val { font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: var(--text-muted); margin-top: 2px; }
+
+.motion-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 14px; margin-top: 16px;
+}
+.motion-card {
+  background: var(--surface); border: 1.5px solid var(--border);
+  border-radius: 20px; padding: 14px 16px;
+}
+.motion-title { font-size: 12.5px; font-weight: 800; display: flex; align-items: center; justify-content: space-between; }
+.motion-desc { font-size: 11.5px; color: var(--text-secondary); margin-top: 5px; line-height: 1.45; }
+
+/* ---- 04. Core Web Components ---- */
+.comp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 20px; }
+.comp-box {
+  background: var(--surface); border: 1.5px solid var(--border);
+  border-radius: 24px; padding: 20px; display: flex; flex-direction: column; gap: 12px;
+}
+.comp-lbl {
+  font-size: 10px; font-weight: 800; letter-spacing: 0.1em;
+  text-transform: uppercase; color: var(--text-muted); margin-bottom: 2px;
+}
+
+/* ---- Web UI Primitives ---- */
+.w-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  height: 46px; padding: 0 22px; border-radius: var(--r-btn);
+  font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+  border: 1.5px solid transparent; transition: transform .15s cubic-bezier(.2,.8,.2,1), background .15s, box-shadow .15s, border-color .15s;
+  white-space: nowrap;
+}
+.w-btn:hover:not(:disabled) { transform: translateY(-1px); }
+.w-btn:active:not(:disabled) { transform: scale(0.98); }
+.w-btn.primary { background: var(--primary); color: var(--text-primary); }
+.w-btn.primary:hover:not(:disabled) { background: var(--primary-press); box-shadow: 0 6px 16px rgba(255,214,74,.38); }
+.w-btn.dark { background: var(--text-primary); color: #FAF6EF; }
+.w-btn.dark:hover:not(:disabled) { background: #2A2521; box-shadow: 0 6px 16px rgba(20,17,15,.22); }
+.w-btn.outline { background: var(--surface); color: var(--text-primary); border-color: var(--text-primary); }
+.w-btn.outline:hover:not(:disabled) { background: var(--bg-primary); }
+.w-btn.google { background: var(--surface); color: var(--text-primary); border-color: var(--border); }
+.w-btn.google:hover:not(:disabled) { border-color: var(--text-primary); background: #FCFBF9; }
+.w-btn.ghost { background: transparent; color: var(--text-secondary); }
+.w-btn.ghost:hover { color: var(--text-primary); }
+.w-btn:disabled, .w-btn.is-disabled { background: var(--disabled); color: var(--text-muted); cursor: not-allowed; border-color: transparent; }
+.w-btn.full { width: 100%; }
+.w-btn.sm { height: 38px; padding: 0 16px; font-size: 12.5px; }
+
+.w-field-lbl {
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 11px; font-weight: 700; color: var(--text-primary); margin-bottom: 6px;
+}
+.w-input-wrap {
+  display: flex; align-items: center; gap: 8px;
+  height: 46px; padding: 0 14px; border-radius: var(--r-input);
+  background: var(--surface); border: 1.5px solid var(--border);
+  transition: border-color .15s, box-shadow .15s;
+}
+.w-input-wrap:focus-within, .w-input-wrap.is-focused {
+  border-color: var(--text-primary); box-shadow: 0 0 0 3px rgba(20, 17, 15, 0.08);
+}
+.w-input-wrap.is-error { border-color: var(--error); background: var(--error-bg); }
+.w-input-wrap.is-disabled { background: var(--bg-secondary); border-color: var(--border); color: var(--text-muted); }
+.w-input {
+  width: 100%; border: none; outline: none; background: transparent;
+  font-family: inherit; font-size: 13.5px; font-weight: 500; color: var(--text-primary);
+}
+.w-input::placeholder { color: var(--text-muted); }
+.w-err-msg { font-size: 11px; font-weight: 600; color: var(--error); margin-top: 5px; display: flex; align-items: center; gap: 5px; }
+
+/* OTP Boxes */
+.otp-row { display: flex; gap: 8px; }
+.otp-box {
+  width: 44px; height: 50px; border-radius: 14px;
+  border: 1.5px solid var(--border); background: var(--surface);
+  text-align: center; font-family: 'JetBrains Mono', monospace;
+  font-size: 18px; font-weight: 800; color: var(--text-primary);
+  outline: none; transition: border-color .15s, transform .12s, box-shadow .15s;
+}
+.otp-box:focus { border-color: var(--text-primary); box-shadow: 0 0 0 3px rgba(255,214,74,.35); transform: translateY(-1px); }
+.otp-box.err { border-color: var(--error); background: var(--error-bg); color: var(--error); }
+
+/* Role Cards */
+.role-card {
+  display: flex; align-items: center; gap: 12px;
+  padding: 13px 14px; border-radius: 18px;
+  background: var(--surface); border: 1.5px solid var(--border);
+  cursor: pointer; text-align: left; width: 100%; font-family: inherit;
+  transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease, background .16s ease;
+}
+.role-card:hover { transform: translateY(-2px); border-color: var(--text-primary); box-shadow: 0 6px 16px rgba(20,17,15,.06); }
+.role-card.selected { border-color: var(--text-primary); background: var(--tint-yellow); box-shadow: 0 6px 18px rgba(255,214,74,.22); }
+.role-ico {
+  width: 38px; height: 38px; border-radius: 12px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center; color: var(--text-primary);
+}
+.role-check {
+  width: 20px; height: 20px; border-radius: 999px; margin-left: auto; flex-shrink: 0;
+  border: 1.5px solid var(--border); display: flex; align-items: center; justify-content: center;
+  font-size: 10px; font-weight: 900; color: transparent; transition: all .15s;
+}
+.role-card.selected .role-check { background: var(--text-primary); border-color: var(--text-primary); color: #FAF6EF; }
+
+/* Indicators & Spinners */
+.dots { display: inline-flex; align-items: center; gap: 6px; }
+.dot { width: 7px; height: 7px; border-radius: 999px; background: var(--disabled); transition: width .22s ease, background .22s ease; }
+.dot.on { width: 24px; background: var(--text-primary); }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+.spinner {
+  width: 15px; height: 15px; border-radius: 999px;
+  border: 2px solid rgba(20,17,15,.22); border-top-color: var(--text-primary);
+  animation: spin .75s linear infinite; display: inline-block;
+}
+
+/* Smooth Web Animations */
+@keyframes floatSlow {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-9px) rotate(2deg); }
+}
+@keyframes floatReverse {
+  0%, 100% { transform: translateY(0px) rotate(-4deg); }
+  50% { transform: translateY(8px) rotate(-1deg); }
+}
+@keyframes pulseRing {
+  0% { transform: scale(.92); opacity: .7; }
+  70% { transform: scale(1.22); opacity: 0; }
+  100% { transform: scale(1.22); opacity: 0; }
+}
+@keyframes logoEnter {
+  0% { opacity: 0; transform: scale(.86) translateY(8px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes shakeX {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+}
+.anim-float { animation: floatSlow 5.4s ease-in-out infinite; }
+.anim-float-rev { animation: floatReverse 6.2s ease-in-out infinite; }
+.anim-logo { animation: logoEnter .75s cubic-bezier(.2,.8,.2,1) both; }
+.anim-shake { animation: shakeX .42s ease; }
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-float, .anim-float-rev, .anim-logo, .anim-shake, .spinner { animation: none !important; }
+}
+
+/* ---- Frameless Sequential Web Flow Artboards (Zero Mac Browser Chrome) ---- */
+.web-grid {
+  display: flex; flex-direction: column; align-items: center; gap: 0;
+  max-width: 960px; margin: 0 auto;
+}
+.web-item {
+  width: 100%; display: flex; flex-direction: column; gap: 12px;
+  scroll-margin-top: 28px;
+}
+.flow-step-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 0 4px;
+}
+.flow-step-left { display: flex; align-items: center; gap: 8px; }
+.flow-route {
+  font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 600;
+  color: var(--text-secondary); background: var(--surface); border: 1px solid var(--border);
+  padding: 3px 10px; border-radius: 999px;
+}
+.browser {
+  background: var(--bg-primary); border-radius: 26px;
+  border: 1.5px solid var(--border);
+  box-shadow: var(--sh-browser);
+  overflow: hidden; display: flex; flex-direction: column;
+  transition: transform .22s ease, box-shadow .22s ease, border-color .22s ease;
+}
+.browser:hover { transform: translateY(-2px); border-color: #CFC6B7; }
+.web-item.spotlight .browser {
+  border-color: var(--text-primary);
+  box-shadow: 0 0 0 4px rgba(255, 214, 74, 0.55), var(--sh-browser);
+}
+.b-viewport {
+  min-height: 480px; background: var(--bg-primary); position: relative;
+  display: flex; flex-direction: column;
+}
+.flow-arrow {
+  display: flex; flex-direction: column; align-items: center; padding: 14px 0;
+  color: var(--text-muted);
+}
+.flow-line { width: 2px; height: 22px; background: var(--text-primary); opacity: .28; }
+.flow-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: var(--surface); border: 1.5px solid var(--border);
+  border-radius: 999px; padding: 5px 14px;
+  font-family: 'JetBrains Mono', monospace; font-size: 10.5px; font-weight: 700;
+  color: var(--text-primary); box-shadow: 0 3px 10px rgba(20,17,15,.05);
+}
+.flow-pill .fp-arrow { color: var(--warning); font-weight: 900; }
+
+/* Split-Screen Web Auth Layout (Desktop Pattern) */
+.split {
+  display: grid; grid-template-columns: 1fr 1.08fr; flex: 1; min-height: 440px;
+}
+.split-hero {
+  position: relative; overflow: hidden; padding: 26px;
+  display: flex; flex-direction: column; justify-content: space-between;
+}
+.split-form {
+  background: var(--bg-primary); padding: 26px 30px;
+  display: flex; flex-direction: column; justify-content: center;
+  position: relative;
+}
+.centered-stage {
+  flex: 1; min-height: 440px; padding: 28px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--bg-primary); position: relative; overflow: hidden;
+}
+.web-card {
+  width: 100%; max-width: 410px; background: var(--surface);
+  border: 1.5px solid var(--border); border-radius: var(--r-card);
+  padding: 28px; box-shadow: var(--sh-card); position: relative; z-index: 2;
+}
+
+/* Brand Mark */
+.brand-mark {
+  display: inline-flex; align-items: center; gap: 8px; font-weight: 900; font-size: 14px;
+  letter-spacing: -0.02em; color: var(--text-primary);
+}
+.brand-sq {
+  width: 30px; height: 30px; border-radius: 9px; background: var(--text-primary);
+  display: inline-flex; align-items: center; justify-content: center; color: #FAF6EF;
+}
+
+/* Screen Caption Card below Browser */
+.sc-cap {
+  background: var(--surface); border: 1.5px solid var(--border);
+  border-radius: 18px; padding: 13px 16px;
+  display: flex; flex-direction: column; gap: 5px;
+}
+.sc-cap-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sc-id {
+  font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 700;
+  background: var(--text-primary); color: var(--primary);
+  padding: 3px 8px; border-radius: 7px;
+}
+.sc-name { font-size: 14px; font-weight: 900; letter-spacing: -0.01em; }
+.sc-map {
+  margin-left: auto; font-family: 'JetBrains Mono', monospace; font-size: 9.5px; font-weight: 700;
+  padding: 3px 8px; border-radius: 999px; background: var(--tint-yellow); color: #7C5804;
+  border: 1px solid #F2D874;
+}
+.sc-desc { font-size: 12px; color: var(--text-secondary); line-height: 1.48; }
+
+/* Badges & Misc */
+.w-badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 4px 10px; border-radius: 999px; font-size: 10.5px; font-weight: 800;
+}
+.w-badge.warn { background: var(--warning-bg); color: var(--warning); }
+.w-badge.ok { background: var(--success-bg); color: var(--success); }
+.w-badge.dark { background: var(--text-primary); color: var(--primary); }
+
+.divider-or {
+  display: flex; align-items: center; gap: 10px; margin: 12px 0;
+  font-size: 11px; font-weight: 700; color: var(--text-muted);
+}
+.divider-or::before, .divider-or::after { content: ''; flex: 1; height: 1px; background: var(--divider); }
+
+.str-bars { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin: 8px 0 6px; }
+.str-bar { height: 4px; border-radius: 999px; background: var(--divider); transition: background .2s; }
+.str-bar.on-ok { background: var(--success); }
+.str-bar.on-warn { background: var(--warning); }
+.str-bar.on-err { background: var(--error); }
+.rule-item { font-size: 11px; color: var(--text-muted); display: flex; align-items: center; gap: 6px; margin-top: 3px; }
+.rule-item.pass { color: var(--success); font-weight: 700; }
+
+/* Dimmed Web Modal Backdrop */
+.modal-backdrop {
+  position: absolute; inset: 0; background: rgba(20, 17, 15, 0.52);
+  backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center;
+  padding: 20px; z-index: 10;
+}
+.modal-dialog {
+  width: 100%; max-width: 380px; background: var(--surface);
+  border-radius: var(--r-modal); padding: 26px 24px; text-align: center;
+  box-shadow: var(--sh-modal); border: 1.5px solid var(--border);
+  animation: logoEnter .35s cubic-bezier(.2,.8,.2,1) both;
+}
+
+/* Flow Box & Table */
+.flow-box {
+  background: var(--surface); border: 1.5px solid var(--border);
+  border-left: 4px solid var(--primary); border-radius: 22px;
+  padding: 20px 22px; font-family: 'JetBrains Mono', monospace;
+  font-size: 11.5px; line-height: 1.75; color: var(--text-secondary); overflow-x: auto;
+}
+.flow-box b { color: var(--text-primary); }
+
+.toast {
+  position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%) translateY(80px);
+  background: var(--text-primary); color: #FAF6EF; padding: 10px 18px; border-radius: 999px;
+  font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 8px;
+  box-shadow: 0 12px 28px rgba(20,17,15,.26); opacity: 0; pointer-events: none;
+  transition: transform .22s ease, opacity .22s ease; z-index: 999;
+}
+.toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+.toast-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--primary); }
+
+@media (max-width: 720px) {
+  .page { padding: 24px 14px 72px; }
+  .web-grid { grid-template-columns: 1fr; }
+  .split { grid-template-columns: 1fr; }
+  .split-hero { min-height: 220px; }
+  .type-row { grid-template-columns: 1fr; gap: 6px; }
+  .type-badge { justify-self: start; }
+}
+</style>
+</head>
+<body>
+
+<main class="page">
+
+  <!-- DOCUMENT HEADER -->
+  <header class="doc-head">
+    <div class="doc-kicker">CreatorConnect · Web Application Design System &amp; Spec</div>
+    <h1 class="doc-title">Onboarding &amp; Authentication <em>web design set</em></h1>
+    <p class="doc-sub">Complete desktop &amp; responsive web adaptation of all 16 mobile onboarding and authentication screens (SCR-01 through SCR-15, including SCR-07b). Preserves every approved CreatorConnect colour token, Archivo + Instrument Serif typography, and feature logic—upgraded with split-screen desktop composition, centered web modals, keyboard flows, and smooth micro-animations.</p>
+  </header>
+
+  <!-- ══════════════════════════════════════════════════════════════════ -->
+  <!-- 01. COLOUR SYSTEM                                                 -->
+  <!-- ══════════════════════════════════════════════════════════════════ -->
+  <section class="sec">
+    <div class="sec-head">
+      <div class="sec-left"><span class="sec-n">01</span><h2 class="sec-t">Colour System</h2></div>
+      <span class="sec-note">100% identical to mobile app tokens — zero loose hex values</span>
+    </div>
+
+    <div class="swatch-grid">
+      <div class="swatch"><div class="swatch-color" style="background:#FAF6EF"></div><div class="swatch-meta"><div class="swatch-name">backgroundPrimary</div><div class="swatch-hex">#FAF6EF</div></div></div>
+      <div class="swatch"><div class="swatch-color" style="background:#F2ECE1"></div><div class="swatch-meta"><div class="swatch-name">backgroundSecondary</div><div class="swatch-hex">#F2ECE1</div></div></div>
+      <div class="swatch"><div class="swatch-color" style="background:#FFFFFF"></div><div class="swatch-meta"><div class="swatch-name">surface</div><div class="swatch-hex">#FFFFFF</div></div></div>
+      <div class="swatch"><div class="swatch-color" style="background:#FFD64A"></div><div class="swatch-meta"><div class="swatch-name">primary</div><div class="swatch-hex">#FFD64A</div></div></div>
+      <div class="swatch"><div class="swatch-color" style="background:#C9B6F7"></div><div class="swatch-meta"><div class="swatch-name">secondary</div><div class="swatch-hex">#C9B6F7</div></div></div>
+      <div class="swatch"><div class="swatch-color" style="background:#FFB6C8"></div><div class="swatch-meta"><div class="swatch-name">accent</div><div class="swatch-hex">#FFB6C8</div></div></div>
+      <div class="swatch"><div class="swatch-color" style="background:#B6E09B"></div><div class="swatch-meta"><div class="swatch-name">accentMint</div><div class="swatch-hex">#B6E09B</div></div></div>
+      <div class="swatch"><div class="swatch-color" style="background:#A6CCF7"></div><div class="swatch-meta"><div class="swatch-name">accentSky</div><div class="swatch-hex">#A6CCF7</div></div></div>
+      <div class="swatch"><div class="swatch-color" style="background:#14110F"></div><div class="swatch-meta"><div class="swatch-name">textPrimary</div><div class="swatch-hex">#14110F</div></div></div>
+      <div class="swatch"><div class="swatch-color" style="background:#6F675E"></div><div class="swatch-meta"><div class="swatch-name">textSecondary</div><div class="swatch-hex">#6F675E</div></div></div>
+      <div class="swatch"><div class="swatch-color" style="background:#A39A8F"></div><div class="swatch-meta"><div class="swatch-name">textMuted</div><div class="swatch-hex">#A39A8F</div></div></div>
+      <div class="swatch"><div class="swatch-color" style="background:#E7E0D5"></div><div class="swatch-meta"><div class="swatch-name">border</div><div class="swatch-hex">#E7E0D5</div></div></div>
+      <div class="swatch"><div class="swatch-color" style="background:#2E9E6B"></div><div class="swatch-meta"><div class="swatch-name">success</div><div class="swatch-hex">#2E9E6B</div></div></div>
+      <div class="swatch"><div class="swatch-color" style="background:#C98A16"></div><div class="swatch-meta"><div class="swatch-name">warning</div><div class="swatch-hex">#C98A16</div></div></div>
+      <div class="swatch"><div class="swatch-color" style="background:#D8483C"></div><div class="swatch-meta"><div class="swatch-name">error</div><div class="swatch-hex">#D8483C</div></div></div>
+      <div class="swatch"><div class="swatch-color" style="background:#D8D1C6"></div><div class="swatch-meta"><div class="swatch-name">disabled</div><div class="swatch-hex">#D8D1C6</div></div></div>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════════════ -->
+  <!-- 02. WEB TYPOGRAPHY SCALE                                          -->
+  <!-- ══════════════════════════════════════════════════════════════════ -->
+  <section class="sec">
+    <div class="sec-head">
+      <div class="sec-left"><span class="sec-n">02</span><h2 class="sec-t">Web Typography Scale</h2></div>
+      <span class="sec-note">Archivo (UI &amp; headings) + Instrument Serif Italic (expressive accent words)</span>
+    </div>
+
+    <div class="callout">
+      <b>Web Scaling Strategy:</b> Same open-source font pairing as the mobile app (<b>Archivo 400–800</b> + <b>Instrument Serif Italic</b>), scaled up by ~1.35× for desktop viewports (<code>1280px–1440px</code>) with fluid <code>clamp()</code> fallbacks so headlines feel editorial and crisp on large monitors without losing mobile brand consistency.
+    </div>
+
+    <div class="type-card">
+      <div class="type-row">
+        <div><div class="type-meta-name">displayLarge (Web)</div><div class="type-meta-spec">Archivo 800 · 44px · -3% · 1.04</div></div>
+        <div style="font-size:38px;font-weight:900;letter-spacing:-0.03em;line-height:1.05">Create. Connect.</div>
+        <span class="type-badge">Mobile: 30px</span>
+      </div>
+      <div class="type-row">
+        <div><div class="type-meta-name">displayAccent (Web)</div><div class="type-meta-spec">Instrument Serif Italic · 46px</div></div>
+        <div style="font-family:'Instrument Serif',serif;font-style:italic;font-size:40px;line-height:1.05">Collaborate.</div>
+        <span class="type-badge">Mobile: 30px</span>
+      </div>
+      <div class="type-row">
+        <div><div class="type-meta-name">headingLarge (Web)</div><div class="type-meta-spec">Archivo 800 · 30px · -2.5%</div></div>
+        <div style="font-size:28px;font-weight:800;letter-spacing:-0.025em">Welcome back</div>
+        <span class="type-badge">Mobile: 25px</span>
+      </div>
+      <div class="type-row">
+        <div><div class="type-meta-name">headingMedium (Web)</div><div class="type-meta-spec">Archivo 700 · 20px</div></div>
+        <div style="font-size:20px;font-weight:700">Verify your number</div>
+        <span class="type-badge">Mobile: 18px</span>
+      </div>
+      <div class="type-row">
+        <div><div class="type-meta-name">bodyMedium (Web)</div><div class="type-meta-spec">Archivo 400 · 15px · 1.55</div></div>
+        <div style="font-size:15px;color:var(--text-secondary)">Enter the 6-digit code we sent to your mobile number.</div>
+        <span class="type-badge">Mobile: 13.5px</span>
+      </div>
+      <div class="type-row">
+        <div><div class="type-meta-name">buttonLarge (Web)</div><div class="type-meta-spec">Archivo 700 · 14.5px · 46px height</div></div>
+        <div style="font-size:14.5px;font-weight:700">Continue</div>
+        <span class="type-badge">Pill 999px</span>
+      </div>
+      <div class="type-row">
+        <div><div class="type-meta-name">label &amp; caption</div><div class="type-meta-spec">Archivo 700 · 11px UPPER / 12.5px</div></div>
+        <div>
+          <div style="font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--text-muted)">MOBILE NUMBER</div>
+          <div style="font-size:12.5px;color:var(--text-muted);margin-top:3px">Resend code in 30s</div>
+        </div>
+        <span class="type-badge">Form Labels</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════════════ -->
+  <!-- 03. SPACING, WEB GRID, RADIUS & MOTION TOKENS                     -->
+  <!-- ══════════════════════════════════════════════════════════════════ -->
+  <section class="sec">
+    <div class="sec-head">
+      <div class="sec-left"><span class="sec-n">03</span><h2 class="sec-t">Spacing, Web Layout &amp; Motion Tokens</h2></div>
+      <span class="sec-note">4px base grid · 1280px desktop container · prefers-reduced-motion safe</span>
+    </div>
+
+    <div class="token-row">
+      <div class="token-pill"><div class="token-bar" style="width:12px"></div><div class="token-name">xs</div><div class="token-val">4px</div></div>
+      <div class="token-pill"><div class="token-bar" style="width:20px"></div><div class="token-name">sm</div><div class="token-val">8px</div></div>
+      <div class="token-pill"><div class="token-bar" style="width:32px"></div><div class="token-name">md</div><div class="token-val">16px</div></div>
+      <div class="token-pill"><div class="token-bar" style="width:44px"></div><div class="token-name">lg</div><div class="token-val">24px</div></div>
+      <div class="token-pill"><div class="token-bar" style="width:58px"></div><div class="token-name">xl</div><div class="token-val">32px</div></div>
+      <div class="token-pill"><div class="token-bar" style="width:74px"></div><div class="token-name">2xl</div><div class="token-val">48px</div></div>
+      <div class="token-pill"><div class="token-bar" style="width:92px"></div><div class="token-name">3xl</div><div class="token-val">64px</div></div>
+    </div>
+
+    <div class="token-row">
+      <div class="token-pill" style="border-radius:999px"><div class="token-name">buttonRadius</div><div class="token-val">999px (pill)</div></div>
+      <div class="token-pill" style="border-radius:16px"><div class="token-name">inputRadius</div><div class="token-val">16px</div></div>
+      <div class="token-pill" style="border-radius:28px"><div class="token-name">cardRadius</div><div class="token-val">28px</div></div>
+      <div class="token-pill" style="border-radius:28px"><div class="token-name">modalRadius</div><div class="token-val">28px (centered)</div></div>
+      <div class="token-pill" style="border-radius:24px"><div class="token-name">splitHero</div><div class="token-val">48% Hero / 52% Form</div></div>
+      <div class="token-pill" style="border-radius:16px"><div class="token-name">authCardMax</div><div class="token-val">440px max-width</div></div>
+    </div>
+
+    <div class="motion-grid">
+      <div class="motion-card">
+        <div class="motion-title"><span>1. Ambient Hero Float</span><span class="w-badge dark">5.4s ease-in-out</span></div>
+        <p class="motion-desc">Organic colour shapes in the left split-pane drift subtly (`±8px`) to give the web app alive, studio-grade depth without distracting from form inputs.</p>
+      </div>
+      <div class="motion-card">
+        <div class="motion-title"><span>2. Tactile Hover &amp; Focus Rings</span><span class="w-badge ok">150ms cubic</span></div>
+        <p class="motion-desc">Buttons lift `-1px` on hover; inputs and OTP boxes show a soft `3px` ink/yellow focus ring for crisp desktop keyboard navigation.</p>
+      </div>
+      <div class="motion-card">
+        <div class="motion-title"><span>3. Modal &amp; Route Reveal</span><span class="w-badge warn">350ms spring</span></div>
+        <p class="motion-desc">Centered web modals (`WEB-14`, `WEB-15`) and auth cards enter with `opacity 0→1` and `scale(0.95→1)` over a `blur(3px)` backdrop.</p>
+      </div>
+      <div class="motion-card">
+        <div class="motion-title"><span>4. Inline Error Feedback</span><span class="w-badge" style="background:var(--error-bg);color:var(--error)">420ms shakeX</span></div>
+        <p class="motion-desc">Invalid OTP (`WEB-07b`) triggers a gentle horizontal shake with inline helper copy—never browser `alert()` popups.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════════════ -->
+  <!-- 04. CORE WEB COMPONENTS & INTERACTIVE STATES                      -->
+  <!-- ══════════════════════════════════════════════════════════════════ -->
+  <section class="sec">
+    <div class="sec-head">
+      <div class="sec-left"><span class="sec-n">04</span><h2 class="sec-t">Core Web Components &amp; States</h2></div>
+      <span class="sec-note">Hover, click &amp; type below to test desktop focus &amp; micro-interactions</span>
+    </div>
+
+    <div class="comp-grid">
+      <div class="comp-box">
+        <div class="comp-lbl">AppButton — Web States</div>
+        <button class="w-btn primary full" type="button" onclick="showToast('Primary button clicked')">Default Primary</button>
+        <button class="w-btn primary full" style="background:var(--primary-press)" type="button" onclick="showToast('Pressed state')">Hover / Pressed</button>
+        <button class="w-btn full is-disabled" type="button" disabled>Disabled</button>
+        <button class="w-btn primary full" type="button" onclick="showToast('Loading state active')"><span class="spinner"></span> Loading…</button>
+        <button class="w-btn dark full" type="button" onclick="showToast('Dark variant clicked')">Dark Variant</button>
+        <button class="w-btn outline full" type="button" onclick="showToast('Outlined variant clicked')">Outlined</button>
+        <button class="w-btn google full" type="button" onclick="showToast('Google OAuth triggered')">
+          <svg width="16" height="16" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1C3.3 21.4 7.4 24 12 24z"/><path fill="#FBBC05" d="M5.3 14.3c-.2-.7-.4-1.5-.4-2.3s.1-1.6.4-2.3V6.6H1.3C.5 8.2 0 10 0 12s.5 3.8 1.3 5.4l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4C17.9 1.2 15.2 0 12 0 7.4 0 3.3 2.6 1.3 6.6l4 3.1c.9-2.9 3.6-4.9 6.7-4.9z"/></svg>
+          Continue with Google
+        </button>
+      </div>
+
+      <div class="comp-box">
+        <div class="comp-lbl">AppTextField — Web States</div>
+        <div>
+          <div class="w-field-lbl"><span>Default</span></div>
+          <div class="w-input-wrap"><input class="w-input" type="email" placeholder="you@email.com"></div>
+        </div>
+        <div>
+          <div class="w-field-lbl"><span>Focused (Keyboard Ring)</span></div>
+          <div class="w-input-wrap is-focused"><input class="w-input" type="email" value="you@email.com"></div>
+        </div>
+        <div>
+          <div class="w-field-lbl"><span>Filled</span></div>
+          <div class="w-input-wrap"><input class="w-input" type="email" value="anjana@creatorconnect.in"></div>
+        </div>
+        <div>
+          <div class="w-field-lbl"><span>Error (Inline Validation)</span></div>
+          <div class="w-input-wrap is-error"><input class="w-input" type="email" value="anjana@"></div>
+          <div class="w-err-msg">Enter a valid email address</div>
+        </div>
+        <div>
+          <div class="w-field-lbl"><span>Disabled</span></div>
+          <div class="w-input-wrap is-disabled"><input class="w-input" type="text" value="Locked field" disabled></div>
+        </div>
+      </div>
+
+      <div class="comp-box">
+        <div class="comp-lbl">OtpInput · RoleCard · Indicator</div>
+        <div style="font-size:11px;font-weight:700;color:var(--text-secondary)">Default OTP Input</div>
+        <div class="otp-row">
+          <input class="otp-box" maxlength="1" value="4" aria-label="OTP 1">
+          <input class="otp-box" maxlength="1" value="8" aria-label="OTP 2">
+          <input class="otp-box" maxlength="1" value="2" aria-label="OTP 3">
+          <input class="otp-box" maxlength="1" value="" aria-label="OTP 4" style="border-color:var(--text-primary)">
+          <input class="otp-box" maxlength="1" value="" aria-label="OTP 5">
+          <input class="otp-box" maxlength="1" value="" aria-label="OTP 6">
+        </div>
+        <div style="font-size:11px;font-weight:700;color:var(--error);margin-top:4px">Error OTP Input</div>
+        <div class="otp-row">
+          <input class="otp-box err" maxlength="1" value="4" readonly aria-label="Err 1">
+          <input class="otp-box err" maxlength="1" value="8" readonly aria-label="Err 2">
+          <input class="otp-box err" maxlength="1" value="2" readonly aria-label="Err 3">
+          <input class="otp-box err" maxlength="1" value="9" readonly aria-label="Err 4">
+          <input class="otp-box err" maxlength="1" value="1" readonly aria-label="Err 5">
+          <input class="otp-box err" maxlength="1" value="0" readonly aria-label="Err 6">
+        </div>
+        <div style="font-size:11px;font-weight:700;color:var(--text-secondary);margin-top:6px">RoleCard — Selected State</div>
+        <button class="role-card selected" type="button" onclick="this.classList.toggle('selected')">
+          <div class="role-ico" style="background:var(--primary)">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          </div>
+          <div>
+            <div style="font-size:13px;font-weight:800">Creator / Influencer</div>
+            <div style="font-size:11px;color:var(--text-secondary)">Selected state (tap to toggle)</div>
+          </div>
+          <span class="role-check">✓</span>
+        </button>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px">
+          <span style="font-size:11px;font-weight:700;color:var(--text-muted)">Step Indicator</span>
+          <div class="dots"><span class="dot on"></span><span class="dot"></span><span class="dot"></span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════════════ -->
+  <!-- 05. WEB SCREENS — ONBOARDING (WEB-01 TO WEB-04)                   -->
+  <!-- ══════════════════════════════════════════════════════════════════ -->
+  <section class="sec">
+    <div class="sec-head">
+      <div class="sec-left"><span class="sec-n">05</span><h2 class="sec-t">Web Screens — Onboarding</h2></div>
+      <span class="sec-note">Sequential Flow: WEB-01 → WEB-02 → WEB-03 → WEB-04 (Click Next to advance)</span>
+    </div>
+
+    <div class="web-grid">
+
+      <!-- WEB-01: SPLASH / BRAND LAUNCH -->
+      <div class="web-item" id="web-01">
+        <div class="flow-step-bar"><div class="flow-step-left"><span class="sc-id">WEB-01</span><span class="flow-route">/splash</span></div><span style="font-size:11px;font-weight:700;color:var(--text-muted)">Frameless Desktop Web Canvas</span></div>
+        <div class="browser">
+          <div class="b-viewport" style="background:var(--primary);align-items:center;justify-content:center;overflow:hidden">
+            <div class="anim-float" style="position:absolute;top:-54px;right:-40px;width:210px;height:210px;border-radius:999px;background:rgba(255,255,255,.26)"></div>
+            <div class="anim-float-rev" style="position:absolute;bottom:-58px;left:-46px;width:190px;height:190px;border-radius:999px;background:var(--accent);opacity:.88"></div>
+            <div id="splash-brand" class="anim-logo" style="text-align:center;position:relative;z-index:2">
+              <div style="width:68px;height:68px;border-radius:20px;background:var(--text-primary);margin:0 auto 14px;display:flex;align-items:center;justify-content:center;box-shadow:0 14px 30px rgba(20,17,15,.18)">
+                <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#FAF6EF" stroke-width="2.2"><circle cx="9" cy="10" r="3.5"/><circle cx="15.5" cy="14.5" r="3.5"/></svg>
+              </div>
+              <div style="font-size:30px;font-weight:900;letter-spacing:-0.03em;color:var(--text-primary)">CreatorConnect</div>
+              <div style="font-family:'Instrument Serif',serif;font-style:italic;font-size:17px;color:var(--text-primary);opacity:.8;margin-top:2px">create together</div>
+              <div class="dots" style="margin-top:24px"><span class="dot on"></span><span class="dot" style="background:rgba(20,17,15,.22)"></span><span class="dot" style="background:rgba(20,17,15,.22)"></span></div>
+              <div style="margin-top:16px">
+                <button class="w-btn outline sm" style="background:rgba(255,255,255,.72)" type="button" onclick="replaySplash()">Replay Animation</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="sc-cap">
+          <div class="sc-cap-top"><span class="sc-id">WEB-01</span><span class="sc-name">Splash / App Launch</span><span class="sc-map">Mobile: SCR-01</span></div>
+          <div class="sc-desc">Full-viewport primary yellow web launch screen with floating geometric orbs and ~900ms logo fade-scale reveal before auto-routing to Onboarding or Dashboard.</div>
+        </div>
+      </div>
+
+      <div class="flow-arrow" aria-hidden="true"><div class="flow-line"></div><div class="flow-pill"><span class="fp-arrow">↓</span> Auto-advances (~900ms) → WEB-02 Onboarding 1</div><div class="flow-line"></div></div>
+
+      <!-- WEB-02: ONBOARDING 1 — VALUE -->
+      <div class="web-item" id="web-02">
+        <div class="flow-step-bar"><div class="flow-step-left"><span class="sc-id">WEB-02</span><span class="flow-route">/welcome/1</span></div><span style="font-size:11px;font-weight:700;color:var(--text-muted)">Frameless Desktop Web Canvas</span></div>
+        <div class="browser">
+          <div class="b-viewport">
+            <div class="split">
+              <div class="split-hero" style="background:var(--primary)">
+                <div class="brand-mark"><span class="brand-sq">CC</span> CreatorConnect</div>
+                <div style="position:relative;height:210px;display:flex;align-items:center;justify-content:center">
+                  <div class="anim-float" style="position:absolute;top:0;left:6px;width:94px;height:94px;border-radius:999px;background:rgba(255,255,255,.32)"></div>
+                  <div class="anim-float-rev" style="position:absolute;bottom:8px;right:0;width:86px;height:86px;border-radius:24px;background:var(--accent)"></div>
+                  <div class="anim-float" style="position:absolute;bottom:52px;right:68px;width:44px;height:44px;border-radius:999px;background:var(--secondary)"></div>
+                  <div class="anim-float" style="width:68px;height:68px;border-radius:20px;background:var(--surface);transform:rotate(-8deg);display:flex;align-items:center;justify-content:center;box-shadow:0 12px 26px rgba(20,17,15,.12);position:relative;z-index:2">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--text-primary)" stroke-width="2.2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                  </div>
+                </div>
+                <div style="font-size:11px;font-weight:700;color:rgba(20,17,15,.7)">Step 01 of 03 · Creator Economy Workspace</div>
+              </div>
+              <div class="split-form">
+                <div style="display:flex;justify-content:flex-end;margin-bottom:auto">
+                  <button class="w-btn ghost sm" type="button" onclick="goToScreen('web-05','Skipped to WEB-05 Account Type')">Skip</button>
+                </div>
+                <div style="margin:auto 0">
+                  <div style="font-size:34px;font-weight:900;letter-spacing:-0.03em;line-height:1.06">
+                    Create.<br>Connect.<br><em style="font-family:'Instrument Serif',serif;font-style:italic;font-weight:400;font-size:38px">Collaborate.</em>
+                  </div>
+                  <p style="font-size:13.5px;color:var(--text-secondary);margin-top:14px;line-height:1.55">One platform where creators, production professionals, podcasters, and brands build together.</p>
+                </div>
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-top:auto;padding-top:18px">
+                  <div class="dots"><span class="dot on"></span><span class="dot"></span><span class="dot"></span></div>
+                  <button class="w-btn primary sm" type="button" onclick="goToScreen('web-03','Next → WEB-03 Discovery')">Next →</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="sc-cap">
+          <div class="sc-cap-top"><span class="sc-id">WEB-02</span><span class="sc-name">Onboarding 1 — Value</span><span class="sc-map">Mobile: SCR-02</span></div>
+          <div class="sc-desc">Desktop 50/50 split layout: animated yellow editorial showcase on the left, bold Archivo + Instrument Serif headline and step controls on the right.</div>
+        </div>
+      </div>
+
+      <div class="flow-arrow" aria-hidden="true"><div class="flow-line"></div><div class="flow-pill"><span class="fp-arrow">↓</span> Click Next → WEB-03 Onboarding 2 (or Skip → WEB-05)</div><div class="flow-line"></div></div>
+
+      <!-- WEB-03: ONBOARDING 2 — DISCOVERY -->
+      <div class="web-item" id="web-03">
+        <div class="flow-step-bar"><div class="flow-step-left"><span class="sc-id">WEB-03</span><span class="flow-route">/welcome/2</span></div><span style="font-size:11px;font-weight:700;color:var(--text-muted)">Frameless Desktop Web Canvas</span></div>
+        <div class="browser">
+          <div class="b-viewport">
+            <div class="split">
+              <div class="split-hero" style="background:var(--secondary)">
+                <div class="brand-mark"><span class="brand-sq">CC</span> CreatorConnect</div>
+                <div style="display:flex;flex-direction:column;align-items:center;gap:14px;position:relative;z-index:2">
+                  <div class="anim-float" style="display:flex;align-items:center">
+                    <div style="width:56px;height:56px;border-radius:999px;background:var(--accent-mint);border:3px solid #fff"></div>
+                    <div style="width:56px;height:56px;border-radius:999px;background:var(--primary);border:3px solid #fff;margin-left:-14px"></div>
+                    <div style="width:56px;height:56px;border-radius:999px;background:var(--accent);border:3px solid #fff;margin-left:-14px"></div>
+                  </div>
+                  <div style="background:var(--surface);padding:7px 16px;border-radius:999px;font-size:11.5px;font-weight:800;box-shadow:0 6px 18px rgba(20,17,15,.1)">Find your people</div>
+                </div>
+                <div style="font-size:11px;font-weight:700;color:rgba(20,17,15,.7)">Step 02 of 03 · Verified Directory</div>
+              </div>
+              <div class="split-form">
+                <div style="display:flex;justify-content:flex-end;margin-bottom:auto">
+                  <button class="w-btn ghost sm" type="button" onclick="goToScreen('web-05','Skipped to WEB-05 Account Type')">Skip</button>
+                </div>
+                <div style="margin:auto 0">
+                  <div style="font-size:32px;font-weight:900;letter-spacing:-0.03em;line-height:1.08">
+                    Discover the <em style="font-family:'Instrument Serif',serif;font-style:italic;font-weight:400;font-size:36px">right</em> collaborators
+                  </div>
+                  <p style="font-size:13.5px;color:var(--text-secondary);margin-top:14px;line-height:1.55">Search verified creators, brands, and production professionals by skill, category, and city.</p>
+                </div>
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-top:auto;padding-top:18px">
+                  <div class="dots"><span class="dot"></span><span class="dot on"></span><span class="dot"></span></div>
+                  <button class="w-btn primary sm" type="button" onclick="goToScreen('web-04','Next → WEB-04 Opportunity')">Next →</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="sc-cap">
+          <div class="sc-cap-top"><span class="sc-id">WEB-03</span><span class="sc-name">Onboarding 2 — Discovery</span><span class="sc-map">Mobile: SCR-03</span></div>
+          <div class="sc-desc">Same desktop skeleton with lavender secondary hero block, floating overlapping creator circles, and advancing progress pill.</div>
+        </div>
+      </div>
+
+      <div class="flow-arrow" aria-hidden="true"><div class="flow-line"></div><div class="flow-pill"><span class="fp-arrow">↓</span> Click Next → WEB-04 Onboarding 3 (or Skip → WEB-05)</div><div class="flow-line"></div></div>
+
+      <!-- WEB-04: ONBOARDING 3 — OPPORTUNITY -->
+      <div class="web-item" id="web-04">
+        <div class="flow-step-bar"><div class="flow-step-left"><span class="sc-id">WEB-04</span><span class="flow-route">/welcome/3</span></div><span style="font-size:11px;font-weight:700;color:var(--text-muted)">Frameless Desktop Web Canvas</span></div>
+        <div class="browser">
+          <div class="b-viewport">
+            <div class="split">
+              <div class="split-hero" style="background:var(--accent-mint)">
+                <div class="brand-mark"><span class="brand-sq">CC</span> CreatorConnect</div>
+                <div style="display:flex;align-items:center;justify-content:center;position:relative">
+                  <div class="anim-float-rev" style="background:var(--surface);border-radius:18px;padding:16px 18px;width:210px;box-shadow:0 14px 28px rgba(20,17,15,.12)">
+                    <div style="font-size:9px;font-weight:800;letter-spacing:.09em;color:var(--text-muted)">NEW BRIEF</div>
+                    <div style="font-size:15px;font-weight:900;margin-top:3px">Summer Campaign</div>
+                    <div style="display:flex;gap:6px;margin-top:10px">
+                      <span style="font-size:10px;font-weight:700;background:var(--bg-secondary);padding:3px 9px;border-radius:999px">Reels</span>
+                      <span style="font-size:10px;font-weight:700;background:var(--bg-secondary);padding:3px 9px;border-radius:999px">Delhi</span>
+                    </div>
+                  </div>
+                </div>
+                <div style="font-size:11px;font-weight:700;color:rgba(20,17,15,.7)">Step 03 of 03 · Paid Briefs &amp; Collabs</div>
+              </div>
+              <div class="split-form">
+                <div style="margin:auto 0">
+                  <div class="dots" style="margin-bottom:16px"><span class="dot"></span><span class="dot"></span><span class="dot on"></span></div>
+                  <div style="font-size:34px;font-weight:900;letter-spacing:-0.03em;line-height:1.08">
+                    Find work.<br>Get <em style="font-family:'Instrument Serif',serif;font-style:italic;font-weight:400;font-size:38px">hired.</em>
+                  </div>
+                  <p style="font-size:13.5px;color:var(--text-secondary);margin:14px 0 22px;line-height:1.55">Apply to verified brand briefs, get shortlisted, and grow your professional network.</p>
+                  <button class="w-btn primary full" type="button" onclick="goToScreen('web-05','Next → WEB-05 Account Type')">Get Started</button>
+                  <div style="text-align:center;font-size:12.5px;color:var(--text-secondary);margin-top:14px">
+                    Already have an account? <button type="button" onclick="goToScreen('web-11','Navigated to WEB-11 Login')" style="border:none;background:none;font:inherit;font-weight:800;color:var(--text-primary);cursor:pointer;text-decoration:underline">Log in</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="sc-cap">
+          <div class="sc-cap-top"><span class="sc-id">WEB-04</span><span class="sc-name">Onboarding 3 — Opportunity</span><span class="sc-map">Mobile: SCR-04</span></div>
+          <div class="sc-desc">Final onboarding slide swaps Next for a full-width Get Started CTA and direct Login link over a mint brief showcase.</div>
+        </div>
+      </div>
+
+      <div class="flow-arrow" aria-hidden="true"><div class="flow-line"></div><div class="flow-pill"><span class="fp-arrow">↓</span> Click Get Started → WEB-05 Account Type (or Log in → WEB-11)</div><div class="flow-line"></div></div>
+
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════════════ -->
+  <!-- 06. WEB SCREENS — REGISTRATION & VERIFICATION (WEB-05 TO WEB-10)  -->
+  <!-- ══════════════════════════════════════════════════════════════════ -->
+  <section class="sec">
+    <div class="sec-head">
+      <div class="sec-left"><span class="sec-n">06</span><h2 class="sec-t">Web Screens — Registration &amp; Verification</h2></div>
+      <span class="sec-note">Sequential Flow: WEB-05 → Mobile OTP (06 → 07 → 07b) &amp; Email/Google (08 → 09 / 10)</span>
+    </div>
+
+    <div class="web-grid">
+
+      <!-- WEB-05: ACCOUNT TYPE SELECTION -->
+      <div class="web-item" id="web-05">
+        <div class="flow-step-bar"><div class="flow-step-left"><span class="sc-id">WEB-05</span><span class="flow-route">/signup/role</span></div><span style="font-size:11px;font-weight:700;color:var(--text-muted)">Frameless Desktop Web Canvas</span></div>
+        <div class="browser">
+          <div class="b-viewport">
+            <div class="centered-stage" style="padding:22px 26px">
+              <div style="width:100%;max-width:540px">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+                  <div class="brand-mark"><span class="brand-sq">CC</span> CreatorConnect</div>
+                  <span style="font-size:11px;font-weight:700;color:var(--text-muted)">Step 1 of 2</span>
+                </div>
+                <div style="font-size:26px;font-weight:900;letter-spacing:-0.025em;line-height:1.12">
+                  How will you use <em style="font-family:'Instrument Serif',serif;font-style:italic;font-weight:400">CreatorConnect?</em>
+                </div>
+                <p style="font-size:12.5px;color:var(--text-secondary);margin:6px 0 16px">You can add more roles later from your profile.</p>
+
+                <div id="web05-roles" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:18px">
+                  <button class="role-card selected" type="button" onclick="selectWebRole(this)">
+                    <div class="role-ico" style="background:var(--primary)">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                    </div>
+                    <div style="min-width:0"><div style="font-size:12.5px;font-weight:800">Creator / Influencer</div><div style="font-size:10px;color:var(--text-secondary)">Showcase content &amp; collabs</div></div>
+                    <span class="role-check">✓</span>
+                  </button>
+                  <button class="role-card" type="button" onclick="selectWebRole(this)">
+                    <div class="role-ico" style="background:var(--accent-sky)">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="m16 10 6-3v10l-6-3Z"/></svg>
+                    </div>
+                    <div style="min-width:0"><div style="font-size:12.5px;font-weight:800">Production Pro</div><div style="font-size:10px;color:var(--text-secondary)">Offer skills to creators &amp; brands</div></div>
+                    <span class="role-check">✓</span>
+                  </button>
+                  <button class="role-card" type="button" onclick="selectWebRole(this)">
+                    <div class="role-ico" style="background:var(--accent)">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+                    </div>
+                    <div style="min-width:0"><div style="font-size:12.5px;font-weight:800">Podcaster</div><div style="font-size:10px;color:var(--text-secondary)">Connect with guests &amp; audio pros</div></div>
+                    <span class="role-check">✓</span>
+                  </button>
+                  <button class="role-card" type="button" onclick="selectWebRole(this)">
+                    <div class="role-ico" style="background:var(--secondary)">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 7h6M9 11h6M9 15h4"/></svg>
+                    </div>
+                    <div style="min-width:0"><div style="font-size:12.5px;font-weight:800">Brand</div><div style="font-size:10px;color:var(--text-secondary)">Discover talent for campaigns</div></div>
+                    <span class="role-check">✓</span>
+                  </button>
+                </div>
+
+                <button class="w-btn primary full" type="button" onclick="goToScreen('web-06','Next → WEB-06 Register Mobile')">Continue →</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="sc-cap">
+          <div class="sc-cap-top"><span class="sc-id">WEB-05</span><span class="sc-name">Account Type Selection</span><span class="sc-map">Mobile: SCR-05</span></div>
+          <div class="sc-desc">Desktop 2×2 role card grid with each role's signature accent colour, hover lift, and single-select checkmark (click any card to switch).</div>
+        </div>
+      </div>
+
+      <div class="flow-arrow" aria-hidden="true"><div class="flow-line"></div><div class="flow-pill"><span class="fp-arrow">↓</span> Select Role & Continue → WEB-06 Mobile Registration</div><div class="flow-line"></div></div>
+
+      <!-- WEB-06: REGISTER — MOBILE -->
+      <div class="web-item" id="web-06">
+        <div class="flow-step-bar"><div class="flow-step-left"><span class="sc-id">WEB-06</span><span class="flow-route">/signup/mobile</span></div><span style="font-size:11px;font-weight:700;color:var(--text-muted)">Frameless Desktop Web Canvas</span></div>
+        <div class="browser">
+          <div class="b-viewport">
+            <div class="split">
+              <div class="split-hero" style="background:var(--text-primary);color:#FAF6EF">
+                <div class="brand-mark" style="color:#FAF6EF"><span class="brand-sq" style="background:var(--primary);color:var(--text-primary)">CC</span> CreatorConnect</div>
+                <div class="anim-float" style="position:absolute;top:-38px;right:-32px;width:150px;height:150px;border-radius:999px;background:radial-gradient(circle, rgba(255,214,74,.28) 0%, rgba(255,214,74,0) 70%)"></div>
+                <div>
+                  <div style="font-size:24px;font-weight:900;line-height:1.15;letter-spacing:-.02em">Start creating with <em style="font-family:'Instrument Serif',serif;font-style:italic;font-weight:400;color:var(--primary)">verified</em> partners.</div>
+                  <p style="font-size:12px;color:rgba(250,246,239,.7);margin-top:8px">Fast +91 OTP signup, Google OAuth, or Email registration.</p>
+                </div>
+                <div style="font-size:10.5px;color:rgba(250,246,239,.55)">Encrypted · Zero spam guarantee</div>
+              </div>
+              <div class="split-form">
+                <div style="font-size:24px;font-weight:900;letter-spacing:-.02em;line-height:1.1">Create your <em style="font-family:'Instrument Serif',serif;font-style:italic;font-weight:400">account</em></div>
+                <p style="font-size:12px;color:var(--text-secondary);margin:5px 0 14px">Enter your mobile number to continue.</p>
+
+                <div class="w-field-lbl"><span>Mobile number</span><span style="color:var(--text-muted)">India (+91)</span></div>
+                <div class="w-input-wrap" style="margin-bottom:12px">
+                  <span style="font-weight:800;font-size:13px;padding-right:8px;border-right:1.5px solid var(--border)">+91</span>
+                  <input class="w-input" type="tel" maxlength="10" value="98765 43210" aria-label="Mobile number">
+                </div>
+
+                <button class="w-btn primary full" type="button" onclick="goToScreen('web-07','OTP sent → WEB-07 Verification')">Send OTP</button>
+                <div class="divider-or">or</div>
+                <button class="w-btn google full sm" style="margin-bottom:8px" type="button" onclick="goToScreen('web-10','Opening WEB-10 Google OAuth')">Continue with Google</button>
+                <button class="w-btn outline full sm" type="button" onclick="goToScreen('web-08','Switched to WEB-08 Email Signup')">Continue with Email</button>
+                <div style="text-align:center;font-size:11.5px;color:var(--text-secondary);margin-top:12px">
+                  Already have an account? <button type="button" onclick="goToScreen('web-11','Navigated to WEB-11 Login')" style="border:none;background:none;font:inherit;font-weight:800;color:var(--text-primary);cursor:pointer;text-decoration:underline">Log in</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="sc-cap">
+          <div class="sc-cap-top"><span class="sc-id">WEB-06</span><span class="sc-name">Register — Mobile</span><span class="sc-map">Mobile: SCR-06</span></div>
+          <div class="sc-desc">Split-screen desktop signup with obsidian yellow-glow brand panel, locked +91 prefix, inline validation, and Google/Email fallbacks.</div>
+        </div>
+      </div>
+
+      <div class="flow-arrow" aria-hidden="true"><div class="flow-line"></div><div class="flow-pill"><span class="fp-arrow">↓</span> Click Send OTP → WEB-07 OTP Verification (or Email → WEB-08 · Google → WEB-10)</div><div class="flow-line"></div></div>
+
+      <!-- WEB-07: OTP VERIFICATION -->
+      <div class="web-item" id="web-07">
+        <div class="flow-step-bar"><div class="flow-step-left"><span class="sc-id">WEB-07</span><span class="flow-route">/verify-otp</span></div><span style="font-size:11px;font-weight:700;color:var(--text-muted)">Frameless Desktop Web Canvas</span></div>
+        <div class="browser">
+          <div class="b-viewport">
+            <div class="centered-stage">
+              <div class="web-card">
+                <div style="width:42px;height:42px;border-radius:12px;background:var(--accent-mint);display:flex;align-items:center;justify-content:center;margin-bottom:14px">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--text-primary)" stroke-width="2.2"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 18h.01"/></svg>
+                </div>
+                <div style="font-size:24px;font-weight:900;letter-spacing:-.02em;line-height:1.1">Verify your <em style="font-family:'Instrument Serif',serif;font-style:italic;font-weight:400">number</em></div>
+                <p style="font-size:12.5px;color:var(--text-secondary);margin:6px 0 16px">Enter the 6-digit code sent to <b>+91 98765 43210</b> · <button type="button" onclick="showToast('Edit mobile number')" style="border:none;background:none;font:inherit;font-weight:700;color:var(--text-primary);text-decoration:underline;cursor:pointer">Change</button></p>
+
+                <div class="otp-row" id="web07-otp" style="justify-content:space-between;margin-bottom:14px">
+                  <input class="otp-box" maxlength="1" value="4" oninput="otpAdvance(this,1)" onkeydown="otpBack(event,this,0)" aria-label="Digit 1">
+                  <input class="otp-box" maxlength="1" value="8" oninput="otpAdvance(this,2)" onkeydown="otpBack(event,this,1)" aria-label="Digit 2">
+                  <input class="otp-box" maxlength="1" value="2" oninput="otpAdvance(this,3)" onkeydown="otpBack(event,this,2)" aria-label="Digit 3">
+                  <input class="otp-box" maxlength="1" value="" oninput="otpAdvance(this,4)" onkeydown="otpBack(event,this,3)" aria-label="Digit 4">
+                  <input class="otp-box" maxlength="1" value="" oninput="otpAdvance(this,5)" onkeydown="otpBack(event,this,4)" aria-label="Digit 5">
+                  <input class="otp-box" maxlength="1" value="" oninput="otpAdvance(this,6)" onkeydown="otpBack(event,this,5)" aria-label="Digit 6">
+                </div>
+
+                <div style="text-align:center;font-size:12px;color:var(--text-muted);margin-bottom:18px">Resend code in <b style="color:var(--text-primary)">00:28</b></div>
+                <button class="w-btn primary full" type="button" onclick="showToast('OTP verified — Routing to Profile Setup')">Verify</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="sc-cap">
+          <div class="sc-cap-top"><span class="sc-id">WEB-07</span><span class="sc-name">OTP Verification</span><span class="sc-map">Mobile: SCR-07</span></div>
+          <div class="sc-desc">Centered elevated web card with 6 interactive auto-advancing OTP inputs (type or backspace to test), 30s resend lock, and 5-minute validity per BRD.</div>
+        </div>
+      </div>
+
+      <div class="flow-arrow" aria-hidden="true"><div class="flow-line"></div><div class="flow-pill"><span class="fp-arrow">↓</span> If invalid code → WEB-07b Error State · If valid → Profile Setup</div><div class="flow-line"></div></div>
+
+      <!-- WEB-07b: OTP ERROR STATE -->
+      <div class="web-item" id="web-07b">
+        <div class="flow-step-bar"><div class="flow-step-left"><span class="sc-id">WEB-07b</span><span class="flow-route">/verify-otp?state=error</span></div><span style="font-size:11px;font-weight:700;color:var(--text-muted)">Frameless Desktop Web Canvas</span></div>
+        <div class="browser">
+          <div class="b-viewport">
+            <div class="centered-stage">
+              <div class="web-card">
+                <div style="width:42px;height:42px;border-radius:12px;background:var(--error-bg);color:var(--error);display:flex;align-items:center;justify-content:center;margin-bottom:14px;font-weight:900;font-size:16px">!</div>
+                <div style="font-size:24px;font-weight:900;letter-spacing:-.02em;line-height:1.1">Verify your <em style="font-family:'Instrument Serif',serif;font-style:italic;font-weight:400">number</em></div>
+                <p style="font-size:12.5px;color:var(--text-secondary);margin:6px 0 16px">Enter the 6-digit code sent to <b>+91 98765 43210</b></p>
+
+                <div class="otp-row" id="web07b-otp" style="justify-content:space-between;margin-bottom:10px">
+                  <input class="otp-box err" maxlength="1" value="4" readonly aria-label="Err 1">
+                  <input class="otp-box err" maxlength="1" value="8" readonly aria-label="Err 2">
+                  <input class="otp-box err" maxlength="1" value="2" readonly aria-label="Err 3">
+                  <input class="otp-box err" maxlength="1" value="9" readonly aria-label="Err 4">
+                  <input class="otp-box err" maxlength="1" value="1" readonly aria-label="Err 5">
+                  <input class="otp-box err" maxlength="1" value="0" readonly aria-label="Err 6">
+                </div>
+
+                <div class="w-err-msg" style="justify-content:center">That code isn't correct. Please try again.</div>
+                <div style="text-align:center;font-size:11.5px;color:var(--text-muted);margin:4px 0 16px">2 attempts remaining</div>
+                <button class="w-btn primary full" type="button" onclick="triggerOtpShake()">Verify (Test Shake)</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="sc-cap">
+          <div class="sc-cap-top"><span class="sc-id">WEB-07b</span><span class="sc-name">OTP — Error State</span><span class="sc-map">Mobile: SCR-07b</span></div>
+          <div class="sc-desc">Soft inline error state with attempt counter and gentle horizontal shake micro-animation. Reused for expired, invalid, and rate-limited OTPs.</div>
+        </div>
+      </div>
+
+      <div class="flow-arrow" aria-hidden="true"><div class="flow-line"></div><div class="flow-pill"><span class="fp-arrow">↓</span> Branch B Alternative: Email Signup → WEB-08</div><div class="flow-line"></div></div>
+
+      <!-- WEB-08: REGISTER — EMAIL & PASSWORD -->
+      <div class="web-item" id="web-08">
+        <div class="flow-step-bar"><div class="flow-step-left"><span class="sc-id">WEB-08</span><span class="flow-route">/signup/email</span></div><span style="font-size:11px;font-weight:700;color:var(--text-muted)">Frameless Desktop Web Canvas</span></div>
+        <div class="browser">
+          <div class="b-viewport">
+            <div class="split">
+              <div class="split-hero" style="background:var(--bg-secondary)">
+                <div class="brand-mark"><span class="brand-sq">CC</span> CreatorConnect</div>
+                <div>
+                  <span class="w-badge dark" style="margin-bottom:10px">LIVE STRENGTH CHECK</span>
+                  <div style="font-size:24px;font-weight:900;line-height:1.12;letter-spacing:-.02em">Secure email <em style="font-family:'Instrument Serif',serif;font-style:italic;font-weight:400">onboarding</em></div>
+                  <p style="font-size:12px;color:var(--text-secondary);margin-top:8px">Real-time password strength meter and per-rule checklist update immediately as you type.</p>
+                </div>
+                <div style="font-size:11px;color:var(--text-muted)">Prefer mobile? Switch anytime.</div>
+              </div>
+              <div class="split-form" style="padding:22px 26px">
+                <div style="font-size:22px;font-weight:900;letter-spacing:-.02em;margin-bottom:12px">Sign up with <em style="font-family:'Instrument Serif',serif;font-style:italic;font-weight:400">email</em></div>
+                <div style="margin-bottom:10px">
+                  <div class="w-field-lbl"><span>Email</span></div>
+                  <div class="w-input-wrap" style="height:40px"><input class="w-input" type="email" value="anjana@creatorconnect.in"></div>
+                </div>
+                <div style="margin-bottom:10px">
+                  <div class="w-field-lbl"><span>Password</span></div>
+                  <div class="w-input-wrap" style="height:40px"><input id="web08-pw" class="w-input" type="password" value="Creator2026" oninput="updatePwStrength()"></div>
+                  <div class="str-bars" id="web08-bars"><div class="str-bar on-ok"></div><div class="str-bar on-ok"></div><div class="str-bar on-ok"></div><div class="str-bar"></div></div>
+                  <div id="web08-r1" class="rule-item pass">✓ At least 8 characters</div>
+                  <div id="web08-r2" class="rule-item pass">✓ Contains a number</div>
+                  <div id="web08-r3" class="rule-item">○ Contains a special character</div>
+                </div>
+                <div style="margin-bottom:12px">
+                  <div class="w-field-lbl"><span>Confirm password</span></div>
+                  <div class="w-input-wrap" style="height:40px"><input class="w-input" type="password" value="Creator2026"></div>
+                </div>
+                <button class="w-btn primary full sm" type="button" onclick="goToScreen('web-09','Next → WEB-09 Verify Email')">Create Account</button>
+                <div style="text-align:center;font-size:11px;color:var(--text-secondary);margin-top:9px">
+                  Prefer mobile? <button type="button" onclick="goToScreen('web-06','Switched to WEB-06 Mobile Signup')" style="border:none;background:none;font:inherit;font-weight:800;color:var(--text-primary);cursor:pointer">Continue with Mobile</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="sc-cap">
+          <div class="sc-cap-top"><span class="sc-id">WEB-08</span><span class="sc-name">Register — Email &amp; Password</span><span class="sc-map">Mobile: SCR-08</span></div>
+          <div class="sc-desc">Interactive live password strength meter (type in the password field to watch the 4-bar meter and checklist tick in real time).</div>
+        </div>
+      </div>
+
+      <div class="flow-arrow" aria-hidden="true"><div class="flow-line"></div><div class="flow-pill"><span class="fp-arrow">↓</span> Click Create Account → WEB-09 Email Verification Sent</div><div class="flow-line"></div></div>
+
+      <!-- WEB-09: EMAIL VERIFICATION SENT -->
+      <div class="web-item" id="web-09">
+        <div class="flow-step-bar"><div class="flow-step-left"><span class="sc-id">WEB-09</span><span class="flow-route">/verify-email</span></div><span style="font-size:11px;font-weight:700;color:var(--text-muted)">Frameless Desktop Web Canvas</span></div>
+        <div class="browser">
+          <div class="b-viewport">
+            <div class="centered-stage">
+              <div class="web-card" style="text-align:center">
+                <div class="anim-float" style="width:68px;height:68px;border-radius:20px;background:var(--accent-sky);margin:0 auto 16px;display:flex;align-items:center;justify-content:center;position:relative">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--text-primary)" stroke-width="2.1"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m3 7 9 6 9-6"/></svg>
+                  <span style="position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:999px;background:var(--primary);border:2.5px solid var(--surface)"></span>
+                </div>
+                <div style="font-size:25px;font-weight:900;letter-spacing:-.02em">Check your <em style="font-family:'Instrument Serif',serif;font-style:italic;font-weight:400">email</em></div>
+                <p style="font-size:13px;color:var(--text-secondary);margin:8px 0 14px">We've sent a verification link to<br><b style="color:var(--text-primary)">anjana@creatorconnect.in</b></p>
+                <span class="w-badge warn" style="margin-bottom:20px">Link expires in 24 hours</span>
+                <button class="w-btn primary full" style="margin-bottom:10px" type="button" onclick="showToast('Opening webmail client')">Open Email App</button>
+                <button class="w-btn ghost full sm" type="button" onclick="showToast('Verification email resent · 30s cooldown')">Resend email</button>
+                <div style="font-size:11.5px;color:var(--text-muted);margin-top:8px">
+                  Wrong address? <button type="button" onclick="goToScreen('web-08','Back to WEB-08 Email Signup')" style="border:none;background:none;font:inherit;font-weight:800;color:var(--text-primary);cursor:pointer;text-decoration:underline">Change email</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="sc-cap">
+          <div class="sc-cap-top"><span class="sc-id">WEB-09</span><span class="sc-name">Email Verification Sent</span><span class="sc-map">Mobile: SCR-09</span></div>
+          <div class="sc-desc">Centered confirmation card with gently floating sky-blue mail badge, 24-hour expiry badge, and cooldown-protected resend action.</div>
+        </div>
+      </div>
+
+      <div class="flow-arrow" aria-hidden="true"><div class="flow-line"></div><div class="flow-pill"><span class="fp-arrow">↓</span> Google OAuth Alternative → WEB-10 Google Handoff</div><div class="flow-line"></div></div>
+
+      <!-- WEB-10: GOOGLE SIGN-IN HANDOFF -->
+      <div class="web-item" id="web-10">
+        <div class="flow-step-bar"><div class="flow-step-left"><span class="sc-id">WEB-10</span><span class="flow-route">/auth/google</span></div><span style="font-size:11px;font-weight:700;color:var(--text-muted)">Frameless Desktop Web Canvas</span></div>
+        <div class="browser">
+          <div class="b-viewport">
+            <div class="centered-stage">
+              <div class="web-card" style="text-align:center;max-width:370px;padding:34px 28px">
+                <div style="position:relative;width:62px;height:62px;margin:0 auto 18px;display:flex;align-items:center;justify-content:center">
+                  <div style="position:absolute;inset:-4px;border-radius:999px;border:2px solid var(--primary);animation:pulseRing 2s ease-out infinite"></div>
+                  <div style="width:54px;height:54px;border-radius:999px;background:var(--surface);border:1.5px solid var(--border);display:flex;align-items:center;justify-content:center;position:relative;z-index:2">
+                    <svg width="24" height="24" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1C3.3 21.4 7.4 24 12 24z"/><path fill="#FBBC05" d="M5.3 14.3c-.2-.7-.4-1.5-.4-2.3s.1-1.6.4-2.3V6.6H1.3C.5 8.2 0 10 0 12s.5 3.8 1.3 5.4l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4C17.9 1.2 15.2 0 12 0 7.4 0 3.3 2.6 1.3 6.6l4 3.1c.9-2.9 3.6-4.9 6.7-4.9z"/></svg>
+                  </div>
+                </div>
+                <div style="font-size:20px;font-weight:900;letter-spacing:-.02em">Connecting to Google…</div>
+                <p style="font-size:12.5px;color:var(--text-secondary);margin:8px 0 18px">You'll be returned to CreatorConnect once you've signed in.</p>
+                <div class="dots" style="margin-bottom:22px"><span class="dot on"></span><span class="dot"></span><span class="dot"></span></div>
+                <div><button class="w-btn ghost sm" type="button" onclick="showToast('Cancelled Google OAuth handoff')">Cancel</button></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="sc-cap">
+          <div class="sc-cap-top"><span class="sc-id">WEB-10</span><span class="sc-name">Google Sign-In — OAuth Handoff</span><span class="sc-map">Mobile: SCR-10</span></div>
+          <div class="sc-desc">Web-side OAuth redirect/popup handoff state with pulsing ring animation; Google's consent screen is never recreated inside the app.</div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════════════ -->
+  <!-- 07. WEB SCREENS — LOGIN & RECOVERY (WEB-11 TO WEB-13)             -->
+  <!-- ══════════════════════════════════════════════════════════════════ -->
+  <section class="sec">
+    <div class="sec-head">
+      <div class="sec-left"><span class="sec-n">07</span><h2 class="sec-t">Web Screens — Login &amp; Recovery</h2></div>
+      <span class="sec-note">Sequential Flow: WEB-11 Login → WEB-12 Forgot Password → WEB-13 Reset Password</span>
+    </div>
+
+    <div class="web-grid">
+
+      <!-- WEB-11: LOGIN -->
+      <div class="web-item" id="web-11">
+        <div class="flow-step-bar"><div class="flow-step-left"><span class="sc-id">WEB-11</span><span class="flow-route">/login</span></div><span style="font-size:11px;font-weight:700;color:var(--text-muted)">Frameless Desktop Web Canvas</span></div>
+        <div class="browser">
+          <div class="b-viewport">
+            <div class="split">
+              <div class="split-hero" style="background:var(--primary)">
+                <div class="brand-mark"><span class="brand-sq">CC</span> CreatorConnect</div>
+                <div class="anim-float" style="background:var(--text-primary);color:#FAF6EF;border-radius:20px;padding:16px;position:relative;overflow:hidden">
+                  <div style="position:absolute;top:-28px;right:-24px;width:90px;height:90px;border-radius:999px;background:radial-gradient(circle, rgba(255,214,74,.3) 0%, rgba(255,214,74,0) 70%)"></div>
+                  <div style="font-size:10px;font-weight:800;letter-spacing:.08em;color:var(--primary)">STUDIO WORKSPACE</div>
+                  <div style="font-size:16px;font-weight:900;margin-top:4px;line-height:1.25">Manage briefs, pitches &amp; payouts on desktop.</div>
+                </div>
+                <div style="font-size:11px;font-weight:700;color:rgba(20,17,15,.72)">CreatorConnect Web v1.0</div>
+              </div>
+              <div class="split-form">
+                <div style="font-size:25px;font-weight:900;letter-spacing:-.02em">Welcome <em style="font-family:'Instrument Serif',serif;font-style:italic;font-weight:400">back</em></div>
+                <p style="font-size:12px;color:var(--text-secondary);margin:4px 0 14px">Log in to continue to CreatorConnect.</p>
+
+                <div style="margin-bottom:10px">
+                  <div class="w-field-lbl"><span>Email or mobile</span></div>
+                  <div class="w-input-wrap" style="height:42px"><input class="w-input" type="text" value="anjana@creatorconnect.in"></div>
+                </div>
+                <div style="margin-bottom:6px">
+                  <div class="w-field-lbl"><span>Password</span><button type="button" onclick="goToScreen('web-12','Next → WEB-12 Forgot Password')" style="border:none;background:none;font:inherit;font-size:11px;font-weight:800;color:var(--text-primary);cursor:pointer">Forgot password?</button></div>
+                  <div class="w-input-wrap" style="height:42px">
+                    <input id="web11-pw" class="w-input" type="password" value="••••••••">
+                    <button type="button" onclick="togglePwVis('web11-pw')" style="border:none;background:none;cursor:pointer;font-size:11px;font-weight:800;color:var(--text-secondary)">Show</button>
+                  </div>
+                </div>
+
+                <button class="w-btn primary full" style="margin-top:10px" type="button" onclick="showToast('Logged in — Opening Web Dashboard')">Log In</button>
+                <div class="divider-or">or</div>
+                <button class="w-btn google full sm" type="button" onclick="goToScreen('web-10','Opening WEB-10 Google OAuth')">Continue with Google</button>
+                <div style="text-align:center;font-size:11.5px;color:var(--text-secondary);margin-top:12px">
+                  Don't have an account? <button type="button" onclick="goToScreen('web-05','Next → WEB-05 Account Type')" style="border:none;background:none;font:inherit;font-weight:800;color:var(--text-primary);cursor:pointer;text-decoration:underline">Create account</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="sc-cap">
+          <div class="sc-cap-top"><span class="sc-id">WEB-11</span><span class="sc-name">Login</span><span class="sc-map">Mobile: SCR-11</span></div>
+          <div class="sc-desc">Single identifier field accepts email or mobile, interactive password visibility toggle, inline error handling, and Google SSO.</div>
+        </div>
+      </div>
+
+      <div class="flow-arrow" aria-hidden="true"><div class="flow-line"></div><div class="flow-pill"><span class="fp-arrow">↓</span> Click Forgot password? → WEB-12 Forgot Password</div><div class="flow-line"></div></div>
+
+      <!-- WEB-12: FORGOT PASSWORD -->
+      <div class="web-item" id="web-12">
+        <div class="flow-step-bar"><div class="flow-step-left"><span class="sc-id">WEB-12</span><span class="flow-route">/forgot-password</span></div><span style="font-size:11px;font-weight:700;color:var(--text-muted)">Frameless Desktop Web Canvas</span></div>
+        <div class="browser">
+          <div class="b-viewport">
+            <div class="centered-stage">
+              <div class="web-card">
+                <div style="width:42px;height:42px;border-radius:12px;background:var(--tint-yellow);border:1px solid #F2D874;display:flex;align-items:center;justify-content:center;margin-bottom:14px">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--text-primary)" stroke-width="2.2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+                </div>
+                <div style="font-size:24px;font-weight:900;letter-spacing:-.02em;line-height:1.1">Forgot your <em style="font-family:'Instrument Serif',serif;font-style:italic;font-weight:400">password?</em></div>
+                <p style="font-size:12.5px;color:var(--text-secondary);margin:7px 0 16px">Enter your registered email address and we'll send you a reset link.</p>
+                <div style="margin-bottom:16px">
+                  <div class="w-field-lbl"><span>Email</span></div>
+                  <div class="w-input-wrap is-focused"><input class="w-input" type="email" value="anjana@creatorconnect.in"></div>
+                </div>
+                <button class="w-btn primary full" type="button" onclick="goToScreen('web-13','Reset link sent → WEB-13 Reset Password')">Send Reset Link</button>
+                <div style="text-align:center;margin-top:14px">
+                  <button class="w-btn ghost sm" type="button" onclick="goToScreen('web-11','Back to WEB-11 Login')">← Back to Login</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="sc-cap">
+          <div class="sc-cap-top"><span class="sc-id">WEB-12</span><span class="sc-name">Forgot Password</span><span class="sc-map">Mobile: SCR-12</span></div>
+          <div class="sc-desc">Single-field recovery card centered on the warm cream canvas with a clear route back to Login.</div>
+        </div>
+      </div>
+
+      <div class="flow-arrow" aria-hidden="true"><div class="flow-line"></div><div class="flow-pill"><span class="fp-arrow">↓</span> Click Send Reset Link → WEB-13 Reset Password</div><div class="flow-line"></div></div>
+
+      <!-- WEB-13: RESET PASSWORD -->
+      <div class="web-item" id="web-13">
+        <div class="flow-step-bar"><div class="flow-step-left"><span class="sc-id">WEB-13</span><span class="flow-route">/reset-password</span></div><span style="font-size:11px;font-weight:700;color:var(--text-muted)">Frameless Desktop Web Canvas</span></div>
+        <div class="browser">
+          <div class="b-viewport">
+            <div class="centered-stage">
+              <div class="web-card">
+                <div style="font-size:24px;font-weight:900;letter-spacing:-.02em;line-height:1.1">Create new <em style="font-family:'Instrument Serif',serif;font-style:italic;font-weight:400">password</em></div>
+                <p style="font-size:12.5px;color:var(--text-secondary);margin:6px 0 16px">Your new password must be different from previous ones.</p>
+
+                <div style="margin-bottom:12px">
+                  <div class="w-field-lbl"><span>New password</span></div>
+                  <div class="w-input-wrap is-focused">
+                    <input id="web13-pw" class="w-input" type="password" value="StrongPass#26">
+                    <button type="button" onclick="togglePwVis('web13-pw')" style="border:none;background:none;cursor:pointer;font-size:11px;font-weight:800;color:var(--text-secondary)">Show</button>
+                  </div>
+                  <div class="str-bars"><div class="str-bar on-ok"></div><div class="str-bar on-ok"></div><div class="str-bar on-ok"></div><div class="str-bar on-ok"></div></div>
+                  <div class="rule-item pass">✓ Strong password</div>
+                </div>
+                <div style="margin-bottom:16px">
+                  <div class="w-field-lbl"><span>Confirm password</span></div>
+                  <div class="w-input-wrap"><input class="w-input" type="password" value="StrongPass#26"></div>
+                </div>
+                <button class="w-btn primary full" type="button" onclick="goToScreen('web-11','Password updated → WEB-11 Login')">Reset Password</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="sc-cap">
+          <div class="sc-cap-top"><span class="sc-id">WEB-13</span><span class="sc-name">Reset Password</span><span class="sc-map">Mobile: SCR-13</span></div>
+          <div class="sc-desc">Visibility toggle, 4-segment strength meter, and match validation; success routes cleanly back to Login.</div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════════════ -->
+  <!-- 08. WEB SCREENS — SYSTEM STATES & CENTERED MODALS                 -->
+  <!-- ══════════════════════════════════════════════════════════════════ -->
+  <section class="sec">
+    <div class="sec-head">
+      <div class="sec-left"><span class="sec-n">08</span><h2 class="sec-t">Web Screens — System States &amp; Modals</h2></div>
+      <span class="sec-note">WEB-14 &amp; WEB-15 · Centered desktop modals over blurred app backdrop</span>
+    </div>
+
+    <div class="web-grid">
+
+      <!-- WEB-14: ACCOUNT ALREADY EXISTS -->
+      <div class="web-item" id="web-14">
+        <div class="flow-step-bar"><div class="flow-step-left"><span class="sc-id">WEB-14</span><span class="flow-route">/signup/* (Duplicate)</span></div><span style="font-size:11px;font-weight:700;color:var(--text-muted)">Frameless Desktop Web Canvas</span></div>
+        <div class="browser">
+          <div class="b-viewport">
+            <div class="split" style="opacity:.35;pointer-events:none">
+              <div class="split-hero" style="background:var(--text-primary)"></div>
+              <div class="split-form"><div style="font-size:22px;font-weight:900">Create your account</div></div>
+            </div>
+            <div class="modal-backdrop">
+              <div class="modal-dialog">
+                <div style="width:46px;height:46px;border-radius:999px;background:var(--warning-bg);color:var(--warning);margin:0 auto 12px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:18px">!</div>
+                <div style="font-size:20px;font-weight:900;letter-spacing:-.02em">This account already exists</div>
+                <p style="font-size:12.5px;color:var(--text-secondary);margin:8px 0 18px;line-height:1.5">An account is already registered with these details. Please log in instead.</p>
+                <button class="w-btn primary full" style="margin-bottom:8px" type="button" onclick="goToScreen('web-11','Navigated to WEB-11 Login')">Go to Login</button>
+                <button class="w-btn ghost full sm" type="button" onclick="showToast('Modal dismissed — Edit details')">Use Different Details</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="sc-cap">
+          <div class="sc-cap-top"><span class="sc-id">WEB-14</span><span class="sc-name">Account Already Exists</span><span class="sc-map">Mobile: SCR-14</span></div>
+          <div class="sc-desc">Desktop replaces the mobile bottom sheet with a centered spring-animated modal over the blurred registration page.</div>
+        </div>
+      </div>
+
+      <div class="flow-arrow" aria-hidden="true"><div class="flow-line"></div><div class="flow-pill"><span class="fp-arrow">↓</span> System Guard 2: 30-Day Session Expiry → WEB-15</div><div class="flow-line"></div></div>
+
+      <!-- WEB-15: SESSION EXPIRED -->
+      <div class="web-item" id="web-15">
+        <div class="flow-step-bar"><div class="flow-step-left"><span class="sc-id">WEB-15</span><span class="flow-route">/dashboard (Expired)</span></div><span style="font-size:11px;font-weight:700;color:var(--text-muted)">Frameless Desktop Web Canvas</span></div>
+        <div class="browser">
+          <div class="b-viewport">
+            <div style="padding:22px;opacity:.32;pointer-events:none">
+              <div style="font-size:18px;font-weight:900;margin-bottom:14px">Hello, Anjana · Creator</div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+                <div style="height:120px;border-radius:20px;background:var(--accent)"></div>
+                <div style="height:120px;border-radius:20px;background:var(--accent-mint)"></div>
+              </div>
+            </div>
+            <div class="modal-backdrop">
+              <div class="modal-dialog">
+                <div style="width:46px;height:46px;border-radius:999px;background:var(--bg-secondary);color:var(--text-primary);margin:0 auto 12px;display:flex;align-items:center;justify-content:center">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
+                </div>
+                <div style="font-size:20px;font-weight:900;letter-spacing:-.02em">Session expired</div>
+                <p style="font-size:12.5px;color:var(--text-secondary);margin:8px 0 18px;line-height:1.5">For your security, please log in again.</p>
+                <button class="w-btn primary full" type="button" onclick="goToScreen('web-11','Navigated to WEB-11 Login')">Log In</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="sc-cap">
+          <div class="sc-cap-top"><span class="sc-id">WEB-15</span><span class="sc-name">Session Expired</span><span class="sc-map">Mobile: SCR-15</span></div>
+          <div class="sc-desc">Non-dismissible security modal (no close button or Escape dismissal; 30-day session per BRD, zero technical jargon).</div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════════════ -->
+  <!-- 09. WEB NAVIGATION FLOW & ROUTE ARCHITECTURE                      -->
+  <!-- ══════════════════════════════════════════════════════════════════ -->
+  <section class="sec" style="margin-bottom:0">
+    <div class="sec-head">
+      <div class="sec-left"><span class="sec-n">09</span><h2 class="sec-t">Web Navigation Flow &amp; Route Map</h2></div>
+      <span class="sec-note">1-to-1 parity with mobile BRD flow · Responsive breakpoints &amp; keyboard UX</span>
+    </div>
+
+    <div class="flow-box">
+      <b>Primary Onboarding &amp; Signup Route Tree:</b><br>
+      / (WEB-01 Splash) ──&gt; /welcome/1 (WEB-02) ──&gt; /welcome/2 (WEB-03) ──&gt; /welcome/3 (WEB-04) ──&gt; /signup/role (WEB-05)<br>
+      &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;│<br>
+      &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;┌─────────────────────────┴─────────────────────────┐<br>
+      &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;/signup/mobile (WEB-06) &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;/signup/email (WEB-08)<br>
+      &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;│ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;│<br>
+      &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;/verify-otp (WEB-07 / 07b) &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;/verify-email (WEB-09)<br>
+      &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;└─────────────────────────┬─────────────────────────┘<br>
+      &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;↓<br>
+      &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;/onboarding/profile-setup<br><br>
+      <b>Returning user:</b> &nbsp;&nbsp;&nbsp;/login (WEB-11) ──&gt; Authenticated ──&gt; /dashboard<br>
+      <b>Google OAuth:</b> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;/auth/google (WEB-10) ──&gt; Google Consent ──&gt; /signup/role or /dashboard<br>
+      <b>Forgot password:</b> &nbsp;&nbsp;/login ──&gt; /forgot-password (WEB-12) ──&gt; /reset-password (WEB-13) ──&gt; /login<br>
+      <b>Duplicate signup:</b> &nbsp;/signup/* ──&gt; WEB-14 Centered Modal ──&gt; /login<br>
+      <b>Expired session:</b> &nbsp;&nbsp;Any Authenticated Route ──&gt; WEB-15 Non-Dismissible Modal ──&gt; /login<br><br>
+      <b>Web Breakpoints:</b> Desktop ≥1024px (50/50 split-pane) · Tablet 768–1023px (stacked hero 260px + form) · Mobile &lt;768px (matches mobile app).
+    </div>
+  </section>
+
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite">
+  <span class="toast-dot"></span>
+  <span id="toast-msg">Updated</span>
+</div>
+
+<script>
+let toastTimer;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  document.getElementById('toast-msg').textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+
+function goToScreen(id, msg) {
+  const el = document.getElementById(id);
+  if (el) {
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    document.querySelectorAll('.web-item.spotlight').forEach(x => x.classList.remove('spotlight'));
+    el.classList.add('spotlight');
+    setTimeout(() => el.classList.remove('spotlight'), 1800);
+  }
+  showToast(msg);
+}
+
+function replaySplash() {
+  const el = document.getElementById('splash-brand');
+  el.classList.remove('anim-logo');
+  void el.offsetWidth;
+  el.classList.add('anim-logo');
+  showToast('Replayed ~900ms splash fade-scale');
+}
+
+function selectWebRole(btn) {
+  document.querySelectorAll('#web05-roles .role-card').forEach(c => c.classList.remove('selected'));
+  btn.classList.add('selected');
+  showToast('Selected role: ' + btn.querySelector('div > div').textContent);
+}
+
+function otpAdvance(input, nextIdx) {
+  input.value = input.value.replace(/[^0-9]/g, '');
+  if (input.value && nextIdx < 6) {
+    const boxes = document.querySelectorAll('#web07-otp .otp-box');
+    if (boxes[nextIdx]) boxes[nextIdx].focus();
+  }
+}
+
+function otpBack(e, input, idx) {
+  if (e.key === 'Backspace' && !input.value && idx > 0) {
+    const boxes = document.querySelectorAll('#web07-otp .otp-box');
+    if (boxes[idx - 1]) boxes[idx - 1].focus();
+  }
+}
+
+function triggerOtpShake() {
+  const row = document.getElementById('web07b-otp');
+  row.classList.remove('anim-shake');
+  void row.offsetWidth;
+  row.classList.add('anim-shake');
+  showToast('Inline OTP error shake triggered');
+}
+
+function updatePwStrength() {
+  const v = document.getElementById('web08-pw').value || '';
+  const r1 = v.length >= 8;
+  const r2 = /[0-9]/.test(v);
+  const r3 = /[^A-Za-z0-9]/.test(v);
+  const score = (r1 ? 1 : 0) + (r2 ? 1 : 0) + (r3 ? 1 : 0) + (v.length >= 12 ? 1 : 0);
+
+  const setRule = (id, ok, txt) => {
+    const el = document.getElementById(id);
+    el.className = 'rule-item' + (ok ? ' pass' : '');
+    el.textContent = (ok ? '✓ ' : '○ ') + txt;
+  };
+  setRule('web08-r1', r1, 'At least 8 characters');
+  setRule('web08-r2', r2, 'Contains a number');
+  setRule('web08-r3', r3, 'Contains a special character');
+
+  const bars = document.querySelectorAll('#web08-bars .str-bar');
+  bars.forEach((b, i) => {
+    b.className = 'str-bar';
+    if (i < score) b.classList.add(score >= 3 ? 'on-ok' : score === 2 ? 'on-warn' : 'on-err');
+  });
+}
+
+function togglePwVis(id) {
+  const inp = document.getElementById(id);
+  inp.type = inp.type === 'password' ? 'text' : 'password';
+}
+
+updatePwStrength();
+</script>
+</body>
+</html>

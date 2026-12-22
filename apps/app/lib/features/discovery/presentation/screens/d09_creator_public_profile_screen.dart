@@ -16,17 +16,22 @@ import '../bottom_sheets/d11_profile_more_options_sheet.dart';
 import '../controllers/module_d_controllers.dart';
 import '../dialogs/pop_dialogs.dart';
 import '../widgets/d16_connect_sent_overlay.dart';
+import '../widgets/follow_connect_buttons.dart';
 import 'd10_brand_public_profile_screen.dart';
 
 /// D09: Public Profile — Creator / Pro Peer View
 class D09CreatorPublicProfileScreen extends ConsumerStatefulWidget {
   final String profileId;
   final VoidCallback? onBack;
+  final String? matchSummaryBadge;
+  final List<String> matchSummaryReasons;
 
   const D09CreatorPublicProfileScreen({
     super.key,
     required this.profileId,
     this.onBack,
+    this.matchSummaryBadge,
+    this.matchSummaryReasons = const [],
   });
 
   @override
@@ -436,20 +441,37 @@ class _D09CreatorPublicProfileScreenState
                   ),
                 ),
 
-                // Identity + 4-stat Bento Grid
+                // Identity + Follow State + 4-stat Bento Grid
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Text(
                                 profile.name,
                                 style: AppTypography.headingLarge().copyWith(
                                   fontSize: 22,
                                   fontWeight: FontWeight.w900,
                                 ),
                               ),
+                            ),
+                            if (!isOwnProfile) ...[
+                              const SizedBox(width: 8),
+                              FollowButton(
+                                state: FollowButtonState.unavailable,
+                                isSupported: false,
+                                isOwnProfile: isOwnProfile,
+                                targetName: profile.name,
+                                compact: true,
+                              ),
+                            ],
+                          ],
+                        ),
                               if (subtitle.isNotEmpty) ...[
                                 const SizedBox(height: 3),
                                 Text(
@@ -485,6 +507,89 @@ class _D09CreatorPublicProfileScreenState
                                 ),
                               ],
                               const SizedBox(height: 14),
+                              if (widget.matchSummaryReasons.isNotEmpty ||
+                                  (widget.matchSummaryBadge != null &&
+                                      widget.matchSummaryBadge!.isNotEmpty)) ...[
+                                Container(
+                                  width: double.infinity,
+                                  margin: const EdgeInsets.only(bottom: 14),
+                                  padding: const EdgeInsets.all(13),
+                                  decoration: BoxDecoration(
+                                    gradient: const LinearGradient(
+                                      colors: [
+                                        Color(0xFFFFFDF5),
+                                        Color(0xFFF2ECFD),
+                                      ],
+                                    ),
+                                    borderRadius: BorderRadius.circular(18),
+                                    border: Border.all(
+                                      color: AppColors.secondary,
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          const Text(
+                                            '✦ MATCH SUMMARY',
+                                            style: TextStyle(
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: Color(0xFF4A377D),
+                                            ),
+                                          ),
+                                          if (widget.matchSummaryBadge != null)
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 8,
+                                                vertical: 3,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: AppColors.primary,
+                                                borderRadius:
+                                                    BorderRadius.circular(999),
+                                              ),
+                                              child: Text(
+                                                widget.matchSummaryBadge!,
+                                                style: const TextStyle(
+                                                  fontSize: 10.5,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: AppColors.textPrimary,
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 6),
+                                      ...widget.matchSummaryReasons
+                                          .take(4)
+                                          .map(
+                                            (r) => Padding(
+                                              padding: const EdgeInsets.only(
+                                                bottom: 3,
+                                              ),
+                                              child: Text(
+                                                r.startsWith('Note:')
+                                                    ? '⚠ $r'
+                                                    : '✓ $r',
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  color: r.startsWith('Note:')
+                                                      ? AppColors.textSecondary
+                                                      : AppColors.textPrimary,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                               // 4-Stat Bento Row (responsive across 320-430dp)
                               Container(
                                 padding: const EdgeInsets.symmetric(
@@ -502,11 +607,18 @@ class _D09CreatorPublicProfileScreenState
                                 child: Row(
                                   children: [
                                     _BentoMetric(
-                                      value: profile.followersCount.isNotEmpty
+                                      value: profile.hasFollowerCount
                                           ? profile.followersCount
                                           : '—',
                                       label: 'FOLLOWERS',
                                     ),
+                                    if (profile.followingCountValue != null) ...[
+                                      _BentoDivider(),
+                                      _BentoMetric(
+                                        value: '${profile.followingCountValue}',
+                                        label: 'FOLLOWING',
+                                      ),
+                                    ],
                                     _BentoDivider(),
                                     _BentoMetric(
                                       value: profile.reviewCount > 0
@@ -518,9 +630,7 @@ class _D09CreatorPublicProfileScreenState
                                     ),
                                     _BentoDivider(),
                                     _BentoMetric(
-                                      value: profile.collabsCompleted > 0
-                                          ? '${profile.collabsCompleted}'
-                                          : '—',
+                                      value: '${profile.collabsCompleted}',
                                       label: 'COLLABS',
                                     ),
                                     _BentoDivider(),
@@ -622,7 +732,69 @@ class _D09CreatorPublicProfileScreenState
                         ),
                       ),
                     )
-                  : Row(
+                  : isBlocked
+                      ? Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'You blocked ${profile.name}. Messaging & requests are disabled.',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            OutlinedButton(
+                              onPressed: () async {
+                                final ok = await ref
+                                    .read(moduleDDataSourceProvider)
+                                    .unblockUser(targetUserId);
+                                if (!context.mounted) return;
+                                if (!ok) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Could not unblock user right now.',
+                                      ),
+                                    ),
+                                  );
+                                  return;
+                                }
+                                final nextBlocked = Set<String>.from(
+                                  ref.read(blockedUserIdsProvider),
+                                )..remove(targetUserId);
+                                ref.read(blockedUserIdsProvider.notifier).state =
+                                    nextBlocked;
+                                ref
+                                    .read(blockSyncRevisionProvider.notifier)
+                                    .state++;
+                                ref.invalidate(blockedUsersProvider);
+                                ref.invalidate(conversationsProvider);
+                                ref.invalidate(
+                                  publicProfileProvider(widget.profileId),
+                                );
+                              },
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.textPrimary,
+                                minimumSize: const Size(0, 44),
+                                side: const BorderSide(
+                                  color: AppColors.textPrimary,
+                                  width: 1.4,
+                                ),
+                                shape: const StadiumBorder(),
+                              ),
+                              child: const Text(
+                                'Unblock',
+                                style: TextStyle(fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                          ],
+                        )
+                      : Row(
                       children: [
                         Expanded(
                           child: OutlinedButton(

@@ -1,0 +1,26 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "CreatorConnect (Staging)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "toolArgs": [
+        "--dart-define-from-file=.env.staging",
+        "--dart-define=YOUTUBE_OAUTH_LOOPBACK_PORT=43821"
+      ]
+    },
+    {
+      "name": "CreatorConnect (Profile Staging)",
+      "request": "launch",
+      "type": "dart",
+      "flutterMode": "profile",
+      "program": "lib/main.dart",
+      "toolArgs": [
+        "--dart-define-from-file=.env.staging",
+        "--dart-define=YOUTUBE_OAUTH_LOOPBACK_PORT=43821"
+      ]
+    }
+  ]
+}

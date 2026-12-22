@@ -237,9 +237,15 @@ void main() {
         expect(find.text('Rate Card'), findsOneWidget);
         expect(find.text('Portfolio'), findsOneWidget);
         expect(find.text('Payouts'), findsOneWidget);
+        expect(find.text('Post Collaboration'), findsOneWidget);
         expect(find.text('ACTIVE DELIVERABLE'), findsOneWidget);
-        expect(find.text('LATEST BRIEFS'), findsOneWidget);
         expect(find.textContaining('Bengaluru'), findsAtLeastNWidgets(1));
+        await tester.scrollUntilVisible(
+          find.text('LATEST BRIEFS'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text('LATEST BRIEFS'), findsOneWidget);
       },
     );
 
@@ -503,8 +509,8 @@ void main() {
         expect(find.byType(D02BrandHomeScreen), findsOneWidget);
         expect(find.byType(D01CreatorHomeScreen), findsNothing);
 
-        // Shared bottom navigation preserves Community access on the center '+' CTA
-        expect(find.byIcon(Icons.add_rounded), findsOneWidget);
+        // Shared bottom navigation preserves Community access on the center CTA
+        expect(find.byIcon(Icons.groups_outlined), findsOneWidget);
         await tester.tap(find.bySemanticsLabel('Community'));
         await tester.pumpAndSettle();
 

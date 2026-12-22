@@ -45,10 +45,39 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>CreatorPeep requires access to the camera to take profile photos.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>CreatorPeep uses the microphone only when you tap voice search to transcribe creator requirements.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>CreatorPeep converts your spoken creator search into text requirements without storing raw audio.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>CreatorPeep requires access to the photo library to choose profile photos and upload documents.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<false/>
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>cc-staging-alb-1828127537.ap-southeast-2.elb.amazonaws.com</key>
+			<dict>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+				<key>NSIncludesSubdomains</key>
+				<false/>
+			</dict>
+			<key>localhost</key>
+			<dict>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+			</dict>
+			<key>127.0.0.1</key>
+			<dict>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+			</dict>
+		</dict>
+	</dict>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

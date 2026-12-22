@@ -81,6 +81,10 @@ import 'features/module_g/presentation/screens/g04b_my_applications_screen.dart'
 import 'features/module_g/presentation/screens/g05_create_brief_screen.dart';
 import 'features/module_g/presentation/screens/g08_applicants_screen.dart';
 import 'features/module_g/presentation/screens/g10_project_workspace_screen.dart';
+import 'features/creator_collaboration/presentation/screens/collab_detail_screen.dart';
+import 'features/creator_collaboration/presentation/screens/create_collab_request_screen.dart';
+import 'features/creator_collaboration/presentation/screens/my_collab_interests_screen.dart';
+import 'features/creator_collaboration/presentation/screens/my_collab_posts_screen.dart';
 
 // Module N: Settings & Account Management
 import 'features/settings/presentation/screens/settings_home_screen.dart';
@@ -111,6 +115,8 @@ import 'features/community/presentation/screens/j09_rules_screen.dart';
 import 'features/community/presentation/screens/j10_moderator_queue_screen.dart';
 import 'features/discovery/presentation/screens/d05_discover_home_screen.dart';
 import 'features/discovery/presentation/screens/j13_connection_requests_screen.dart';
+import 'features/brand_matchmaking/presentation/screens/ai01_matchmaking_screen.dart';
+import 'features/brand_matchmaking/presentation/screens/ai09_shortlist_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -127,19 +133,24 @@ Future<void> main() async {
     ),
   );
 
-  // Fast auto-probe for live backend host (adb reverse 127.0.0.1, emulator 10.0.2.2, or LAN)
+  final configError = EnvironmentConfig.validateRequired();
+  if (configError != null) {
+    debugPrint('Environment configuration error: $configError');
+    runApp(_ConfigurationErrorApp(message: configError));
+    return;
+  }
+
+  // Fast auto-probe for live backend host ONLY when explicitly running with ENV=local
   await ApiClient.probeBestLocalHost();
 
   final config = EnvironmentConfig.current;
-  if (config.supabaseAnonKey.isNotEmpty) {
-    try {
-      await Supabase.initialize(
-        url: config.supabaseUrl,
-        publishableKey: config.supabaseAnonKey,
-      );
-    } catch (e) {
-      debugPrint('Supabase initialization notice: $e');
-    }
+  try {
+    await Supabase.initialize(
+      url: config.supabaseUrl,
+      publishableKey: config.supabaseAnonKey,
+    );
+  } catch (e) {
+    debugPrint('Supabase initialization notice: $e');
   }
 
   runApp(
@@ -152,6 +163,47 @@ Future<void> main() async {
       child: const CreatorConnectApp(),
     ),
   );
+}
+
+class _ConfigurationErrorApp extends StatelessWidget {
+  final String message;
+
+  const _ConfigurationErrorApp({required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.lightTheme,
+      home: Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.settings_suggest_outlined, size: 48),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'App Configuration Required',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    message,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 13.5, height: 1.45),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class CreatorConnectApp extends StatefulWidget {
@@ -404,6 +456,10 @@ class _CreatorConnectAppState extends State<CreatorConnectApp>
         ),
         '/home': (context) => _guarded(const ModuleDShellScreen()),
         '/discover': (context) => _guarded(const ModuleDShellScreen()),
+        '/brand/matchmaking': (context) =>
+            _guarded(const MatchmakingRootScreen()),
+        '/brand/shortlist': (context) =>
+            _guarded(const Ai09ShortlistScreen()),
         '/notifications': (context) =>
             _guarded(const D04NotificationCenterScreen()),
         '/conversations': (context) =>
@@ -677,6 +733,31 @@ class _CreatorConnectAppState extends State<CreatorConnectApp>
                 arguments: id,
               ),
             ),
+          );
+        }
+        if (settings.name == '/collab/create') {
+          return MaterialPageRoute(
+            settings: settings,
+            builder: (_) => _guarded(const CreateCollabRequestScreen()),
+          );
+        }
+        if (settings.name == '/collab/mine') {
+          return MaterialPageRoute(
+            settings: settings,
+            builder: (_) => _guarded(const MyCollabPostsScreen()),
+          );
+        }
+        if (settings.name == '/collab/interests') {
+          return MaterialPageRoute(
+            settings: settings,
+            builder: (_) => _guarded(const MyCollabInterestsScreen()),
+          );
+        }
+        if (settings.name == '/collab/detail') {
+          final id = (settings.arguments as String? ?? '').trim();
+          return MaterialPageRoute(
+            settings: settings,
+            builder: (_) => _guarded(CollabDetailScreen(requestId: id)),
           );
         }
         if (settings.name == '/profile/connecting-social') {

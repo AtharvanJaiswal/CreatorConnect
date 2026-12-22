@@ -27,6 +27,8 @@ class SafeImage extends StatelessWidget {
   final String? url;
   final double? width;
   final double? height;
+  final int? cacheWidth;
+  final int? cacheHeight;
   final BoxFit fit;
   final Widget? errorWidget;
 
@@ -35,20 +37,25 @@ class SafeImage extends StatelessWidget {
     required this.url,
     this.width,
     this.height,
+    this.cacheWidth,
+    this.cacheHeight,
     this.fit = BoxFit.cover,
     this.errorWidget,
   });
 
   @override
   Widget build(BuildContext context) {
-    final provider = safeNetworkImage(url);
-    if (provider == null) {
+    final baseProvider = safeNetworkImage(url);
+    if (baseProvider == null) {
       return errorWidget ??
           CreatorDefaultImageTemplate(
             width: width,
             height: height,
           );
     }
+    final provider = (cacheWidth != null || cacheHeight != null)
+        ? ResizeImage.resizeIfNeeded(cacheWidth, cacheHeight, baseProvider)
+        : baseProvider;
     return Image(
       image: provider,
       width: width,
@@ -149,8 +156,9 @@ class CreatorDefaultImageTemplate extends StatelessWidget {
   }
 }
 
-/// Reusable rounded/squircle avatar widget that renders a real backend image via
-/// [SafeImage] and falls back cleanly to crisp initials without inventing photos.
+/// Reusable circular avatar widget (CircleImageView-style ClipOval + BoxFit.cover)
+/// that renders a real backend image via [SafeImage] with decode-size optimization
+/// and falls back cleanly to crisp initials without inventing photos.
 class CreatorAvatarImage extends StatelessWidget {
   final String? imageUrl;
   final String name;
@@ -162,19 +170,21 @@ class CreatorAvatarImage extends StatelessWidget {
   final double borderWidth;
   final bool showOnlineDot;
   final bool singleInitial;
+  final bool circular;
 
   const CreatorAvatarImage({
     super.key,
     required this.imageUrl,
     required this.name,
     this.size = 42,
-    this.borderRadius = 14,
+    this.borderRadius = 999,
     this.backgroundColor = AppColors.primary,
     this.foregroundColor = AppColors.textPrimary,
     this.borderColor = AppColors.textPrimary,
     this.borderWidth = 1.5,
     this.showOnlineDot = false,
     this.singleInitial = false,
+    this.circular = true,
   });
 
   String get _initials {
@@ -189,9 +199,13 @@ class CreatorAvatarImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2.0;
+    final decodeSize = (size * dpr).round().clamp(48, 512);
+    final innerSize = (size - borderWidth * 2).clamp(16.0, size);
+
     final fallback = Container(
-      width: size,
-      height: size,
+      width: innerSize,
+      height: innerSize,
       color: backgroundColor,
       alignment: Alignment.center,
       child: Text(
@@ -204,41 +218,62 @@ class CreatorAvatarImage extends StatelessWidget {
       ),
     );
 
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(borderRadius),
-            border: Border.all(color: borderColor, width: borderWidth),
-            color: backgroundColor,
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: SafeImage(
-            url: imageUrl,
+    final safeImg = SafeImage(
+      url: imageUrl,
+      width: innerSize,
+      height: innerSize,
+      cacheWidth: decodeSize,
+      cacheHeight: decodeSize,
+      fit: BoxFit.cover,
+      errorWidget: fallback,
+    );
+
+    final semanticLabel = name.trim().isNotEmpty
+        ? '${name.trim()} avatar'
+        : 'User avatar';
+
+    return Semantics(
+      image: true,
+      label: semanticLabel,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Container(
             width: size,
             height: size,
-            fit: BoxFit.cover,
-            errorWidget: fallback,
+            decoration: BoxDecoration(
+              shape: circular ? BoxShape.circle : BoxShape.rectangle,
+              borderRadius: circular ? null : BorderRadius.circular(borderRadius),
+              border: borderWidth > 0
+                  ? Border.all(color: borderColor, width: borderWidth)
+                  : null,
+              color: backgroundColor,
+            ),
+            child: circular
+                ? ClipOval(child: safeImg)
+                : ClipRRect(
+                    borderRadius: BorderRadius.circular(
+                      (borderRadius - borderWidth).clamp(0.0, borderRadius),
+                    ),
+                    child: safeImg,
+                  ),
           ),
-        ),
-        if (showOnlineDot)
-          Positioned(
-            right: -2,
-            bottom: -2,
-            child: Container(
-              width: 11,
-              height: 11,
-              decoration: BoxDecoration(
-                color: AppColors.success,
-                shape: BoxShape.circle,
-                border: Border.all(color: AppColors.surface, width: 2),
+          if (showOnlineDot)
+            Positioned(
+              right: 0,
+              bottom: 0,
+              child: Container(
+                width: 11,
+                height: 11,
+                decoration: BoxDecoration(
+                  color: AppColors.success,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AppColors.surface, width: 2),
+                ),
               ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }

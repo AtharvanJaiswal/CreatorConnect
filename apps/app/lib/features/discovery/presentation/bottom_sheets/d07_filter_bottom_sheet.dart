@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../module_g/presentation/controllers/module_g_controllers.dart';
 import '../../domain/entities/discovery_entities.dart';
 import '../controllers/module_d_controllers.dart';
 import '../dialogs/pop_dialogs.dart';
@@ -119,9 +120,7 @@ class _D07FilterBottomSheetState extends ConsumerState<D07FilterBottomSheet> {
                                 );
                             if (confirm == true) {
                               setState(() {
-                                _tempFilter = FilterState(
-                                  role: _tempFilter.role,
-                                );
+                                _tempFilter = const FilterState();
                                 _cityController.clear();
                               });
                             }
@@ -260,6 +259,12 @@ class _D07FilterBottomSheetState extends ConsumerState<D07FilterBottomSheet> {
   }
 
   Widget _buildPart1Section() {
+    final apiCategories =
+        ref.watch(taxonomyCategoriesProvider).valueOrNull ?? const [];
+    final categoryNames = apiCategories.isNotEmpty
+        ? apiCategories.map((c) => c.name).where((n) => n.isNotEmpty).toList()
+        : _allCategories;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -317,7 +322,7 @@ class _D07FilterBottomSheetState extends ConsumerState<D07FilterBottomSheet> {
         Wrap(
           spacing: 8,
           runSpacing: 8,
-          children: _allCategories.map((cat) {
+          children: categoryNames.map((cat) {
             final isSelected = _tempFilter.categories.contains(cat);
             return ChoiceChip(
               label: Text(cat),

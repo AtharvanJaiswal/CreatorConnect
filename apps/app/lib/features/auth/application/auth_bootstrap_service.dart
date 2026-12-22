@@ -11,6 +11,8 @@ import '../../chat/data/datasources/chat_socket_service.dart';
 import '../../chat/presentation/controllers/chat_controllers.dart';
 import '../../settings/presentation/controllers/settings_controllers.dart';
 import '../../community/presentation/controllers/community_controllers.dart';
+import '../../creator_collaboration/presentation/controllers/creator_collab_controllers.dart';
+import '../../brand_matchmaking/presentation/controllers/matchmaking_controller.dart';
 import '../../discovery/data/datasources/module_d_remote_datasource.dart';
 import '../../discovery/presentation/controllers/module_d_controllers.dart';
 import '../../module_g/presentation/controllers/module_g_controllers.dart';
@@ -423,6 +425,16 @@ class AuthSessionCoordinator {
       container.invalidate(disputeDetailProvider);
       container.invalidate(projectReviewsProvider);
       container.invalidate(projectCancellationsProvider);
+
+      // Brand Matchmaking & Creator Collaboration session caches
+      container.read(matchmakingRepositoryProvider).clearSessionCache();
+      container.invalidate(matchmakingControllerProvider);
+      container.invalidate(brandShortlistProvider);
+      container.invalidate(searchHistoryProvider);
+      container.invalidate(collabDiscoveryProvider);
+      container.invalidate(myCollabRequestsProvider);
+      container.invalidate(myCollabInterestsProvider);
+      container.invalidate(collabDetailProvider);
 
       // Legacy Module E & Module H session caches
       CampaignRepositoryImpl.resetForTesting();

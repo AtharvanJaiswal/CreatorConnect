@@ -255,7 +255,7 @@ void main() {
       expect(find.text('Payouts'), findsOneWidget);
     });
 
-    testWidgets('D05DiscoverHomeScreen displays search input, role tabs, and category chips', (tester) async {
+    testWidgets('D05DiscoverHomeScreen displays simplified search header and filter action without inline role/category chips', (tester) async {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -274,12 +274,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(find.text('Search creators, brands & categories'), findsAtLeastNWidgets(1));
-      expect(find.text('All'), findsOneWidget);
-      expect(find.text('Creators'), findsOneWidget);
-      expect(find.text('Brands'), findsOneWidget);
-      expect(find.text('Pros'), findsOneWidget);
-      expect(find.text('All Categories'), findsOneWidget);
-      expect(find.text('Fashion'), findsOneWidget);
+      expect(find.byTooltip('Filter'), findsOneWidget);
+      expect(find.text('All'), findsNothing);
+      expect(find.text('Creators'), findsNothing);
+      expect(find.text('Brands'), findsNothing);
+      expect(find.text('Pros'), findsNothing);
+      expect(find.text('All Categories'), findsNothing);
     });
 
     testWidgets('POP-D01 Location Primer renders Find Creators Near You and Enable Location', (tester) async {
@@ -843,12 +843,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Discover talent', findRichText: true), findsOneWidget);
-      expect(find.text('Creators'), findsOneWidget);
-      expect(find.text('Production Pros'), findsOneWidget);
-      expect(find.text('All Tiers'), findsOneWidget);
-      expect(find.text('Nano <10K'), findsOneWidget);
-      expect(find.text('Micro 10–100K'), findsOneWidget);
-      expect(find.text('Macro 100K+'), findsOneWidget);
+      expect(find.byTooltip('Filter'), findsOneWidget);
+      expect(find.text('All Tiers'), findsNothing);
       expect(find.text('View Profile'), findsOneWidget);
       expect(find.text('Invite'), findsOneWidget);
     });

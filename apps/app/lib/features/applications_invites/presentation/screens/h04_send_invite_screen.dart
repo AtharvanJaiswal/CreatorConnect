@@ -60,7 +60,7 @@ class _H04SendInviteScreenState extends ConsumerState<H04SendInviteScreen> {
 
   Future<void> _loadClientProjects() async {
     final repo = ref.read(applicationsInvitesRepositoryProvider);
-    if (repo is MockApplicationsInvitesRepository) return;
+    if (!repo.supportsProjectContext) return;
     if (mounted) setState(() => _loadingProjects = true);
     try {
       final projects = await ref
@@ -275,7 +275,7 @@ class _H04SendInviteScreenState extends ConsumerState<H04SendInviteScreen> {
                 ),
 
                 if (ref.watch(applicationsInvitesRepositoryProvider)
-                    is! MockApplicationsInvitesRepository) ...[
+                    .supportsProjectContext) ...[
                   const SizedBox(height: 16),
                   Text(
                     'LINK TO EXISTING PROJECT (REQUIRED BY BACKEND)',

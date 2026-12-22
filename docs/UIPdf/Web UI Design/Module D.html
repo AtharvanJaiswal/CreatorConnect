@@ -1,0 +1,1066 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CreatorConnect — Home, Discovery &amp; Public Profile (Web UI Screens)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --canvas-bg: #EFEAE0;
+      --bg: #FAF6EF;
+      --bg-secondary: #F2ECE1;
+      --surface: #FFFFFF;
+      --primary: #FFD64A;
+      --primary-hover: #F0C52F;
+      --lavender: #C9B6F7;
+      --lavender-soft: rgba(201, 182, 247, 0.22);
+      --mint: #B6E09B;
+      --sky: #A6CCF7;
+      --peach: #FFC9A3;
+      --pink: #FFB6C8;
+      --ink: #14110F;
+      --text-secondary: #6F675E;
+      --text-muted: #A39A8F;
+      --border: #E7E0D5;
+      --success: #2E9E6B;
+      --success-bg: #EAF7F0;
+      --warning: #C98A16;
+      --warning-bg: #FFF8E6;
+      --error: #D8483C;
+      --error-bg: #FDF0EE;
+      --radius-board: 28px;
+      --radius-card: 20px;
+      --radius-input: 14px;
+      --radius-pill: 999px;
+      --shadow-board: 0 20px 54px rgba(20, 17, 15, 0.085);
+      --shadow-card: 0 3px 12px rgba(20, 17, 15, 0.04);
+      --transition: 200ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      font-family: 'Archivo', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--canvas-bg);
+      background-image: radial-gradient(rgba(20, 17, 15, 0.07) 1px, transparent 1px);
+      background-size: 22px 22px;
+      color: var(--ink);
+      line-height: 1.5;
+      overflow-x: hidden;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    .board-wrap {
+      max-width: 1020px;
+      margin: 0 auto;
+      padding: 44px 20px 92px;
+    }
+
+    /* ===== COVER ===== */
+    .cover { margin-bottom: 30px; }
+    .cover-eyebrow {
+      font-size: 11px; font-weight: 800; text-transform: uppercase;
+      letter-spacing: 0.1em; color: var(--text-secondary); margin-bottom: 8px;
+    }
+    .cover-title {
+      font-size: clamp(32px, 5vw, 48px); font-weight: 900;
+      letter-spacing: -0.035em; line-height: 1.06; margin-bottom: 10px;
+    }
+    .cover-title em {
+      font-family: 'Instrument Serif', serif; font-style: italic; font-weight: 400;
+    }
+    .cover-sub { font-size: 15px; color: var(--text-secondary); max-width: 700px; }
+
+    /* ===== FLOW CONNECTOR ===== */
+    .flow-connector {
+      display: flex; flex-direction: column; align-items: center;
+      margin: 22px 0; gap: 6px;
+    }
+    .flow-line { width: 1.5px; height: 22px; background: #CFC6B7; }
+    .flow-pill {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 6px 14px; border-radius: var(--radius-pill);
+      background: rgba(255, 255, 255, 0.9); border: 1px solid #DCD4C6;
+      font-size: 12px; font-weight: 700; color: var(--text-secondary);
+    }
+
+    /* ===== PAGE LABEL BAR ===== */
+    .page-meta-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; margin-bottom: 10px; padding: 0 6px; flex-wrap: wrap;
+    }
+    .page-meta-name { font-size: 15px; font-weight: 800; letter-spacing: -0.015em; }
+    .page-meta-path {
+      font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 600;
+      color: var(--text-secondary); background: rgba(255, 255, 255, 0.85);
+      border: 1px solid #DCD4C6; padding: 4px 12px; border-radius: var(--radius-pill);
+    }
+
+    /* ===== FRAMELESS DESKTOP WEB ARTBOARD ===== */
+    .web-page {
+      background: var(--bg);
+      border: 1px solid #DFD7C9;
+      border-radius: var(--radius-board);
+      box-shadow: var(--shadow-board);
+      overflow: hidden;
+      transition: transform var(--transition), box-shadow var(--transition);
+    }
+    .web-page:hover {
+      box-shadow: 0 24px 62px rgba(20, 17, 15, 0.11);
+    }
+
+    /* PREDEFINED NAVBAR */
+    .web-nav {
+      background: rgba(255, 255, 255, 0.88);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 28px;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 16px; flex-wrap: wrap;
+    }
+    .web-brand {
+      display: flex; align-items: center; gap: 9px;
+      font-size: 15px; font-weight: 900; letter-spacing: -0.02em;
+    }
+    .web-logo {
+      width: 30px; height: 30px; border-radius: 9px;
+      background: var(--ink); color: var(--primary);
+      display: grid; place-items: center; font-size: 12px; font-weight: 900;
+    }
+    .web-nav-links {
+      display: flex; align-items: center; gap: 18px;
+      font-size: 12.5px; font-weight: 700; color: var(--text-secondary);
+    }
+    .web-nav-links span.active {
+      color: var(--ink);
+      border-bottom: 2px solid var(--primary);
+      padding-bottom: 2px;
+    }
+    .web-user { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; }
+    .web-avatar-xs {
+      width: 28px; height: 28px; border-radius: 50%;
+      background: var(--primary); display: grid; place-items: center;
+      font-size: 11px; font-weight: 900; border: 1.5px solid var(--ink);
+    }
+
+    .web-body { padding: 28px 32px 32px; }
+    @media (max-width: 680px) {
+      .web-nav { padding: 12px 18px; }
+      .web-nav-links { display: none; }
+      .web-body { padding: 20px 18px 24px; }
+    }
+
+    .crumb { font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px; }
+    .h1 { font-size: 26px; font-weight: 900; letter-spacing: -0.03em; line-height: 1.15; }
+    .sub { font-size: 13.5px; color: var(--text-secondary); margin-top: 4px; }
+    .head-row {
+      display: flex; align-items: flex-end; justify-content: space-between;
+      gap: 14px; margin-bottom: 22px; flex-wrap: wrap;
+    }
+
+    /* GRIDS */
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: stretch; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; align-items: stretch; }
+    .grid-main-aside { display: grid; grid-template-columns: 1.55fr 1fr; gap: 20px; align-items: start; }
+    .grid-main-aside.stretch { align-items: stretch; }
+    .card-flex { display: flex; flex-direction: column; height: 100%; }
+    .card-footer-mt { margin-top: auto; padding-top: 14px; }
+
+    /* PUBLIC PROFILE BANNER & FULL ROUNDED AVATAR OVERLAY */
+    .profile-banner {
+      height: 140px;
+      position: relative;
+      z-index: 1;
+      overflow: hidden;
+    }
+    .profile-banner-creator {
+      background: linear-gradient(135deg, #FFD64A 0%, #FFE082 44%, #FFB6C8 100%);
+    }
+    .profile-banner-brand {
+      background: linear-gradient(135deg, #14110F 0%, #26201B 60%, #3C3124 100%);
+    }
+    .profile-banner::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 86% 24%, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0) 56%);
+      pointer-events: none;
+    }
+    .profile-header-bar {
+      position: relative;
+      z-index: 4;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding-top: 14px;
+      margin-bottom: 22px;
+    }
+    .profile-identity {
+      display: flex;
+      align-items: flex-start;
+      gap: 18px;
+    }
+    .profile-avatar-xl {
+      width: 96px;
+      height: 96px;
+      border-radius: 50%;
+      margin-top: -62px;
+      flex-shrink: 0;
+      position: relative;
+      z-index: 5;
+      display: grid;
+      place-items: center;
+      font-size: 30px;
+      font-weight: 900;
+      border: 4px solid #FFFFFF;
+      box-shadow: 0 10px 26px rgba(20, 17, 15, 0.16);
+    }
+    @media (max-width: 760px) {
+      .grid-2, .grid-3, .grid-main-aside { grid-template-columns: 1fr; }
+    }
+
+    /* CARDS & HOVER POLISH */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      padding: 20px;
+      box-shadow: var(--shadow-card);
+      transition: transform var(--transition), border-color var(--transition), box-shadow var(--transition);
+    }
+    .card:hover {
+      border-color: #D2C8B8;
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px rgba(20, 17, 15, 0.065);
+    }
+
+    /* OBSIDIAN + CREAM HERO STAT CARDS WITH TOP-RIGHT YELLOW GLOW */
+    .hero-stat-dark {
+      background: var(--ink);
+      color: #FFFFFF;
+      border-radius: 22px;
+      padding: 22px;
+      position: relative;
+      overflow: hidden;
+      border: 1px solid #2A2521;
+      transition: transform var(--transition);
+    }
+    .hero-stat-dark:hover { transform: translateY(-2px); }
+    .hero-stat-dark::after {
+      content: "";
+      position: absolute;
+      top: -28px; right: -28px;
+      width: 130px; height: 130px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255, 214, 74, 0.32) 0%, rgba(255, 214, 74, 0) 70%);
+      pointer-events: none;
+    }
+
+    .hero-stat-light {
+      background: #FFFDF8;
+      color: var(--ink);
+      border-radius: 22px;
+      padding: 22px;
+      position: relative;
+      overflow: hidden;
+      border: 1.5px solid var(--border);
+      transition: transform var(--transition);
+    }
+    .hero-stat-light:hover { transform: translateY(-2px); }
+    .hero-stat-light::after {
+      content: "";
+      position: absolute;
+      top: -28px; right: -28px;
+      width: 130px; height: 130px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255, 214, 74, 0.34) 0%, rgba(255, 214, 74, 0) 70%);
+      pointer-events: none;
+    }
+
+    @keyframes pulseSoft {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.18); opacity: 0.7; }
+    }
+    .live-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--success); display: inline-block;
+      animation: pulseSoft 2.4s ease-in-out infinite;
+    }
+
+    /* BUTTONS & PILLS */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      min-height: 40px; padding: 8px 18px; border-radius: var(--radius-pill);
+      font-family: inherit; font-size: 13px; font-weight: 800;
+      border: 1px solid transparent; transition: all var(--transition);
+    }
+    .btn-primary { background: var(--primary); color: var(--ink); }
+    .btn-ink { background: var(--ink); color: #FFFFFF; }
+    .btn-outline { background: var(--surface); color: var(--ink); border-color: var(--border); }
+    .btn-danger { background: var(--error-bg); color: var(--error); border-color: rgba(216, 72, 60, 0.24); }
+    .btn-sm { min-height: 34px; padding: 6px 13px; font-size: 12px; }
+
+    .pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 4px 11px; border-radius: var(--radius-pill);
+      font-size: 11.5px; font-weight: 700;
+      background: var(--bg-secondary); color: var(--ink);
+    }
+    .pill-success { background: var(--success-bg); color: var(--success); }
+    .pill-warning { background: var(--warning-bg); color: var(--warning); }
+    .pill-error { background: var(--error-bg); color: var(--error); }
+    .pill-lavender { background: var(--lavender-soft); color: #4A377D; }
+    .pill-selected { background: var(--primary); color: var(--ink); border: 1.5px solid var(--ink); }
+    .pill-ink { background: var(--ink); color: #FFFFFF; }
+
+    /* SEARCH BAR & INPUTS */
+    .search-input {
+      width: 100%; height: 46px; background: var(--surface);
+      border: 1.5px solid var(--border); border-radius: var(--radius-pill);
+      padding: 0 18px; display: flex; align-items: center; gap: 10px;
+      font-size: 13.5px; color: var(--text-secondary);
+    }
+    .search-input.active { border-color: var(--ink); color: var(--ink); font-weight: 700; }
+
+    /* PERSON ROW */
+    .person-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 18px; padding: 14px 16px;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 14px; margin-bottom: 10px;
+      transition: transform var(--transition), border-color var(--transition);
+    }
+    .person-card:last-child { margin-bottom: 0; }
+    .person-card:hover { border-color: var(--ink); transform: translateY(-1px); }
+
+    .avatar {
+      width: 48px; height: 48px; border-radius: 50%;
+      display: grid; place-items: center; font-weight: 900; font-size: 16px;
+      flex-shrink: 0; border: 2px solid #FFFFFF; box-shadow: 0 3px 10px rgba(20,17,15,0.09);
+    }
+
+    .progress-track {
+      height: 8px; border-radius: 999px; background: var(--bg-secondary); overflow: hidden; margin-top: 8px;
+    }
+    .progress-fill { height: 100%; background: var(--ink); border-radius: 999px; }
+
+    .section-divider {
+      margin: 44px 0 22px; padding-bottom: 10px; border-bottom: 1.5px solid var(--ink);
+      display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="board-wrap">
+    <!-- COVER -->
+    <header class="cover">
+      <div class="cover-eyebrow">CreatorConnect · Desktop Web UI Screens</div>
+      <h1 class="cover-title">Home, Discovery &amp; <em>Public Profile</em></h1>
+      <p class="cover-sub">
+        All individual web pages laid out in sequential flow — Creator &amp; Brand dashboards, notifications, universal discovery &amp; search, filters, public profiles, rule-based recommendations, and supporting dialogs.
+      </p>
+    </header>
+
+    <!-- PREDEFINED NAVBAR STANDARD -->
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:14px; margin-bottom:32px;">
+      <div class="card" style="padding:15px 18px;">
+        <div style="font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.07em; color:var(--text-muted); margin-bottom:9px;">Predefined Creator Navbar</div>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; background:var(--bg); border:1px solid var(--border); border-radius:14px; padding:9px 14px; font-size:12px; font-weight:700; flex-wrap:wrap;">
+          <span style="color:var(--ink); border-bottom:2px solid var(--primary);">Home</span>
+          <span style="color:var(--text-secondary);">Discover</span>
+          <span class="pill pill-selected" style="padding:3px 10px; font-size:11.5px;">Collab</span>
+          <span style="color:var(--text-secondary);">Community</span>
+          <span style="color:var(--text-secondary);">Profile</span>
+        </div>
+      </div>
+      <div class="card" style="padding:15px 18px;">
+        <div style="font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.07em; color:var(--text-muted); margin-bottom:9px;">Predefined Brand Navbar</div>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; background:var(--bg); border:1px solid var(--border); border-radius:14px; padding:9px 14px; font-size:12px; font-weight:700; flex-wrap:wrap;">
+          <span style="color:var(--ink); border-bottom:2px solid var(--primary);">Home</span>
+          <span style="color:var(--text-secondary);">Discover</span>
+          <span class="pill" style="background:var(--ink); color:var(--primary); padding:3px 10px; font-size:11.5px;">✦ Matchmaking</span>
+          <span style="color:var(--text-secondary);">Community</span>
+          <span style="color:var(--text-secondary);">Profile</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- =========================================================
+         PAGE 1: CREATOR HOME DASHBOARD
+         ========================================================= -->
+    <div class="page-meta-bar">
+      <span class="page-meta-name">Creator Home Dashboard</span>
+      <span class="page-meta-path">/home</span>
+    </div>
+    <section class="web-page">
+      <div class="web-nav">
+        <div class="web-brand"><span class="web-logo">CC</span><span>CreatorConnect</span></div>
+        <div class="web-nav-links">
+          <span class="active">Home</span><span>Discover</span>
+          <span class="pill pill-selected" style="padding:4px 11px; font-size:12px;">Collab</span>
+          <span>Community</span><span>Profile</span>
+        </div>
+        <div class="web-user"><span class="web-avatar-xs">PS</span><span>Priya Sharma ✓</span></div>
+      </div>
+      <div class="web-body">
+        <div class="head-row">
+          <div>
+            <div style="display:inline-flex; align-items:center; gap:7px; font-size:12px; font-weight:700; color:var(--success); margin-bottom:5px;">
+              <span class="live-dot"></span> Open for Collaborations · Mumbai
+            </div>
+            <h2 class="h1">Good morning, Priya</h2>
+            <p class="sub">Track your earnings, active deliverables, and curated brand briefs in one studio view.</p>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <span class="btn btn-outline btn-sm">Rate Card</span>
+            <span class="btn btn-outline btn-sm">Portfolio</span>
+            <span class="btn btn-primary btn-sm">Payouts</span>
+          </div>
+        </div>
+
+        <!-- 2-UP HERO STAT CARDS (EARNED OBSIDIAN + RATING CREAM WITH CORNER YELLOW GLOW) -->
+        <div class="grid-2" style="margin-bottom:20px;">
+          <div class="hero-stat-dark">
+            <div style="font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.08em; color:rgba(255,255,255,0.65);">Earned This Month</div>
+            <div style="font-size:34px; font-weight:900; letter-spacing:-0.03em; margin:6px 0 4px;">₹42.5K</div>
+            <div style="font-size:12.5px; color:#B6E09B; font-weight:700;">3 campaigns paid · December</div>
+          </div>
+          <div class="hero-stat-light">
+            <div style="font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.08em; color:var(--text-muted);">Brand Rating</div>
+            <div style="font-size:34px; font-weight:900; letter-spacing:-0.03em; margin:6px 0 4px;">4.9 ★</div>
+            <div style="font-size:12.5px; color:var(--text-secondary); font-weight:700;">18 verified brand reviews · Top 8% in Mumbai</div>
+          </div>
+        </div>
+
+        <div class="grid-main-aside">
+          <div>
+            <!-- ACTIVE DELIVERABLE -->
+            <div class="card" style="margin-bottom:16px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <span style="font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.07em; color:var(--text-muted);">Active Deliverable</span>
+                <span class="pill pill-warning">Due Tomorrow</span>
+              </div>
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+                <div>
+                  <div style="font-size:16px; font-weight:800;">Nykaa Festive Reel Draft</div>
+                  <div style="font-size:12.5px; color:var(--text-secondary);">Milestone 2 of 3 · Payout ₹12,000</div>
+                </div>
+                <span class="btn btn-ink btn-sm">Upload Draft</span>
+              </div>
+              <div class="progress-track"><div class="progress-fill" style="width:68%;"></div></div>
+            </div>
+
+            <!-- BRIEFS MATCHING YOU -->
+            <div class="card">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                <span style="font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.07em; color:var(--text-muted);">Briefs Matching You</span>
+                <span style="font-size:12px; font-weight:700; color:var(--text-secondary);">Browse all →</span>
+              </div>
+              <div style="background:#FFFDF7; border:1.5px solid var(--primary); border-radius:16px; padding:15px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                  <span class="pill pill-selected">Fashion Reels</span>
+                  <span style="font-size:11.5px; font-weight:700; color:var(--error);">2 days left</span>
+                </div>
+                <div style="font-size:15.5px; font-weight:800;">Summer Edit Reels Campaign</div>
+                <div style="font-size:12px; color:var(--text-secondary); margin-bottom:12px;">Zara India · Mumbai · 3 deliverables</div>
+                <div style="display:flex; justify-content:space-between; align-items:center; padding-top:10px; border-top:1px solid var(--border);">
+                  <div><strong style="font-size:14px;">₹8,000 – ₹15,000</strong> <span style="font-size:11.5px; color:var(--success); font-weight:700; margin-left:6px;">✓ Verified Brand</span></div>
+                  <span class="btn btn-primary btn-sm">Apply Now</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- RIGHT COLUMN: RECOMMENDED + PROFILE STRENGTH -->
+          <div>
+            <div class="card" style="margin-bottom:16px;">
+              <div style="font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.07em; color:var(--text-muted); margin-bottom:12px;">Recommended to Follow</div>
+              <div class="person-card" style="padding:11px 12px;">
+                <div style="display:flex; align-items:center; gap:10px;">
+                  <span class="avatar" style="width:38px; height:38px; font-size:12px; background:var(--ink); color:#FFFFFF;">SF</span>
+                  <div><div style="font-size:13.5px; font-weight:800;">Studio Frame</div><div style="font-size:11.5px; color:var(--text-secondary);">Brand · Mumbai</div></div>
+                </div>
+                <span class="btn btn-outline btn-sm">Follow</span>
+              </div>
+              <div class="person-card" style="padding:11px 12px;">
+                <div style="display:flex; align-items:center; gap:10px;">
+                  <span class="avatar" style="width:38px; height:38px; font-size:12px; background:var(--bg-secondary);">KS</span>
+                  <div><div style="font-size:13.5px; font-weight:800;">Kabir Sen</div><div style="font-size:11.5px; color:var(--text-secondary);">Editor · Delhi</div></div>
+                </div>
+                <span class="btn btn-primary btn-sm">Follow</span>
+              </div>
+            </div>
+
+            <div class="card" style="background:linear-gradient(180deg,#FFFFFF 0%,#FAF6EF 100%);">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                <strong style="font-size:14px;">Profile Strength · 94%</strong>
+                <span class="pill pill-success">Live</span>
+              </div>
+              <div style="font-size:12px; color:var(--text-secondary);">4 of 5 daily connection requests remaining today.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="flow-connector"><div class="flow-line"></div><span class="flow-pill">↓ Brand Role View · Campaign Hiring Cockpit</span><div class="flow-line"></div></div>
+
+    <!-- =========================================================
+         PAGE 2: BRAND HOME DASHBOARD
+         ========================================================= -->
+    <div class="page-meta-bar">
+      <span class="page-meta-name">Brand Home Dashboard</span>
+      <span class="page-meta-path">/brand/home</span>
+    </div>
+    <section class="web-page">
+      <div class="web-nav">
+        <div class="web-brand"><span class="web-logo">CC</span><span>CreatorConnect</span></div>
+        <div class="web-nav-links">
+          <span class="active">Home</span><span>Discover</span>
+          <span class="pill" style="background:var(--ink); color:var(--primary); padding:4px 11px; font-size:12px;">✦ Matchmaking</span>
+          <span>Community</span><span>Profile</span>
+        </div>
+        <div class="web-user"><span class="web-avatar-xs" style="background:var(--ink); color:var(--primary);">ZI</span><span>Zara India ✓</span></div>
+      </div>
+      <div class="web-body">
+        <div class="head-row">
+          <div>
+            <div class="crumb">Brand Dashboard</div>
+            <h2 class="h1">Campaign Overview</h2>
+            <p class="sub">Manage live paid briefs, review applicants, or launch AI Matchmaking to find creators.</p>
+          </div>
+          <span class="btn btn-primary">+ Post Paid Brief</span>
+        </div>
+
+        <!-- AI MATCHMAKING SHORTCUT + METRICS -->
+        <div class="grid-main-aside stretch" style="margin-bottom:18px;">
+          <div class="card card-flex" style="background:linear-gradient(135deg,#FFFDF7 0%,#F4EEFD 62%,#E8DDFC 100%); border-color:var(--lavender); justify-content:center;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap;">
+              <div style="flex:1; min-width:220px;">
+                <div style="font-size:10.5px; font-weight:800; letter-spacing:0.08em; color:#4A377D; margin-bottom:4px;">✦ SMART CREATOR FINDER</div>
+                <div style="font-size:19px; font-weight:900;">AI Matchmaking</div>
+                <div style="font-size:13px; color:var(--text-secondary); margin-top:2px;">Describe your campaign goals in plain English and get ranked creator matches instantly.</div>
+              </div>
+              <span class="btn btn-ink">Find Creators →</span>
+            </div>
+          </div>
+
+          <div class="grid-3" style="gap:10px;">
+            <div class="card card-flex" style="padding:14px; text-align:center; justify-content:center;">
+              <div style="font-size:22px; font-weight:900;">47</div>
+              <div style="font-size:10.5px; color:var(--text-muted); font-weight:700; margin-top:2px;">APPLICANTS</div>
+              <div style="font-size:11px; color:var(--success); font-weight:700; margin-top:3px;">+5 today</div>
+            </div>
+            <div class="card card-flex" style="padding:14px; text-align:center; justify-content:center;">
+              <div style="font-size:22px; font-weight:900;">3</div>
+              <div style="font-size:10.5px; color:var(--text-muted); font-weight:700; margin-top:2px;">ACTIVE BRIEFS</div>
+              <div style="font-size:11px; color:var(--warning); font-weight:700; margin-top:3px;">1 closing</div>
+            </div>
+            <div class="card card-flex" style="padding:14px; text-align:center; justify-content:center;">
+              <div style="font-size:22px; font-weight:900;">12</div>
+              <div style="font-size:10.5px; color:var(--text-muted); font-weight:700; margin-top:2px;">HIRED</div>
+              <div style="font-size:11px; color:var(--text-secondary); font-weight:700; margin-top:3px;">This month</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card card-flex">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+              <span class="pill pill-success">Active Brief</span>
+              <span style="font-size:12px; color:var(--text-secondary); font-weight:700;">Budget ₹15,000 / creator</span>
+            </div>
+            <div style="font-size:16px; font-weight:800; margin-bottom:10px;">Summer Reels Campaign 2026</div>
+            <div style="display:flex; justify-content:space-between; font-size:11.5px; color:var(--text-secondary); font-weight:700;">
+              <span>34 Applicants</span><span>8 Shortlisted</span>
+            </div>
+            <div class="progress-track"><div class="progress-fill" style="width:68%;"></div></div>
+            <div class="card-footer-mt">
+              <span class="btn btn-outline btn-sm">Manage Applicants →</span>
+            </div>
+          </div>
+
+          <div class="card card-flex">
+            <div style="font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.07em; color:var(--text-muted); margin-bottom:12px;">Featured Creators Available</div>
+            <div class="person-card" style="margin-top:auto;">
+              <div style="display:flex; align-items:center; gap:12px;">
+                <span class="avatar" style="background:var(--pink);">PS</span>
+                <div>
+                  <div style="font-size:14px; font-weight:800;">Priya Sharma ✓</div>
+                  <div style="font-size:12px; color:var(--text-secondary);">Fashion &amp; Lifestyle · 120K followers</div>
+                </div>
+              </div>
+              <span class="btn btn-primary btn-sm">Invite</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="flow-connector"><div class="flow-line"></div><span class="flow-pill">↓ New User Empty State &amp; Notification Inbox</span><div class="flow-line"></div></div>
+
+    <!-- =========================================================
+         PAGE 3: NEW USER HOME & NOTIFICATIONS
+         ========================================================= -->
+    <div class="page-meta-bar">
+      <span class="page-meta-name">New User Onboarding Home &amp; Notifications</span>
+      <span class="page-meta-path">/welcome · /notifications</span>
+    </div>
+    <section class="web-page">
+      <div class="web-body">
+        <div class="grid-2">
+          <!-- NEW USER HOME -->
+          <div class="card" style="background:var(--bg);">
+            <span class="pill pill-selected" style="margin-bottom:12px;">/welcome · New User State</span>
+            <div class="card" style="background:linear-gradient(135deg,#FFF5D9 0%,#FFFFFF 100%); border-color:var(--primary); margin-bottom:14px;">
+              <div style="display:flex; align-items:center; gap:14px; margin-bottom:12px;">
+                <div style="width:52px; height:52px; border-radius:50%; border:4px solid var(--ink); background:#FFFFFF; display:grid; place-items:center; font-size:13px; font-weight:900; flex-shrink:0;">40%</div>
+                <div>
+                  <div style="font-size:15.5px; font-weight:900;">Complete your profile</div>
+                  <div style="font-size:12px; color:var(--text-secondary);">Add skills &amp; connect socials to unlock brand briefs and discovery.</div>
+                </div>
+              </div>
+              <span class="btn btn-primary btn-sm">Continue Profile Setup →</span>
+            </div>
+            <div style="border:1.5px dashed var(--border); border-radius:16px; padding:22px; text-align:center; background:var(--surface);">
+              <div style="font-size:14px; font-weight:800;">Recommendations unlock soon</div>
+              <div style="font-size:12px; color:var(--text-secondary); margin-top:4px;">Select your category and city so we can match you with relevant collaborators.</div>
+            </div>
+          </div>
+
+          <!-- NOTIFICATIONS INBOX -->
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+              <div>
+                <div style="font-size:17px; font-weight:900;">Notifications</div>
+                <div style="font-size:11.5px; color:var(--text-secondary);">/notifications · 3 unread</div>
+              </div>
+              <span style="font-size:12px; font-weight:700; color:var(--text-secondary);">Mark all read</span>
+            </div>
+            <div style="display:flex; gap:6px; margin-bottom:12px;">
+              <span class="pill pill-ink">All (3)</span><span class="pill">Applications</span><span class="pill">System</span>
+            </div>
+            <div style="background:#FFFDF7; border:1px solid var(--border); border-left:4px solid var(--primary); border-radius:13px; padding:11px 13px; margin-bottom:8px;">
+              <div style="font-size:13px; font-weight:800;">Zara India shortlisted your profile</div>
+              <div style="font-size:11.5px; color:var(--text-secondary);">For "Summer Reels Campaign 2026" · 5 min ago</div>
+            </div>
+            <div style="background:#FFFDF7; border:1px solid var(--border); border-left:4px solid var(--success); border-radius:13px; padding:11px 13px; margin-bottom:8px;">
+              <div style="font-size:13px; font-weight:800;">Instagram account verified</div>
+              <div style="font-size:11.5px; color:var(--text-secondary);">Your profile now displays the Verified badge · 1 hour ago</div>
+            </div>
+            <div style="background:var(--bg); border:1px solid var(--border); border-radius:13px; padding:11px 13px;">
+              <div style="font-size:13px; font-weight:700;">Rahul Mehta sent you a message</div>
+              <div style="font-size:11.5px; color:var(--text-secondary);">"Are you available for next weekend's shoot?" · 2 days ago</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="flow-connector"><div class="flow-line"></div><span class="flow-pill">↓ Universal Discovery &amp; Search (Users, Brands &amp; Filters)</span><div class="flow-line"></div></div>
+
+    <!-- =========================================================
+         PAGE 4: DISCOVERY & UNIVERSAL SEARCH
+         ========================================================= -->
+    <div class="page-meta-bar">
+      <span class="page-meta-name">Discover &amp; Universal Search</span>
+      <span class="page-meta-path">/discover</span>
+    </div>
+    <section class="web-page">
+      <div class="web-nav">
+        <div class="web-brand"><span class="web-logo">CC</span><span>CreatorConnect</span></div>
+        <div class="web-nav-links">
+          <span>Home</span><span class="active">Discover</span>
+          <span class="pill pill-selected" style="padding:4px 11px; font-size:12px;">Collab</span>
+          <span>Community</span><span>Profile</span>
+        </div>
+        <div class="web-user"><span class="web-avatar-xs">PS</span><span>Priya Sharma ✓</span></div>
+      </div>
+      <div class="web-body">
+        <div class="head-row">
+          <div>
+            <h2 class="h1">Discover Creators &amp; Brands</h2>
+            <p class="sub">Search people, brands, skills, or cities with live filters — no cluttered social feed.</p>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <span class="btn btn-outline btn-sm">Filters (3)</span>
+            <span class="btn btn-outline btn-sm">Sort: Relevance ↓</span>
+          </div>
+        </div>
+
+        <div class="search-input active" style="margin-bottom:14px;">
+          <span>🔍</span>
+          <span>Fashion Creator Mumbai</span>
+          <span style="margin-left:auto; font-size:12px; color:var(--text-muted); font-weight:600;">34 results</span>
+        </div>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:18px;">
+          <span class="pill pill-ink">Creators</span>
+          <span class="pill">Brands</span>
+          <span class="pill">Production Pros</span>
+          <span class="pill">Podcasters</span>
+          <span class="pill pill-selected">Fashion ×</span>
+          <span class="pill pill-selected">Mumbai ×</span>
+          <span class="pill pill-selected">Verified ✓ ×</span>
+        </div>
+
+        <div class="person-card" style="border-color:var(--ink); background:#FFFDF7;">
+          <div style="display:flex; align-items:center; gap:14px;">
+            <span class="avatar" style="background:var(--primary);">PS</span>
+            <div>
+              <div style="font-size:15px; font-weight:800;">Priya Sharma <span style="color:var(--success);">✓</span></div>
+              <div style="font-size:12.5px; color:var(--text-secondary);">Fashion &amp; Lifestyle · Mumbai · 120K followers · ★ 4.9 · ₹8k–15k/reel</div>
+              <div style="display:flex; gap:6px; margin-top:5px;"><span class="pill">Reels</span><span class="pill">Styling</span><span class="pill pill-success">Available Now</span></div>
+            </div>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <span class="btn btn-outline btn-sm">View Profile</span>
+            <span class="btn btn-primary btn-sm">Connect</span>
+          </div>
+        </div>
+
+        <div class="person-card">
+          <div style="display:flex; align-items:center; gap:14px;">
+            <span class="avatar" style="background:var(--pink);">AS</span>
+            <div>
+              <div style="font-size:15px; font-weight:800;">Ananya Sen <span style="color:var(--success);">✓</span></div>
+              <div style="font-size:12.5px; color:var(--text-secondary);">Fashion &amp; Beauty · Mumbai · 85K followers · ★ 4.8 · ₹5k–10k/reel</div>
+              <div style="display:flex; gap:6px; margin-top:5px;"><span class="pill">OOTD</span><span class="pill">Skincare</span></div>
+            </div>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <span class="btn btn-outline btn-sm">View Profile</span>
+            <span class="btn btn-outline btn-sm">Connect</span>
+          </div>
+        </div>
+
+        <div class="person-card">
+          <div style="display:flex; align-items:center; gap:14px;">
+            <span class="avatar" style="background:var(--sky);">RV</span>
+            <div>
+              <div style="font-size:15px; font-weight:800;">Rohan Varma</div>
+              <div style="font-size:12.5px; color:var(--text-secondary);">Men's Fashion &amp; Fitness · Mumbai · 45K followers · ★ 4.7</div>
+              <div style="display:flex; gap:6px; margin-top:5px;"><span class="pill">Lookbook</span><span class="pill">Fitness</span></div>
+            </div>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <span class="btn btn-outline btn-sm">View Profile</span>
+            <span class="btn btn-outline btn-sm">Connect</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="flow-connector"><div class="flow-line"></div><span class="flow-pill">↓ Search States · Autocomplete, Filters &amp; Empty State</span><div class="flow-line"></div></div>
+
+    <!-- =========================================================
+         PAGE 5: SEARCH AUTOCOMPLETE, FILTERS & EMPTY STATE
+         ========================================================= -->
+    <div class="page-meta-bar">
+      <span class="page-meta-name">Search Autocomplete, Filters &amp; Empty State</span>
+      <span class="page-meta-path">/discover/search · /discover/filters</span>
+    </div>
+    <section class="web-page">
+      <div class="web-body">
+        <div class="grid-3">
+          <!-- AUTOCOMPLETE -->
+          <div class="card card-flex">
+            <div><span class="pill pill-lavender" style="margin-bottom:10px;">Live Autocomplete</span></div>
+            <div class="search-input active" style="height:38px; font-size:12.5px; margin-bottom:12px;">🔍 reels ed|</div>
+            <div style="font-size:12.5px; padding:8px 0; border-bottom:1px solid var(--border);"><strong>reels editor</strong> <span style="color:var(--text-muted);">· 1,240 pros</span></div>
+            <div style="font-size:12.5px; padding:8px 0; border-bottom:1px solid var(--border);"><strong>reels editing</strong> <span style="color:var(--text-muted);">· 3,120 creators</span></div>
+            <div style="font-size:12.5px; padding:8px 0;"><strong>reels editor in Mumbai</strong> <span style="color:var(--text-muted);">· 340</span></div>
+          </div>
+
+          <!-- FILTERS & SORT -->
+          <div class="card card-flex">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+              <strong style="font-size:14.5px;">Filters &amp; Sort</strong>
+              <span style="font-size:11.5px; color:var(--text-secondary);">Reset all</span>
+            </div>
+            <div style="font-size:11px; font-weight:800; color:var(--text-muted); margin-bottom:6px;">FOLLOWER TIER &amp; BUDGET</div>
+            <div style="display:flex; flex-wrap:wrap; gap:5px; margin-bottom:12px;">
+              <span class="pill pill-selected">10K–500K</span><span class="pill">₹5K–₹25K</span><span class="pill pill-success">Verified Only</span>
+            </div>
+            <div style="font-size:11px; font-weight:800; color:var(--text-muted); margin-bottom:6px;">CITY &amp; HUB</div>
+            <div style="font-size:12.5px; padding:8px 10px; border-radius:10px; background:var(--bg); border:1px solid var(--border);">Mumbai + Nearby MMR Hub ✓</div>
+            <div class="card-footer-mt">
+              <span class="btn btn-primary btn-sm" style="width:100%;">Show 34 Creators</span>
+            </div>
+          </div>
+
+          <!-- EMPTY SEARCH -->
+          <div class="card card-flex" style="text-align:center; align-items:center;">
+            <span class="pill" style="margin-bottom:12px;">Empty Results</span>
+            <div style="font-size:28px; margin-bottom:6px;">🔎</div>
+            <div style="font-size:15px; font-weight:800; margin-bottom:5px;">No matching creators found</div>
+            <p style="font-size:12px; color:var(--text-secondary);">Try broader keywords or clear active filters.</p>
+            <div class="card-footer-mt" style="width:100%;">
+              <span class="btn btn-primary btn-sm" style="width:100%;">Clear All Filters</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="flow-connector"><div class="flow-line"></div><span class="flow-pill">↓ Public Profiles · Creator &amp; Brand Full Views</span><div class="flow-line"></div></div>
+
+    <!-- =========================================================
+         PAGE 6: PUBLIC PROFILE — CREATOR
+         ========================================================= -->
+    <div class="page-meta-bar">
+      <span class="page-meta-name">Public Profile — Creator View</span>
+      <span class="page-meta-path">/profile/priya-sharma</span>
+    </div>
+    <section class="web-page">
+      <div class="web-nav">
+        <div class="web-brand"><span class="web-logo">CC</span><span>CreatorConnect</span></div>
+        <div class="web-nav-links">
+          <span>Home</span><span class="active">Discover</span>
+          <span class="pill pill-selected" style="padding:4px 11px; font-size:12px;">Collab</span>
+          <span>Community</span><span>Profile</span>
+        </div>
+        <div class="web-user"><span class="web-avatar-xs">NK</span><span>Nikhil Kumar</span></div>
+      </div>
+      <div class="profile-banner profile-banner-creator">
+        <span class="pill pill-ink" style="position:absolute; right:28px; bottom:16px; z-index:2;">Verified Creator ✓</span>
+      </div>
+      <div class="web-body" style="padding-top:0;">
+        <div class="profile-header-bar">
+          <div class="profile-identity">
+            <div class="profile-avatar-xl" style="background:var(--primary); color:var(--ink);">PS</div>
+            <div>
+              <h2 class="h1" style="font-size:24px; line-height:1.15;">Priya Sharma</h2>
+              <div style="font-size:13px; color:var(--text-secondary); margin-top:2px;">@priya.creates · Mumbai, Maharashtra</div>
+            </div>
+          </div>
+          <div style="display:flex; gap:8px; padding-top:4px;">
+            <span class="btn btn-outline btn-sm">Share</span>
+            <span class="btn btn-outline btn-sm">Message</span>
+            <span class="btn btn-primary btn-sm">Connect</span>
+          </div>
+        </div>
+
+        <div class="grid-main-aside">
+          <div>
+            <div class="card" style="margin-bottom:16px; display:grid; grid-template-columns:repeat(4,1fr); text-align:center; gap:8px;">
+              <div><div style="font-size:18px; font-weight:900;">120K</div><div style="font-size:10.5px; color:var(--text-muted); font-weight:700;">FOLLOWERS</div></div>
+              <div><div style="font-size:18px; font-weight:900;">4.9 ★</div><div style="font-size:10.5px; color:var(--text-muted); font-weight:700;">48 REVIEWS</div></div>
+              <div><div style="font-size:18px; font-weight:900;">23</div><div style="font-size:10.5px; color:var(--text-muted); font-weight:700;">COLLABS</div></div>
+              <div><div style="font-size:18px; font-weight:900;">₹8k–15k</div><div style="font-size:10.5px; color:var(--text-muted); font-weight:700;">PER REEL</div></div>
+            </div>
+
+            <div class="card" style="margin-bottom:16px;">
+              <div style="font-size:13px; font-weight:800; margin-bottom:6px;">About</div>
+              <p style="font-size:13.5px; color:var(--text-secondary); margin-bottom:12px;">Fashion &amp; lifestyle creator based in Mumbai specializing in brand storytelling, aesthetic lookbooks, and high-engagement D2C reels.</p>
+              <div style="display:flex; gap:7px; flex-wrap:wrap;">
+                <span class="pill">Reels Creation</span><span class="pill">Styling</span><span class="pill">OOTD Shoots</span><span class="pill">Brand Collab</span>
+              </div>
+            </div>
+
+            <div class="card">
+              <div style="font-size:13px; font-weight:800; margin-bottom:10px;">Portfolio Showcase (12)</div>
+              <div class="grid-3">
+                <div style="height:104px; border-radius:14px; background:var(--mint); border:1.5px solid var(--ink); padding:10px; display:flex; align-items:flex-end;"><span class="pill" style="background:#FFFFFF;">Zara Edit</span></div>
+                <div style="height:104px; border-radius:14px; background:var(--sky); border:1.5px solid var(--ink); padding:10px; display:flex; align-items:flex-end;"><span class="pill" style="background:#FFFFFF;">Festive 26</span></div>
+                <div style="height:104px; border-radius:14px; background:var(--lavender); border:1.5px solid var(--ink); padding:10px; display:flex; align-items:flex-end;"><span class="pill" style="background:#FFFFFF;">+10 more</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="card" style="margin-bottom:16px;">
+              <div style="font-size:13px; font-weight:800; margin-bottom:10px;">Connected Socials</div>
+              <div style="display:flex; flex-direction:column; gap:8px;">
+                <div style="display:flex; justify-content:space-between; padding:10px 12px; border-radius:12px; background:var(--bg); font-size:13px; font-weight:700;"><span>Instagram · 120K</span><span style="color:var(--success);">✓ Verified</span></div>
+                <div style="display:flex; justify-content:space-between; padding:10px 12px; border-radius:12px; background:var(--bg); font-size:13px; font-weight:700;"><span>YouTube · 45K</span><span style="color:var(--success);">✓ Verified</span></div>
+              </div>
+            </div>
+            <div class="card">
+              <div style="font-size:13px; font-weight:800; margin-bottom:8px;">Recent Brand Review</div>
+              <div style="display:flex; justify-content:space-between; font-size:12.5px; font-weight:800; margin-bottom:4px;"><span>Zara India</span><span style="color:var(--warning);">★★★★★</span></div>
+              <p style="font-size:12.5px; color:var(--text-secondary);">"Outstanding turnaround on our summer reel campaign. High engagement and very professional."</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="flow-connector"><div class="flow-line"></div><span class="flow-pill">↓ Public Brand Profile · Open Paid Briefs</span><div class="flow-line"></div></div>
+
+    <!-- =========================================================
+         PAGE 7: PUBLIC PROFILE — BRAND
+         ========================================================= -->
+    <div class="page-meta-bar">
+      <span class="page-meta-name">Public Profile — Brand View</span>
+      <span class="page-meta-path">/brand/zara-india</span>
+    </div>
+    <section class="web-page">
+      <div class="web-nav">
+        <div class="web-brand"><span class="web-logo">CC</span><span>CreatorConnect</span></div>
+        <div class="web-nav-links">
+          <span>Home</span><span class="active">Discover</span>
+          <span class="pill" style="background:var(--ink); color:var(--primary); padding:4px 11px; font-size:12px;">✦ Matchmaking</span>
+          <span>Community</span><span>Profile</span>
+        </div>
+        <div class="web-user"><span class="web-avatar-xs" style="background:var(--ink); color:var(--primary);">ZI</span><span>Zara India ✓</span></div>
+      </div>
+      <div class="profile-banner profile-banner-brand">
+        <span class="pill pill-selected" style="position:absolute; right:28px; bottom:16px; z-index:2;">Brand Verified ✓</span>
+      </div>
+      <div class="web-body" style="padding-top:0;">
+        <div class="profile-header-bar">
+          <div class="profile-identity">
+            <div class="profile-avatar-xl" style="background:#FFFFFF; color:var(--ink); box-shadow:0 0 0 2px var(--ink), 0 10px 26px rgba(20, 17, 15, 0.18);">Z</div>
+            <div>
+              <h2 class="h1" style="font-size:24px; line-height:1.15;">Zara India</h2>
+              <div style="font-size:13px; color:var(--text-secondary); margin-top:2px;">D2C Fashion Brand · Mumbai · 58 Completed Campaigns · 4.7 ★</div>
+            </div>
+          </div>
+          <div style="display:flex; gap:8px; padding-top:4px;">
+            <span class="btn btn-outline btn-sm">Message</span>
+            <span class="btn btn-ink btn-sm">Follow Brand</span>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card card-flex">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;"><span class="pill" style="background:var(--peach);">Fashion Reels</span><strong>₹8,000 – ₹15,000</strong></div>
+            <div style="font-size:15.5px; font-weight:800; margin-bottom:4px;">Summer Edit Campaign 2026</div>
+            <div style="font-size:12px; color:var(--text-secondary);">Mumbai · 2 days left to apply</div>
+            <div class="card-footer-mt">
+              <span class="btn btn-primary btn-sm">Apply to Brief →</span>
+            </div>
+          </div>
+          <div class="card card-flex">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;"><span class="pill" style="background:var(--mint);">Lookbook Photo</span><strong>₹12,000</strong></div>
+            <div style="font-size:15.5px; font-weight:800; margin-bottom:4px;">Autumn Catalog Product Shoot</div>
+            <div style="font-size:12px; color:var(--text-secondary);">Mumbai · 5 days left to apply</div>
+            <div class="card-footer-mt">
+              <span class="btn btn-primary btn-sm">Apply to Brief →</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="flow-connector"><div class="flow-line"></div><span class="flow-pill">↓ Rule-Based Recommendations &amp; Matching Transparency</span><div class="flow-line"></div></div>
+
+    <!-- =========================================================
+         PAGE 8: RECOMMENDATIONS FEED + HOW MATCHING WORKS
+         ========================================================= -->
+    <div class="page-meta-bar">
+      <span class="page-meta-name">Recommended for You &amp; How Matching Works</span>
+      <span class="page-meta-path">/discover/recommendations</span>
+    </div>
+    <section class="web-page">
+      <div class="web-nav">
+        <div class="web-brand"><span class="web-logo">CC</span><span>CreatorConnect</span></div>
+        <div class="web-nav-links">
+          <span>Home</span><span class="active">Discover</span>
+          <span class="pill pill-selected" style="padding:4px 11px; font-size:12px;">Collab</span>
+          <span>Community</span><span>Profile</span>
+        </div>
+        <div class="web-user"><span class="web-avatar-xs">PS</span><span>Priya Sharma ✓</span></div>
+      </div>
+      <div class="web-body">
+        <div class="grid-main-aside stretch">
+          <div>
+            <h2 class="h1" style="margin-bottom:4px;">Recommended for You</h2>
+            <p class="sub" style="margin-bottom:16px;">Rule-based matching based on niche, city proximity, and verified ratings.</p>
+
+            <div class="card" style="margin-bottom:12px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+                <div style="display:flex; align-items:center; gap:12px;">
+                  <span class="avatar" style="background:var(--primary);">PS</span>
+                  <div>
+                    <div style="font-size:15px; font-weight:800;">Priya Sharma ✓</div>
+                    <div style="font-size:12px; color:var(--text-secondary);">Fashion Creator · Mumbai · 120K · ★ 4.9</div>
+                  </div>
+                </div>
+                <span class="btn btn-primary btn-sm">Connect</span>
+              </div>
+              <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
+                <span class="pill pill-warning">⭐ Matches your niche: Fashion</span>
+                <span class="pill" style="background:#EBF5FF; color:#0F5298;">📍 Same city: Mumbai</span>
+              </div>
+            </div>
+
+            <div class="card">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+                <div style="display:flex; align-items:center; gap:12px;">
+                  <span class="avatar" style="background:var(--sky);">RV</span>
+                  <div>
+                    <div style="font-size:15px; font-weight:800;">Rohan Varma</div>
+                    <div style="font-size:12px; color:var(--text-secondary);">Men's Fashion &amp; Lifestyle · Mumbai · 45K · ★ 4.8</div>
+                  </div>
+                </div>
+                <span class="btn btn-outline btn-sm">Connect</span>
+              </div>
+              <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
+                <span class="pill pill-lavender">💼 Worked with similar D2C brands</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" style="background:var(--bg-secondary);">
+            <div style="font-size:15px; font-weight:900; margin-bottom:12px;">How Matching Works</div>
+            <div style="display:flex; flex-direction:column; gap:12px; font-size:12.5px;">
+              <div><strong>1. Category &amp; Skill Overlap:</strong> Pairs profiles and briefs sharing primary taxonomy and deliverable tags.</div>
+              <div><strong>2. Geographic Proximity:</strong> Prioritizes local city &amp; NCR/MMR hub creators for in-person shoots.</div>
+              <div><strong>3. Verification &amp; Reviews:</strong> Verified accounts with 4.5+ star ratings receive higher placement weight.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         SUPPORTING MODALS & MICRO-INTERACTIONS
+         ========================================================= -->
+    <div class="section-divider">
+      <h2 style="font-size:20px; font-weight:900;">Supporting Modals &amp; Safety Dialogs</h2>
+      <span style="font-size:12.5px; color:var(--text-secondary);">Clean centered desktop modals &amp; confirmation states</span>
+    </div>
+    <div class="grid-3">
+      <div class="card card-flex" style="text-align:center; align-items:center;">
+        <div style="width:46px; height:46px; border-radius:50%; background:var(--primary); border:2px solid var(--ink); display:grid; place-items:center; margin:0 auto 10px; font-weight:900;">✓</div>
+        <div style="font-size:15px; font-weight:900; margin-bottom:4px;">Connection Request Sent</div>
+        <p style="font-size:12px; color:var(--text-secondary);">We've notified @priya.creates of your interest.</p>
+        <div class="card-footer-mt" style="width:100%;">
+          <span class="btn btn-outline btn-sm" style="width:100%;">Undo request (2s)</span>
+        </div>
+      </div>
+
+      <div class="card card-flex">
+        <div><span class="pill pill-warning" style="margin-bottom:8px;">Daily Limit</span></div>
+        <div style="font-size:15px; font-weight:900; margin-bottom:4px;">Connection Limit Reached</div>
+        <p style="font-size:12px; color:var(--text-secondary);">5 daily free requests used. Upgrade to Creator Pro (₹499/mo) for unlimited outreach.</p>
+        <div class="card-footer-mt">
+          <span class="btn btn-primary btn-sm" style="width:100%;">Upgrade to Pro</span>
+        </div>
+      </div>
+
+      <div class="card card-flex">
+        <div><span class="pill pill-error" style="margin-bottom:8px;">Moderation</span></div>
+        <div style="font-size:15px; font-weight:900; margin-bottom:4px;">Block or Report Profile</div>
+        <p style="font-size:12px; color:var(--text-secondary);">Block user from messaging/applying or submit a moderation report for review.</p>
+        <div class="card-footer-mt" style="display:flex; gap:8px;">
+          <span class="btn btn-outline btn-sm" style="flex:1;">Cancel</span>
+          <span class="btn btn-danger btn-sm" style="flex:1;">Report / Block</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

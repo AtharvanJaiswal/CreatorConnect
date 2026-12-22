@@ -8,17 +8,17 @@ import 'd02_brand_home_screen.dart';
 import 'd03_empty_home_screen.dart';
 import 'd04_notification_center_screen.dart';
 import 'd05_discover_home_screen.dart';
-import 'd06_search_results_screen.dart';
 import 'd09_creator_public_profile_screen.dart';
 import 'd10_brand_public_profile_screen.dart';
-import 'd14_search_presearch_screen.dart';
 import '../../../profile/data/repositories/profile_repository_impl.dart';
 import '../../../profile/domain/entities/profile_entities.dart';
 import '../../../profile/presentation/screens/user_profile_screen.dart';
 import '../../../community/presentation/screens/j01_community_home_screen.dart';
 import '../../../community/presentation/widgets/floating_plus_nav_bar.dart';
 import '../../../module_g/presentation/controllers/module_g_controllers.dart';
+import '../../../module_g/presentation/screens/collab_home_screen.dart';
 import '../../../module_g/presentation/screens/g03_assignment_detail_screen.dart';
+import '../../../brand_matchmaking/presentation/screens/ai01_matchmaking_screen.dart';
 
 /// Inherited shell scope letting child tabs (e.g., J01) coordinate with the
 /// shared bottom navigation bar and floating '+' composer entry point.
@@ -55,7 +55,7 @@ class ModuleDShellScreen extends ConsumerStatefulWidget {
 class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
   final List<int> _tabHistory = <int>[0];
   int _currentIndex = 0;
-  bool _hasVisitedCommunity = false;
+  bool _hasVisitedCenterOrCommunity = false;
 
   @override
   void initState() {
@@ -67,9 +67,10 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
     });
   }
 
-  void _selectTab(int index) {
-    if (index == 2) {
-      _hasVisitedCommunity = true;
+  void _selectTab(int index, {bool isBrandMode = false}) {
+    if ((isBrandMode && (index == 2 || index == 3)) ||
+        (!isBrandMode && index == 2)) {
+      _hasVisitedCenterOrCommunity = true;
     }
     if (_currentIndex == index) return;
     setState(() {
@@ -87,15 +88,28 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
     });
   }
 
+  void _openNotifications() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const D04NotificationCenterScreen(),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final dashboardState = ref.watch(homeDashboardProvider);
     final notifState = ref.watch(notificationCenterProvider);
+    final roleContext = ref.watch(moduleGRoleContextProvider).valueOrNull;
+    final bool isBrandMode =
+        (roleContext?.hasBrandRole ?? false) &&
+        dashboardState.role.toUpperCase() == 'BRAND';
 
     return ModuleDShellScope(
       hasFloatingPlus: true,
-      openAlertsTab: () => _selectTab(3),
-      openCommunityTab: () => _selectTab(2),
+      openAlertsTab: _openNotifications,
+      openCommunityTab: () =>
+          _selectTab(isBrandMode ? 3 : 2, isBrandMode: isBrandMode),
       child: PopScope(
         canPop: _tabHistory.length <= 1,
         onPopInvokedWithResult: (didPop, _) {
@@ -115,46 +129,36 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
               return FadeTransition(opacity: animation, child: child);
             },
             child: KeyedSubtree(
-              key: ValueKey<int>(_currentIndex),
+              key: ValueKey<String>('${isBrandMode}_$_currentIndex'),
               child: IndexedStack(
                 index: _currentIndex,
                 children: [
                   // Tab 0: Home (Routes role-specifically to D01, D02, or D03)
                   _buildHomeTab(dashboardState),
 
-                  // Tab 1: Discover (D05)
+                  // Tab 1: Discover (D05) — inline live typing search & filters
                   D05DiscoverHomeScreen(
                     onOpenProfile: (id) => _navigateToProfile(context, id),
-                    onOpenSearch: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => D14SearchPreSearchScreen(
-                            onSelectQuery: (q) {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => D06SearchResultsScreen(
-                                    initialQuery: q,
-                                    onOpenProfile: (pid) =>
-                                        _navigateToProfile(context, pid),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                      );
-                    },
                   ),
 
-                  // Tab 2: Community (opened via central '+' button; preserves selected hub & state)
-                  _hasVisitedCommunity
-                      ? const J01CommunityHomeScreen()
-                      : const SizedBox.shrink(),
+                  // Tab 2: Brand -> Matchmaking | Creator/Pro -> Community
+                  if (isBrandMode)
+                    MatchmakingRootScreen(
+                      onExploreCreators: () =>
+                          _selectTab(1, isBrandMode: true),
+                    )
+                  else
+                    (_hasVisitedCenterOrCommunity
+                        ? const J01CommunityHomeScreen()
+                        : const SizedBox.shrink()),
 
-                  // Tab 3: Notifications / Alerts (D04)
-                  const D04NotificationCenterScreen(),
+                  // Tab 3: Brand -> Community | Creator/Pro -> Collab
+                  if (isBrandMode)
+                    (_hasVisitedCenterOrCommunity
+                        ? const J01CommunityHomeScreen()
+                        : const SizedBox.shrink())
+                  else
+                    const CollabHomeScreen(),
 
                   // Tab 4: User Profile (Self Authenticated Profile)
                   const UserProfileScreen(),
@@ -163,12 +167,15 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
             ),
           ),
 
-          // Shared 5-Slot Navigation Bar: Home | Discover | + (Community) | Alerts | Profile
+          // Shared 5-Slot Navigation Bar:
+          // Brand: Home | Discover | Matchmaking (center) | Community | Profile
+          // Creator: Home | Discover | Community (center) | Collab | Profile
           bottomNavigationBar: FloatingPlusBottomNavBar(
             currentIndex: _currentIndex,
             unreadAlertsCount: notifState.unreadCount,
-            onSelectTab: _selectTab,
-            onTapPlus: () => _selectTab(2),
+            isBrandMode: isBrandMode,
+            onSelectTab: (idx) => _selectTab(idx, isBrandMode: isBrandMode),
+            onTapPlus: () => _selectTab(2, isBrandMode: isBrandMode),
           ),
         ),
       ),
@@ -263,8 +270,14 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
         );
         ref.invalidate(brandMyBriefsProvider);
         break;
+      case 'collab':
+        _selectTab(3, isBrandMode: dashboardState.role.toUpperCase() == 'BRAND');
+        break;
+      case 'matchmaking':
+        _selectTab(2, isBrandMode: true);
+        break;
       case 'discover':
-        setState(() => _currentIndex = 1);
+        _selectTab(1);
         break;
       default:
         break;
@@ -382,7 +395,7 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
 
     if (dashboardState.role == 'BRAND') {
       return D02BrandHomeScreen(
-        onNavigateToNotifications: () => setState(() => _currentIndex = 3),
+        onNavigateToNotifications: _openNotifications,
         onNavigateToChat: () => Navigator.pushNamed(context, '/conversations'),
         onOpenProfile: (id) => _navigateToProfile(context, id),
         onManageApplicants: (briefId) {
@@ -399,7 +412,7 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
     }
 
     return D01CreatorHomeScreen(
-      onNavigateToNotifications: () => setState(() => _currentIndex = 3),
+      onNavigateToNotifications: _openNotifications,
       onNavigateToChat: () => Navigator.pushNamed(context, '/conversations'),
       onOpenProfile: (id) => _navigateToProfile(context, id),
       onApplyOpportunity: (oppId) {
