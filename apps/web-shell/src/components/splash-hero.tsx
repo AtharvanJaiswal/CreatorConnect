@@ -43,10 +43,10 @@ export function SplashHero({ onDismiss }: { onDismiss?: () => void }) {
       {/* Top Navigation Strip */}
       <div className="w-full max-w-7xl flex justify-end z-10 pt-2">
         <Link
-          href="/onboarding"
+          href="/welcome/1"
           className="text-xs font-bold uppercase tracking-wider bg-[#14110F]/10 hover:bg-[#14110F]/20 text-[#14110F] px-4 py-2 rounded-full transition-all"
         >
-          View Onboarding →
+          Explore Intro →
         </Link>
       </div>
 
@@ -64,7 +64,7 @@ export function SplashHero({ onDismiss }: { onDismiss?: () => void }) {
 
         <div className="mt-8 flex items-center gap-3">
           <Link
-            href="/onboarding"
+            href="/welcome/1"
             className="bg-[#14110F] text-[#FFD64A] hover:bg-[#2A2420] font-bold text-sm px-7 py-3 rounded-full shadow-md transition-all inline-flex items-center gap-2"
           >
             Get Started

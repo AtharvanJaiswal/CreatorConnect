@@ -12,10 +12,9 @@ import type {
   InvitationListResponse,
 } from '@creatorconnect/contracts';
 
-const API_BASE_URL =
-  typeof window !== 'undefined'
-    ? ''
-    : process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+import { getWorkflowApiBaseUrl } from './env';
+
+const API_BASE_URL = getWorkflowApiBaseUrl();
 
 export class CollaborationWorkflowService {
   constructor(private baseUrl: string = API_BASE_URL) {}

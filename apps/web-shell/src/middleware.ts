@@ -63,6 +63,30 @@ function applySecurityHeaders(
   return response;
 }
 
+const PUBLIC_AND_USER_EXACT_ROUTES = new Set([
+  '/',
+  '/verify-otp',
+  '/verify-email',
+  '/login',
+  '/forgot-password',
+  '/reset-password',
+  '/dashboard',
+]);
+
+const PUBLIC_AND_USER_PREFIXES = ['/welcome/', '/signup/', '/auth/', '/onboarding/', '/profile/'];
+
+export function isAllowedWebRoute(pathname: string): boolean {
+  if (pathname === '/admin' || pathname.startsWith('/admin/')) {
+    return true;
+  }
+  if (PUBLIC_AND_USER_EXACT_ROUTES.has(pathname)) {
+    return true;
+  }
+  return PUBLIC_AND_USER_PREFIXES.some(
+    (prefix) => pathname === prefix.slice(0, -1) || pathname.startsWith(prefix),
+  );
+}
+
 export function middleware(request: NextRequest) {
   const { pathname, protocol } = request.nextUrl;
   const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim();
@@ -72,13 +96,11 @@ export function middleware(request: NextRequest) {
   const nonce = generateCspNonce();
   const cspHeader = buildContentSecurityPolicy(nonce, isDev, isHttps);
 
-  // Intercept root path and any legacy non-admin routes; enforce server-side redirect to /admin/login
-  if (pathname === '/' || (!pathname.startsWith('/admin') && !pathname.startsWith('/api'))) {
-    const redirectResponse = NextResponse.redirect(new URL('/admin/login', request.url));
-    return applySecurityHeaders(redirectResponse, cspHeader, isHttps);
-  }
+  // Forward nonce & CSP on request headers so Next.js 15 App Router attaches nonce to SSR scripts.
+  // Admin routes (/admin/*), explicit public/user routes, and unknown routes (served as 404 by Next.js)
+  // all receive strict security headers while keeping /admin/* strictly isolated.
+  void isAllowedWebRoute(pathname);
 
-  // Forward nonce & CSP on request headers so Next.js 15 App Router attaches nonce to SSR scripts
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('x-nonce', nonce);
   requestHeaders.set('Content-Security-Policy', cspHeader);

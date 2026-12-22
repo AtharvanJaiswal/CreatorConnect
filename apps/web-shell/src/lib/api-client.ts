@@ -1,7 +1,10 @@
+import { calculateBackoffDelayMs, isRetryableGetStatus } from './retry';
+
 /**
  * CreatorConnect — Universal Typed API Client
  * Built for Admin Web Console & Public Platform
- * Features: RFC 7807 Problem Details parsing, Bearer Token injection, Parameter serialization.
+ * Features: RFC 7807 Problem Details parsing, Bearer Token injection, Parameter serialization,
+ * and bounded GET retry with exponential backoff + jitter on 502/503/504.
  */
 
 export interface ProblemDetails {
@@ -41,6 +44,34 @@ export interface RequestOptions extends Omit<RequestInit, 'body'> {
   token?: string | null | undefined;
   params?: Record<string, string | number | boolean | undefined | null> | undefined;
   timeoutMs?: number | undefined;
+  maxRetries?: number | undefined;
+  retryBaseDelayMs?: number | undefined;
+  retryMaxDelayMs?: number | undefined;
+  retryJitterMs?: number | undefined;
+}
+
+const DEFAULT_GET_MAX_RETRIES = 2;
+const DEFAULT_RETRY_BASE_DELAY_MS = 500;
+const DEFAULT_RETRY_MAX_DELAY_MS = 4000;
+const DEFAULT_RETRY_JITTER_MS = 250;
+
+function sleepWithAbort(ms: number, signal?: AbortSignal | null): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException('Aborted', 'AbortError'));
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new DOMException('Aborted', 'AbortError'));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 }
 
 class ApiClient {
@@ -117,7 +148,12 @@ class ApiClient {
       token: explicitToken,
       params,
       timeoutMs = 30000,
+      maxRetries = DEFAULT_GET_MAX_RETRIES,
+      retryBaseDelayMs = DEFAULT_RETRY_BASE_DELAY_MS,
+      retryMaxDelayMs = DEFAULT_RETRY_MAX_DELAY_MS,
+      retryJitterMs = DEFAULT_RETRY_JITTER_MS,
       headers: customHeaders,
+      signal: callerSignal,
       ...customInit
     } = options;
     const url = this.buildUrl(path, params);
@@ -136,60 +172,88 @@ class ApiClient {
       headers['Content-Type'] = 'application/json';
     }
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    const canRetry = method === 'GET';
+    const maxAttempts = canRetry ? Math.max(0, maxRetries) + 1 : 1;
 
-    const fetchInit: RequestInit = {
-      method,
-      headers,
-      signal: controller.signal,
-      ...customInit,
-    };
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+      const onCallerAbort = () => controller.abort();
+      if (callerSignal) {
+        if (callerSignal.aborted) {
+          clearTimeout(timeoutId);
+          throw new DOMException('Aborted', 'AbortError');
+        }
+        callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+      }
 
-    if (body !== undefined) {
-      fetchInit.body = body instanceof FormData ? body : JSON.stringify(body);
-    }
+      const fetchInit: RequestInit = {
+        method,
+        headers,
+        signal: controller.signal,
+        ...customInit,
+      };
 
-    try {
-      const response = await fetch(url, fetchInit);
+      if (body !== undefined) {
+        fetchInit.body = body instanceof FormData ? body : JSON.stringify(body);
+      }
 
-      if (!response.ok) {
-        let problem: ProblemDetails | undefined;
-        let errorMessage = `HTTP ${response.status} ${response.statusText}`;
+      try {
+        const response = await fetch(url, fetchInit);
 
-        try {
-          const contentType = response.headers.get('content-type');
-          if (
-            contentType &&
-            (contentType.includes('application/json') ||
-              contentType.includes('application/problem+json'))
-          ) {
-            problem = await response.json();
-            errorMessage = problem?.detail || problem?.title || errorMessage;
-          } else {
-            const text = await response.text();
-            if (text) errorMessage = text;
+        if (!response.ok) {
+          if (canRetry && isRetryableGetStatus(response.status) && attempt < maxAttempts - 1) {
+            clearTimeout(timeoutId);
+            callerSignal?.removeEventListener('abort', onCallerAbort);
+            const delayMs = calculateBackoffDelayMs(attempt, {
+              baseDelayMs: retryBaseDelayMs,
+              maxDelayMs: retryMaxDelayMs,
+              jitterMs: retryJitterMs,
+            });
+            await sleepWithAbort(delayMs, callerSignal);
+            continue;
           }
-        } catch {
-          // Failed to parse response body as JSON
+
+          let problem: ProblemDetails | undefined;
+          let errorMessage = `HTTP ${response.status} ${response.statusText}`;
+
+          try {
+            const contentType = response.headers.get('content-type');
+            if (
+              contentType &&
+              (contentType.includes('application/json') ||
+                contentType.includes('application/problem+json'))
+            ) {
+              problem = await response.json();
+              errorMessage = problem?.detail || problem?.title || errorMessage;
+            } else {
+              const text = await response.text();
+              if (text) errorMessage = text;
+            }
+          } catch {
+            // Failed to parse response body as JSON
+          }
+
+          throw new ApiError(errorMessage, response.status, url, method, problem);
         }
 
-        throw new ApiError(errorMessage, response.status, url, method, problem);
-      }
+        if (response.status === 204) {
+          return null as unknown as T;
+        }
 
-      if (response.status === 204) {
-        return null as unknown as T;
-      }
+        const contentType = response.headers.get('content-type');
+        if (contentType && contentType.includes('application/json')) {
+          return (await response.json()) as T;
+        }
 
-      const contentType = response.headers.get('content-type');
-      if (contentType && contentType.includes('application/json')) {
-        return (await response.json()) as T;
+        return (await response.text()) as unknown as T;
+      } finally {
+        clearTimeout(timeoutId);
+        callerSignal?.removeEventListener('abort', onCallerAbort);
       }
-
-      return (await response.text()) as unknown as T;
-    } finally {
-      clearTimeout(timeoutId);
     }
+
+    throw new ApiError('Request exhausted retry budget', 503, url, method);
   }
 
   public get<T = unknown>(path: string, options?: RequestOptions): Promise<T> {
