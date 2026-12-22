@@ -755,7 +755,11 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
                 <PinnedBriefBar
                   title={pinnedBriefTitle || 'Campaign / Collaboration Brief'}
                   subtitle="Brief-linked thread"
-                  href="/discover"
+                  href={
+                    activeConv.assignmentId
+                      ? `/assignments/${encodeURIComponent(activeConv.assignmentId)}`
+                      : '/discover'
+                  }
                 />
               ) : null}
 

@@ -98,6 +98,13 @@ describe('Admin-Only Architecture & Security Audits', () => {
         '/messages/requests/sample-req',
         '/messages/sample-conv',
         '/messages/sample-conv/preview',
+        '/assignments',
+        '/assignments/applications',
+        '/assignments/sample-id',
+        '/brand/briefs',
+        '/brand/briefs/new',
+        '/brand/briefs/sample-id/applicants',
+        '/projects/sample-proj',
       ];
 
       for (const path of allowedRoutes) {
