@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, CheckCircle2, Loader2, MessageSquare } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Flag, Loader2, MessageSquare } from 'lucide-react';
 import type {
   AssignmentResponse,
   PortfolioItemResponse,
@@ -11,6 +11,8 @@ import type {
 } from '@creatorconnect/contracts';
 import { useAuth } from '../../../../providers/auth-provider';
 import { apiClient } from '../../../../lib/api-client';
+import { canApplyToAssignment } from '../../../../lib/catalogue-rules';
+import { ConfirmActionDialog } from '../../../../components/common/ConfirmActionDialog';
 import { assignmentsWorkflowService } from '../../../../lib/assignments-workflow-service';
 import { messagingWorkflowService } from '../../../../lib/messaging-workflow-service';
 import { formatDeadlineCountdown, formatInrRange } from '../../../../lib/discovery-utils';
@@ -35,6 +37,10 @@ export default function AssignmentDetailPage() {
   const [pitchLimitOpen, setPitchLimitOpen] = useState(false);
   const [limitDetail, setLimitDetail] = useState<string | null>(null);
   const [openingChat, setOpeningChat] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportToast, setReportToast] = useState<string | null>(null);
+
+  const workerEligible = !user || canApplyToAssignment(user.roles);
 
   useEffect(() => {
     let active = true;
@@ -163,17 +169,40 @@ export default function AssignmentDetailPage() {
               </div>
             </div>
 
-            <AuthButton
-              variant="outline"
-              size="sm"
-              disabled={openingChat}
-              onClick={handleMessageBrand}
-            >
-              <span className="inline-flex items-center gap-1.5">
-                <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{openingChat ? 'Opening…' : 'Message Brand'}</span>
-              </span>
-            </AuthButton>
+            <div className="flex flex-wrap gap-2">
+              {assignment.brandId === user?.id ? (
+                <Link
+                  href={`/brand/briefs/${encodeURIComponent(assignment.id)}/applicants`}
+                  className="inline-flex items-center justify-center min-h-[34px] px-4 rounded-full bg-[#FFD64A] text-[12px] font-extrabold text-[#14110F]"
+                >
+                  Manage Assignment →
+                </Link>
+              ) : (
+                <>
+                  <AuthButton
+                    variant="outline"
+                    size="sm"
+                    disabled={openingChat}
+                    onClick={handleMessageBrand}
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{openingChat ? 'Opening…' : 'Message Brand'}</span>
+                    </span>
+                  </AuthButton>
+                  {accessToken ? (
+                    <AuthButton
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setReportOpen(true)}
+                      aria-label="Report assignment"
+                    >
+                      <Flag className="w-3.5 h-3.5 text-[#D8483C]" aria-hidden="true" />
+                    </AuthButton>
+                  ) : null}
+                </>
+              )}
+            </div>
           </div>
 
           <h1 className="text-[22px] sm:text-[24px] font-black text-[#14110F] leading-tight">
@@ -222,44 +251,94 @@ export default function AssignmentDetailPage() {
           ) : null}
         </div>
 
-        {/* Right Inline Pitch Submission */}
-        <PitchSubmissionCard
-          assignmentId={assignment.id}
-          brandName={brandName}
-          budgetMin={assignment.budgetMin}
-          budgetMax={assignment.budgetMax}
-          portfolioItems={portfolioItems}
-          alreadyApplied={alreadyApplied}
-          onSubmitPitch={async ({
-            proposedRate,
-            coverLetter,
-            idempotencyKey,
-          }: {
-            proposedRate: number;
-            coverLetter: string;
-            idempotencyKey: string;
-          }) => {
-            try {
-              await assignmentsWorkflowService.submitPitchIdempotent(
-                assignment.id,
-                { proposedRate, coverLetter, currency: 'INR' },
-                idempotencyKey,
-                accessToken ?? undefined,
-              );
-              setAlreadyApplied(true);
-              setPitchSentOpen(true);
-            } catch (err: unknown) {
-              const status = (err as { status?: number })?.status;
-              if (status === 403 || status === 429) {
-                setLimitDetail(err instanceof Error ? err.message : null);
-                setPitchLimitOpen(true);
-                return;
+        {/* Right Inline Pitch Submission (Worker Roles Only; Brands post instead of applying) */}
+        {workerEligible ? (
+          <PitchSubmissionCard
+            assignmentId={assignment.id}
+            brandName={brandName}
+            budgetMin={assignment.budgetMin}
+            budgetMax={assignment.budgetMax}
+            portfolioItems={portfolioItems}
+            alreadyApplied={alreadyApplied}
+            onSubmitPitch={async ({
+              proposedRate,
+              coverLetter,
+              idempotencyKey,
+            }: {
+              proposedRate: number;
+              coverLetter: string;
+              idempotencyKey: string;
+            }) => {
+              try {
+                await assignmentsWorkflowService.submitPitchIdempotent(
+                  assignment.id,
+                  { proposedRate, coverLetter, currency: 'INR' },
+                  idempotencyKey,
+                  accessToken ?? undefined,
+                );
+                setAlreadyApplied(true);
+                setPitchSentOpen(true);
+              } catch (err: unknown) {
+                const status = (err as { status?: number })?.status;
+                if (status === 403 || status === 429) {
+                  setLimitDetail(err instanceof Error ? err.message : null);
+                  setPitchLimitOpen(true);
+                  return;
+                }
+                throw err;
               }
-              throw err;
-            }
-          }}
-        />
+            }}
+          />
+        ) : (
+          <div className="bg-white border border-[#E7E0D5] rounded-[20px] p-6 space-y-3 text-center">
+            <h2 className="text-[17px] font-black text-[#14110F]">Brand Viewing Mode</h2>
+            <p className="text-[12.5px] text-[#6F675E]">
+              Brands post briefs and hire creators rather than submitting proposals.
+            </p>
+            <Link
+              href="/brand/briefs/new"
+              className="inline-flex items-center justify-center min-h-[38px] px-4 rounded-full bg-[#FFD64A] text-[12.5px] font-extrabold text-[#14110F]"
+            >
+              + Post Your Own Brief
+            </Link>
+          </div>
+        )}
       </div>
+
+      {reportToast ? (
+        <div
+          role="status"
+          className="rounded-[14px] border border-[#B6E09B] bg-[#E7F6EE] px-4 py-2.5 text-[12.5px] font-bold text-[#2E9E6B]"
+        >
+          {reportToast}
+        </div>
+      ) : null}
+
+      <ConfirmActionDialog
+        isOpen={reportOpen}
+        title="Report this assignment (DLG-95)"
+        description="Describe what policy this brief violates (minimum 10 characters). Our moderation team will inspect it."
+        confirmLabel="Submit Report"
+        destructive
+        requireReason
+        minReasonLength={10}
+        reasonPlaceholder="e.g., Suspicious external payment terms or spam brief…"
+        onClose={() => setReportOpen(false)}
+        onConfirm={async (reason) => {
+          if (!accessToken || !reason) return;
+          await apiClient.post(
+            '/api/v1/reports',
+            {
+              targetType: 'ASSIGNMENT',
+              targetId: assignment.id,
+              category: 'SPAM',
+              details: reason,
+            },
+            { token: accessToken },
+          );
+          setReportToast('Assignment report submitted for moderator review.');
+        }}
+      />
 
       <PitchSentModal
         isOpen={pitchSentOpen}

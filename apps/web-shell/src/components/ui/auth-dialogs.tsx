@@ -96,14 +96,27 @@ export function AccountExistsDialog({
 }
 
 /**
- * DLG-02: OTP Resend Limit Reached Dialog
+ * DLG-02 / DLG-03: OTP Lockout / Resend Limit Reached Dialog
  */
 export function OtpLimitReachedDialog({
   isOpen,
   onClose,
   waitMinutes = 15,
-}: DialogProps & { waitMinutes?: number }) {
+  lockoutSecondsLeft,
+  onChangeNumber,
+}: DialogProps & {
+  waitMinutes?: number;
+  lockoutSecondsLeft?: number | undefined;
+  onChangeNumber?: (() => void) | undefined;
+}) {
   if (!isOpen) return null;
+
+  const formattedCountdown =
+    lockoutSecondsLeft !== undefined && lockoutSecondsLeft > 0
+      ? `${String(Math.floor(lockoutSecondsLeft / 60)).padStart(2, '0')}:${String(
+          lockoutSecondsLeft % 60,
+        ).padStart(2, '0')}`
+      : null;
 
   return (
     <div
@@ -124,7 +137,7 @@ export function OtpLimitReachedDialog({
         <div>
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFDAD6] text-[#93000A] text-[10px] font-bold uppercase tracking-wider mb-4">
             <span className="w-1.5 h-1.5 rounded-full bg-[#BA1A1A]" />
-            <span>DLG-02 • Rate Limited</span>
+            <span>DLG-03 • Rate Limited</span>
           </div>
 
           <div className="w-12 h-12 rounded-2xl bg-[#FFDAD6]/60 border border-[#BA1A1A]/30 flex items-center justify-center text-[#BA1A1A] mb-4">
@@ -135,28 +148,46 @@ export function OtpLimitReachedDialog({
             id="dlg-02-title"
             className="font-heading font-extrabold text-2xl text-[#14110F] tracking-tight mb-2"
           >
-            Resend limit reached
+            Too many OTP attempts
           </h3>
 
-          <p className="text-sm text-[#6F675E] leading-relaxed mb-6">
+          <p className="text-sm text-[#6F675E] leading-relaxed mb-4">
             For account protection and SMS gateway safety, please wait{' '}
-            <strong className="text-[#14110F]">{waitMinutes} minutes</strong> before requesting
-            another one-time password.
+            <strong className="text-[#14110F]">{waitMinutes} minutes</strong> before trying again.
           </p>
+
+          {formattedCountdown ? (
+            <div className="rounded-2xl bg-[#FDECEB] border border-[#F6C4C0] px-4 py-3 text-center mb-4">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[#D8483C]">
+                Lockout countdown
+              </div>
+              <div className="font-mono text-2xl font-black text-[#14110F] mt-0.5">
+                {formattedCountdown}
+              </div>
+            </div>
+          ) : null}
 
           <div className="rounded-2xl bg-[#FAF6EF] border border-[#E7E0D5] p-4 text-xs text-[#6F675E] space-y-1 mb-6">
             <div className="font-bold text-[#14110F]">Need immediate access?</div>
-            <div>
-              Try signing in with your email and password or contact our 24/7 concierge support.
-            </div>
+            <div>Try signing in with your email and password or use a different mobile number.</div>
           </div>
 
-          <button
-            onClick={onClose}
-            className="w-full h-12 rounded-full bg-[#FFD64A] hover:bg-[#F5CB35] text-[#14110F] font-bold text-sm flex items-center justify-center transition-all shadow-sm"
-          >
-            I understand
-          </button>
+          <div className="space-y-2">
+            <button
+              onClick={onClose}
+              className="w-full h-12 rounded-full bg-[#FFD64A] hover:bg-[#F5CB35] text-[#14110F] font-bold text-sm flex items-center justify-center transition-all shadow-sm"
+            >
+              OK
+            </button>
+            {onChangeNumber ? (
+              <button
+                onClick={onChangeNumber}
+                className="w-full h-11 rounded-full bg-[#FAF6EF] hover:bg-[#F2ECE1] border border-[#E7E0D5] text-[#14110F] font-bold text-xs flex items-center justify-center transition-all"
+              >
+                Change number
+              </button>
+            ) : null}
+          </div>
         </div>
       </div>
     </div>

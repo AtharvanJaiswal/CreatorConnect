@@ -105,6 +105,19 @@ describe('Admin-Only Architecture & Security Audits', () => {
         '/brand/briefs/new',
         '/brand/briefs/sample-id/applicants',
         '/projects/sample-proj',
+        '/portfolio',
+        '/portfolio/empty',
+        '/portfolio/add/link',
+        '/portfolio/upload',
+        '/portfolio/items/edit',
+        '/portfolio/banner',
+        '/portfolio/sample-creator',
+        '/portfolio/sample-creator/sample-item',
+        '/signup/consent',
+        '/account/blocked',
+        '/account/reactivate',
+        '/discover/saved',
+        '/projects/sample-proj/dispute',
       ];
 
       for (const path of allowedRoutes) {

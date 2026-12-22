@@ -7,10 +7,13 @@ import { createClient } from '../lib/supabase';
 import { apiClient } from '../lib/api-client';
 import { parseLoginIdentifier } from '../lib/auth-validation';
 import {
+  clearBlockedAccountInfo,
   clearPreferredRole,
   readPreferredRole,
+  saveBlockedAccountInfo,
   savePreferredRole,
 } from '../lib/onboarding-session';
+import { detectBlockedAccountStatus } from '../lib/catalogue-rules';
 import type { SelfSelectableRole } from '@creatorconnect/contracts';
 
 interface AuthResult {
@@ -81,6 +84,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       if (res.ok) {
         const data: UserResponse = await res.json();
+        clearBlockedAccountInfo();
         setUser(data);
         setAuthError(null);
         setSessionExpired(false);
@@ -138,6 +142,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       setUser(null);
       setAuthError(detail);
+      const blocked = detectBlockedAccountStatus(res.status, detail);
+      if (blocked) {
+        saveBlockedAccountInfo({
+          status: blocked,
+          detail,
+          recordedAt: new Date().toISOString(),
+        });
+      }
       return { error: detail, status: res.status };
     } catch {
       const detail = 'Unable to verify staff identity with the backend API.';
@@ -407,6 +419,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signOut = async () => {
     hadSessionRef.current = false;
     setSessionExpired(false);
+    clearBlockedAccountInfo();
     await supabase.auth.signOut();
     if (typeof window !== 'undefined') {
       delete (window as { __TEST_ACCESS_TOKEN__?: string }).__TEST_ACCESS_TOKEN__;

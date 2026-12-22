@@ -11,6 +11,7 @@ import { PersonDiscoveryCard } from '../../../../components/discovery/PersonDisc
 import { ConnectionRequestModal } from '../../../../components/discovery/ConnectionRequestModal';
 import { ConnectionLimitModal } from '../../../../components/discovery/ConnectionLimitModal';
 import { useConnectionOutreach } from '../../../../components/discovery/useConnectionOutreach';
+import { GateDialog } from '../../../../components/common/GateDialog';
 
 export default function BrandHomePage() {
   const { user, accessToken } = useAuth();
@@ -19,6 +20,7 @@ export default function BrandHomePage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const outreach = useConnectionOutreach(accessToken);
+  const [l2GateOpen, setL2GateOpen] = useState(false);
   const isBrandRole = user?.roles?.includes('BRAND') ?? false;
 
   useEffect(() => {
@@ -94,12 +96,21 @@ export default function BrandHomePage() {
           </p>
         </div>
 
-        <Link
-          href="/profile/company-details"
-          className="inline-flex items-center justify-center min-h-[40px] px-5 rounded-full bg-[#FFD64A] hover:bg-[#F0C52F] text-[13px] font-extrabold text-[#14110F]"
-        >
-          Brand Profile &amp; Briefs
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setL2GateOpen(true)}
+            className="inline-flex items-center justify-center min-h-[40px] px-4 rounded-full bg-white border border-[#E7E0D5] hover:border-[#14110F] text-[12.5px] font-extrabold text-[#14110F]"
+          >
+            Verification Status
+          </button>
+          <Link
+            href="/profile/company-details"
+            className="inline-flex items-center justify-center min-h-[40px] px-5 rounded-full bg-[#FFD64A] hover:bg-[#F0C52F] text-[13px] font-extrabold text-[#14110F]"
+          >
+            Brand Profile &amp; Briefs
+          </Link>
+        </div>
       </div>
 
       {errorMsg ? (
@@ -296,6 +307,13 @@ export default function BrandHomePage() {
         isOpen={outreach.limitModalOpen}
         detail={outreach.limitDetail}
         onClose={outreach.closeLimitModal}
+      />
+
+      <GateDialog
+        isOpen={l2GateOpen}
+        kind="L2_VERIFICATION"
+        detailText="Brand accounts need Level 2 Verification to publish unlimited assignments and unlock priority hiring."
+        onClose={() => setL2GateOpen(false)}
       />
     </div>
   );

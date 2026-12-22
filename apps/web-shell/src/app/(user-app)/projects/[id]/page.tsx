@@ -3,8 +3,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, FileText, MessageSquare, ShieldCheck, Star } from 'lucide-react';
+import { ArrowLeft, FileText, MessageSquare, ShieldAlert, ShieldCheck, Star } from 'lucide-react';
 import type {
+  ProjectCancellationResponse,
   ProjectDeliverableResponse,
   ProjectResponse,
   PublicProfileResponse,
@@ -32,9 +33,23 @@ import {
   computeMilestoneProgress,
   generateAssignmentIdempotencyKey,
 } from '../../../../lib/assignments-utils';
+import {
+  computeDeliveryReviewWindowDaysLeft,
+  getRevisionBudgetState,
+} from '../../../../lib/catalogue-rules';
+import {
+  canDecideCancellation,
+  canRequestCancellation,
+  canWithdrawCancellation,
+  decideCancellation,
+  listCancellations,
+  requestCancellation,
+  withdrawCancellation,
+} from '../../../../lib/disputes-workflow-service';
 import { formatInrExact } from '../../../../lib/discovery-utils';
 import { MilestoneProgressTrack } from '../../../../components/assignments/MilestoneProgressTrack';
 import { ProfileModal } from '../../../../components/profile/ProfileModal';
+import { ConfirmActionDialog } from '../../../../components/common/ConfirmActionDialog';
 import { AuthButton } from '../../../../components/auth/AuthButton';
 
 export default function ProjectWorkspacePage() {
@@ -76,17 +91,23 @@ export default function ProjectWorkspacePage() {
   const [feedback, setFeedback] = useState('');
   const [submittingReview, setSubmittingReview] = useState(false);
 
+  // Cancellation & Dispute controls (G10 / DLG-47)
+  const [cancellations, setCancellations] = useState<ProjectCancellationResponse[]>([]);
+  const [cancelModalOpen, setCancelModalOpen] = useState(false);
+
   const loadWorkspace = useCallback(async () => {
     if (!projectId || !accessToken) return;
     setLoading(true);
     setErrorMsg(null);
     try {
-      const [proj, milestones] = await Promise.all([
+      const [proj, milestones, cancelHistory] = await Promise.all([
         fetchProjectDetails(projectId, accessToken),
         fetchProjectMilestones(projectId, accessToken),
+        listCancellations(projectId, accessToken).catch(() => [] as ProjectCancellationResponse[]),
       ]);
       setProject(proj);
       setDeliverables(milestones);
+      setCancellations(cancelHistory);
 
       const escrowData = await assignmentsWorkflowService
         .getProjectEscrow(projectId, accessToken)
@@ -294,7 +315,9 @@ export default function ProjectWorkspacePage() {
         accessToken,
       );
       setExistingReview(review);
-      setNoticeMsg('Verified review published to counterparty profile.');
+      setNoticeMsg(
+        'Review submitted (DLG-76). Both reviews reveal once both parties submit or after 14 days.',
+      );
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to submit review.');
     } finally {
@@ -358,6 +381,25 @@ export default function ProjectWorkspacePage() {
                 <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Open Deal Chat</span>
               </AuthButton>
+              <Link
+                href={`/projects/${encodeURIComponent(project.id)}/dispute`}
+                className="inline-flex items-center gap-1.5 min-h-[34px] px-3.5 rounded-full bg-white border border-[#E7E0D5] hover:border-[#D8483C] text-[12px] font-extrabold text-[#D8483C]"
+              >
+                <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>
+                  {project.status === 'DISPUTED' ? 'Dispute Status (G15)' : 'Open Dispute (G14)'}
+                </span>
+              </Link>
+              {canRequestCancellation(
+                project.status,
+                isBrandClient ? 'client' : isTalent ? 'creator' : 'viewer',
+                cancellations.some((c) => c.status === 'PENDING'),
+                project.status === 'DISPUTED',
+              ) ? (
+                <AuthButton variant="outline" size="sm" onClick={() => setCancelModalOpen(true)}>
+                  Cancel Project
+                </AuthButton>
+              ) : null}
               {isBrandClient && !isCompleted ? (
                 <AuthButton variant="dark" size="sm" onClick={() => setAddOpen(true)}>
                   Add Milestone
@@ -365,6 +407,85 @@ export default function ProjectWorkspacePage() {
               ) : null}
             </div>
           </div>
+
+          {/* Pending Mutual Cancellation Banner */}
+          {cancellations.find((c) => c.status === 'PENDING')
+            ? (() => {
+                const pendingCancel = cancellations.find((c) => c.status === 'PENDING')!;
+                const canDecide = user?.id
+                  ? canDecideCancellation(
+                      pendingCancel,
+                      user.id,
+                      Boolean(user.roles?.includes('ADMIN')),
+                    )
+                  : false;
+                const canWithdraw = user?.id
+                  ? canWithdrawCancellation(
+                      pendingCancel,
+                      user.id,
+                      Boolean(user.roles?.includes('ADMIN')),
+                    )
+                  : false;
+                return (
+                  <div className="rounded-[16px] border border-[#F2D8A7] bg-[#FFF5DD] p-4 flex flex-wrap items-center justify-between gap-3">
+                    <div className="text-[12.5px] text-[#8A5D0A]">
+                      <strong>Mutual Cancellation Requested:</strong> {pendingCancel.reason}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {canDecide ? (
+                        <>
+                          <AuthButton
+                            variant="dark"
+                            size="sm"
+                            onClick={async () => {
+                              if (!accessToken) return;
+                              await decideCancellation(
+                                project.id,
+                                pendingCancel.id,
+                                { action: 'APPROVE' },
+                                accessToken,
+                              );
+                              await loadWorkspace();
+                            }}
+                          >
+                            Approve Cancellation
+                          </AuthButton>
+                          <AuthButton
+                            variant="outline"
+                            size="sm"
+                            onClick={async () => {
+                              if (!accessToken) return;
+                              await decideCancellation(
+                                project.id,
+                                pendingCancel.id,
+                                { action: 'REJECT' },
+                                accessToken,
+                              );
+                              await loadWorkspace();
+                            }}
+                          >
+                            Decline
+                          </AuthButton>
+                        </>
+                      ) : null}
+                      {canWithdraw ? (
+                        <AuthButton
+                          variant="outline"
+                          size="sm"
+                          onClick={async () => {
+                            if (!accessToken) return;
+                            await withdrawCancellation(project.id, pendingCancel.id, accessToken);
+                            await loadWorkspace();
+                          }}
+                        >
+                          Withdraw Request
+                        </AuthButton>
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              })()
+            : null}
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             {/* Left Main Milestone Track */}
@@ -585,17 +706,33 @@ export default function ProjectWorkspacePage() {
             >
               Approve ✓
             </button>
-            <button
-              type="button"
-              onClick={() => setReviewAction('REQUEST_REVISION')}
-              className={`h-10 rounded-[12px] text-[12.5px] font-extrabold border ${
-                reviewAction === 'REQUEST_REVISION'
-                  ? 'bg-[#FDECEB] border-[#D8483C] text-[#D8483C]'
-                  : 'bg-[#FAF6EF] border-[#E7E0D5] text-[#6F675E]'
-              }`}
-            >
-              Request Revision
-            </button>
+            {(() => {
+              const revUsed = deliverables.filter(
+                (d) => d.status === 'REVISION_REQUESTED' || Boolean(d.revisionNotes),
+              ).length;
+              const revBudget = getRevisionBudgetState(revUsed);
+              const daysLeft = computeDeliveryReviewWindowDaysLeft(reviewTarget?.submittedAt);
+              return (
+                <>
+                  <button
+                    type="button"
+                    disabled={revBudget.exhausted}
+                    onClick={() => setReviewAction('REQUEST_REVISION')}
+                    className={`h-10 rounded-[12px] text-[12.5px] font-extrabold border disabled:opacity-45 disabled:cursor-not-allowed ${
+                      reviewAction === 'REQUEST_REVISION'
+                        ? 'bg-[#FDECEB] border-[#D8483C] text-[#D8483C]'
+                        : 'bg-[#FAF6EF] border-[#E7E0D5] text-[#6F675E]'
+                    }`}
+                  >
+                    Request Revision ({revBudget.used}/{revBudget.max})
+                  </button>
+                  <div className="col-span-2 text-[11.5px] font-semibold text-[#6F675E]">
+                    Review window: <strong>{daysLeft} days left</strong> (7-day limit) · Revisions
+                    used: <strong>{revBudget.used}</strong> of {revBudget.max}
+                  </div>
+                </>
+              );
+            })()}
           </div>
 
           <textarea
@@ -691,6 +828,25 @@ export default function ProjectWorkspacePage() {
           </div>
         </form>
       </ProfileModal>
+
+      {/* Cancel Project Confirmation (DLG-47) */}
+      <ConfirmActionDialog
+        isOpen={cancelModalOpen}
+        title="Cancel Project? (DLG-47)"
+        description="State a clear reason for cancelling. The counterparty can accept cancellation or open a dispute."
+        confirmLabel="Request Cancellation"
+        destructive
+        requireReason
+        minReasonLength={5}
+        reasonPlaceholder="Explain reason for mutual cancellation…"
+        onClose={() => setCancelModalOpen(false)}
+        onConfirm={async (reason) => {
+          if (!project || !accessToken || !reason) return;
+          await requestCancellation(project.id, { reason }, accessToken);
+          setNoticeMsg('Cancellation request sent to counterparty.');
+          await loadWorkspace();
+        }}
+      />
     </div>
   );
 }

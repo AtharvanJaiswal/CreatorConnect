@@ -30,6 +30,7 @@ export default function NotificationsInboxPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [markingId, setMarkingId] = useState<string | null>(null);
   const [markingAll, setMarkingAll] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const loadInitial = useCallback(async () => {
@@ -92,6 +93,8 @@ export default function NotificationsInboxPage() {
       const nowIso = new Date().toISOString();
       setItems((prev) => prev.map((item) => ({ ...item, readAt: item.readAt || nowIso })));
       setUnreadCount(0);
+      setToastMsg('All notifications marked as read.');
+      setTimeout(() => setToastMsg(null), 3000);
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to mark all read.');
     } finally {
@@ -153,12 +156,24 @@ export default function NotificationsInboxPage() {
         })}
       </div>
 
+      {toastMsg ? (
+        <div
+          role="status"
+          className="rounded-[14px] border border-[#B6E09B] bg-[#E7F6EE] px-4 py-2.5 text-[12.5px] font-bold text-[#2E9E6B]"
+        >
+          {toastMsg}
+        </div>
+      ) : null}
+
       {errorMsg ? (
         <div
           role="alert"
-          className="rounded-[14px] border border-[#F6C4C0] bg-[#FDF0EE] px-4 py-3 text-[12.5px] font-semibold text-[#D8483C]"
+          className="rounded-[14px] border border-[#F6C4C0] bg-[#FDF0EE] px-4 py-3 text-[12.5px] font-semibold text-[#D8483C] flex items-center justify-between gap-2"
         >
-          {errorMsg}
+          <span>{errorMsg}</span>
+          <AuthButton variant="outline" size="sm" onClick={loadInitial}>
+            Retry
+          </AuthButton>
         </div>
       ) : null}
 

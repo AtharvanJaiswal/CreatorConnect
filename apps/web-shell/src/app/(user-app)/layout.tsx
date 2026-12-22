@@ -8,6 +8,8 @@ import '../../styles/public-auth.css';
 import { useAuth } from '../../providers/auth-provider';
 import { SessionExpiredDialog } from '../../components/auth/SessionExpiredDialog';
 import { CreatorUserNavbar } from '../../components/profile/CreatorUserNavbar';
+import { OfflineBanner } from '../../components/common/OfflineBanner';
+import { readBlockedAccountInfo } from '../../lib/onboarding-session';
 
 export default function UserAppLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -16,6 +18,10 @@ export default function UserAppLayout({ children }: { children: React.ReactNode 
 
   useEffect(() => {
     if (!isLoading && !user && !sessionExpired) {
+      if (readBlockedAccountInfo()) {
+        router.replace('/account/blocked');
+        return;
+      }
       const target = pathname ? `/login?next=${encodeURIComponent(pathname)}` : '/login';
       router.replace(target);
     }
@@ -41,6 +47,7 @@ export default function UserAppLayout({ children }: { children: React.ReactNode 
     <div
       className={`${archivo.variable} ${instrumentSerif.variable} min-h-screen bg-[#FAF6EF] text-[#14110F] font-auth-sans selection:bg-[#FFD64A] selection:text-[#14110F]`}
     >
+      <OfflineBanner />
       <CreatorUserNavbar />
 
       <main className="max-w-[1020px] mx-auto px-4 sm:px-7 py-7">{user ? children : null}</main>

@@ -25,6 +25,7 @@ import { ConnectionRequestModal } from '../../../../components/discovery/Connect
 import { ConnectionLimitModal } from '../../../../components/discovery/ConnectionLimitModal';
 import { useConnectionOutreach } from '../../../../components/discovery/useConnectionOutreach';
 import { AuthButton } from '../../../../components/auth/AuthButton';
+import { formatReviewThresholdDisplay } from '../../../../lib/catalogue-rules';
 
 export default function PublicCreatorProfilePage() {
   const params = useParams<{ slug: string }>();
@@ -112,10 +113,8 @@ export default function PublicCreatorProfilePage() {
   if (errorMsg || !profile) {
     return (
       <div className="bg-white border border-[#E7E0D5] rounded-[28px] p-10 text-center space-y-3">
-        <h1 className="text-[22px] font-black text-[#14110F]">Profile Not Found</h1>
-        <p className="text-[13.5px] text-[#6F675E]">
-          {errorMsg || 'This profile does not exist or is set to private.'}
-        </p>
+        <h1 className="text-[22px] font-black text-[#14110F]">Profile unavailable</h1>
+        <p className="text-[13.5px] text-[#6F675E]">This profile cannot be viewed right now.</p>
         <div className="pt-2">
           <Link
             href="/discover"
@@ -239,10 +238,10 @@ export default function PublicCreatorProfilePage() {
               </div>
               <div>
                 <div className="text-[18px] font-black text-[#14110F]">
-                  {avgRating !== null ? `${avgRating.toFixed(1)} ★` : '—'}
+                  {formatReviewThresholdDisplay(avgRating, reviewCount)}
                 </div>
                 <div className="text-[10.5px] font-bold text-[#A39A8F] uppercase">
-                  {reviewCount} Reviews
+                  {reviewCount} {reviewCount === 1 ? 'Review' : 'Reviews'}
                 </div>
               </div>
               <div>
@@ -281,9 +280,17 @@ export default function PublicCreatorProfilePage() {
 
             {/* Portfolio Showcase */}
             <div className="bg-white border border-[#E7E0D5] rounded-[20px] p-5">
-              <h2 className="text-[13px] font-extrabold text-[#14110F] mb-3">
-                Portfolio Showcase ({profile.portfolioItems.length})
-              </h2>
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <h2 className="text-[13px] font-extrabold text-[#14110F]">
+                  Portfolio Showcase ({profile.portfolioItems.length})
+                </h2>
+                <Link
+                  href={`/portfolio/${encodeURIComponent(slug || profile.userId)}`}
+                  className="text-[12px] font-extrabold text-[#14110F] hover:underline"
+                >
+                  View Full Showcase →
+                </Link>
+              </div>
               {profile.portfolioItems.length === 0 ? (
                 <p className="text-[12.5px] text-[#6F675E]">
                   No public portfolio items published yet.
@@ -291,9 +298,10 @@ export default function PublicCreatorProfilePage() {
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   {profile.portfolioItems.map((item) => (
-                    <div
+                    <Link
                       key={item.id}
-                      className="rounded-[14px] border-[1.5px] border-[#14110F] bg-[#FAF6EF] overflow-hidden flex flex-col justify-between"
+                      href={`/portfolio/${encodeURIComponent(slug || profile.userId)}/${encodeURIComponent(item.id)}`}
+                      className="rounded-[14px] border-[1.5px] border-[#14110F] bg-[#FAF6EF] overflow-hidden flex flex-col justify-between hover:-translate-y-0.5 transition-transform"
                     >
                       {item.mediaUrl ? (
                         <img
@@ -311,7 +319,7 @@ export default function PublicCreatorProfilePage() {
                           {item.title}
                         </div>
                       </div>
-                    </div>
+                    </Link>
                   ))}
                 </div>
               )}

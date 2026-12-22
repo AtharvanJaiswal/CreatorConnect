@@ -8,6 +8,7 @@ import { SplitAuthLayout } from '../../../../components/auth/SplitAuthLayout';
 import { AuthButton } from '../../../../components/auth/AuthButton';
 import { StepDotsIndicator } from '../../../../components/auth/StepDotsIndicator';
 import { WEB_ONBOARDING_STEPS } from '../../../../components/auth/onboarding-config';
+import { saveOnboardingSeen } from '../../../../lib/onboarding-session';
 
 function OnboardingHeroVisual({ step }: { step: 1 | 2 | 3 }) {
   if (step === 1) {
@@ -87,7 +88,14 @@ export default function WelcomeStepPage() {
       <div className="flex flex-col min-h-[380px] justify-between">
         <div className="flex justify-end">
           {config.showSkip ? (
-            <AuthButton variant="ghost" size="sm" onClick={() => router.push('/signup/role')}>
+            <AuthButton
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                saveOnboardingSeen();
+                router.push('/signup/role');
+              }}
+            >
               Skip
             </AuthButton>
           ) : (
@@ -134,7 +142,14 @@ export default function WelcomeStepPage() {
           </div>
         ) : (
           <div className="space-y-3.5 pt-2">
-            <AuthButton variant="primary" fullWidth onClick={() => router.push(config.nextHref)}>
+            <AuthButton
+              variant="primary"
+              fullWidth
+              onClick={() => {
+                saveOnboardingSeen();
+                router.push(config.nextHref);
+              }}
+            >
               {config.ctaLabel}
             </AuthButton>
             <p className="text-center text-[12.5px] text-[#6F675E]">

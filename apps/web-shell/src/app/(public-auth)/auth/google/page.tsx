@@ -21,7 +21,7 @@ export default function GoogleAuthHandoffPage() {
     setErrorMsg(null);
     setIsRetrying(true);
     try {
-      const res = await signInWithGoogle('/onboarding/profile-setup');
+      const res = await signInWithGoogle('/signup/consent');
       if (res.error) {
         setErrorMsg(res.error);
       }

@@ -7,7 +7,11 @@ import { useAuth } from '../../../providers/auth-provider';
 import { SplitAuthLayout } from '../../../components/auth/SplitAuthLayout';
 import { AuthTextField } from '../../../components/auth/AuthTextField';
 import { AuthButton } from '../../../components/auth/AuthButton';
+import { GateDialog } from '../../../components/common/GateDialog';
+import { detectBlockedAccountStatus } from '../../../lib/catalogue-rules';
 import { parseLoginIdentifier, sanitizeRedirectPath } from '../../../lib/auth-validation';
+
+const MAX_LOGIN_ATTEMPTS = 5;
 
 function LoginInner() {
   const router = useRouter();
@@ -20,6 +24,8 @@ function LoginInner() {
   const [errorMsg, setErrorMsg] = useState<string | null>(() =>
     searchParams.get('error') ? 'Authentication could not be completed. Please log in.' : null,
   );
+  const [attemptsLeft, setAttemptsLeft] = useState<number>(MAX_LOGIN_ATTEMPTS);
+  const [suspendedDetail, setSuspendedDetail] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const parsed = parseLoginIdentifier(identifier);
@@ -42,7 +48,16 @@ function LoginInner() {
     try {
       const res = await login(identifier, password);
       if (res.error) {
-        setErrorMsg(res.error);
+        const blocked = detectBlockedAccountStatus(res.status, res.error);
+        if (blocked) {
+          setSuspendedDetail(res.error);
+          return;
+        }
+        const nextLeft = Math.max(0, attemptsLeft - 1);
+        setAttemptsLeft(nextLeft);
+        setErrorMsg(
+          `Incorrect details (${nextLeft} ${nextLeft === 1 ? 'attempt' : 'attempts'} left). ${res.error}`,
+        );
         return;
       }
 
@@ -158,6 +173,14 @@ function LoginInner() {
           Create account
         </Link>
       </p>
+
+      <GateDialog
+        isOpen={Boolean(suspendedDetail)}
+        kind="SUSPENDED"
+        detailText={suspendedDetail || undefined}
+        onClose={() => setSuspendedDetail(null)}
+        primaryHref="/account/blocked"
+      />
     </SplitAuthLayout>
   );
 }

@@ -61,7 +61,10 @@ export function CreatorUserNavbar() {
   const isMessagesActive = pathname?.startsWith('/messages');
   const isNotificationsActive = pathname === '/notifications';
   const isProfileActive =
-    (pathname?.startsWith('/profile') || pathname?.startsWith('/onboarding')) && !isHomeActive;
+    (pathname?.startsWith('/profile') ||
+      pathname?.startsWith('/onboarding') ||
+      pathname?.startsWith('/portfolio')) &&
+    !isHomeActive;
 
   return (
     <header className="border-b border-[#E7E0D5] bg-white/90 backdrop-blur-sm sticky top-0 z-30">
