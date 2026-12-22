@@ -152,4 +152,71 @@ describe('ApiClient', () => {
       }
     }
   });
+
+  it('retries idempotent GET requests up to 2 times on 502/503/504 and succeeds', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 502,
+        statusText: 'Bad Gateway',
+        headers: new Headers(),
+        text: () => Promise.resolve('Bad Gateway'),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        statusText: 'Service Unavailable',
+        headers: new Headers(),
+        text: () => Promise.resolve('Service Unavailable'),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: () => Promise.resolve({ recovered: true }),
+      } as Response);
+    globalThis.fetch = fetchMock;
+
+    const result = await apiClient.get<{ recovered: boolean }>('/api/v1/health', {
+      retryBaseDelayMs: 10,
+      retryMaxDelayMs: 20,
+      retryJitterMs: 0,
+    });
+
+    expect(result).toEqual({ recovered: true });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not retry permanent 4xx errors on GET or transient 503 on POST', async () => {
+    for (const status of [400, 401, 403, 404, 409, 422]) {
+      const fetchMock = vi.fn().mockResolvedValueOnce({
+        ok: false,
+        status,
+        statusText: 'Error',
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: () => Promise.resolve({ title: 'Error', status, detail: `Status ${status}` }),
+      } as Response);
+      globalThis.fetch = fetchMock;
+
+      await expect(
+        apiClient.get('/api/v1/admin/users', { retryBaseDelayMs: 10, retryJitterMs: 0 }),
+      ).rejects.toBeInstanceOf(ApiError);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    }
+
+    const postMock = vi.fn().mockResolvedValueOnce({
+      ok: false,
+      status: 503,
+      statusText: 'Service Unavailable',
+      headers: new Headers(),
+      text: () => Promise.resolve('Unavailable'),
+    } as Response);
+    globalThis.fetch = postMock;
+
+    await expect(
+      apiClient.post('/api/v1/admin/users', {}, { retryBaseDelayMs: 10, retryJitterMs: 0 }),
+    ).rejects.toBeInstanceOf(ApiError);
+    expect(postMock).toHaveBeenCalledTimes(1);
+  });
 });

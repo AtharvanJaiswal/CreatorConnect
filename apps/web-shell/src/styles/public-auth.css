@@ -1,0 +1,146 @@
+/* ============================================================
+   CREATORCONNECT — PUBLIC ONBOARDING & AUTH DESIGN SYSTEM
+   Tokens mirrored from @creatorconnect/design-system (stitchTokens)
+   CSP-safe self-hosted fonts (--font-archivo, --font-instrument-serif)
+   ============================================================ */
+
+:root {
+  --cc-auth-bg-primary: #faf6ef;
+  --cc-auth-bg-secondary: #f2ece1;
+  --cc-auth-surface: #ffffff;
+  --cc-auth-primary: #ffd64a;
+  --cc-auth-primary-press: #f0c52f;
+  --cc-auth-secondary: #c9b6f7;
+  --cc-auth-accent: #ffb6c8;
+  --cc-auth-accent-mint: #b6e09b;
+  --cc-auth-accent-sky: #a6ccf7;
+  --cc-auth-text-primary: #14110f;
+  --cc-auth-text-secondary: #6f675e;
+  --cc-auth-text-muted: #a39a8f;
+  --cc-auth-border: #e7e0d5;
+  --cc-auth-success: #2e9e6b;
+  --cc-auth-warning: #c98a16;
+  --cc-auth-error: #d8483c;
+  --cc-auth-disabled: #d8d1c6;
+}
+
+.font-auth-sans {
+  font-family:
+    var(--font-archivo),
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+}
+
+.font-auth-serif-italic {
+  font-family: var(--font-instrument-serif), Georgia, 'Times New Roman', serif;
+  font-style: italic;
+  font-weight: 400;
+}
+
+.font-auth-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@keyframes ccFloatSlow {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-9px) rotate(2deg);
+  }
+}
+
+@keyframes ccFloatReverse {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(-4deg);
+  }
+  50% {
+    transform: translateY(8px) rotate(-1deg);
+  }
+}
+
+@keyframes ccPulseRing {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.7;
+  }
+  70% {
+    transform: scale(1.22);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.22);
+    opacity: 0;
+  }
+}
+
+@keyframes ccLogoEnter {
+  0% {
+    opacity: 0;
+    transform: scale(0.9) translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes ccShakeX {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-6px);
+  }
+  40% {
+    transform: translateX(6px);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(4px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cc-anim-float {
+    animation: ccFloatSlow 5.4s ease-in-out infinite;
+  }
+
+  .cc-anim-float-rev {
+    animation: ccFloatReverse 6.2s ease-in-out infinite;
+  }
+
+  .cc-anim-pulse-ring {
+    animation: ccPulseRing 2s ease-out infinite;
+  }
+
+  .cc-anim-logo {
+    animation: ccLogoEnter 0.75s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  .cc-anim-shake {
+    animation: ccShakeX 0.42s ease;
+  }
+
+  .cc-live-dot {
+    animation: ccPulseRing 2.4s ease-in-out infinite;
+  }
+}
+
+dialog.cc-modal:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.cc-modal::backdrop {
+  background: rgba(20, 17, 15, 0.56);
+  backdrop-filter: blur(3px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}

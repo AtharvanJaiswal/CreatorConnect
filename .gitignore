@@ -148,3 +148,6 @@ crash.log
 crash.*.log
 override.tf
 override.tf.json
+
+.vercel
+.env*

@@ -1,8 +1,8 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import RootPage from '../../app/page';
-import { middleware } from '../../middleware';
+import SplashPage from '../../app/(public-auth)/page';
+import { isAllowedWebRoute, middleware } from '../../middleware';
 import AdminLoginPage from '../../app/admin/login/page';
 import AdminRootLayout from '../../app/admin/layout';
 import { NAV_SECTIONS, NavSection } from './AdminSidebar';
@@ -44,37 +44,72 @@ describe('Admin-Only Architecture & Security Audits', () => {
     mockPathname = '/admin/dashboard';
   });
 
-  describe('1. Root & Public Route Protection', () => {
-    it('executes server-side redirect from / to /admin/login', () => {
-      RootPage();
-      expect(mockRedirect).toHaveBeenCalledWith('/admin/login');
+  describe('1. Public Allowlist & Security Header Enforcement', () => {
+    it('renders the public SplashPage on / without redirecting to /admin/login', () => {
+      const html = renderToStaticMarkup(<SplashPage />);
+      expect(html).toContain('CREATORCONNECT');
+      expect(html).toContain('/welcome/1');
+      expect(html).not.toContain('/admin/login');
     });
 
-    it('middleware redirects root / to /admin/login', () => {
-      const req = new NextRequest('https://creatorconnect.in/');
-      const res = middleware(req);
-      expect(res.status).toBe(307);
-      expect(res.headers.get('location')).toBe('https://creatorconnect.in/admin/login');
-    });
-
-    it('middleware intercepts legacy public creator/brand routes and redirects to /admin/login', () => {
-      const legacyPaths = [
-        '/assignments',
-        '/brand',
-        '/creator',
-        '/community',
-        '/discovery',
-        '/onboarding',
-        '/messages',
-        '/profiles/me',
+    it('middleware allows public onboarding/auth and user routes with strict security headers', () => {
+      const allowedRoutes = [
+        '/',
+        '/welcome/1',
+        '/welcome/2',
+        '/welcome/3',
+        '/signup/role',
+        '/signup/mobile',
+        '/signup/email',
+        '/verify-otp',
+        '/verify-email',
+        '/auth/google',
+        '/login',
+        '/forgot-password',
+        '/reset-password',
+        '/onboarding/profile-setup',
+        '/profile/setup',
+        '/profile/basic-info',
+        '/profile/category-skills',
+        '/profile/creator-details',
+        '/profile/professional-details',
+        '/profile/podcast-details',
+        '/profile/company-details',
+        '/profile/social-accounts',
+        '/profile/social-accounts/connect',
+        '/profile/verification',
+        '/profile/verification/request',
+        '/profile/verification/result',
+        '/profile/add-role',
+        '/profile/priya-sharma',
+        '/dashboard',
+        '/home',
+        '/brand/home',
+        '/brand/zara-india',
+        '/welcome',
+        '/notifications',
+        '/discover',
+        '/discover/search',
+        '/discover/filters',
+        '/discover/recommendations',
       ];
 
-      for (const path of legacyPaths) {
+      for (const path of allowedRoutes) {
+        expect(isAllowedWebRoute(path)).toBe(true);
         const req = new NextRequest(`https://creatorconnect.in${path}`);
         const res = middleware(req);
-        expect(res.status).toBe(307);
-        expect(res.headers.get('location')).toBe('https://creatorconnect.in/admin/login');
+        expect(res.status).toBe(200);
+        expect(res.headers.get('location')).toBeNull();
+        expect(res.headers.get('X-Frame-Options')).toBe('DENY');
       }
+    });
+
+    it('does not redirect unknown paths into /admin/login (lets Next.js serve 404)', () => {
+      expect(isAllowedWebRoute('/unknown-random-path')).toBe(false);
+      const req = new NextRequest('https://creatorconnect.in/unknown-random-path');
+      const res = middleware(req);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('location')).toBeNull();
     });
 
     it('middleware allows /admin/* requests with cryptographic CSP nonces, strict-dynamic, and defense-in-depth headers', () => {

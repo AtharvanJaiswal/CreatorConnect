@@ -5,6 +5,19 @@ import type { Session } from '@supabase/supabase-js';
 import type { UserResponse } from '@creatorconnect/contracts';
 import { createClient } from '../lib/supabase';
 import { apiClient } from '../lib/api-client';
+import { parseLoginIdentifier } from '../lib/auth-validation';
+import {
+  clearPreferredRole,
+  readPreferredRole,
+  savePreferredRole,
+} from '../lib/onboarding-session';
+import type { SelfSelectableRole } from '@creatorconnect/contracts';
+
+interface AuthResult {
+  error: string | null;
+  status?: number | undefined;
+  isNewUser?: boolean | undefined;
+}
 
 interface AuthContextType {
   user: UserResponse | null;
@@ -12,12 +25,19 @@ interface AuthContextType {
   accessToken: string | null;
   isLoading: boolean;
   authError: string | null;
-  login: (email: string, password: string) => Promise<{ error: string | null }>;
-  signUp: (
-    email: string,
-    password: string,
+  sessionExpired: boolean;
+  login: (identifier: string, password: string) => Promise<AuthResult>;
+  signUp: (email: string, password: string, preferredRole?: string) => Promise<AuthResult>;
+  sendMobileOtp: (phoneE164: string) => Promise<AuthResult>;
+  verifyMobileOtp: (
+    phoneE164: string,
+    token: string,
     preferredRole?: string,
-  ) => Promise<{ error: string | null }>;
+  ) => Promise<AuthResult>;
+  resendVerificationEmail: (email: string) => Promise<AuthResult>;
+  signInWithGoogle: (nextPath?: string) => Promise<AuthResult>;
+  requestPasswordReset: (email: string) => Promise<AuthResult>;
+  updatePassword: (newPassword: string) => Promise<AuthResult>;
   signOut: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -39,6 +59,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [sessionExpired, setSessionExpired] = useState<boolean>(false);
+  const hadSessionRef = useRef<boolean>(false);
   const tokenRef = useRef<string | null>(null);
 
   tokenRef.current = accessToken;
@@ -46,7 +68,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Bind ApiClient token resolution to active AuthProvider session with test-token fallback
   apiClient.setTokenGetter(() => tokenRef.current || getTestAccessToken());
 
-  const fetchUserProfile = async (token: string): Promise<{ error: string | null }> => {
+  const fetchUserProfile = async (
+    token: string,
+    explicitPreferredRole?: string,
+  ): Promise<AuthResult> => {
     try {
       const res = await fetch('/api/v1/users/me', {
         headers: {
@@ -58,25 +83,48 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const data: UserResponse = await res.json();
         setUser(data);
         setAuthError(null);
-        return { error: null };
+        setSessionExpired(false);
+        hadSessionRef.current = true;
+        return { error: null, isNewUser: false };
       }
 
       if (res.status === 401) {
         // Identity not synced yet -> attempt sync with backend
+        const roleToSync = explicitPreferredRole || readPreferredRole() || undefined;
         const syncRes = await fetch('/api/v1/auth/sync', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({}),
+          body: JSON.stringify(roleToSync ? { preferredRole: roleToSync } : {}),
         });
 
         if (syncRes.ok) {
           const syncData = await syncRes.json();
           setUser(syncData.user);
           setAuthError(null);
-          return { error: null };
+          setSessionExpired(false);
+          hadSessionRef.current = true;
+          clearPreferredRole();
+          return { error: null, isNewUser: Boolean(syncData.isNewUser) };
+        }
+
+        if (syncRes.status === 409) {
+          let conflictDetail = 'This account is already registered with another identity.';
+          try {
+            const problem = await syncRes.json();
+            if (problem?.detail) conflictDetail = problem.detail;
+          } catch {
+            // Ignore parse failures
+          }
+          setUser(null);
+          setAuthError(conflictDetail);
+          return { error: conflictDetail, status: 409 };
+        }
+
+        if (hadSessionRef.current) {
+          setSessionExpired(true);
         }
       }
 
@@ -90,7 +138,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       setUser(null);
       setAuthError(detail);
-      return { error: detail };
+      return { error: detail, status: res.status };
     } catch {
       const detail = 'Unable to verify staff identity with the backend API.';
       setUser(null);
@@ -135,6 +183,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           await fetchUserProfile(currentSession.access_token);
         }
       } else {
+        if (event === 'SIGNED_OUT' && hadSessionRef.current) {
+          setSessionExpired(false);
+          hadSessionRef.current = false;
+        } else if (!currentSession && hadSessionRef.current) {
+          setSessionExpired(true);
+        }
         setAccessToken(null);
         tokenRef.current = null;
         setUser(null);
@@ -147,24 +201,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [supabase]);
 
-  const login = async (email: string, password: string) => {
+  const login = async (identifier: string, password: string): Promise<AuthResult> => {
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-      });
+      const parsed = parseLoginIdentifier(identifier);
+      const credentials =
+        parsed?.kind === 'phone'
+          ? { phone: parsed.value, password }
+          : { email: parsed?.value || identifier.trim(), password };
+
+      const { data, error } = await supabase.auth.signInWithPassword(credentials);
 
       if (error) {
-        return { error: error.message };
+        return { error: error.message, status: (error as { status?: number }).status };
       }
 
       if (data.session) {
         setSession(data.session);
         setAccessToken(data.session.access_token);
         tokenRef.current = data.session.access_token;
+        setSessionExpired(false);
         const profileRes = await fetchUserProfile(data.session.access_token);
         if (profileRes.error) {
-          return { error: profileRes.error };
+          return profileRes;
         }
       }
 
@@ -174,15 +232,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const signUp = async (email: string, password: string, preferredRole?: string) => {
+  const signUp = async (
+    email: string,
+    password: string,
+    preferredRole?: string,
+  ): Promise<AuthResult> => {
     try {
+      const effectiveRole = preferredRole || readPreferredRole() || undefined;
+      if (effectiveRole) {
+        savePreferredRole(effectiveRole as SelfSelectableRole);
+      }
+
+      const emailRedirectTo =
+        typeof window !== 'undefined' ? `${window.location.origin}/auth/callback` : undefined;
+
       const { data, error } = await supabase.auth.signUp({
-        email,
+        email: email.trim(),
         password,
+        ...(emailRedirectTo ? { options: { emailRedirectTo } } : {}),
       });
 
       if (error) {
-        return { error: error.message };
+        return { error: error.message, status: (error as { status?: number }).status };
+      }
+
+      // Supabase returns an empty identities array when email signup hits an existing confirmed user
+      if (Array.isArray(data.user?.identities) && data.user.identities.length === 0) {
+        return { error: 'User already registered', status: 409 };
       }
 
       if (data.session?.access_token) {
@@ -190,25 +266,147 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setAccessToken(data.session.access_token);
         tokenRef.current = data.session.access_token;
 
-        await fetch('/api/v1/auth/sync', {
+        const syncRes = await fetch('/api/v1/auth/sync', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${data.session.access_token}`,
           },
-          body: JSON.stringify({ preferredRole }),
+          body: JSON.stringify(effectiveRole ? { preferredRole: effectiveRole } : {}),
         });
 
-        await fetchUserProfile(data.session.access_token);
+        if (syncRes.status === 409) {
+          const problem = await syncRes.json().catch(() => null);
+          return {
+            error: problem?.detail || 'Account already exists',
+            status: 409,
+          };
+        }
+
+        clearPreferredRole();
+        await fetchUserProfile(data.session.access_token, effectiveRole);
+        return { error: null, isNewUser: true };
       }
 
-      return { error: null };
+      return { error: null, isNewUser: true };
     } catch (err: unknown) {
       return { error: err instanceof Error ? err.message : 'Registration failed' };
     }
   };
 
+  const sendMobileOtp = async (phoneE164: string): Promise<AuthResult> => {
+    try {
+      const { error } = await supabase.auth.signInWithOtp({
+        phone: phoneE164,
+      });
+      if (error) {
+        return { error: error.message, status: (error as { status?: number }).status };
+      }
+      return { error: null };
+    } catch (err: unknown) {
+      return { error: err instanceof Error ? err.message : 'Failed to send verification code' };
+    }
+  };
+
+  const verifyMobileOtp = async (
+    phoneE164: string,
+    token: string,
+    preferredRole?: string,
+  ): Promise<AuthResult> => {
+    try {
+      const { data, error } = await supabase.auth.verifyOtp({
+        phone: phoneE164,
+        token,
+        type: 'sms',
+      });
+
+      if (error) {
+        return { error: error.message, status: (error as { status?: number }).status };
+      }
+
+      if (data.session?.access_token) {
+        setSession(data.session);
+        setAccessToken(data.session.access_token);
+        tokenRef.current = data.session.access_token;
+        setSessionExpired(false);
+        return fetchUserProfile(data.session.access_token, preferredRole);
+      }
+
+      return { error: 'Verification succeeded without an active session.' };
+    } catch (err: unknown) {
+      return { error: err instanceof Error ? err.message : 'OTP verification failed' };
+    }
+  };
+
+  const resendVerificationEmail = async (email: string): Promise<AuthResult> => {
+    try {
+      const emailRedirectTo =
+        typeof window !== 'undefined' ? `${window.location.origin}/auth/callback` : undefined;
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: email.trim(),
+        ...(emailRedirectTo ? { options: { emailRedirectTo } } : {}),
+      });
+      if (error) {
+        return { error: error.message, status: (error as { status?: number }).status };
+      }
+      return { error: null };
+    } catch (err: unknown) {
+      return { error: err instanceof Error ? err.message : 'Failed to resend verification email' };
+    }
+  };
+
+  const signInWithGoogle = async (nextPath = '/onboarding/profile-setup'): Promise<AuthResult> => {
+    try {
+      const redirectTo =
+        typeof window !== 'undefined'
+          ? `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`
+          : undefined;
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        ...(redirectTo ? { options: { redirectTo } } : {}),
+      });
+      if (error) {
+        return { error: error.message, status: (error as { status?: number }).status };
+      }
+      return { error: null };
+    } catch (err: unknown) {
+      return { error: err instanceof Error ? err.message : 'Google sign-in failed' };
+    }
+  };
+
+  const requestPasswordReset = async (email: string): Promise<AuthResult> => {
+    try {
+      const redirectTo =
+        typeof window !== 'undefined' ? `${window.location.origin}/reset-password` : undefined;
+      const { error } = await supabase.auth.resetPasswordForEmail(
+        email.trim(),
+        redirectTo ? { redirectTo } : undefined,
+      );
+      if (error) {
+        return { error: error.message, status: (error as { status?: number }).status };
+      }
+      return { error: null };
+    } catch (err: unknown) {
+      return { error: err instanceof Error ? err.message : 'Unable to send reset link' };
+    }
+  };
+
+  const updatePassword = async (newPassword: string): Promise<AuthResult> => {
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) {
+        return { error: error.message, status: (error as { status?: number }).status };
+      }
+      return { error: null };
+    } catch (err: unknown) {
+      return { error: err instanceof Error ? err.message : 'Unable to update password' };
+    }
+  };
+
   const signOut = async () => {
+    hadSessionRef.current = false;
+    setSessionExpired(false);
     await supabase.auth.signOut();
     if (typeof window !== 'undefined') {
       delete (window as { __TEST_ACCESS_TOKEN__?: string }).__TEST_ACCESS_TOKEN__;
@@ -238,8 +436,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         accessToken,
         isLoading,
         authError,
+        sessionExpired,
         login,
         signUp,
+        sendMobileOtp,
+        verifyMobileOtp,
+        resendVerificationEmail,
+        signInWithGoogle,
+        requestPasswordReset,
+        updatePassword,
         signOut,
         refreshUser,
       }}

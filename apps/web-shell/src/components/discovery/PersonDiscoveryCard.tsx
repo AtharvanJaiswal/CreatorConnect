@@ -1,0 +1,180 @@
+'use client';
+
+import React from 'react';
+import Link from 'next/link';
+import { CheckCircle2, MapPin, Star } from 'lucide-react';
+import type { ModuleDProfileCard } from '@creatorconnect/contracts';
+import { AuthButton } from '../auth/AuthButton';
+
+export interface PersonDiscoveryCardProps {
+  profile: ModuleDProfileCard;
+  compact?: boolean | undefined;
+  highlighted?: boolean | undefined;
+  matchReasons?: string[] | undefined;
+  actionLabel?: string | undefined;
+  actionVariant?: 'primary' | 'outline' | undefined;
+  onAction?: ((profile: ModuleDProfileCard) => void) | undefined;
+  actionBusy?: boolean | undefined;
+  showViewProfile?: boolean | undefined;
+}
+
+export function PersonDiscoveryCard({
+  profile,
+  compact = false,
+  highlighted = false,
+  matchReasons,
+  actionLabel = 'Connect',
+  actionVariant = 'primary',
+  onAction,
+  actionBusy = false,
+  showViewProfile = true,
+}: PersonDiscoveryCardProps) {
+  const isBrand = profile.role.toUpperCase() === 'BRAND';
+  const profileHref = isBrand
+    ? `/brand/${encodeURIComponent(profile.userId || profile.id)}`
+    : `/profile/${encodeURIComponent(profile.userId || profile.id)}`;
+
+  const initials = profile.name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || '')
+    .join('');
+
+  const subtitleParts = [profile.category];
+  if (profile.city) subtitleParts.push(profile.city);
+  if (profile.followersCount > 0 && profile.followersFormatted !== '0') {
+    subtitleParts.push(`${profile.followersFormatted} followers`);
+  }
+  if (profile.reviewCount > 0) {
+    subtitleParts.push(`★ ${profile.rating.toFixed(1)}`);
+  }
+  if (profile.startingRate > 0) {
+    subtitleParts.push(profile.rateRange);
+  }
+
+  return (
+    <div
+      className={`rounded-[18px] border transition-all duration-200 ${
+        highlighted
+          ? 'border-[#14110F] bg-[#FFFDF7]'
+          : 'border-[#E7E0D5] bg-white hover:border-[#14110F]'
+      } ${compact ? 'p-3' : 'p-4'}`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3.5">
+        <div className="flex items-center gap-3 min-w-0 flex-1">
+          <Link href={profileHref} className="shrink-0">
+            {profile.avatarUrl ? (
+              <img
+                src={profile.avatarUrl}
+                alt={profile.name}
+                className={`${
+                  compact ? 'w-10 h-10' : 'w-12 h-12'
+                } rounded-full object-cover border-2 border-white shadow-[0_3px_10px_rgba(20,17,15,0.09)]`}
+              />
+            ) : (
+              <span
+                className={`${
+                  compact ? 'w-10 h-10 text-xs' : 'w-12 h-12 text-sm'
+                } rounded-full grid place-items-center font-black border-2 border-white shadow-[0_3px_10px_rgba(20,17,15,0.09)] ${
+                  isBrand ? 'bg-[#14110F] text-[#FFD64A]' : 'bg-[#FFD64A] text-[#14110F]'
+                }`}
+              >
+                {initials || 'CC'}
+              </span>
+            )}
+          </Link>
+
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <Link
+                href={profileHref}
+                className="text-[14.5px] font-extrabold text-[#14110F] hover:underline truncate"
+              >
+                {profile.name}
+              </Link>
+              {profile.isVerified ? (
+                <CheckCircle2
+                  className="w-3.5 h-3.5 text-[#2E9E6B] shrink-0"
+                  aria-label="Verified profile"
+                />
+              ) : null}
+              <span className="px-2 py-0.5 rounded-full bg-[#F2ECE1] text-[10px] font-extrabold uppercase tracking-wide text-[#6F675E]">
+                {profile.role}
+              </span>
+            </div>
+
+            <div className="text-[12px] text-[#6F675E] font-medium truncate mt-0.5">
+              {subtitleParts.join(' · ')}
+            </div>
+
+            {!compact && profile.deliverableTags.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                {profile.deliverableTags.slice(0, 4).map((tag) => (
+                  <span
+                    key={tag}
+                    className="px-2.5 py-0.5 rounded-full bg-[#F2ECE1] text-[#14110F] text-[11px] font-bold"
+                  >
+                    {tag}
+                  </span>
+                ))}
+                {profile.isOnline ? (
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#EAF7F0] text-[#2E9E6B] text-[11px] font-bold">
+                    Available
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {showViewProfile && !compact ? (
+            <Link
+              href={profileHref}
+              className="inline-flex items-center justify-center min-h-[34px] px-3.5 rounded-full border border-[#E7E0D5] bg-white text-[12px] font-extrabold text-[#14110F] hover:border-[#14110F] transition-colors"
+            >
+              View Profile
+            </Link>
+          ) : null}
+
+          {onAction ? (
+            <AuthButton
+              size="sm"
+              variant={actionVariant}
+              disabled={actionBusy}
+              onClick={() => onAction(profile)}
+            >
+              {actionLabel}
+            </AuthButton>
+          ) : null}
+        </div>
+      </div>
+
+      {matchReasons && matchReasons.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-1.5 mt-3 pt-2.5 border-t border-[#F2ECE1]">
+          {matchReasons.map((reason) => {
+            const isCity = reason.toLowerCase().includes('city');
+            const isNiche = reason.toLowerCase().includes('niche');
+            const isRated = reason.toLowerCase().includes('rated');
+            return (
+              <span
+                key={reason}
+                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                  isCity
+                    ? 'bg-[#EBF5FF] text-[#0F5298]'
+                    : isNiche || isRated
+                      ? 'bg-[#FFF8E6] text-[#C98A16]'
+                      : 'bg-[#EAF7F0] text-[#2E9E6B]'
+                }`}
+              >
+                {isCity ? <MapPin className="w-3 h-3" aria-hidden="true" /> : null}
+                {isNiche || isRated ? <Star className="w-3 h-3" aria-hidden="true" /> : null}
+                <span>{reason}</span>
+              </span>
+            );
+          })}
+        </div>
+      ) : null}
+    </div>
+  );
+}

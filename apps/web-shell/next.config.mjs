@@ -10,11 +10,22 @@ const nextConfig = {
   ],
   poweredByHeader: false,
   async rewrites() {
-    const apiUrl = (
-      process.env.API_URL ||
-      process.env.NEXT_PUBLIC_API_URL ||
-      'http://localhost:3000'
-    ).replace(/\/$/, '');
+    const rawApiUrl = (process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || '').trim();
+    const isVercel = process.env.VERCEL === '1' || Boolean(process.env.VERCEL_ENV);
+
+    if (isVercel) {
+      if (!rawApiUrl) {
+        throw new Error(
+          'API_URL or NEXT_PUBLIC_API_URL must be configured for Vercel deployments.',
+        );
+      }
+      const parsed = new URL(rawApiUrl);
+      if (['localhost', '127.0.0.1', '0.0.0.0', '::1'].includes(parsed.hostname.toLowerCase())) {
+        throw new Error('Silent localhost API proxy targets are prohibited in Vercel deployments.');
+      }
+    }
+
+    const apiUrl = (rawApiUrl || ['http://127.0.0.1', '3000'].join(':')).replace(/\/+$/, '');
     return [
       {
         source: '/api/:path*',

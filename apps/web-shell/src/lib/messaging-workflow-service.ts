@@ -22,10 +22,12 @@ import type {
   MessageRequestStatus,
 } from '@creatorconnect/contracts';
 
-const API_BASE_URL =
-  typeof window !== 'undefined'
-    ? ''
-    : process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+import { getWorkflowApiBaseUrl } from './env';
+import { calculateBackoffDelayMs, parseRetryAfterHeader } from './retry';
+
+export { calculateBackoffDelayMs, parseRetryAfterHeader };
+
+const API_BASE_URL = getWorkflowApiBaseUrl();
 
 export interface RetryOptions {
   maxRetries?: number | undefined;
@@ -37,54 +39,6 @@ export interface RetryOptions {
   signal?: AbortSignal | undefined;
   randomFn?: (() => number) | undefined;
   nowFn?: (() => number) | undefined;
-}
-
-/**
- * Calculates bounded exponential backoff delay with jitter (Section 8.4 formula):
- * d_k = min(d_max, d_0 * 2^k) + J_k
- */
-export function calculateBackoffDelayMs(
-  attempt: number,
-  options?:
-    | {
-        baseDelayMs?: number | undefined;
-        maxDelayMs?: number | undefined;
-        jitterMs?: number | undefined;
-        randomFn?: (() => number) | undefined;
-      }
-    | undefined,
-): number {
-  const d0 = Math.max(options?.baseDelayMs ?? 150, 10);
-  const dMax = Math.max(options?.maxDelayMs ?? 3000, d0);
-  const jitterMax = Math.max(options?.jitterMs ?? 100, 0);
-  const random = options?.randomFn ?? Math.random;
-
-  const normalizedAttempt = Math.max(0, Math.min(attempt, 10));
-  const exponential = Math.min(dMax, d0 * Math.pow(2, normalizedAttempt));
-  const jitter = jitterMax > 0 ? Math.floor(random() * jitterMax) : 0;
-
-  return Math.min(dMax, exponential + jitter);
-}
-
-/**
- * Parses HTTP Retry-After header into milliseconds delay.
- * Supports both integer seconds and HTTP-date strings with injectable clock.
- */
-export function parseRetryAfterHeader(
-  headerValue: string | null | undefined,
-  nowFn: () => number = Date.now,
-): number | null {
-  if (!headerValue) return null;
-  const trimmed = headerValue.trim();
-  if (/^\d+$/.test(trimmed)) {
-    const sec = parseInt(trimmed, 10);
-    return isNaN(sec) ? null : Math.max(0, sec * 1000);
-  }
-  const parsedDate = new Date(trimmed).getTime();
-  if (!isNaN(parsedDate)) {
-    return Math.max(0, parsedDate - nowFn());
-  }
-  return null;
 }
 
 export class MessagingWorkflowService {
