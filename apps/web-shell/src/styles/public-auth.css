@@ -121,6 +121,15 @@
   }
 }
 
+@keyframes ccRadarSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .cc-anim-float {
     animation: ccFloatSlow 5.4s ease-in-out infinite;
@@ -148,6 +157,16 @@
 
   .cc-typing-dot {
     animation: ccTypingBounce 1.25s infinite ease-in-out;
+  }
+
+  .cc-radar-sweep {
+    transform-origin: 120px 120px;
+    animation: ccRadarSpin 6.5s linear infinite;
+  }
+
+  .cc-radar-pulse {
+    transform-origin: 120px 120px;
+    animation: ccPulseRing 2.8s ease-out infinite;
   }
 }
 

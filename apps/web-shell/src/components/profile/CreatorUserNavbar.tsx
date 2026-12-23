@@ -88,7 +88,9 @@ export function CreatorUserNavbar() {
     pathname === '/brand/home' ||
     pathname === '/welcome' ||
     pathname === '/dashboard';
-  const isDiscoverActive = pathname?.startsWith('/discover');
+  const isDiscoverActive =
+    pathname?.startsWith('/discover') && !pathname?.startsWith('/discover/collabs');
+  const isCommunityActive = pathname?.startsWith('/community');
   const isMessagesActive = pathname?.startsWith('/messages');
   const isNotificationsActive = pathname === '/notifications';
   const isProfileActive =
@@ -143,7 +145,7 @@ export function CreatorUserNavbar() {
             </Link>
           ) : (
             <Link
-              href="/discover?role=CREATOR"
+              href="/discover/collabs"
               className="inline-flex items-center px-3 py-1 rounded-full bg-[#FFD64A] border-[1.5px] border-[#14110F] text-[#14110F] text-[12px] font-extrabold hover:bg-[#F0C52F] transition-colors"
             >
               Collab
@@ -151,8 +153,12 @@ export function CreatorUserNavbar() {
           )}
 
           <Link
-            href="/discover/recommendations"
-            className="text-[#6F675E] hover:text-[#14110F] transition-colors"
+            href="/community"
+            className={`transition-colors ${
+              isCommunityActive
+                ? 'text-[#14110F] border-b-2 border-[#FFD64A] pb-0.5'
+                : 'text-[#6F675E] hover:text-[#14110F]'
+            }`}
           >
             Community
           </Link>
