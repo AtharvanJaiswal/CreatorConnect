@@ -1,6 +1,8 @@
 import React from 'react';
+import { NextRequest } from 'next/server';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { middleware } from '../middleware';
 import { buildGoogleOAuthRedirectUrl } from '../lib/auth-validation';
 import {
   clearOAuthNextPath,
@@ -106,5 +108,29 @@ describe('Google OAuth Handoff & Loop Prevention', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('forwards fallback /?code= and /?error= callbacks in middleware to /auth/google with security headers', () => {
+    const codeReq = new NextRequest('https://creatorconnect-web.vercel.app/?code=test_check');
+    const codeRes = middleware(codeReq);
+    expect(codeRes.status).toBe(307);
+    expect(codeRes.headers.get('location')).toBe(
+      'https://creatorconnect-web.vercel.app/auth/google?code=test_check',
+    );
+    expect(codeRes.headers.get('X-Frame-Options')).toBe('DENY');
+
+    const errorReq = new NextRequest(
+      'https://creatorconnect-web.vercel.app/?error=access_denied&error_description=User%20cancelled',
+    );
+    const errorRes = middleware(errorReq);
+    expect(errorRes.status).toBe(307);
+    expect(errorRes.headers.get('location')).toBe(
+      'https://creatorconnect-web.vercel.app/auth/google?error=access_denied&error_description=User%20cancelled',
+    );
+
+    const normalRootReq = new NextRequest('https://creatorconnect-web.vercel.app/');
+    const normalRootRes = middleware(normalRootReq);
+    expect(normalRootRes.status).toBe(200);
+    expect(normalRootRes.headers.get('location')).toBeNull();
   });
 });

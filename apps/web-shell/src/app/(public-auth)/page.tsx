@@ -16,6 +16,14 @@ export default function SplashPage() {
   const { user, isLoading } = useAuth();
 
   useEffect(() => {
+    if (typeof window !== 'undefined' && window.location.search) {
+      const params = new URLSearchParams(window.location.search);
+      if (params.has('code') || params.has('error') || params.has('error_description')) {
+        router.replace(`/auth/google${window.location.search}`);
+        return;
+      }
+    }
+
     if (isLoading) return;
     const target = user ? '/dashboard' : hasSeenOnboarding() ? '/login' : '/welcome/1';
     const timer = setTimeout(() => {

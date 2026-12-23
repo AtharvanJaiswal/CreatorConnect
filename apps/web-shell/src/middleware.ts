@@ -115,6 +115,19 @@ export function middleware(request: NextRequest) {
   const nonce = generateCspNonce();
   const cspHeader = buildContentSecurityPolicy(nonce, isDev, isHttps);
 
+  // Forward fallback OAuth callbacks hitting Site URL "/" (?code=... or ?error=...) cleanly to /auth/google
+  if (pathname === '/') {
+    const searchParams = request.nextUrl.searchParams;
+    if (
+      searchParams.has('code') ||
+      searchParams.has('error') ||
+      searchParams.has('error_description')
+    ) {
+      const targetUrl = new URL(`/auth/google${request.nextUrl.search}`, request.url);
+      return applySecurityHeaders(NextResponse.redirect(targetUrl), cspHeader, isHttps);
+    }
+  }
+
   // Forward nonce & CSP on request headers so Next.js 15 App Router attaches nonce to SSR scripts.
   // Admin routes (/admin/*), explicit public/user routes, and unknown routes (served as 404 by Next.js)
   // all receive strict security headers while keeping /admin/* strictly isolated.

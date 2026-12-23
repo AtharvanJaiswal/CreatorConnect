@@ -444,50 +444,67 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const exchangeOAuthCode = async (code: string): Promise<AuthResult> => {
+    let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
     try {
-      const existing = await supabase.auth.getSession();
-      let activeSession = existing.data.session;
-
-      if (!activeSession) {
-        const timeoutPromise = new Promise<{
-          data: { session: Session | null };
-          error: { message: string; status?: number } | null;
-        }>((resolve) =>
-          setTimeout(
-            () =>
-              resolve({
-                data: { session: null },
-                error: {
-                  message: 'Google verification timed out. Please try again.',
-                  status: 408,
-                },
-              }),
-            15_000,
-          ),
-        );
-
-        const exchanged = await Promise.race([
-          supabase.auth.exchangeCodeForSession(code),
-          timeoutPromise,
-        ]);
-
-        if (exchanged.data?.session) {
-          activeSession = exchanged.data.session;
-        } else {
-          // Handle race when @supabase/ssr detectSessionInUrl already consumed the PKCE code
-          const afterRace = await supabase.auth.getSession();
-          activeSession = afterRace.data.session;
-          if (!activeSession) {
-            return {
-              error:
-                exchanged.error?.message ||
-                'Unable to complete Google authentication. Please try again.',
-              status: exchanged.error?.status,
-            };
-          }
+      const resolveSession = async (): Promise<{
+        session: Session | null;
+        error: { message: string; status?: number | undefined } | null;
+      }> => {
+        const existing = await supabase.auth.getSession();
+        if (existing.data.session) {
+          return { session: existing.data.session, error: null };
         }
+
+        const exchanged = await supabase.auth.exchangeCodeForSession(code);
+        if (exchanged.data?.session) {
+          return { session: exchanged.data.session, error: null };
+        }
+
+        // Handle race when @supabase/ssr detectSessionInUrl already consumed the PKCE code
+        const afterRace = await supabase.auth.getSession();
+        if (afterRace.data.session) {
+          return { session: afterRace.data.session, error: null };
+        }
+
+        return {
+          session: null,
+          error: {
+            message:
+              exchanged.error?.message ||
+              'Unable to complete Google authentication. Please try again.',
+            status: (exchanged.error as { status?: number } | null)?.status,
+          },
+        };
+      };
+
+      const timeoutPromise = new Promise<{
+        session: Session | null;
+        error: { message: string; status?: number | undefined } | null;
+      }>((resolve) => {
+        timeoutHandle = setTimeout(
+          () =>
+            resolve({
+              session: null,
+              error: {
+                message: 'Google verification timed out. Please try again.',
+                status: 408,
+              },
+            }),
+          15_000,
+        );
+      });
+
+      const resolved = await Promise.race([resolveSession(), timeoutPromise]);
+      if (!resolved.session) {
+        return {
+          error:
+            resolved.error?.message ||
+            'Unable to complete Google authentication. Please try again.',
+          status: resolved.error?.status,
+        };
       }
 
+      const activeSession = resolved.session;
       setSession(activeSession);
       setAccessToken(activeSession.access_token);
       tokenRef.current = activeSession.access_token;
@@ -502,6 +519,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return {
         error: err instanceof Error ? err.message : 'Google sign-in verification failed.',
       };
+    } finally {
+      if (timeoutHandle) clearTimeout(timeoutHandle);
     }
   };
 

@@ -32,6 +32,7 @@ function GoogleAuthHandoffInner() {
 
   const initiatedRef = useRef(false);
   const handledCodeRef = useRef<string | null>(null);
+  const timedOutRef = useRef(false);
 
   const [phase, setPhase] = useState<'connecting' | 'exchanging' | 'error'>(() =>
     queryError ? 'error' : code ? 'exchanging' : 'connecting',
@@ -52,11 +53,13 @@ function GoogleAuthHandoffInner() {
   );
 
   const launchOAuth = useCallback(async () => {
+    timedOutRef.current = false;
     setErrorMsg(null);
     setPhase('connecting');
     setIsRetrying(true);
     try {
       const res = await signInWithGoogle(safeRequestedNext);
+      if (timedOutRef.current) return;
       if (res.error) {
         setPhase('error');
         setErrorMsg(res.error);
@@ -66,13 +69,19 @@ function GoogleAuthHandoffInner() {
     }
   }, [signInWithGoogle, safeRequestedNext]);
 
-  // Timeout guard so initial Google redirect handoff never spins indefinitely if navigation stalls
+  // Timeout guard covering both initial OAuth redirect handoff (12s) and PKCE/sync exchange (15s)
   useEffect(() => {
-    if (phase !== 'connecting' || errorMsg) return;
+    if ((phase !== 'connecting' && phase !== 'exchanging') || errorMsg) return;
+    const timeoutMs = phase === 'exchanging' ? 15_000 : 12_000;
+    const message =
+      phase === 'exchanging'
+        ? 'Completing Google sign-in timed out. Please retry or return to login.'
+        : 'Google sign-in redirect did not complete. Please retry or return to login.';
     const timer = setTimeout(() => {
+      timedOutRef.current = true;
       setPhase('error');
-      setErrorMsg('Google sign-in redirect did not complete. Please retry or return to login.');
-    }, 12_000);
+      setErrorMsg(message);
+    }, timeoutMs);
     return () => clearTimeout(timer);
   }, [phase, errorMsg]);
 
@@ -91,11 +100,13 @@ function GoogleAuthHandoffInner() {
     if (code) {
       if (handledCodeRef.current === code) return;
       handledCodeRef.current = code;
+      timedOutRef.current = false;
       setPhase('exchanging');
       setErrorMsg(null);
 
       void (async () => {
         const res = await exchangeOAuthCode(code);
+        if (timedOutRef.current) return;
         if (res.error) {
           setPhase('error');
           setErrorMsg(res.error);
