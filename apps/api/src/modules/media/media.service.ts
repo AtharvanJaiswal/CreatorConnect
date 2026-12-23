@@ -363,6 +363,12 @@ export class MediaService {
       });
       verifiedByteSize = verifiedHead.contentLength;
 
+      if (asset.mediaType === 'VIDEO') {
+        throw new BadRequestError(
+          'Video uploads are not supported. Only images and documents are allowed.',
+        );
+      }
+
       await this.validator.verifyMagicBytesFromStorage(
         this.storage,
         asset.storageKey,
@@ -715,7 +721,7 @@ export class MediaService {
       originalName: asset.originalName,
       mimeType: asset.mimeType,
       byteSize: asset.byteSize,
-      mediaType: asset.mediaType,
+      mediaType: asset.mediaType === 'VIDEO' ? 'DOCUMENT' : asset.mediaType,
       status: asset.status,
       purpose: asset.purpose,
       processingStage: asset.processingStage,

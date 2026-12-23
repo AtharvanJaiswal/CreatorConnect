@@ -48,7 +48,7 @@ import {
   MessagingError,
 } from '@creatorconnect/database';
 import {
-  S3StorageService,
+  createStorageProvider,
   MockStorageService,
   PRESIGNED_READ_TTL_SECONDS,
   type IStorageService,
@@ -64,7 +64,7 @@ export class MessagingService {
     private prisma: PrismaClient = getPrismaClient(),
     public storage: IStorageService = process.env.NODE_ENV === 'test'
       ? new MockStorageService()
-      : new S3StorageService(),
+      : createStorageProvider('S3'),
     private presenceSvc: PresenceService = presenceService,
   ) {}
 
@@ -320,6 +320,25 @@ export class MessagingService {
     const mergedAssetIds = Array.from(
       new Set([...(input.mediaAssetIds || []), ...(input.attachmentIds || [])]),
     );
+
+    if (mergedAssetIds.length > 0) {
+      const targetAssets = await this.prisma.mediaAsset.findMany({
+        where: { id: { in: mergedAssetIds } },
+        select: { id: true, mediaType: true, mimeType: true },
+      });
+      const hasVideoAsset = targetAssets.some(
+        (asset) =>
+          asset.mediaType === 'VIDEO' || asset.mimeType?.trim().toLowerCase().startsWith('video/'),
+      );
+      if (hasVideoAsset) {
+        throw new MessagingError(
+          400,
+          'VIDEO_NOT_SUPPORTED',
+          'Unsupported Attachment Type',
+          'Video attachments are not supported in chat. Only images, documents, and voice notes are allowed.',
+        );
+      }
+    }
 
     const params: {
       conversationId: string;

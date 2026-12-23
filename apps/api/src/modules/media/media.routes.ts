@@ -184,7 +184,7 @@ export const mediaRoutes: FastifyPluginAsync<MediaRoutesOptions> = async (fastif
         }),
       ],
       schema: {
-        description: 'Generates a presigned S3/R2 PUT URL for uploading a media binary',
+        description: 'Generates a presigned S3 PUT URL for uploading a media binary',
         tags: ['Media'],
         security: [{ bearerAuth: [] }],
         body: RequestUploadUrlInputSchema,

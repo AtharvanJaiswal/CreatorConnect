@@ -279,21 +279,7 @@ export function AttachmentViewer({
                     </div>
                   )}
 
-                  {/* STAGE 2: Video Mode */}
-                  {category === 'video' && (
-                    <div className="w-full flex items-center justify-center">
-                      <video
-                        src={downloadInfo.downloadUrl}
-                        controls
-                        playsInline
-                        className="max-h-[460px] max-w-full rounded-xl shadow-2xl bg-black"
-                      >
-                        Your browser does not support the video tag.
-                      </video>
-                    </div>
-                  )}
-
-                  {/* STAGE 3: PDF Document Mode */}
+                  {/* STAGE 2: PDF Document Mode */}
                   {category === 'pdf' && (
                     <div className="w-full flex flex-col items-center gap-3">
                       <div className="w-full h-[460px] rounded-xl overflow-hidden bg-white shadow-2xl">

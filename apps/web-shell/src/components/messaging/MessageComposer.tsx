@@ -122,9 +122,8 @@ export function MessageComposer({
       return;
     }
 
-    const mediaCategory = file.type.startsWith('video/')
-      ? 'VIDEO'
-      : file.type === 'application/pdf'
+    const mediaCategory =
+      file.type === 'application/pdf'
         ? 'DOCUMENT'
         : file.type.startsWith('audio/')
           ? 'AUDIO'
@@ -200,7 +199,7 @@ export function MessageComposer({
         <input
           ref={fileInputRef}
           type="file"
-          accept="image/*,video/mp4,video/webm"
+          accept="image/jpeg,image/png,image/webp,image/gif"
           className="hidden"
           onChange={(e) => {
             const file = e.target.files?.[0];

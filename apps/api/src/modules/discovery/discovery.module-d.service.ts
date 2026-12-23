@@ -365,7 +365,7 @@ export class DiscoveryModuleDService {
       title: p.title,
       description: p.description || '',
       mediaUrl: p.media?.[0]?.mediaAsset?.url || '',
-      mediaType: p.media?.[0]?.mediaAsset?.mimeType?.startsWith('video') ? 'VIDEO' : 'IMAGE',
+      mediaType: 'IMAGE',
       likesCount: p.viewsCount || 0,
     }));
 

@@ -96,20 +96,12 @@ export interface MediaCategoryConfig {
  */
 export const MEDIA_CATEGORIES: readonly MediaCategoryConfig[] = [
   {
-    id: 'VIDEO',
-    label: '🎞 Reel / Video',
-    shortBadge: '🎞 Reel',
-    acceptAttr: 'video/mp4,video/quicktime',
-    maxBytes: 500 * 1024 * 1024,
-    limitLabel: 'MP4/MOV up to 500 MB',
-  },
-  {
     id: 'IMAGE',
     label: '📸 Photo Series',
     shortBadge: '📸 Photo',
-    acceptAttr: 'image/jpeg,image/png,image/webp',
+    acceptAttr: 'image/jpeg,image/png,image/webp,image/gif',
     maxBytes: 25 * 1024 * 1024,
-    limitLabel: 'JPG/PNG/WebP up to 25 MB',
+    limitLabel: 'JPG/PNG/WebP/GIF up to 25 MB',
   },
   {
     id: 'AUDIO',

@@ -628,6 +628,17 @@ export class MessagingRepository implements IMessagingRepository {
               if (asset.status !== 'ACTIVE') {
                 throw new AttachmentNotActiveError();
               }
+              if (
+                asset.mediaType === 'VIDEO' ||
+                asset.mimeType?.trim().toLowerCase().startsWith('video/')
+              ) {
+                throw new MessagingError(
+                  400,
+                  'VIDEO_NOT_SUPPORTED',
+                  'Unsupported Attachment Type',
+                  'Video attachments are not supported in chat. Only images, documents, and voice notes are allowed.',
+                );
+              }
               if (asset.userId !== senderId) {
                 throw new AttachmentNotFoundError(
                   'Attachment media asset does not belong to sender.',

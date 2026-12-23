@@ -1,4 +1,4 @@
-export type PolicyMediaType = 'IMAGE' | 'VIDEO' | 'AUDIO' | 'DOCUMENT';
+export type PolicyMediaType = 'IMAGE' | 'AUDIO' | 'DOCUMENT';
 export type PolicyUploadPurpose =
   | 'PROFILE_AVATAR'
   | 'PORTFOLIO_IMAGE'
@@ -56,17 +56,11 @@ export const MIME_POLICY_REGISTRY: Record<string, MimePolicy> = {
     canonicalExt: 'webp',
     magicByteMimes: ['image/webp'],
   },
-  'video/mp4': {
-    mediaType: 'VIDEO',
-    extensions: ['mp4'],
-    canonicalExt: 'mp4',
-    magicByteMimes: ['video/mp4'],
-  },
-  'video/quicktime': {
-    mediaType: 'VIDEO',
-    extensions: ['mov'],
-    canonicalExt: 'mov',
-    magicByteMimes: ['video/quicktime'],
+  'image/gif': {
+    mediaType: 'IMAGE',
+    extensions: ['gif'],
+    canonicalExt: 'gif',
+    magicByteMimes: ['image/gif'],
   },
   'audio/mpeg': {
     mediaType: 'AUDIO',
@@ -129,7 +123,6 @@ export const RAW_IMAGE_MAX_BYTES = 25 * 1024 * 1024; // 25 MiB raw upload ceilin
 
 export const MEDIA_TYPE_MAX_BYTES: Record<PolicyMediaType, number> = {
   IMAGE: RAW_IMAGE_MAX_BYTES, // 25 MiB raw upload ceiling prior to automatic compression
-  VIDEO: 500 * 1024 * 1024, // 500 MiB
   AUDIO: 50 * 1024 * 1024, // 50 MiB
   DOCUMENT: 25 * 1024 * 1024, // 25 MiB
 };
@@ -220,35 +213,35 @@ export const MEDIA_PURPOSE_POLICY_REGISTRY: Record<PolicyUploadPurpose, MediaPur
   },
   PORTFOLIO_IMAGE: {
     purpose: 'PORTFOLIO_IMAGE',
-    allowedMediaTypes: ['IMAGE', 'VIDEO', 'AUDIO', 'DOCUMENT'],
+    allowedMediaTypes: ['IMAGE', 'AUDIO', 'DOCUMENT'],
     processingMode: 'ASYNC_WORKER',
     generateImageDerivatives: true,
     allowPortfolioAttachment: true,
   },
   DELIVERABLE: {
     purpose: 'DELIVERABLE',
-    allowedMediaTypes: ['IMAGE', 'VIDEO', 'AUDIO', 'DOCUMENT'],
+    allowedMediaTypes: ['IMAGE', 'AUDIO', 'DOCUMENT'],
     processingMode: 'ASYNC_WORKER',
     generateImageDerivatives: false,
     allowPortfolioAttachment: true,
   },
   CHAT_ATTACHMENT: {
     purpose: 'CHAT_ATTACHMENT',
-    allowedMediaTypes: ['IMAGE', 'VIDEO', 'AUDIO', 'DOCUMENT'],
+    allowedMediaTypes: ['IMAGE', 'AUDIO', 'DOCUMENT'],
     processingMode: 'ASYNC_WORKER',
     generateImageDerivatives: true,
     allowPortfolioAttachment: false,
   },
   COLLABORATION_ATTACHMENT: {
     purpose: 'COLLABORATION_ATTACHMENT',
-    allowedMediaTypes: ['IMAGE', 'VIDEO', 'DOCUMENT'],
+    allowedMediaTypes: ['IMAGE', 'DOCUMENT'],
     processingMode: 'ASYNC_WORKER',
     generateImageDerivatives: true,
     allowPortfolioAttachment: false,
   },
   GENERAL: {
     purpose: 'GENERAL',
-    allowedMediaTypes: ['IMAGE', 'VIDEO', 'AUDIO', 'DOCUMENT'],
+    allowedMediaTypes: ['IMAGE', 'AUDIO', 'DOCUMENT'],
     processingMode: 'ASYNC_WORKER',
     generateImageDerivatives: true,
     allowPortfolioAttachment: true,
@@ -357,14 +350,6 @@ export function buildProcessedDestinationKeys(params: {
         reencodeRasterImage: false,
       };
     }
-    if (params.mediaType === 'VIDEO') {
-      return {
-        originalKey: `${base}/original.${ext}`,
-        thumbKey: `${base}/thumb.webp`,
-        previewKey: `${base}/preview.webp`,
-        reencodeRasterImage: false,
-      };
-    }
     return {
       originalKey: params.wasCompressed ? `${base}/original.${ext}` : `${base}/original`,
       thumbKey: `${base}/thumb.webp`,
@@ -392,14 +377,6 @@ export function buildProcessedDestinationKeys(params: {
         reencodeRasterImage: false,
       };
     }
-    if (params.mediaType === 'VIDEO') {
-      return {
-        originalKey: `${base}/original.${ext}`,
-        thumbKey: `${base}/thumb.webp`,
-        previewKey: `${base}/preview.webp`,
-        reencodeRasterImage: false,
-      };
-    }
     return {
       originalKey: `${base}/original.${ext}`,
       thumbKey: `${base}/thumb.webp`,
@@ -417,14 +394,6 @@ export function buildProcessedDestinationKeys(params: {
         originalKey: `${base}/${safeFile}`,
         thumbKey: null,
         previewKey: null,
-        reencodeRasterImage: false,
-      };
-    }
-    if (params.mediaType === 'VIDEO') {
-      return {
-        originalKey: `${base}/original.${ext}`,
-        thumbKey: `${base}/thumb.webp`,
-        previewKey: `${base}/preview.webp`,
         reencodeRasterImage: false,
       };
     }

@@ -118,7 +118,6 @@ export function buildAwsS3ClientConfig(options: S3StorageProviderOptions = {}): 
     process.env.S3_BUCKET ||
     process.env.S3_MEDIA_BUCKET ||
     process.env.AWS_S3_BUCKET ||
-    process.env.R2_BUCKET_NAME ||
     ''
   ).trim();
 

@@ -1176,7 +1176,7 @@ export function getPeerDisplayName(
   return 'Direct Conversation';
 }
 
-export type SafeMediaType = 'image' | 'video' | 'pdf' | 'unsupported';
+export type SafeMediaType = 'image' | 'pdf' | 'unsupported';
 
 /**
  * Categorizes media MIME types into safe in-browser presentation stages.
@@ -1208,9 +1208,9 @@ export function categorizeMediaType(
     return 'image';
   }
 
-  // Safe video stream formats
-  if (lowerMime === 'video/mp4' || lowerMime === 'video/webm' || lowerMime === 'video/quicktime') {
-    return 'video';
+  // Reject video MIME types — images and documents only
+  if (lowerMime.startsWith('video/')) {
+    return 'unsupported';
   }
 
   // Safe PDF vector document

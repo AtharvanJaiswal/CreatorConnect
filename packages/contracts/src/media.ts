@@ -3,7 +3,6 @@ import { UuidSchema, IsoDateTimeSchema } from '@creatorconnect/validation';
 
 export const MediaTypeSchema = Type.Union([
   Type.Literal('IMAGE'),
-  Type.Literal('VIDEO'),
   Type.Literal('AUDIO'),
   Type.Literal('DOCUMENT'),
 ]);

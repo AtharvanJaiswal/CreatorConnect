@@ -42,23 +42,19 @@ export function loadWorkerConfig(): WorkerConfig {
  * explicit credentials are injected, and avoids placeholder/mock credential fallbacks.
  */
 export function createWorkerS3Client(): { client: S3Client; bucket: string } {
-  const endpoint = (process.env.S3_ENDPOINT || process.env.R2_ENDPOINT || '').trim() || undefined;
+  const endpoint = (process.env.S3_ENDPOINT || '').trim() || undefined;
   const region = (process.env.AWS_REGION || process.env.S3_REGION || '').trim();
   const bucket = (
     process.env.S3_BUCKET ||
+    process.env.S3_MEDIA_BUCKET ||
     process.env.AWS_S3_BUCKET ||
-    process.env.R2_BUCKET_NAME ||
     ''
   ).trim();
 
   const accessKeyId =
-    process.env.AWS_ACCESS_KEY_ID ||
-    process.env.R2_ACCESS_KEY_ID ||
-    (endpoint ? process.env.MINIO_ROOT_USER : undefined);
+    process.env.AWS_ACCESS_KEY_ID || (endpoint ? process.env.MINIO_ROOT_USER : undefined);
   const secretAccessKey =
-    process.env.AWS_SECRET_ACCESS_KEY ||
-    process.env.R2_SECRET_ACCESS_KEY ||
-    (endpoint ? process.env.MINIO_ROOT_PASSWORD : undefined);
+    process.env.AWS_SECRET_ACCESS_KEY || (endpoint ? process.env.MINIO_ROOT_PASSWORD : undefined);
 
   const isTestRuntime = process.env.NODE_ENV === 'test' || !!process.env.VITEST;
   if (!isTestRuntime && (!bucket || (!region && !endpoint))) {

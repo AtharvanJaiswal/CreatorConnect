@@ -202,10 +202,7 @@ export function createStorageProvider(overrideMode?: 'S3' | 'R2' | 'MOCK'): IObj
     return new MockStorageService();
   }
 
-  if (
-    mode === 'R2' ||
-    (!mode && process.env.R2_ENDPOINT && !process.env.S3_BUCKET && !process.env.S3_MEDIA_BUCKET)
-  ) {
+  if (overrideMode === 'R2') {
     return new R2StorageProvider();
   }
 

@@ -25,13 +25,12 @@ export interface CircumventionAnalysis {
 
 export interface ChatAttachmentValidationResult {
   valid: boolean;
-  mediaType: 'IMAGE' | 'VIDEO' | 'DOCUMENT' | 'AUDIO' | null;
+  mediaType: 'IMAGE' | 'DOCUMENT' | 'AUDIO' | null;
   error: string | null;
 }
 
 const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
-const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
-const MAX_DOCUMENT_BYTES = 15 * 1024 * 1024;
+const MAX_DOCUMENT_BYTES = 25 * 1024 * 1024;
 const MAX_AUDIO_BYTES = 15 * 1024 * 1024;
 
 const ALLOWED_CHAT_IMAGE_MIMES = new Set([
@@ -40,9 +39,7 @@ const ALLOWED_CHAT_IMAGE_MIMES = new Set([
   'image/png',
   'image/webp',
   'image/gif',
-  'image/avif',
 ]);
-const ALLOWED_CHAT_VIDEO_MIMES = new Set(['video/mp4', 'video/webm', 'video/quicktime']);
 const ALLOWED_CHAT_DOC_MIMES = new Set(['application/pdf']);
 const ALLOWED_CHAT_AUDIO_MIMES = new Set([
   'audio/mpeg',
@@ -232,23 +229,12 @@ export function validateChatAttachmentFile(
     return { valid: true, mediaType: 'IMAGE', error: null };
   }
 
-  if (ALLOWED_CHAT_VIDEO_MIMES.has(mime)) {
-    if (file.size > MAX_VIDEO_BYTES) {
-      return {
-        valid: false,
-        mediaType: 'VIDEO',
-        error: 'Videos must be 100 MB or smaller.',
-      };
-    }
-    return { valid: true, mediaType: 'VIDEO', error: null };
-  }
-
   if (ALLOWED_CHAT_DOC_MIMES.has(mime) || ext === 'pdf') {
     if (file.size > MAX_DOCUMENT_BYTES) {
       return {
         valid: false,
         mediaType: 'DOCUMENT',
-        error: 'PDF documents must be 15 MB or smaller.',
+        error: 'PDF documents must be 25 MB or smaller.',
       };
     }
     return { valid: true, mediaType: 'DOCUMENT', error: null };
@@ -268,7 +254,7 @@ export function validateChatAttachmentFile(
   return {
     valid: false,
     mediaType: null,
-    error: `Unsupported file type (${file.type || ext || 'unknown'}). Upload JPG, PNG, WebP, MP4, WebM, PDF, or audio.`,
+    error: `Unsupported file type (${file.type || ext || 'unknown'}). Upload JPG, PNG, WebP, GIF, PDF, or audio.`,
   };
 }
 
@@ -413,18 +399,18 @@ export function validateChatAttachment(
   const mime = (file.type || '').toLowerCase().trim();
   const ext = file.name.split('.').pop()?.toLowerCase() || '';
 
-  if (UNSAFE_CHAT_EXTS.has(ext) || mime === 'image/svg+xml') {
+  if (UNSAFE_CHAT_EXTS.has(ext) || mime === 'image/svg+xml' || mime.startsWith('video/')) {
     return {
       valid: false,
       reason: 'MIME',
-      error: `File format (${ext || mime}) is not supported for chat attachments.`,
+      error: mime.startsWith('video/')
+        ? 'Video uploads are not supported. Only images and documents are allowed.'
+        : `File format (${ext || mime}) is not supported for chat attachments.`,
     };
   }
 
   const isAllowedMime =
-    mime.startsWith('image/') ||
-    mime === 'video/mp4' ||
-    mime === 'video/webm' ||
+    ALLOWED_CHAT_IMAGE_MIMES.has(mime) ||
     mime === 'application/pdf' ||
     mime === 'audio/webm' ||
     mime === 'audio/mp4' ||
@@ -434,7 +420,7 @@ export function validateChatAttachment(
     return {
       valid: false,
       reason: 'MIME',
-      error: `Unsupported file type (${file.type || ext || 'unknown'}). Upload images, MP4/WebM video, PDF, or audio.`,
+      error: `Unsupported file type (${file.type || ext || 'unknown'}). Upload JPG, PNG, WebP, GIF, PDF, or audio.`,
     };
   }
 
@@ -442,7 +428,7 @@ export function validateChatAttachment(
     return {
       valid: false,
       reason: 'SIZE',
-      error: 'Files must be 25 MB or smaller for direct Cloudflare R2 chat uploads.',
+      error: 'Files must be 25 MB or smaller for direct S3 chat uploads.',
     };
   }
 

@@ -33,7 +33,7 @@ export default function PortfolioMediaUploadPage() {
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [title, setTitle] = useState('');
-  const [category, setCategory] = useState<MediaType>('VIDEO');
+  const [category, setCategory] = useState<MediaType>('IMAGE');
   const [visibility, setVisibility] = useState<ProfileVisibility>('PUBLIC');
   const [queue, setQueue] = useState<QueueEntry[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -201,7 +201,7 @@ export default function PortfolioMediaUploadPage() {
           </div>
 
           <span className="px-3 py-1 rounded-full bg-[#F2ECE1] text-[11.5px] font-bold text-[#14110F]">
-            Limits · MP4/MOV 500 MB · JPG/PNG/WebP 25 MB
+            Limits · JPG/PNG/WebP/GIF 25 MB · PDF 25 MB
           </span>
         </div>
 
