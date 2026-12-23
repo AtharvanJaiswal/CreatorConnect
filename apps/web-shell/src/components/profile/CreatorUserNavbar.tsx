@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Bell, LogOut } from 'lucide-react';
@@ -10,34 +10,65 @@ import { AuthButton } from '../auth/AuthButton';
 import { messagingWorkflowService } from '../../lib/messaging-workflow-service';
 import { computeTotalUnreadCount } from '../../lib/messaging-utils';
 
+export function shouldAutoFetchInboxBadge(pathname: string | null | undefined): boolean {
+  return Boolean(pathname?.startsWith('/messages'));
+}
+
 export function CreatorUserNavbar() {
   const pathname = usePathname();
   const router = useRouter();
   const { user, accessToken, signOut } = useAuth();
   const [unreadMessagesCount, setUnreadMessagesCount] = useState(0);
+  const inflightInboxCountRef = useRef<Promise<void> | null>(null);
+  const lastInboxCountFetchAtRef = useRef<number>(0);
+
+  const refreshUnreadMessagesCount = useCallback(
+    (force = false) => {
+      if (!accessToken) {
+        setUnreadMessagesCount(0);
+        return;
+      }
+      const now = Date.now();
+      if (!force && now - lastInboxCountFetchAtRef.current < 30_000) {
+        return;
+      }
+      if (inflightInboxCountRef.current) {
+        return;
+      }
+
+      const fetchPromise = messagingWorkflowService
+        .listConversations({ bucket: 'inbox', limit: 30 }, accessToken)
+        .then((res) => {
+          lastInboxCountFetchAtRef.current = Date.now();
+          setUnreadMessagesCount(computeTotalUnreadCount(res.items));
+        })
+        .catch(() => {
+          // Non-fatal badge fetch error
+        })
+        .finally(() => {
+          if (inflightInboxCountRef.current === fetchPromise) {
+            inflightInboxCountRef.current = null;
+          }
+        });
+
+      inflightInboxCountRef.current = fetchPromise;
+    },
+    [accessToken],
+  );
 
   useEffect(() => {
-    let active = true;
     if (!accessToken) {
       setUnreadMessagesCount(0);
+      lastInboxCountFetchAtRef.current = 0;
+      inflightInboxCountRef.current = null;
       return;
     }
 
-    messagingWorkflowService
-      .listConversations({ bucket: 'inbox', limit: 30 }, accessToken)
-      .then((res) => {
-        if (active) {
-          setUnreadMessagesCount(computeTotalUnreadCount(res.items));
-        }
-      })
-      .catch(() => {
-        // Non-fatal badge fetch error
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [accessToken, pathname]);
+    // Only auto-fetch inbox conversations on /messages* routes; non-message pages fetch lazily on intent.
+    if (shouldAutoFetchInboxBadge(pathname)) {
+      refreshUnreadMessagesCount(true);
+    }
+  }, [accessToken, pathname, refreshUnreadMessagesCount]);
 
   const roles = Array.isArray(user?.roles) ? user.roles : [];
   const isBrand = roles.includes('BRAND');
@@ -141,6 +172,8 @@ export function CreatorUserNavbar() {
         <div className="flex items-center gap-2.5">
           <Link
             href="/messages"
+            onMouseEnter={() => refreshUnreadMessagesCount()}
+            onFocus={() => refreshUnreadMessagesCount()}
             className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border-[1.5px] text-[11.5px] font-extrabold transition-colors ${
               isMessagesActive
                 ? 'bg-[#FFD64A] border-[#14110F] text-[#14110F]'

@@ -99,6 +99,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [sessionExpired, setSessionExpired] = useState<boolean>(false);
   const hadSessionRef = useRef<boolean>(false);
   const tokenRef = useRef<string | null>(null);
+  const resolvedTokenRef = useRef<string | null>(null);
   const inflightProfileRef = useRef<{ token: string; promise: Promise<AuthResult> } | null>(null);
 
   tokenRef.current = accessToken;
@@ -120,6 +121,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (res.ok) {
         const data: UserResponse = await res.json();
         clearBlockedAccountInfo();
+        resolvedTokenRef.current = token;
+        apiClient.primeMeCache('/api/v1/users/me', data, token);
         setUser(data);
         setIsNewUser(false);
         setAuthError(null);
@@ -146,6 +149,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           const syncData = await syncRes.json();
           const createdNewUser = Boolean(syncData.isNewUser);
           clearBlockedAccountInfo();
+          resolvedTokenRef.current = token;
+          apiClient.primeMeCache('/api/v1/users/me', syncData.user, token);
           setUser(syncData.user);
           setIsNewUser(createdNewUser);
           setAuthError(null);
@@ -176,6 +181,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         failedRes,
         `Authentication check rejected (HTTP ${failedRes.status})`,
       );
+      resolvedTokenRef.current = null;
       setUser(null);
       setAuthError(detail);
       const blocked = detectBlockedAccountStatus(failedRes.status, detail);
@@ -192,14 +198,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const detail = isTimeout
         ? 'Account sync timed out while contacting the server. Please try again.'
         : 'Unable to verify account identity with the backend API.';
+      resolvedTokenRef.current = null;
       setUser(null);
       setAuthError(detail);
       return { error: detail };
     }
   };
 
-  const fetchUserProfile = (token: string, explicitPreferredRole?: string): Promise<AuthResult> => {
-    if (inflightProfileRef.current?.token === token) {
+  const fetchUserProfile = (
+    token: string,
+    explicitPreferredRole?: string,
+    forceRefresh = false,
+  ): Promise<AuthResult> => {
+    if (!forceRefresh && resolvedTokenRef.current === token && !explicitPreferredRole) {
+      return Promise.resolve({ error: null, isNewUser: false });
+    }
+    if (!forceRefresh && inflightProfileRef.current?.token === token) {
       return inflightProfileRef.current.promise;
     }
     const promise = runFetchUserProfile(token, explicitPreferredRole).finally(() => {
@@ -250,10 +264,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           event === 'USER_UPDATED'
         ) {
           // Defer backend/Supabase calls outside onAuthStateChange so auth locks never deadlock,
-          // and keep isLoading=true until fetchUserProfile completes (deduplicated via inflightProfileRef).
+          // and keep isLoading=true until fetchUserProfile completes (deduplicated via inflightProfileRef / resolvedTokenRef).
           const token = currentSession.access_token;
+          const forceRefresh = event === 'USER_UPDATED';
           setTimeout(() => {
-            void fetchUserProfile(token).finally(() => {
+            void fetchUserProfile(token, undefined, forceRefresh).finally(() => {
               setIsLoading(false);
             });
           }, 0);
@@ -574,6 +589,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = async () => {
     hadSessionRef.current = false;
+    resolvedTokenRef.current = null;
+    apiClient.clearMeCache();
     setSessionExpired(false);
     clearBlockedAccountInfo();
     await supabase.auth.signOut();
@@ -591,8 +608,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refreshUser = async () => {
     const activeToken = tokenRef.current || getTestAccessToken();
+    resolvedTokenRef.current = null;
+    apiClient.clearMeCache();
     if (activeToken) {
-      await fetchUserProfile(activeToken);
+      await fetchUserProfile(activeToken, undefined, true);
     } else {
       setUser(null);
     }

@@ -54,6 +54,23 @@ const DEFAULT_GET_MAX_RETRIES = 2;
 const DEFAULT_RETRY_BASE_DELAY_MS = 500;
 const DEFAULT_RETRY_MAX_DELAY_MS = 4000;
 const DEFAULT_RETRY_JITTER_MS = 250;
+const ME_RESPONSE_CACHE_TTL_MS = 15_000;
+const DEDUPLICATED_ME_PATHS = new Set(['/api/v1/users/me', '/api/v1/profiles/me']);
+
+function extractApiPathname(pathOrUrl: string): string {
+  try {
+    if (pathOrUrl.startsWith('http://') || pathOrUrl.startsWith('https://')) {
+      return new URL(pathOrUrl).pathname;
+    }
+  } catch {
+    // Fallback to string split below
+  }
+  return pathOrUrl.split('?')[0]?.split('#')[0] ?? pathOrUrl;
+}
+
+function shouldInvalidateMeCachesOnMutation(pathname: string): boolean {
+  return pathname.startsWith('/api/v1/users/me') || pathname.startsWith('/api/v1/profiles');
+}
 
 function sleepWithAbort(ms: number, signal?: AbortSignal | null): Promise<void> {
   if (ms <= 0) return Promise.resolve();
@@ -77,6 +94,9 @@ function sleepWithAbort(ms: number, signal?: AbortSignal | null): Promise<void> 
 class ApiClient {
   private baseUrl: string;
   private tokenGetter: (() => string | null) | null = null;
+  private inflightMeRequests = new Map<string, Promise<unknown>>();
+  private meResponseCache = new Map<string, { value: unknown; expiresAt: number }>();
+  private meCacheEpoch = 0;
 
   constructor(baseUrl?: string) {
     if (baseUrl !== undefined) {
@@ -95,6 +115,26 @@ class ApiClient {
 
   public setTokenGetter(getter: () => string | null): void {
     this.tokenGetter = getter;
+  }
+
+  public clearMeCache(): void {
+    this.meCacheEpoch += 1;
+    this.meResponseCache.clear();
+    this.inflightMeRequests.clear();
+  }
+
+  public primeMeCache<T>(path: string, value: T, explicitToken?: string | null): void {
+    const pathname = extractApiPathname(path);
+    if (!DEDUPLICATED_ME_PATHS.has(pathname)) {
+      return;
+    }
+    const url = this.buildUrl(path);
+    const token = this.resolveToken(explicitToken);
+    const cacheKey = `${token ?? 'anon'}::${url}`;
+    this.meResponseCache.set(cacheKey, {
+      value,
+      expiresAt: Date.now() + ME_RESPONSE_CACHE_TTL_MS,
+    });
   }
 
   private resolveToken(explicitToken?: string | null): string | null {
@@ -157,103 +197,154 @@ class ApiClient {
       ...customInit
     } = options;
     const url = this.buildUrl(path, params);
+    const pathname = extractApiPathname(path);
     const token = this.resolveToken(explicitToken);
 
-    const headers: Record<string, string> = {
-      Accept: 'application/json',
-      ...((customHeaders as Record<string, string>) || {}),
-    };
-
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
+    if (method !== 'GET' && shouldInvalidateMeCachesOnMutation(pathname)) {
+      this.clearMeCache();
     }
 
-    if (body !== undefined && !(body instanceof FormData)) {
-      headers['Content-Type'] = 'application/json';
-    }
+    const isDeduplicatedMeGet = method === 'GET' && DEDUPLICATED_ME_PATHS.has(pathname);
+    const cacheKey = isDeduplicatedMeGet ? `${token ?? 'anon'}::${url}` : null;
 
-    const canRetry = method === 'GET';
-    const maxAttempts = canRetry ? Math.max(0, maxRetries) + 1 : 1;
-
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-      const onCallerAbort = () => controller.abort();
-      if (callerSignal) {
-        if (callerSignal.aborted) {
-          clearTimeout(timeoutId);
-          throw new DOMException('Aborted', 'AbortError');
-        }
-        callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+    if (cacheKey) {
+      const cached = this.meResponseCache.get(cacheKey);
+      if (cached && cached.expiresAt > Date.now()) {
+        return cached.value as T;
+      }
+      if (cached) {
+        this.meResponseCache.delete(cacheKey);
       }
 
-      const fetchInit: RequestInit = {
-        method,
-        headers,
-        signal: controller.signal,
-        ...customInit,
+      const inflight = this.inflightMeRequests.get(cacheKey);
+      if (inflight) {
+        return inflight as Promise<T>;
+      }
+    }
+
+    const executeRequest = async (): Promise<T> => {
+      const headers: Record<string, string> = {
+        Accept: 'application/json',
+        ...((customHeaders as Record<string, string>) || {}),
       };
 
-      if (body !== undefined) {
-        fetchInit.body = body instanceof FormData ? body : JSON.stringify(body);
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
       }
 
-      try {
-        const response = await fetch(url, fetchInit);
+      if (body !== undefined && !(body instanceof FormData)) {
+        headers['Content-Type'] = 'application/json';
+      }
 
-        if (!response.ok) {
-          if (canRetry && isRetryableGetStatus(response.status) && attempt < maxAttempts - 1) {
+      const canRetry = method === 'GET';
+      const maxAttempts = canRetry ? Math.max(0, maxRetries) + 1 : 1;
+
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+        const onCallerAbort = () => controller.abort();
+        // Do not tie a shared deduplicated GET network fetch to an individual mount's AbortSignal
+        const activeCallerSignal = isDeduplicatedMeGet ? undefined : callerSignal;
+        if (activeCallerSignal) {
+          if (activeCallerSignal.aborted) {
             clearTimeout(timeoutId);
-            callerSignal?.removeEventListener('abort', onCallerAbort);
-            const delayMs = calculateBackoffDelayMs(attempt, {
-              baseDelayMs: retryBaseDelayMs,
-              maxDelayMs: retryMaxDelayMs,
-              jitterMs: retryJitterMs,
-            });
-            await sleepWithAbort(delayMs, callerSignal);
-            continue;
+            throw new DOMException('Aborted', 'AbortError');
           }
+          activeCallerSignal.addEventListener('abort', onCallerAbort, { once: true });
+        }
 
-          let problem: ProblemDetails | undefined;
-          let errorMessage = `HTTP ${response.status} ${response.statusText}`;
+        const fetchInit: RequestInit = {
+          method,
+          headers,
+          signal: controller.signal,
+          ...customInit,
+        };
 
-          try {
-            const contentType = response.headers.get('content-type');
-            if (
-              contentType &&
-              (contentType.includes('application/json') ||
-                contentType.includes('application/problem+json'))
-            ) {
-              problem = await response.json();
-              errorMessage = problem?.detail || problem?.title || errorMessage;
-            } else {
-              const text = await response.text();
-              if (text) errorMessage = text;
+        if (body !== undefined) {
+          fetchInit.body = body instanceof FormData ? body : JSON.stringify(body);
+        }
+
+        try {
+          const response = await fetch(url, fetchInit);
+
+          if (!response.ok) {
+            if (canRetry && isRetryableGetStatus(response.status) && attempt < maxAttempts - 1) {
+              clearTimeout(timeoutId);
+              activeCallerSignal?.removeEventListener('abort', onCallerAbort);
+              const delayMs = calculateBackoffDelayMs(attempt, {
+                baseDelayMs: retryBaseDelayMs,
+                maxDelayMs: retryMaxDelayMs,
+                jitterMs: retryJitterMs,
+              });
+              await sleepWithAbort(delayMs, activeCallerSignal);
+              continue;
             }
-          } catch {
-            // Failed to parse response body as JSON
+
+            let problem: ProblemDetails | undefined;
+            let errorMessage = `HTTP ${response.status} ${response.statusText}`;
+
+            try {
+              const contentType = response.headers.get('content-type');
+              if (
+                contentType &&
+                (contentType.includes('application/json') ||
+                  contentType.includes('application/problem+json'))
+              ) {
+                problem = await response.json();
+                errorMessage = problem?.detail || problem?.title || errorMessage;
+              } else {
+                const text = await response.text();
+                if (text) errorMessage = text;
+              }
+            } catch {
+              // Failed to parse response body as JSON
+            }
+
+            throw new ApiError(errorMessage, response.status, url, method, problem);
           }
 
-          throw new ApiError(errorMessage, response.status, url, method, problem);
-        }
+          if (response.status === 204) {
+            return null as unknown as T;
+          }
 
-        if (response.status === 204) {
-          return null as unknown as T;
-        }
+          const contentType = response.headers.get('content-type');
+          if (contentType && contentType.includes('application/json')) {
+            return (await response.json()) as T;
+          }
 
-        const contentType = response.headers.get('content-type');
-        if (contentType && contentType.includes('application/json')) {
-          return (await response.json()) as T;
+          return (await response.text()) as unknown as T;
+        } finally {
+          clearTimeout(timeoutId);
+          activeCallerSignal?.removeEventListener('abort', onCallerAbort);
         }
-
-        return (await response.text()) as unknown as T;
-      } finally {
-        clearTimeout(timeoutId);
-        callerSignal?.removeEventListener('abort', onCallerAbort);
       }
+
+      throw new ApiError('Request exhausted retry budget', 503, url, method);
+    };
+
+    if (!cacheKey) {
+      return executeRequest();
     }
 
-    throw new ApiError('Request exhausted retry budget', 503, url, method);
+    const startEpoch = this.meCacheEpoch;
+    const sharedPromise = executeRequest()
+      .then((result) => {
+        if (this.meCacheEpoch === startEpoch) {
+          this.meResponseCache.set(cacheKey, {
+            value: result,
+            expiresAt: Date.now() + ME_RESPONSE_CACHE_TTL_MS,
+          });
+        }
+        return result;
+      })
+      .finally(() => {
+        if (this.inflightMeRequests.get(cacheKey) === sharedPromise) {
+          this.inflightMeRequests.delete(cacheKey);
+        }
+      });
+
+    this.inflightMeRequests.set(cacheKey, sharedPromise);
+    return sharedPromise;
   }
 
   public get<T = unknown>(path: string, options?: RequestOptions): Promise<T> {

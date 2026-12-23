@@ -46,7 +46,10 @@ export default function BasicInfoPage() {
       setCityUpdatedAt(storedCityTs);
     }
 
-    Promise.all([profileService.getMeUser(accessToken), profileService.getMeProfiles(accessToken)])
+    Promise.all([
+      user ? Promise.resolve(user) : profileService.getMeUser(accessToken),
+      profileService.getMeProfiles(accessToken),
+    ])
       .then(([meUser, meProfiles]) => {
         if (!active) return;
         const name = [meUser.firstName, meUser.lastName].filter(Boolean).join(' ').trim();
