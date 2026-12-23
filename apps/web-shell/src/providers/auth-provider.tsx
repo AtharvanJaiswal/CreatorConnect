@@ -50,7 +50,7 @@ interface AuthContextType {
   requestPasswordReset: (email: string) => Promise<AuthResult>;
   updatePassword: (newPassword: string) => Promise<AuthResult>;
   signOut: () => Promise<void>;
-  refreshUser: () => Promise<void>;
+  refreshUser: (prefetchedUser?: UserResponse | null) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -100,9 +100,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const hadSessionRef = useRef<boolean>(false);
   const tokenRef = useRef<string | null>(null);
   const resolvedTokenRef = useRef<string | null>(null);
+  const resolvedAuthSubRef = useRef<string | null>(null);
+  const userRef = useRef<UserResponse | null>(null);
   const inflightProfileRef = useRef<{ token: string; promise: Promise<AuthResult> } | null>(null);
 
   tokenRef.current = accessToken;
+  userRef.current = user;
 
   // Bind ApiClient token resolution to active AuthProvider session with test-token fallback
   apiClient.setTokenGetter(() => tokenRef.current || getTestAccessToken());
@@ -242,6 +245,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (initialSession?.access_token) {
         setAccessToken(initialSession.access_token);
         tokenRef.current = initialSession.access_token;
+        resolvedAuthSubRef.current = initialSession.user?.id ?? null;
         fetchUserProfile(initialSession.access_token).finally(() => {
           setIsLoading(false);
         });
@@ -257,6 +261,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (currentSession?.access_token) {
         setAccessToken(currentSession.access_token);
         tokenRef.current = currentSession.access_token;
+        const nextAuthSub = currentSession.user?.id ?? null;
+
+        if (
+          event === 'TOKEN_REFRESHED' &&
+          nextAuthSub &&
+          resolvedAuthSubRef.current === nextAuthSub &&
+          userRef.current
+        ) {
+          // Carry forward verified profile across background JWT rotation without firing another /users/me call
+          resolvedTokenRef.current = currentSession.access_token;
+          apiClient.primeMeCache('/api/v1/users/me', userRef.current, currentSession.access_token);
+          setIsLoading(false);
+          return;
+        }
+
+        if (nextAuthSub) {
+          resolvedAuthSubRef.current = nextAuthSub;
+        }
+
         if (
           event === 'INITIAL_SESSION' ||
           event === 'SIGNED_IN' ||
@@ -590,6 +613,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signOut = async () => {
     hadSessionRef.current = false;
     resolvedTokenRef.current = null;
+    resolvedAuthSubRef.current = null;
     apiClient.clearMeCache();
     setSessionExpired(false);
     clearBlockedAccountInfo();
@@ -606,8 +630,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAuthError(null);
   };
 
-  const refreshUser = async () => {
+  const refreshUser = async (prefetchedUser?: UserResponse | null) => {
     const activeToken = tokenRef.current || getTestAccessToken();
+    if (
+      prefetchedUser &&
+      typeof prefetchedUser === 'object' &&
+      'email' in prefetchedUser &&
+      'roles' in prefetchedUser
+    ) {
+      setUser(prefetchedUser);
+      userRef.current = prefetchedUser;
+      if (activeToken) {
+        resolvedTokenRef.current = activeToken;
+        apiClient.primeMeCache('/api/v1/users/me', prefetchedUser, activeToken);
+      }
+      return;
+    }
+
     resolvedTokenRef.current = null;
     apiClient.clearMeCache();
     if (activeToken) {

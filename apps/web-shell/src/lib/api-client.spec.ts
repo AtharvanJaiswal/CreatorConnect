@@ -7,9 +7,11 @@ describe('ApiClient', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     apiClient.clearMeCache();
+    apiClient.clearTaxonomyCache();
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     globalThis.fetch = originalFetch;
   });
 
@@ -314,5 +316,111 @@ describe('ApiClient', () => {
     });
     expect(afterPatch.firstName).toBe('New');
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('deduplicates and caches /api/v1/profiles/creator/me and /completion for 120s until /profiles mutation', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-23T10:00:00.000Z'));
+
+    const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: () => Promise.resolve({ id: 'cp-1', tagline: 'Updated' }),
+        } as Response);
+      }
+      if (url.endsWith('/api/v1/profiles/creator/completion')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: () => Promise.resolve({ score: 85 }),
+        } as Response);
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: () => Promise.resolve({ id: 'cp-1', tagline: 'Initial' }),
+      } as Response);
+    });
+    globalThis.fetch = fetchMock;
+
+    const [c1, c2, comp1, comp2] = await Promise.all([
+      apiClient.get('/api/v1/profiles/creator/me', { token: 'tok-a' }),
+      apiClient.get('/api/v1/profiles/creator/me', { token: 'tok-a' }),
+      apiClient.get('/api/v1/profiles/creator/completion', { token: 'tok-a' }),
+      apiClient.get('/api/v1/profiles/creator/completion', { token: 'tok-a' }),
+    ]);
+
+    expect(c1).toEqual(c2);
+    expect(comp1).toEqual(comp2);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // Still cached at 90s (< 120s TTL)
+    vi.advanceTimersByTime(90_000);
+    await apiClient.get('/api/v1/profiles/creator/me', { token: 'tok-a' });
+    await apiClient.get('/api/v1/profiles/creator/completion', { token: 'tok-a' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // Expires after 120s total
+    vi.advanceTimersByTime(31_000);
+    await apiClient.get('/api/v1/profiles/creator/me', { token: 'tok-a' });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    // Mutation on /api/v1/profiles/creator invalidates immediately
+    await apiClient.put('/api/v1/profiles/creator', { tagline: 'Updated' }, { token: 'tok-a' });
+    await apiClient.get('/api/v1/profiles/creator/me', { token: 'tok-a' });
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+  });
+
+  it('caches static taxonomy /categories and /skills for 10 minutes across tokens and survives /profiles mutations', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-23T10:00:00.000Z'));
+
+    const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: () => Promise.resolve([]),
+        } as Response);
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: () => Promise.resolve([{ id: url, name: 'Item' }]),
+      } as Response);
+    });
+    globalThis.fetch = fetchMock;
+
+    const [cats1, cats2, skills1, skills2] = await Promise.all([
+      apiClient.get('/api/v1/discovery/categories'),
+      apiClient.get('/api/v1/discovery/categories', { token: 'tok-a' }),
+      apiClient.get('/api/v1/discovery/skills'),
+      apiClient.get('/api/v1/discovery/skills', { token: 'tok-b' }),
+    ]);
+
+    expect(cats1).toEqual(cats2);
+    expect(skills1).toEqual(skills2);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // Profile save (clearMeCache) does NOT wipe 10-minute taxonomy cache
+    await apiClient.put('/api/v1/profiles/skills', { skills: [] }, { token: 'tok-a' });
+    vi.advanceTimersByTime(540_000); // 9 minutes
+    await Promise.all([
+      apiClient.get('/api/v1/discovery/categories', { token: 'tok-b' }),
+      apiClient.get('/api/v1/discovery/skills', { token: 'tok-a' }),
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(3); // 2 initial GETs + 1 PUT
+
+    // Expires after 10 minutes total
+    vi.advanceTimersByTime(61_000);
+    await apiClient.get('/api/v1/discovery/categories');
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 });

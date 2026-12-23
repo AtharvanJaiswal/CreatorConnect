@@ -54,8 +54,20 @@ const DEFAULT_GET_MAX_RETRIES = 2;
 const DEFAULT_RETRY_BASE_DELAY_MS = 500;
 const DEFAULT_RETRY_MAX_DELAY_MS = 4000;
 const DEFAULT_RETRY_JITTER_MS = 250;
-const ME_RESPONSE_CACHE_TTL_MS = 15_000;
-const DEDUPLICATED_ME_PATHS = new Set(['/api/v1/users/me', '/api/v1/profiles/me']);
+const ME_RESPONSE_CACHE_TTL_MS = 120_000;
+const TAXONOMY_CACHE_TTL_MS = 600_000;
+const DEDUPLICATED_ME_PATHS = new Set([
+  '/api/v1/users/me',
+  '/api/v1/profiles/me',
+  '/api/v1/profiles/creator/me',
+  '/api/v1/profiles/creator/completion',
+]);
+const TAXONOMY_PATHS = new Set([
+  '/api/v1/discovery/categories',
+  '/api/v1/discovery/skills',
+  '/api/v1/categories',
+  '/api/v1/skills',
+]);
 
 function extractApiPathname(pathOrUrl: string): string {
   try {
@@ -97,6 +109,8 @@ class ApiClient {
   private inflightMeRequests = new Map<string, Promise<unknown>>();
   private meResponseCache = new Map<string, { value: unknown; expiresAt: number }>();
   private meCacheEpoch = 0;
+  private inflightTaxonomyRequests = new Map<string, Promise<unknown>>();
+  private taxonomyResponseCache = new Map<string, { value: unknown; expiresAt: number }>();
 
   constructor(baseUrl?: string) {
     if (baseUrl !== undefined) {
@@ -121,6 +135,11 @@ class ApiClient {
     this.meCacheEpoch += 1;
     this.meResponseCache.clear();
     this.inflightMeRequests.clear();
+  }
+
+  public clearTaxonomyCache(): void {
+    this.taxonomyResponseCache.clear();
+    this.inflightTaxonomyRequests.clear();
   }
 
   public primeMeCache<T>(path: string, value: T, explicitToken?: string | null): void {
@@ -205,18 +224,27 @@ class ApiClient {
     }
 
     const isDeduplicatedMeGet = method === 'GET' && DEDUPLICATED_ME_PATHS.has(pathname);
-    const cacheKey = isDeduplicatedMeGet ? `${token ?? 'anon'}::${url}` : null;
+    const isTaxonomyGet = method === 'GET' && TAXONOMY_PATHS.has(pathname);
+    const isSharedCachedGet = isDeduplicatedMeGet || isTaxonomyGet;
+    const responseCache = isTaxonomyGet ? this.taxonomyResponseCache : this.meResponseCache;
+    const inflightMap = isTaxonomyGet ? this.inflightTaxonomyRequests : this.inflightMeRequests;
+    const cacheTtlMs = isTaxonomyGet ? TAXONOMY_CACHE_TTL_MS : ME_RESPONSE_CACHE_TTL_MS;
+    const cacheKey = isTaxonomyGet
+      ? url
+      : isDeduplicatedMeGet
+        ? `${token ?? 'anon'}::${url}`
+        : null;
 
     if (cacheKey) {
-      const cached = this.meResponseCache.get(cacheKey);
+      const cached = responseCache.get(cacheKey);
       if (cached && cached.expiresAt > Date.now()) {
         return cached.value as T;
       }
       if (cached) {
-        this.meResponseCache.delete(cacheKey);
+        responseCache.delete(cacheKey);
       }
 
-      const inflight = this.inflightMeRequests.get(cacheKey);
+      const inflight = inflightMap.get(cacheKey);
       if (inflight) {
         return inflight as Promise<T>;
       }
@@ -244,7 +272,7 @@ class ApiClient {
         const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
         const onCallerAbort = () => controller.abort();
         // Do not tie a shared deduplicated GET network fetch to an individual mount's AbortSignal
-        const activeCallerSignal = isDeduplicatedMeGet ? undefined : callerSignal;
+        const activeCallerSignal = isSharedCachedGet ? undefined : callerSignal;
         if (activeCallerSignal) {
           if (activeCallerSignal.aborted) {
             clearTimeout(timeoutId);
@@ -329,21 +357,21 @@ class ApiClient {
     const startEpoch = this.meCacheEpoch;
     const sharedPromise = executeRequest()
       .then((result) => {
-        if (this.meCacheEpoch === startEpoch) {
-          this.meResponseCache.set(cacheKey, {
+        if (isTaxonomyGet || this.meCacheEpoch === startEpoch) {
+          responseCache.set(cacheKey, {
             value: result,
-            expiresAt: Date.now() + ME_RESPONSE_CACHE_TTL_MS,
+            expiresAt: Date.now() + cacheTtlMs,
           });
         }
         return result;
       })
       .finally(() => {
-        if (this.inflightMeRequests.get(cacheKey) === sharedPromise) {
-          this.inflightMeRequests.delete(cacheKey);
+        if (inflightMap.get(cacheKey) === sharedPromise) {
+          inflightMap.delete(cacheKey);
         }
       });
 
-    this.inflightMeRequests.set(cacheKey, sharedPromise);
+    inflightMap.set(cacheKey, sharedPromise);
     return sharedPromise;
   }
 
