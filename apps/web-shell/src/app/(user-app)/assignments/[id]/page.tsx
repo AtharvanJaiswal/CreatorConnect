@@ -170,6 +170,14 @@ export default function AssignmentDetailPage() {
             </div>
 
             <div className="flex flex-wrap gap-2">
+              {workerEligible && !alreadyApplied ? (
+                <Link
+                  href={`/assignments/${encodeURIComponent(assignment.id)}/apply`}
+                  className="inline-flex items-center justify-center min-h-[34px] px-4 rounded-full bg-[#FFD64A] hover:bg-[#F0C52F] text-[12px] font-extrabold text-[#14110F]"
+                >
+                  Open Proposal Form →
+                </Link>
+              ) : null}
               {assignment.brandId === user?.id ? (
                 <Link
                   href={`/brand/briefs/${encodeURIComponent(assignment.id)}/applicants`}
