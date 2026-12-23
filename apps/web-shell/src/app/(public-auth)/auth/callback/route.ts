@@ -7,7 +7,12 @@ import { validateSupabaseConfig } from '../../../../lib/env';
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get('code');
+  const oauthError = searchParams.get('error_description') || searchParams.get('error');
   const nextPath = sanitizeRedirectPath(searchParams.get('next'), '/dashboard');
+
+  if (oauthError) {
+    return NextResponse.redirect(new URL(`/login?error=${encodeURIComponent(oauthError)}`, origin));
+  }
 
   if (!code) {
     return NextResponse.redirect(new URL('/login?error=missing_auth_code', origin));

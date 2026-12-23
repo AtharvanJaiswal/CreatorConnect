@@ -7,6 +7,7 @@ const ONBOARDING_SEEN_KEY = 'cc_onboarding_seen';
 const AGE_CONSENT_KEY = 'cc_age_consent_accepted';
 const OTP_LOCKOUT_UNTIL_KEY = 'cc_otp_lockout_until';
 const BLOCKED_ACCOUNT_KEY = 'cc_blocked_account_info';
+const OAUTH_NEXT_PATH_KEY = 'cc_oauth_next_path';
 
 const VALID_ROLES: SelfSelectableRole[] = ['CREATOR', 'PROFESSIONAL', 'BRAND', 'PODCASTER'];
 
@@ -128,4 +129,20 @@ export function readPendingEmail(): string | null {
 
 export function clearPendingEmail(): void {
   getSessionStorage()?.removeItem(PENDING_EMAIL_KEY);
+}
+
+export function saveOAuthNextPath(nextPath: string): void {
+  const trimmed = nextPath.trim();
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.startsWith('/admin')) {
+    return;
+  }
+  getSessionStorage()?.setItem(OAUTH_NEXT_PATH_KEY, trimmed);
+}
+
+export function readOAuthNextPath(): string | null {
+  return getSessionStorage()?.getItem(OAUTH_NEXT_PATH_KEY) ?? null;
+}
+
+export function clearOAuthNextPath(): void {
+  getSessionStorage()?.removeItem(OAUTH_NEXT_PATH_KEY);
 }

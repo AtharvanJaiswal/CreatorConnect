@@ -1,50 +1,168 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '../../../../providers/auth-provider';
 import { CenteredAuthStage } from '../../../../components/auth/SplitAuthLayout';
 import { StepDotsIndicator } from '../../../../components/auth/StepDotsIndicator';
 import { AuthButton } from '../../../../components/auth/AuthButton';
+import { sanitizeRedirectPath } from '../../../../lib/auth-validation';
+import { clearOAuthNextPath, readOAuthNextPath } from '../../../../lib/onboarding-session';
 
-/**
- * WEB-10: Google Sign-In OAuth Handoff
- */
-export default function GoogleAuthHandoffPage() {
+function parseHashCallbackParams(): { error: string | null; accessToken: string | null } {
+  if (typeof window === 'undefined' || !window.location.hash) {
+    return { error: null, accessToken: null };
+  }
+  const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+  return {
+    error: hashParams.get('error_description') || hashParams.get('error'),
+    accessToken: hashParams.get('access_token'),
+  };
+}
+
+function GoogleAuthHandoffInner() {
   const router = useRouter();
-  const { signInWithGoogle } = useAuth();
+  const searchParams = useSearchParams();
+  const { signInWithGoogle, exchangeOAuthCode, session, user, isLoading, refreshUser } = useAuth();
+
+  const code = searchParams.get('code');
+  const queryError = searchParams.get('error_description') || searchParams.get('error');
+  const requestedNext = sanitizeRedirectPath(searchParams.get('next'), '/signup/consent');
+  const safeRequestedNext = requestedNext.startsWith('/admin') ? '/dashboard' : requestedNext;
+
   const initiatedRef = useRef(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const handledCodeRef = useRef<string | null>(null);
+
+  const [phase, setPhase] = useState<'connecting' | 'exchanging' | 'error'>(() =>
+    queryError ? 'error' : code ? 'exchanging' : 'connecting',
+  );
+  const [errorMsg, setErrorMsg] = useState<string | null>(() => queryError || null);
   const [isRetrying, setIsRetrying] = useState(false);
 
-  const launchOAuth = async () => {
+  const routeAfterSync = useCallback(
+    (isNewUser?: boolean) => {
+      const storedNext = readOAuthNextPath();
+      clearOAuthNextPath();
+      const target = isNewUser
+        ? '/signup/consent'
+        : sanitizeRedirectPath(storedNext, safeRequestedNext);
+      router.replace(target.startsWith('/admin') ? '/dashboard' : target);
+    },
+    [router, safeRequestedNext],
+  );
+
+  const launchOAuth = useCallback(async () => {
     setErrorMsg(null);
+    setPhase('connecting');
     setIsRetrying(true);
     try {
-      const res = await signInWithGoogle('/signup/consent');
+      const res = await signInWithGoogle(safeRequestedNext);
       if (res.error) {
+        setPhase('error');
         setErrorMsg(res.error);
       }
     } finally {
       setIsRetrying(false);
     }
-  };
+  }, [signInWithGoogle, safeRequestedNext]);
+
+  // Timeout guard so initial Google redirect handoff never spins indefinitely if navigation stalls
+  useEffect(() => {
+    if (phase !== 'connecting' || errorMsg) return;
+    const timer = setTimeout(() => {
+      setPhase('error');
+      setErrorMsg('Google sign-in redirect did not complete. Please retry or return to login.');
+    }, 12_000);
+    return () => clearTimeout(timer);
+  }, [phase, errorMsg]);
 
   useEffect(() => {
+    const hashInfo = parseHashCallbackParams();
+    const effectiveError = queryError || hashInfo.error;
+
+    // 1. Callback error state: NEVER re-trigger signInWithOAuth automatically
+    if (effectiveError) {
+      setPhase('error');
+      setErrorMsg(effectiveError);
+      return;
+    }
+
+    // 2. PKCE callback code exchange (?code=...)
+    if (code) {
+      if (handledCodeRef.current === code) return;
+      handledCodeRef.current = code;
+      setPhase('exchanging');
+      setErrorMsg(null);
+
+      void (async () => {
+        const res = await exchangeOAuthCode(code);
+        if (res.error) {
+          setPhase('error');
+          setErrorMsg(res.error);
+          return;
+        }
+        routeAfterSync(res.isNewUser);
+      })();
+      return;
+    }
+
+    // 3. Implicit/already-authenticated callback fallback (e.g. session present without ?code=)
+    if (hashInfo.accessToken) {
+      if (isLoading) return;
+      if (user) {
+        routeAfterSync(false);
+        return;
+      }
+      if (session?.access_token) {
+        setPhase('exchanging');
+        void refreshUser().then(() => {
+          setPhase('error');
+          setErrorMsg('Google session could not be synced. Please try again or log in manually.');
+        });
+        return;
+      }
+    }
+
+    // 4. Initial OAuth launch (strictly once per mount when no callback params are present)
     if (initiatedRef.current) return;
     initiatedRef.current = true;
     void launchOAuth();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [
+    code,
+    queryError,
+    isLoading,
+    user,
+    session,
+    exchangeOAuthCode,
+    launchOAuth,
+    refreshUser,
+    routeAfterSync,
+  ]);
+
+  const heading =
+    phase === 'error'
+      ? 'Google Sign-In Issue'
+      : phase === 'exchanging'
+        ? 'Completing Sign-In…'
+        : 'Connecting to Google…';
+
+  const subtitle =
+    phase === 'error'
+      ? 'We could not complete Google authentication.'
+      : phase === 'exchanging'
+        ? 'Verifying your session and syncing your CreatorConnect account.'
+        : "You'll be returned to CreatorConnect once you've signed in.";
 
   return (
     <CenteredAuthStage cardMaxWidthClass="max-w-[380px]">
       <div className="text-center py-2">
         <div className="relative w-[62px] h-[62px] mx-auto mb-4 flex items-center justify-center">
-          <div
-            aria-hidden="true"
-            className="cc-anim-pulse-ring absolute -inset-1 rounded-full border-2 border-[#FFD64A]"
-          />
+          {phase !== 'error' ? (
+            <div
+              aria-hidden="true"
+              className="cc-anim-pulse-ring absolute -inset-1 rounded-full border-2 border-[#FFD64A]"
+            />
+          ) : null}
           <div className="relative z-10 w-[54px] h-[54px] rounded-full bg-white border-[1.5px] border-[#E7E0D5] flex items-center justify-center">
             <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
               <path
@@ -67,18 +185,17 @@ export default function GoogleAuthHandoffPage() {
           </div>
         </div>
 
-        <h1 className="text-[20px] font-black tracking-[-0.02em] text-[#14110F]">
-          Connecting to Google…
-        </h1>
-        <p className="text-[12.5px] text-[#6F675E] mt-2 mb-4 leading-relaxed">
-          You&apos;ll be returned to CreatorConnect once you&apos;ve signed in.
-        </p>
+        <h1 className="text-[20px] font-black tracking-[-0.02em] text-[#14110F]">{heading}</h1>
+        <p className="text-[12.5px] text-[#6F675E] mt-2 mb-4 leading-relaxed">{subtitle}</p>
 
-        <StepDotsIndicator activeIndex={0} className="mb-5" />
+        {phase !== 'error' ? <StepDotsIndicator activeIndex={0} className="mb-5" /> : null}
 
         {errorMsg ? (
           <div className="space-y-3 mb-3">
-            <p role="alert" className="text-[12px] font-semibold text-[#D8483C]">
+            <p
+              role="alert"
+              className="rounded-[12px] border border-[#F6C4C0] bg-[#FDECEB] px-3 py-2 text-[12px] font-semibold text-[#D8483C]"
+            >
               {errorMsg}
             </p>
             <AuthButton
@@ -86,17 +203,36 @@ export default function GoogleAuthHandoffPage() {
               size="sm"
               fullWidth
               loading={isRetrying}
-              onClick={launchOAuth}
+              onClick={() => void launchOAuth()}
             >
               Retry Google Sign-In
             </AuthButton>
           </div>
         ) : null}
 
-        <AuthButton variant="ghost" size="sm" onClick={() => router.back()}>
-          Cancel
+        <AuthButton
+          variant="ghost"
+          size="sm"
+          fullWidth
+          onClick={() => {
+            clearOAuthNextPath();
+            router.replace('/login');
+          }}
+        >
+          Back to Login
         </AuthButton>
       </div>
     </CenteredAuthStage>
+  );
+}
+
+/**
+ * WEB-10: Google Sign-In OAuth Handoff & PKCE Callback Handler
+ */
+export default function GoogleAuthHandoffPage() {
+  return (
+    <Suspense fallback={null}>
+      <GoogleAuthHandoffInner />
+    </Suspense>
   );
 }

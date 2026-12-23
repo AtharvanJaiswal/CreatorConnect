@@ -119,6 +119,15 @@ export function sanitizeRedirectPath(
   return trimmed;
 }
 
+/**
+ * Builds the exact same-origin Google OAuth callback URL without query params so
+ * Supabase Redirect URL allowlist checks never fall back to localhost or root /.
+ */
+export function buildGoogleOAuthRedirectUrl(origin: string): string {
+  const normalizedOrigin = origin.trim().replace(/\/+$/, '');
+  return `${normalizedOrigin}/auth/google`;
+}
+
 export function isDuplicateAccountError(message: string, status?: number): boolean {
   if (status === 409) return true;
   const lower = message.toLowerCase();

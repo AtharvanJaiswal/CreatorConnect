@@ -21,9 +21,14 @@ function LoginInner() {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [touched, setTouched] = useState<{ identifier?: boolean; password?: boolean }>({});
-  const [errorMsg, setErrorMsg] = useState<string | null>(() =>
-    searchParams.get('error') ? 'Authentication could not be completed. Please log in.' : null,
-  );
+  const [errorMsg, setErrorMsg] = useState<string | null>(() => {
+    const err = searchParams.get('error_description') || searchParams.get('error');
+    if (!err) return null;
+    if (err === 'missing_auth_code' || err === 'auth_callback_failed') {
+      return 'Authentication could not be completed. Please log in.';
+    }
+    return err;
+  });
   const [attemptsLeft, setAttemptsLeft] = useState<number>(MAX_LOGIN_ATTEMPTS);
   const [suspendedDetail, setSuspendedDetail] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -160,7 +165,16 @@ function LoginInner() {
         <span className="h-px flex-1 bg-[#EFE9DF]" />
       </div>
 
-      <AuthButton variant="google" size="sm" fullWidth onClick={() => router.push('/auth/google')}>
+      <AuthButton
+        variant="google"
+        size="sm"
+        fullWidth
+        onClick={() => {
+          const rawNext = sanitizeRedirectPath(searchParams.get('next'), '/dashboard');
+          const safeTarget = rawNext.startsWith('/admin') ? '/dashboard' : rawNext;
+          router.push(`/auth/google?next=${encodeURIComponent(safeTarget)}`);
+        }}
+      >
         Continue with Google
       </AuthButton>
 
