@@ -33,6 +33,7 @@ interface AuthContextType {
   session: Session | null;
   accessToken: string | null;
   isLoading: boolean;
+  isNewUser: boolean;
   authError: string | null;
   sessionExpired: boolean;
   login: (identifier: string, password: string) => Promise<AuthResult>;
@@ -93,6 +94,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserResponse | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isNewUser, setIsNewUser] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [sessionExpired, setSessionExpired] = useState<boolean>(false);
   const hadSessionRef = useRef<boolean>(false);
@@ -119,6 +121,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const data: UserResponse = await res.json();
         clearBlockedAccountInfo();
         setUser(data);
+        setIsNewUser(false);
         setAuthError(null);
         setSessionExpired(false);
         hadSessionRef.current = true;
@@ -141,13 +144,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         if (syncRes.ok) {
           const syncData = await syncRes.json();
+          const createdNewUser = Boolean(syncData.isNewUser);
           clearBlockedAccountInfo();
           setUser(syncData.user);
+          setIsNewUser(createdNewUser);
           setAuthError(null);
           setSessionExpired(false);
           hadSessionRef.current = true;
           clearPreferredRole();
-          return { error: null, isNewUser: Boolean(syncData.isNewUser) };
+          return { error: null, isNewUser: createdNewUser };
         }
 
         if (syncRes.status === 409) {
@@ -233,13 +238,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (event, currentSession) => {
+    } = supabase.auth.onAuthStateChange((event, currentSession) => {
       setSession(currentSession);
       if (currentSession?.access_token) {
         setAccessToken(currentSession.access_token);
         tokenRef.current = currentSession.access_token;
         if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
-          await fetchUserProfile(currentSession.access_token);
+          // Defer backend/Supabase calls outside onAuthStateChange so auth locks never deadlock
+          const token = currentSession.access_token;
+          setTimeout(() => {
+            void fetchUserProfile(token).finally(() => {
+              setIsLoading(false);
+            });
+          }, 0);
+          return;
         }
       } else {
         if (event === 'SIGNED_OUT' && hadSessionRef.current) {
@@ -251,6 +263,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setAccessToken(null);
         tokenRef.current = null;
         setUser(null);
+        setIsNewUser(false);
       }
       setIsLoading(false);
     });
@@ -566,6 +579,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAccessToken(null);
     tokenRef.current = null;
     setUser(null);
+    setIsNewUser(false);
     setAuthError(null);
   };
 
@@ -585,6 +599,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         session,
         accessToken,
         isLoading,
+        isNewUser,
         authError,
         sessionExpired,
         login,

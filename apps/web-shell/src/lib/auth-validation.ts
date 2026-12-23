@@ -120,12 +120,12 @@ export function sanitizeRedirectPath(
 }
 
 /**
- * Builds the exact same-origin Google OAuth callback URL without query params so
- * Supabase Redirect URL allowlist checks never fall back to localhost or root /.
+ * Builds the exact same-origin server-side OAuth callback URL without query params so
+ * PKCE code exchange runs deterministically on the server in /auth/callback.
  */
 export function buildGoogleOAuthRedirectUrl(origin: string): string {
   const normalizedOrigin = origin.trim().replace(/\/+$/, '');
-  return `${normalizedOrigin}/auth/google`;
+  return `${normalizedOrigin}/auth/callback`;
 }
 
 export function isDuplicateAccountError(message: string, status?: number): boolean {

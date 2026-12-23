@@ -44,12 +44,12 @@ describe('Google OAuth Handoff & Loop Prevention', () => {
     mockSearchParams = new URLSearchParams();
   });
 
-  it('constructs exact same-origin /auth/google redirectTo without localhost or query strings', () => {
+  it('constructs exact same-origin /auth/callback redirectTo without localhost or query strings', () => {
     expect(buildGoogleOAuthRedirectUrl('https://creatorconnect-web.vercel.app/')).toBe(
-      'https://creatorconnect-web.vercel.app/auth/google',
+      'https://creatorconnect-web.vercel.app/auth/callback',
     );
     expect(buildGoogleOAuthRedirectUrl('http://localhost:3002')).toBe(
-      'http://localhost:3002/auth/google',
+      'http://localhost:3002/auth/callback',
     );
   });
 
@@ -110,12 +110,12 @@ describe('Google OAuth Handoff & Loop Prevention', () => {
     }
   });
 
-  it('forwards fallback /?code= and /?error= callbacks in middleware to /auth/google with security headers', () => {
+  it('forwards fallback /?code= to /auth/callback and /?error= to /auth/google in middleware with security headers', () => {
     const codeReq = new NextRequest('https://creatorconnect-web.vercel.app/?code=test_check');
     const codeRes = middleware(codeReq);
     expect(codeRes.status).toBe(307);
     expect(codeRes.headers.get('location')).toBe(
-      'https://creatorconnect-web.vercel.app/auth/google?code=test_check',
+      'https://creatorconnect-web.vercel.app/auth/callback?code=test_check',
     );
     expect(codeRes.headers.get('X-Frame-Options')).toBe('DENY');
 

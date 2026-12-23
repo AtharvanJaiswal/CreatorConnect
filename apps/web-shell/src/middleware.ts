@@ -115,14 +115,14 @@ export function middleware(request: NextRequest) {
   const nonce = generateCspNonce();
   const cspHeader = buildContentSecurityPolicy(nonce, isDev, isHttps);
 
-  // Forward fallback OAuth callbacks hitting Site URL "/" (?code=... or ?error=...) cleanly to /auth/google
+  // Forward fallback OAuth callbacks hitting Site URL "/" (?code=... -> /auth/callback, ?error=... -> /auth/google)
   if (pathname === '/') {
     const searchParams = request.nextUrl.searchParams;
-    if (
-      searchParams.has('code') ||
-      searchParams.has('error') ||
-      searchParams.has('error_description')
-    ) {
+    if (searchParams.has('code')) {
+      const targetUrl = new URL(`/auth/callback${request.nextUrl.search}`, request.url);
+      return applySecurityHeaders(NextResponse.redirect(targetUrl), cspHeader, isHttps);
+    }
+    if (searchParams.has('error') || searchParams.has('error_description')) {
       const targetUrl = new URL(`/auth/google${request.nextUrl.search}`, request.url);
       return applySecurityHeaders(NextResponse.redirect(targetUrl), cspHeader, isHttps);
     }
