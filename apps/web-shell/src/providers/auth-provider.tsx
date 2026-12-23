@@ -4,7 +4,7 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import type { Session } from '@supabase/supabase-js';
 import type { UserResponse } from '@creatorconnect/contracts';
 import { createClient } from '../lib/supabase';
-import { apiClient } from '../lib/api-client';
+import { ApiError, apiClient } from '../lib/api-client';
 import {
   buildGoogleOAuthRedirectUrl,
   parseLoginIdentifier,
@@ -115,28 +115,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     explicitPreferredRole?: string,
   ): Promise<AuthResult> => {
     try {
-      const res = await fetchWithTimeout('/api/v1/users/me', {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
+      let failedStatus: number | null = null;
+      let failedDetail: string | null = null;
 
-      if (res.ok) {
-        const data: UserResponse = await res.json();
+      try {
+        const data = await apiClient.get<UserResponse>('/api/v1/users/me', {
+          token,
+          timeoutMs: AUTH_REQUEST_TIMEOUT_MS,
+          maxRetries: 0,
+        });
         clearBlockedAccountInfo();
         resolvedTokenRef.current = token;
-        apiClient.primeMeCache('/api/v1/users/me', data, token);
         setUser(data);
         setIsNewUser(false);
         setAuthError(null);
         setSessionExpired(false);
         hadSessionRef.current = true;
         return { error: null, isNewUser: false };
+      } catch (err: unknown) {
+        if (err instanceof ApiError) {
+          failedStatus = err.status;
+          failedDetail = err.problem?.detail || err.message;
+        } else {
+          throw err;
+        }
       }
 
-      let failedRes = res;
-
-      if (res.status === 401) {
+      if (failedStatus === 401) {
         // Identity not synced yet -> attempt sync with backend (bounded by timeout)
         const roleToSync = explicitPreferredRole || readPreferredRole() || undefined;
         const syncRes = await fetchWithTimeout('/api/v1/auth/sync', {
@@ -173,21 +178,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return { error: conflictDetail, status: 409 };
         }
 
-        failedRes = syncRes;
+        failedStatus = syncRes.status;
+        failedDetail = await readProblemDetail(
+          syncRes,
+          `Authentication check rejected (HTTP ${syncRes.status})`,
+        );
         if (hadSessionRef.current) {
           setSessionExpired(true);
         }
       }
 
       // 403 (suspended/deactivated) or unrecoverable 401/500: clear user state strictly
-      const detail = await readProblemDetail(
-        failedRes,
-        `Authentication check rejected (HTTP ${failedRes.status})`,
-      );
+      const statusCode = failedStatus ?? 500;
+      const detail = failedDetail || `Authentication check rejected (HTTP ${statusCode})`;
       resolvedTokenRef.current = null;
       setUser(null);
       setAuthError(detail);
-      const blocked = detectBlockedAccountStatus(failedRes.status, detail);
+      const blocked = detectBlockedAccountStatus(statusCode, detail);
       if (blocked) {
         saveBlockedAccountInfo({
           status: blocked,
@@ -195,7 +202,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           recordedAt: new Date().toISOString(),
         });
       }
-      return { error: detail, status: failedRes.status };
+      return { error: detail, status: statusCode };
     } catch (err: unknown) {
       const isTimeout = err instanceof Error && err.name === 'AbortError';
       const detail = isTimeout
