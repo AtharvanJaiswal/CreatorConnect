@@ -10,9 +10,11 @@ import type {
   AcceptApplicationInput,
   AssignmentStatus,
   ApplicationStatus,
+  MediaAssetResponse,
 } from '@creatorconnect/contracts';
 
 import { getWorkflowApiBaseUrl } from './env';
+import { putToPresignedUrl, type InitiateUploadResult } from './media-upload';
 
 const API_BASE_URL = getWorkflowApiBaseUrl();
 
@@ -67,6 +69,30 @@ export class AssignmentsWorkflowService {
   // Assignment CRUD & Lifecycle (G03, G04, G05, G06, G07)
   // ==============================================================================
 
+  /**
+   * Lists published assignments via GET /api/v1/assignments with optional status/category filters.
+   */
+  async listPublicAssignments(
+    filters: { status?: string; category?: string; q?: string } = {},
+    token?: string,
+  ): Promise<AssignmentResponse[]> {
+    const params = new URLSearchParams();
+    if (filters.status) params.set('status', filters.status);
+    if (filters.category) params.set('category', filters.category);
+    if (filters.q) params.set('q', filters.q);
+
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const res = await fetch(`${this.baseUrl}/api/v1/assignments${qs}`, {
+      method: 'GET',
+      headers: this.getAuthHeaders(token),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || 'Failed to load assignments.');
+    }
+    return await res.json();
+  }
+
   async getAssignment(id: string, token?: string): Promise<AssignmentResponse> {
     const res = await fetch(`${this.baseUrl}/api/v1/assignments/${id}`, {
       method: 'GET',
@@ -98,10 +124,14 @@ export class AssignmentsWorkflowService {
   async createAssignment(
     input: CreateAssignmentInput,
     token?: string,
+    idempotencyKey?: string,
   ): Promise<AssignmentResponse> {
     const res = await fetch(`${this.baseUrl}/api/v1/assignments`, {
       method: 'POST',
-      headers: this.getAuthHeaders(token),
+      headers: {
+        ...this.getAuthHeaders(token),
+        ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
+      },
       body: JSON.stringify(input),
     });
 
@@ -270,6 +300,179 @@ export class AssignmentsWorkflowService {
     }
 
     return await res.json();
+  }
+
+  /**
+   * Submits a pitch to /api/v1/assignments/:id/applications with Idempotency-Key.
+   */
+  async submitPitchIdempotent(
+    assignmentId: string,
+    input: CreateApplicationInput,
+    idempotencyKey: string,
+    token?: string,
+  ): Promise<ApplicationResponse> {
+    const res = await fetch(`${this.baseUrl}/api/v1/assignments/${assignmentId}/applications`, {
+      method: 'POST',
+      headers: {
+        ...this.getAuthHeaders(token),
+        'Idempotency-Key': idempotencyKey,
+      },
+      body: JSON.stringify(input),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      const error = new Error(err.detail || err.message || 'Failed to submit pitch.');
+      (error as { status?: number }).status = res.status;
+      throw error;
+    }
+    return await res.json();
+  }
+
+  /**
+   * Transitions proposal status via PATCH /api/v1/applications/:id/status (real route).
+   */
+  async transitionApplicationStatus(
+    applicationId: string,
+    input: UpdateApplicationStatusInput,
+    token?: string,
+  ): Promise<ApplicationResponse> {
+    const res = await fetch(`${this.baseUrl}/api/v1/applications/${applicationId}/status`, {
+      method: 'PATCH',
+      headers: this.getAuthHeaders(token),
+      body: JSON.stringify(input),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || 'Failed to transition proposal status.');
+    }
+    return await res.json();
+  }
+
+  /**
+   * Withdraws a submitted proposal (creator action).
+   */
+  async withdrawApplication(applicationId: string, token?: string): Promise<ApplicationResponse> {
+    const res = await fetch(`${this.baseUrl}/api/v1/applications/${applicationId}/withdraw`, {
+      method: 'POST',
+      headers: this.getAuthHeaders(token),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || 'Failed to withdraw application.');
+    }
+    return await res.json();
+  }
+
+  /**
+   * Accepts an application atomically via POST /api/v1/assignments/:assignmentId/accept.
+   */
+  async hireApplicantForAssignment(
+    assignmentId: string,
+    input: AcceptApplicationInput & { applicationId: string },
+    idempotencyKey: string,
+    token?: string,
+  ): Promise<ApplicationResponse> {
+    const res = await fetch(`${this.baseUrl}/api/v1/assignments/${assignmentId}/accept`, {
+      method: 'POST',
+      headers: {
+        ...this.getAuthHeaders(token),
+        'Idempotency-Key': idempotencyKey,
+      },
+      body: JSON.stringify(input),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || 'Failed to select and hire applicant.');
+    }
+    return await res.json();
+  }
+
+  /**
+   * Fetches live escrow balance for a project via GET /api/v1/payments/projects/:id/escrow.
+   */
+  async getProjectEscrow(
+    projectId: string,
+    token?: string,
+  ): Promise<{ projectId: string; balance: number; currency: string }> {
+    const res = await fetch(`${this.baseUrl}/api/v1/payments/projects/${projectId}/escrow`, {
+      method: 'GET',
+      headers: this.getAuthHeaders(token),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || 'Failed to fetch project escrow balance.');
+    }
+    return await res.json();
+  }
+
+  /**
+   * Uploads a brief reference or deliverable attachment via S3 presigned URL pipeline.
+   */
+  async uploadMediaAsset(
+    file: File,
+    purpose: 'GENERAL' | 'DELIVERABLE',
+    token?: string,
+  ): Promise<{
+    assetId: string;
+    filename: string;
+    mimeType: string;
+    byteSize: number;
+    status: MediaAssetResponse['status'];
+  }> {
+    const mime = file.type || 'application/octet-stream';
+    const mediaType = mime.startsWith('image/')
+      ? 'IMAGE'
+      : mime.startsWith('video/')
+        ? 'VIDEO'
+        : mime.startsWith('audio/')
+          ? 'AUDIO'
+          : 'DOCUMENT';
+
+    const initRes = await fetch(`${this.baseUrl}/api/v1/media/uploads/initiate`, {
+      method: 'POST',
+      headers: this.getAuthHeaders(token),
+      body: JSON.stringify({
+        originalName: file.name,
+        mimeType: mime,
+        byteSize: file.size,
+        mediaType,
+        purpose,
+      }),
+    });
+    if (!initRes.ok) {
+      const err = await initRes.json().catch(() => ({}));
+      throw new Error(err.detail || err.message || 'Failed to initiate upload session.');
+    }
+
+    const initiated: InitiateUploadResult = await initRes.json();
+
+    await putToPresignedUrl({
+      uploadUrl: initiated.uploadUrl,
+      file,
+      requiredHeaders: initiated.requiredHeaders,
+    });
+
+    const completeRes = await fetch(
+      `${this.baseUrl}/api/v1/media/uploads/${encodeURIComponent(initiated.uploadId)}/complete`,
+      {
+        method: 'POST',
+        headers: this.getAuthHeaders(token),
+        body: JSON.stringify({}),
+      },
+    );
+    if (!completeRes.ok) {
+      const err = await completeRes.json().catch(() => ({}));
+      throw new Error(err.detail || err.message || 'Failed to complete upload verification.');
+    }
+
+    const asset: MediaAssetResponse = await completeRes.json();
+    return {
+      assetId: asset.id || initiated.assetId,
+      filename: file.name,
+      mimeType: mime,
+      byteSize: file.size,
+      status: asset.status,
+    };
   }
 }
 

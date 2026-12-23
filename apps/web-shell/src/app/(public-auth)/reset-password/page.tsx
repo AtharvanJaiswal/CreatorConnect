@@ -1,7 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { AlertTriangle } from 'lucide-react';
 import { useAuth } from '../../../providers/auth-provider';
 import { CenteredAuthStage } from '../../../components/auth/SplitAuthLayout';
 import { AuthTextField } from '../../../components/auth/AuthTextField';
@@ -20,7 +22,20 @@ export default function ResetPasswordPage() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [touched, setTouched] = useState<{ password?: boolean; confirm?: boolean }>({});
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [linkExpired, setLinkExpired] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const raw = `${window.location.search}&${window.location.hash}`;
+    if (
+      raw.includes('otp_expired') ||
+      raw.includes('access_denied') ||
+      raw.toLowerCase().includes('expired')
+    ) {
+      setLinkExpired(true);
+    }
+  }, []);
 
   const strength = scorePasswordStrength(password);
   const passwordError =
@@ -43,6 +58,9 @@ export default function ResetPasswordPage() {
     try {
       const res = await updatePassword(password);
       if (res.error) {
+        if (/expired|invalid.*session|token/i.test(res.error)) {
+          setLinkExpired(true);
+        }
         setErrorMsg(res.error);
         return;
       }
@@ -51,6 +69,36 @@ export default function ResetPasswordPage() {
       setIsSubmitting(false);
     }
   };
+
+  if (linkExpired) {
+    return (
+      <CenteredAuthStage cardMaxWidthClass="max-w-[420px]">
+        <div className="text-center space-y-4">
+          <div className="w-12 h-12 rounded-2xl bg-[#FFF5DD] text-[#C98A16] grid place-items-center mx-auto">
+            <AlertTriangle className="w-6 h-6" aria-hidden="true" />
+          </div>
+          <h1 className="text-[22px] font-black text-[#14110F]">Reset link expired</h1>
+          <p className="text-[13px] text-[#6F675E]">
+            This password reset link is invalid or has expired. Request a new link to continue.
+          </p>
+          <div className="flex flex-col gap-2 pt-1">
+            <Link
+              href="/forgot-password"
+              className="w-full h-11 rounded-full bg-[#FFD64A] hover:bg-[#F0C52F] text-[#14110F] font-extrabold text-[13px] flex items-center justify-center"
+            >
+              Request New Reset Link
+            </Link>
+            <Link
+              href="/login"
+              className="text-[12px] font-bold text-[#6F675E] hover:text-[#14110F] underline"
+            >
+              Back to Login
+            </Link>
+          </div>
+        </div>
+      </CenteredAuthStage>
+    );
+  }
 
   return (
     <CenteredAuthStage cardMaxWidthClass="max-w-[420px]">

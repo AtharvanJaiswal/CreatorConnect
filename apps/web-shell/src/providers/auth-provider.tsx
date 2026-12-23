@@ -5,12 +5,21 @@ import type { Session } from '@supabase/supabase-js';
 import type { UserResponse } from '@creatorconnect/contracts';
 import { createClient } from '../lib/supabase';
 import { apiClient } from '../lib/api-client';
-import { parseLoginIdentifier } from '../lib/auth-validation';
 import {
+  buildGoogleOAuthRedirectUrl,
+  parseLoginIdentifier,
+  sanitizeRedirectPath,
+} from '../lib/auth-validation';
+import {
+  clearBlockedAccountInfo,
+  clearOAuthNextPath,
   clearPreferredRole,
   readPreferredRole,
+  saveBlockedAccountInfo,
+  saveOAuthNextPath,
   savePreferredRole,
 } from '../lib/onboarding-session';
+import { detectBlockedAccountStatus } from '../lib/catalogue-rules';
 import type { SelfSelectableRole } from '@creatorconnect/contracts';
 
 interface AuthResult {
@@ -24,6 +33,7 @@ interface AuthContextType {
   session: Session | null;
   accessToken: string | null;
   isLoading: boolean;
+  isNewUser: boolean;
   authError: string | null;
   sessionExpired: boolean;
   login: (identifier: string, password: string) => Promise<AuthResult>;
@@ -36,6 +46,7 @@ interface AuthContextType {
   ) => Promise<AuthResult>;
   resendVerificationEmail: (email: string) => Promise<AuthResult>;
   signInWithGoogle: (nextPath?: string) => Promise<AuthResult>;
+  exchangeOAuthCode: (code: string) => Promise<AuthResult>;
   requestPasswordReset: (email: string) => Promise<AuthResult>;
   updatePassword: (newPassword: string) => Promise<AuthResult>;
   signOut: () => Promise<void>;
@@ -52,28 +63,55 @@ function getTestAccessToken(): string | null {
   );
 }
 
+const AUTH_REQUEST_TIMEOUT_MS = 12_000;
+
+async function fetchWithTimeout(
+  input: string,
+  init: RequestInit,
+  timeoutMs = AUTH_REQUEST_TIMEOUT_MS,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function readProblemDetail(res: Response, fallback: string): Promise<string> {
+  try {
+    const problem = (await res.json()) as { detail?: string; message?: string };
+    return problem?.detail || problem?.message || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [supabase] = useState(() => createClient());
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<UserResponse | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isNewUser, setIsNewUser] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [sessionExpired, setSessionExpired] = useState<boolean>(false);
   const hadSessionRef = useRef<boolean>(false);
   const tokenRef = useRef<string | null>(null);
+  const inflightProfileRef = useRef<{ token: string; promise: Promise<AuthResult> } | null>(null);
 
   tokenRef.current = accessToken;
 
   // Bind ApiClient token resolution to active AuthProvider session with test-token fallback
   apiClient.setTokenGetter(() => tokenRef.current || getTestAccessToken());
 
-  const fetchUserProfile = async (
+  const runFetchUserProfile = async (
     token: string,
     explicitPreferredRole?: string,
   ): Promise<AuthResult> => {
     try {
-      const res = await fetch('/api/v1/users/me', {
+      const res = await fetchWithTimeout('/api/v1/users/me', {
         headers: {
           Authorization: `Bearer ${token}`,
         },
@@ -81,17 +119,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       if (res.ok) {
         const data: UserResponse = await res.json();
+        clearBlockedAccountInfo();
         setUser(data);
+        setIsNewUser(false);
         setAuthError(null);
         setSessionExpired(false);
         hadSessionRef.current = true;
         return { error: null, isNewUser: false };
       }
 
+      let failedRes = res;
+
       if (res.status === 401) {
-        // Identity not synced yet -> attempt sync with backend
+        // Identity not synced yet -> attempt sync with backend (bounded by timeout)
         const roleToSync = explicitPreferredRole || readPreferredRole() || undefined;
-        const syncRes = await fetch('/api/v1/auth/sync', {
+        const syncRes = await fetchWithTimeout('/api/v1/auth/sync', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -102,49 +144,71 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         if (syncRes.ok) {
           const syncData = await syncRes.json();
+          const createdNewUser = Boolean(syncData.isNewUser);
+          clearBlockedAccountInfo();
           setUser(syncData.user);
+          setIsNewUser(createdNewUser);
           setAuthError(null);
           setSessionExpired(false);
           hadSessionRef.current = true;
           clearPreferredRole();
-          return { error: null, isNewUser: Boolean(syncData.isNewUser) };
+          return { error: null, isNewUser: createdNewUser };
         }
 
         if (syncRes.status === 409) {
-          let conflictDetail = 'This account is already registered with another identity.';
-          try {
-            const problem = await syncRes.json();
-            if (problem?.detail) conflictDetail = problem.detail;
-          } catch {
-            // Ignore parse failures
-          }
+          const conflictDetail = await readProblemDetail(
+            syncRes,
+            'This account is already registered with another identity.',
+          );
           setUser(null);
           setAuthError(conflictDetail);
           return { error: conflictDetail, status: 409 };
         }
 
+        failedRes = syncRes;
         if (hadSessionRef.current) {
           setSessionExpired(true);
         }
       }
 
       // 403 (suspended/deactivated) or unrecoverable 401/500: clear user state strictly
-      let detail = `Authentication check rejected (HTTP ${res.status})`;
-      try {
-        const problem = await res.json();
-        if (problem?.detail) detail = problem.detail;
-      } catch {
-        // Ignore parse failures
-      }
+      const detail = await readProblemDetail(
+        failedRes,
+        `Authentication check rejected (HTTP ${failedRes.status})`,
+      );
       setUser(null);
       setAuthError(detail);
-      return { error: detail, status: res.status };
-    } catch {
-      const detail = 'Unable to verify staff identity with the backend API.';
+      const blocked = detectBlockedAccountStatus(failedRes.status, detail);
+      if (blocked) {
+        saveBlockedAccountInfo({
+          status: blocked,
+          detail,
+          recordedAt: new Date().toISOString(),
+        });
+      }
+      return { error: detail, status: failedRes.status };
+    } catch (err: unknown) {
+      const isTimeout = err instanceof Error && err.name === 'AbortError';
+      const detail = isTimeout
+        ? 'Account sync timed out while contacting the server. Please try again.'
+        : 'Unable to verify account identity with the backend API.';
       setUser(null);
       setAuthError(detail);
       return { error: detail };
     }
+  };
+
+  const fetchUserProfile = (token: string, explicitPreferredRole?: string): Promise<AuthResult> => {
+    if (inflightProfileRef.current?.token === token) {
+      return inflightProfileRef.current.promise;
+    }
+    const promise = runFetchUserProfile(token, explicitPreferredRole).finally(() => {
+      if (inflightProfileRef.current?.promise === promise) {
+        inflightProfileRef.current = null;
+      }
+    });
+    inflightProfileRef.current = { token, promise };
+    return promise;
   };
 
   useEffect(() => {
@@ -174,13 +238,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (event, currentSession) => {
+    } = supabase.auth.onAuthStateChange((event, currentSession) => {
       setSession(currentSession);
       if (currentSession?.access_token) {
         setAccessToken(currentSession.access_token);
         tokenRef.current = currentSession.access_token;
-        if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
-          await fetchUserProfile(currentSession.access_token);
+        if (
+          event === 'INITIAL_SESSION' ||
+          event === 'SIGNED_IN' ||
+          event === 'TOKEN_REFRESHED' ||
+          event === 'USER_UPDATED'
+        ) {
+          // Defer backend/Supabase calls outside onAuthStateChange so auth locks never deadlock,
+          // and keep isLoading=true until fetchUserProfile completes (deduplicated via inflightProfileRef).
+          const token = currentSession.access_token;
+          setTimeout(() => {
+            void fetchUserProfile(token).finally(() => {
+              setIsLoading(false);
+            });
+          }, 0);
+          return;
         }
       } else {
         if (event === 'SIGNED_OUT' && hadSessionRef.current) {
@@ -192,6 +269,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setAccessToken(null);
         tokenRef.current = null;
         setUser(null);
+        setIsNewUser(false);
       }
       setIsLoading(false);
     });
@@ -266,7 +344,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setAccessToken(data.session.access_token);
         tokenRef.current = data.session.access_token;
 
-        const syncRes = await fetch('/api/v1/auth/sync', {
+        const syncRes = await fetchWithTimeout('/api/v1/auth/sync', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -280,6 +358,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return {
             error: problem?.detail || 'Account already exists',
             status: 409,
+          };
+        }
+
+        if (!syncRes.ok) {
+          return {
+            error: await readProblemDetail(syncRes, `Account sync failed (HTTP ${syncRes.status})`),
+            status: syncRes.status,
           };
         }
 
@@ -356,11 +441,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const signInWithGoogle = async (nextPath = '/onboarding/profile-setup'): Promise<AuthResult> => {
+  const signInWithGoogle = async (nextPath = '/signup/consent'): Promise<AuthResult> => {
     try {
+      const safeNext = sanitizeRedirectPath(nextPath, '/signup/consent');
+      saveOAuthNextPath(safeNext.startsWith('/admin') ? '/dashboard' : safeNext);
       const redirectTo =
         typeof window !== 'undefined'
-          ? `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`
+          ? buildGoogleOAuthRedirectUrl(window.location.origin)
           : undefined;
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
@@ -372,6 +459,87 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return { error: null };
     } catch (err: unknown) {
       return { error: err instanceof Error ? err.message : 'Google sign-in failed' };
+    }
+  };
+
+  const exchangeOAuthCode = async (code: string): Promise<AuthResult> => {
+    let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const resolveSession = async (): Promise<{
+        session: Session | null;
+        error: { message: string; status?: number | undefined } | null;
+      }> => {
+        const existing = await supabase.auth.getSession();
+        if (existing.data.session) {
+          return { session: existing.data.session, error: null };
+        }
+
+        const exchanged = await supabase.auth.exchangeCodeForSession(code);
+        if (exchanged.data?.session) {
+          return { session: exchanged.data.session, error: null };
+        }
+
+        // Handle race when @supabase/ssr detectSessionInUrl already consumed the PKCE code
+        const afterRace = await supabase.auth.getSession();
+        if (afterRace.data.session) {
+          return { session: afterRace.data.session, error: null };
+        }
+
+        return {
+          session: null,
+          error: {
+            message:
+              exchanged.error?.message ||
+              'Unable to complete Google authentication. Please try again.',
+            status: (exchanged.error as { status?: number } | null)?.status,
+          },
+        };
+      };
+
+      const timeoutPromise = new Promise<{
+        session: Session | null;
+        error: { message: string; status?: number | undefined } | null;
+      }>((resolve) => {
+        timeoutHandle = setTimeout(
+          () =>
+            resolve({
+              session: null,
+              error: {
+                message: 'Google verification timed out. Please try again.',
+                status: 408,
+              },
+            }),
+          15_000,
+        );
+      });
+
+      const resolved = await Promise.race([resolveSession(), timeoutPromise]);
+      if (!resolved.session) {
+        return {
+          error:
+            resolved.error?.message ||
+            'Unable to complete Google authentication. Please try again.',
+          status: resolved.error?.status,
+        };
+      }
+
+      const activeSession = resolved.session;
+      setSession(activeSession);
+      setAccessToken(activeSession.access_token);
+      tokenRef.current = activeSession.access_token;
+      setSessionExpired(false);
+
+      const syncResult = await fetchUserProfile(activeSession.access_token);
+      if (syncResult.error) {
+        clearOAuthNextPath();
+      }
+      return syncResult;
+    } catch (err: unknown) {
+      return {
+        error: err instanceof Error ? err.message : 'Google sign-in verification failed.',
+      };
+    } finally {
+      if (timeoutHandle) clearTimeout(timeoutHandle);
     }
   };
 
@@ -407,6 +575,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signOut = async () => {
     hadSessionRef.current = false;
     setSessionExpired(false);
+    clearBlockedAccountInfo();
     await supabase.auth.signOut();
     if (typeof window !== 'undefined') {
       delete (window as { __TEST_ACCESS_TOKEN__?: string }).__TEST_ACCESS_TOKEN__;
@@ -416,6 +585,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAccessToken(null);
     tokenRef.current = null;
     setUser(null);
+    setIsNewUser(false);
     setAuthError(null);
   };
 
@@ -435,6 +605,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         session,
         accessToken,
         isLoading,
+        isNewUser,
         authError,
         sessionExpired,
         login,
@@ -443,6 +614,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         verifyMobileOtp,
         resendVerificationEmail,
         signInWithGoogle,
+        exchangeOAuthCode,
         requestPasswordReset,
         updatePassword,
         signOut,

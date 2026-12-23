@@ -251,7 +251,10 @@ export default function ProfileSetupOverviewPage() {
             </div>
 
             {!isBrand ? (
-              <div className="mt-4 flex justify-end">
+              <div className="mt-4 flex flex-wrap justify-end gap-2">
+                <AuthButton variant="primary" size="sm" onClick={() => router.push('/portfolio')}>
+                  Manage Portfolio →
+                </AuthButton>
                 <AuthButton
                   variant="outline"
                   size="sm"

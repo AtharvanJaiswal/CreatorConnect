@@ -240,6 +240,21 @@ export async function uploadDeliverableAttachment(
 }
 
 /**
+ * API Transport: List Projects for Current User
+ */
+export async function fetchUserProjects(token?: string | null): Promise<ProjectResponse[]> {
+  const headers: Record<string, string> = {};
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  const res = await fetch('/api/v1/projects', { headers });
+  if (!res.ok) {
+    const errorMsg = await parseApiError(res, 'Could not load projects.');
+    throw new Error(errorMsg);
+  }
+  return res.json();
+}
+
+/**
  * API Transport: Fetch Project Details
  */
 export async function fetchProjectDetails(

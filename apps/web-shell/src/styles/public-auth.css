@@ -108,6 +108,19 @@
   }
 }
 
+@keyframes ccTypingBounce {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  30% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .cc-anim-float {
     animation: ccFloatSlow 5.4s ease-in-out infinite;
@@ -131,6 +144,10 @@
 
   .cc-live-dot {
     animation: ccPulseRing 2.4s ease-in-out infinite;
+  }
+
+  .cc-typing-dot {
+    animation: ccTypingBounce 1.25s infinite ease-in-out;
   }
 }
 

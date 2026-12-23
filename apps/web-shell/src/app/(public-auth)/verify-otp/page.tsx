@@ -10,12 +10,16 @@ import { AuthButton } from '../../../components/auth/AuthButton';
 import { OtpLimitReachedDialog } from '../../../components/ui/auth-dialogs';
 import { isRateLimitedOtpError, normalizeIndianPhone } from '../../../lib/auth-validation';
 import {
+  clearOtpLockout,
   clearPendingPhone,
+  readOtpLockoutUntil,
   readPendingPhone,
   readPreferredRole,
+  saveOtpLockoutUntil,
 } from '../../../lib/onboarding-session';
 
 const RESEND_COOLDOWN_MS = 30_000;
+const LOCKOUT_DURATION_MS = 15 * 60 * 1000; // 15 minutes
 
 /**
  * WEB-07 / WEB-07b: 6-digit SMS OTP Verification & Error Shake State
@@ -34,6 +38,7 @@ function VerifyOtpInner() {
   const [isVerifying, setIsVerifying] = useState(false);
   const [isResending, setIsResending] = useState(false);
   const [rateLimitedOpen, setRateLimitedOpen] = useState(false);
+  const [lockoutSecondsLeft, setLockoutSecondsLeft] = useState(0);
   const [resendDeadlineMs, setResendDeadlineMs] = useState<number>(
     () => Date.now() + RESEND_COOLDOWN_MS,
   );
@@ -44,12 +49,22 @@ function VerifyOtpInner() {
     if (resolved) {
       setPhoneE164(resolved);
     }
+    const existingLockout = readOtpLockoutUntil();
+    if (existingLockout > Date.now()) {
+      setRateLimitedOpen(true);
+    }
   }, [rawParamPhone]);
 
   useEffect(() => {
     const tick = () => {
       const remaining = Math.max(0, Math.ceil((resendDeadlineMs - Date.now()) / 1000));
       setSecondsLeft(remaining);
+      const lockoutUntil = readOtpLockoutUntil();
+      const lockSec = lockoutUntil > Date.now() ? Math.ceil((lockoutUntil - Date.now()) / 1000) : 0;
+      setLockoutSecondsLeft(lockSec);
+      if (lockSec === 0 && lockoutUntil > 0) {
+        clearOtpLockout();
+      }
     };
     tick();
     const interval = setInterval(tick, 500);
@@ -78,17 +93,25 @@ function VerifyOtpInner() {
         );
         if (res.error) {
           if (isRateLimitedOtpError(res.error, res.status)) {
+            saveOtpLockoutUntil(Date.now() + LOCKOUT_DURATION_MS);
             setRateLimitedOpen(true);
             return;
           }
-          setAttemptsRemaining((prev) => Math.max(0, prev - 1));
+          const nextAttempts = Math.max(0, attemptsRemaining - 1);
+          setAttemptsRemaining(nextAttempts);
+          if (nextAttempts === 0) {
+            saveOtpLockoutUntil(Date.now() + LOCKOUT_DURATION_MS);
+            setRateLimitedOpen(true);
+            return;
+          }
           setErrorMsg("That code isn't correct. Please try again.");
           setShakeKey((k) => k + 1);
           return;
         }
 
+        clearOtpLockout();
         clearPendingPhone();
-        router.replace(res.isNewUser ? '/onboarding/profile-setup' : '/dashboard');
+        router.replace(res.isNewUser ? '/signup/consent' : '/dashboard');
       } finally {
         setIsVerifying(false);
       }
@@ -104,6 +127,7 @@ function VerifyOtpInner() {
       const res = await sendMobileOtp(phoneE164);
       if (res.error) {
         if (isRateLimitedOtpError(res.error, res.status)) {
+          saveOtpLockoutUntil(Date.now() + LOCKOUT_DURATION_MS);
           setRateLimitedOpen(true);
           return;
         }
@@ -137,7 +161,7 @@ function VerifyOtpInner() {
           Verify your <em className="font-auth-serif-italic text-[28px]">number</em>
         </h1>
 
-        <p className="text-[12.5px] text-[#6F675E] mt-1.5 mb-4">
+        <p className="text-[12.5px] text-[#6F675E] mt-1.5 mb-2">
           Enter the 6-digit code sent to{' '}
           <strong className="text-[#14110F]">{phoneE164 || '+91 ••••• •••••'}</strong> ·{' '}
           <button
@@ -148,6 +172,10 @@ function VerifyOtpInner() {
             Change
           </button>
         </p>
+
+        <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#FBF2DE] text-[#C98A16] text-[10.5px] font-extrabold mb-4">
+          Code valid for 5 minutes
+        </span>
 
         <form
           onSubmit={(e) => {
@@ -199,7 +227,12 @@ function VerifyOtpInner() {
         </form>
       </CenteredAuthStage>
 
-      <OtpLimitReachedDialog isOpen={rateLimitedOpen} onClose={() => setRateLimitedOpen(false)} />
+      <OtpLimitReachedDialog
+        isOpen={rateLimitedOpen}
+        onClose={() => setRateLimitedOpen(false)}
+        lockoutSecondsLeft={lockoutSecondsLeft}
+        onChangeNumber={() => router.push('/signup/mobile')}
+      />
     </>
   );
 }

@@ -17,24 +17,35 @@ import { PersonDiscoveryCard } from '../../../components/discovery/PersonDiscove
 import { ConnectionRequestModal } from '../../../components/discovery/ConnectionRequestModal';
 import { ConnectionLimitModal } from '../../../components/discovery/ConnectionLimitModal';
 import { useConnectionOutreach } from '../../../components/discovery/useConnectionOutreach';
+import { GateDialog } from '../../../components/common/GateDialog';
+import { getRoleHomeSectionVariant } from '../../../lib/catalogue-rules';
+import { portfolioService } from '../../../lib/portfolio-service';
 
 export default function CreatorHomePage() {
   const { user, accessToken } = useAuth();
   const [bundle, setBundle] = useState<CreatorDashboardBundle | null>(null);
+  const [portfolioCount, setPortfolioCount] = useState<number | null>(null);
+  const [l1NudgeOpen, setL1NudgeOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const outreach = useConnectionOutreach(accessToken);
+  const homeVariant = getRoleHomeSectionVariant(user?.roles);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
 
-    dashboardService
-      .getCreatorHomeBundle(user?.id, accessToken)
-      .then((data) => {
+    Promise.all([
+      dashboardService.getCreatorHomeBundle(user?.id, accessToken),
+      user?.id && accessToken && homeVariant === 'PROFESSIONAL'
+        ? portfolioService.listOwnerItems(user.id, accessToken).catch(() => null)
+        : Promise.resolve(null),
+    ])
+      .then(([data, ownerPortfolio]) => {
         if (active) {
           setBundle(data);
+          if (ownerPortfolio) setPortfolioCount(ownerPortfolio.quotaUsed);
           setErrorMsg(null);
         }
       })
@@ -156,6 +167,61 @@ export default function CreatorHomePage() {
           {/* Main 2-column Layout */}
           <div className="grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-5 items-start">
             <div className="space-y-4">
+              {/* Role-Specific Home Section (D02 Professional / D03 Podcaster) */}
+              {homeVariant === 'PROFESSIONAL' ? (
+                <div className="bg-white border border-[#E7E0D5] rounded-[20px] p-5 shadow-[0_3px_12px_rgba(20,17,15,0.04)] flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[11px] font-extrabold uppercase tracking-[0.07em] text-[#A39A8F]">
+                      D02 · Professional Showcase
+                    </div>
+                    <div className="text-[16px] font-extrabold text-[#14110F] mt-0.5">
+                      {portfolioCount !== null
+                        ? `${portfolioCount} portfolio ${portfolioCount === 1 ? 'sample' : 'samples'} published`
+                        : 'Showcase your editing, DOP, or production craft'}
+                    </div>
+                    <p className="text-[12.5px] text-[#6F675E] mt-0.5">
+                      Brands inspect your uploaded work samples before shortlisting.
+                    </p>
+                  </div>
+                  <Link
+                    href="/portfolio"
+                    className="inline-flex items-center justify-center min-h-[36px] px-4 rounded-full bg-[#FFD64A] hover:bg-[#F0C52F] text-[12px] font-extrabold text-[#14110F]"
+                  >
+                    {portfolioCount === 0 ? '+ Add Work' : 'Manage Portfolio →'}
+                  </Link>
+                </div>
+              ) : null}
+
+              {homeVariant === 'PODCASTER' ? (
+                <div className="bg-white border border-[#E7E0D5] rounded-[20px] p-5 shadow-[0_3px_12px_rgba(20,17,15,0.04)] flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[11px] font-extrabold uppercase tracking-[0.07em] text-[#A39A8F]">
+                      D03 · Podcast Studio
+                    </div>
+                    <div className="text-[16px] font-extrabold text-[#14110F] mt-0.5">
+                      Suggested editors, sound engineers &amp; guests
+                    </div>
+                    <p className="text-[12.5px] text-[#6F675E] mt-0.5">
+                      Find production crew for your upcoming episodes or post an assignment brief.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Link
+                      href="/discover?role=PROFESSIONAL"
+                      className="inline-flex items-center justify-center min-h-[36px] px-4 rounded-full bg-white border border-[#14110F] text-[12px] font-extrabold text-[#14110F]"
+                    >
+                      Find Editors
+                    </Link>
+                    <Link
+                      href="/brand/briefs/new"
+                      className="inline-flex items-center justify-center min-h-[36px] px-4 rounded-full bg-[#FFD64A] text-[12px] font-extrabold text-[#14110F]"
+                    >
+                      Post Brief
+                    </Link>
+                  </div>
+                </div>
+              ) : null}
+
               {/* Active Deliverable */}
               <div className="bg-white border border-[#E7E0D5] rounded-[20px] p-5 shadow-[0_3px_12px_rgba(20,17,15,0.04)]">
                 <div className="flex items-center justify-between gap-2 mb-3">
@@ -298,13 +364,14 @@ export default function CreatorHomePage() {
                 </p>
 
                 {bundle.computedCompletionPercentage < 100 ? (
-                  <Link
-                    href="/welcome"
+                  <button
+                    type="button"
+                    onClick={() => setL1NudgeOpen(true)}
                     className="inline-flex items-center gap-1.5 mt-3 text-[12px] font-extrabold text-[#14110F] underline"
                   >
                     <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>View onboarding checklist</span>
-                  </Link>
+                    <span>Complete L1 Profile (DLG-20)</span>
+                  </button>
                 ) : null}
               </div>
             </div>
@@ -326,6 +393,13 @@ export default function CreatorHomePage() {
         isOpen={outreach.limitModalOpen}
         detail={outreach.limitDetail}
         onClose={outreach.closeLimitModal}
+      />
+
+      <GateDialog
+        isOpen={l1NudgeOpen}
+        kind="L1_PROFILE"
+        detailText={`Your profile is ${bundle?.computedCompletionPercentage ?? 0}% complete. Reach 100% of required fields to unlock Level 1 applying.`}
+        onClose={() => setL1NudgeOpen(false)}
       />
     </div>
   );

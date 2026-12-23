@@ -8,15 +8,19 @@ import { AuthButton } from '../auth/AuthButton';
 import { REPORT_CATEGORIES } from '../../lib/discovery-config';
 import { discoveryService } from '../../lib/discovery-service';
 
+import { messagingWorkflowService } from '../../lib/messaging-workflow-service';
+
 export interface BlockReportModalProps {
   isOpen: boolean;
   onClose: () => void;
   targetUserId: string;
   targetName: string;
   isBlocked: boolean;
-  token?: string | null;
-  onBlockStateChanged?: (blocked: boolean) => void;
-  onReportSubmitted?: () => void;
+  token?: string | null | undefined;
+  conversationId?: string | undefined;
+  initialMode?: 'block' | 'report' | undefined;
+  onBlockStateChanged?: ((blocked: boolean) => void) | undefined;
+  onReportSubmitted?: (() => void) | undefined;
 }
 
 export function BlockReportModal({
@@ -26,11 +30,14 @@ export function BlockReportModal({
   targetName,
   isBlocked,
   token,
+  conversationId,
+  initialMode = 'report',
   onBlockStateChanged,
   onReportSubmitted,
 }: BlockReportModalProps) {
-  const [mode, setMode] = useState<'block' | 'report'>('report');
-  const [category, setCategory] = useState<CreateReportInput['category']>('SPAM');
+  const [mode, setMode] = useState<'block' | 'report'>(initialMode);
+  const [category, setCategory] = useState<CreateReportInput['category']>('SCAM');
+  const [alsoBlock, setAlsoBlock] = useState(false);
   const [details, setDetails] = useState('');
   const [blockReason, setBlockReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -72,7 +79,20 @@ export function BlockReportModal({
     setErrorMsg(null);
     setSuccessMsg(null);
     try {
-      await discoveryService.reportUser(targetUserId, category, details.trim(), token);
+      await messagingWorkflowService.submitReport(
+        {
+          targetType: 'USER',
+          targetId: targetUserId,
+          category,
+          details: details.trim(),
+          ...(conversationId ? { conversationId } : {}),
+          ...(alsoBlock ? { blockUser: true } : {}),
+        },
+        token ?? undefined,
+      );
+      if (alsoBlock) {
+        onBlockStateChanged?.(true);
+      }
       onReportSubmitted?.();
       setSuccessMsg('Moderation report submitted for Trust & Safety review.');
       setDetails('');
@@ -186,6 +206,18 @@ export function BlockReportModal({
                 className="w-full rounded-[12px] border border-[#E7E0D5] bg-[#FAF6EF] p-3 text-[13px] text-[#14110F]"
               />
             </div>
+
+            {!isBlocked ? (
+              <label className="inline-flex items-center gap-2 text-[12px] font-semibold text-[#6F675E] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={alsoBlock}
+                  onChange={(e) => setAlsoBlock(e.target.checked)}
+                  className="rounded border-[#D8D1C6]"
+                />
+                <span>Also block {targetName} immediately</span>
+              </label>
+            ) : null}
 
             <div className="flex items-center justify-end gap-2 pt-1">
               <AuthButton type="button" variant="outline" size="sm" onClick={onClose}>

@@ -74,16 +74,24 @@ const PUBLIC_AND_USER_EXACT_ROUTES = new Set([
   '/home',
   '/welcome',
   '/notifications',
+  '/messages',
+  '/assignments',
+  '/portfolio',
 ]);
 
 const PUBLIC_AND_USER_PREFIXES = [
   '/welcome/',
   '/signup/',
   '/auth/',
+  '/account/',
   '/onboarding/',
   '/profile/',
   '/brand/',
   '/discover/',
+  '/messages/',
+  '/assignments/',
+  '/projects/',
+  '/portfolio/',
 ];
 
 export function isAllowedWebRoute(pathname: string): boolean {
@@ -106,6 +114,19 @@ export function middleware(request: NextRequest) {
 
   const nonce = generateCspNonce();
   const cspHeader = buildContentSecurityPolicy(nonce, isDev, isHttps);
+
+  // Forward fallback OAuth callbacks hitting Site URL "/" (?code=... -> /auth/callback, ?error=... -> /auth/google)
+  if (pathname === '/') {
+    const searchParams = request.nextUrl.searchParams;
+    if (searchParams.has('code')) {
+      const targetUrl = new URL(`/auth/callback${request.nextUrl.search}`, request.url);
+      return applySecurityHeaders(NextResponse.redirect(targetUrl), cspHeader, isHttps);
+    }
+    if (searchParams.has('error') || searchParams.has('error_description')) {
+      const targetUrl = new URL(`/auth/google${request.nextUrl.search}`, request.url);
+      return applySecurityHeaders(NextResponse.redirect(targetUrl), cspHeader, isHttps);
+    }
+  }
 
   // Forward nonce & CSP on request headers so Next.js 15 App Router attaches nonce to SSR scripts.
   // Admin routes (/admin/*), explicit public/user routes, and unknown routes (served as 404 by Next.js)

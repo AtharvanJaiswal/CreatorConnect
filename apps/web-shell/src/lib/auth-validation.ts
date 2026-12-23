@@ -119,6 +119,15 @@ export function sanitizeRedirectPath(
   return trimmed;
 }
 
+/**
+ * Builds the exact same-origin server-side OAuth callback URL without query params so
+ * PKCE code exchange runs deterministically on the server in /auth/callback.
+ */
+export function buildGoogleOAuthRedirectUrl(origin: string): string {
+  const normalizedOrigin = origin.trim().replace(/\/+$/, '');
+  return `${normalizedOrigin}/auth/callback`;
+}
+
 export function isDuplicateAccountError(message: string, status?: number): boolean {
   if (status === 409) return true;
   const lower = message.toLowerCase();

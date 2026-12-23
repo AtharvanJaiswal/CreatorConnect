@@ -1,26 +1,45 @@
 'use client';
 
-import React, { Suspense, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '../../../providers/auth-provider';
 import { SplitAuthLayout } from '../../../components/auth/SplitAuthLayout';
 import { AuthTextField } from '../../../components/auth/AuthTextField';
 import { AuthButton } from '../../../components/auth/AuthButton';
+import { GateDialog } from '../../../components/common/GateDialog';
+import { detectBlockedAccountStatus } from '../../../lib/catalogue-rules';
 import { parseLoginIdentifier, sanitizeRedirectPath } from '../../../lib/auth-validation';
+
+const MAX_LOGIN_ATTEMPTS = 5;
 
 function LoginInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { login } = useAuth();
+  const { login, user, isLoading, isNewUser } = useAuth();
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [touched, setTouched] = useState<{ identifier?: boolean; password?: boolean }>({});
-  const [errorMsg, setErrorMsg] = useState<string | null>(() =>
-    searchParams.get('error') ? 'Authentication could not be completed. Please log in.' : null,
-  );
+  const [errorMsg, setErrorMsg] = useState<string | null>(() => {
+    const err = searchParams.get('error_description') || searchParams.get('error');
+    if (!err) return null;
+    if (err === 'missing_auth_code' || err === 'auth_callback_failed') {
+      return 'Authentication could not be completed. Please log in.';
+    }
+    return err;
+  });
+  const [attemptsLeft, setAttemptsLeft] = useState<number>(MAX_LOGIN_ATTEMPTS);
+  const [suspendedDetail, setSuspendedDetail] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Redirect already-authenticated users cleanly away from /login
+  useEffect(() => {
+    if (isLoading || !user || suspendedDetail) return;
+    const rawNext = sanitizeRedirectPath(searchParams.get('next'), '/dashboard');
+    const safeTarget = rawNext.startsWith('/admin') ? '/dashboard' : rawNext;
+    router.replace(isNewUser ? '/signup/consent' : safeTarget);
+  }, [isLoading, user, isNewUser, suspendedDetail, searchParams, router]);
 
   const parsed = parseLoginIdentifier(identifier);
   const identifierError =
@@ -42,7 +61,16 @@ function LoginInner() {
     try {
       const res = await login(identifier, password);
       if (res.error) {
-        setErrorMsg(res.error);
+        const blocked = detectBlockedAccountStatus(res.status, res.error);
+        if (blocked) {
+          setSuspendedDetail(res.error);
+          return;
+        }
+        const nextLeft = Math.max(0, attemptsLeft - 1);
+        setAttemptsLeft(nextLeft);
+        setErrorMsg(
+          `Incorrect details (${nextLeft} ${nextLeft === 1 ? 'attempt' : 'attempts'} left). ${res.error}`,
+        );
         return;
       }
 
@@ -145,7 +173,16 @@ function LoginInner() {
         <span className="h-px flex-1 bg-[#EFE9DF]" />
       </div>
 
-      <AuthButton variant="google" size="sm" fullWidth onClick={() => router.push('/auth/google')}>
+      <AuthButton
+        variant="google"
+        size="sm"
+        fullWidth
+        onClick={() => {
+          const rawNext = sanitizeRedirectPath(searchParams.get('next'), '/dashboard');
+          const safeTarget = rawNext.startsWith('/admin') ? '/dashboard' : rawNext;
+          router.push(`/auth/google?next=${encodeURIComponent(safeTarget)}`);
+        }}
+      >
         Continue with Google
       </AuthButton>
 
@@ -158,6 +195,14 @@ function LoginInner() {
           Create account
         </Link>
       </p>
+
+      <GateDialog
+        isOpen={Boolean(suspendedDetail)}
+        kind="SUSPENDED"
+        detailText={suspendedDetail || undefined}
+        onClose={() => setSuspendedDetail(null)}
+        primaryHref="/account/blocked"
+      />
     </SplitAuthLayout>
   );
 }

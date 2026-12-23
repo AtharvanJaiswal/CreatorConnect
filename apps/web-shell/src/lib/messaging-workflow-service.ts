@@ -22,6 +22,7 @@ import type {
   MessageRequestStatus,
 } from '@creatorconnect/contracts';
 
+import { putToPresignedUrl, type InitiateUploadResult } from './media-upload';
 import { getWorkflowApiBaseUrl } from './env';
 import { calculateBackoffDelayMs, parseRetryAfterHeader } from './retry';
 
@@ -189,13 +190,14 @@ export class MessagingWorkflowService {
   }
 
   /**
-   * Fetches the authenticated user's active conversations.
+   * Fetches the authenticated user's conversations (inbox, requests, or all).
    */
   async listConversations(
-    options: { cursor?: string; limit?: number } = {},
+    options: { cursor?: string; limit?: number; bucket?: 'inbox' | 'requests' | 'all' } = {},
     token?: string,
   ): Promise<ListConversationsResponse> {
     const params = new URLSearchParams();
+    if (options.bucket) params.set('bucket', options.bucket);
     if (options.cursor) params.set('cursor', options.cursor);
     if (options.limit) params.set('limit', String(options.limit));
 
@@ -329,7 +331,10 @@ export class MessagingWorkflowService {
       `${this.baseUrl}/api/v1/conversations/${encodeURIComponent(conversationId)}/messages`,
       {
         method: 'POST',
-        headers: this.getAuthHeaders(token),
+        headers: {
+          ...this.getAuthHeaders(token),
+          ...(input.clientMessageId ? { 'Idempotency-Key': input.clientMessageId } : {}),
+        },
         body: JSON.stringify(input),
       },
       {
@@ -344,6 +349,169 @@ export class MessagingWorkflowService {
     }
 
     return await res.json();
+  }
+
+  /**
+   * Accepts an incoming REQUEST_PENDING direct conversation.
+   */
+  async acceptConversation(
+    conversationId: string,
+    token?: string,
+  ): Promise<DirectConversationResponse> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/conversations/${encodeURIComponent(conversationId)}/accept`,
+      {
+        method: 'POST',
+        headers: this.getAuthHeaders(token),
+      },
+    );
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || 'Failed to accept conversation request.');
+    }
+    return await res.json();
+  }
+
+  /**
+   * Declines an incoming REQUEST_PENDING direct conversation (optionally blocking sender).
+   */
+  async declineConversation(
+    conversationId: string,
+    input: { reason?: string; block?: boolean } = {},
+    token?: string,
+  ): Promise<DirectConversationResponse> {
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/conversations/${encodeURIComponent(conversationId)}/decline`,
+      {
+        method: 'POST',
+        headers: this.getAuthHeaders(token),
+        body: JSON.stringify(input),
+      },
+    );
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || 'Failed to decline conversation request.');
+    }
+    return await res.json();
+  }
+
+  /**
+   * Acknowledges delivery sequence for an accepted conversation.
+   */
+  async markConversationDelivered(
+    conversationId: string,
+    sequence: string,
+    token?: string,
+  ): Promise<void> {
+    await fetch(
+      `${this.baseUrl}/api/v1/conversations/${encodeURIComponent(conversationId)}/delivered`,
+      {
+        method: 'POST',
+        headers: this.getAuthHeaders(token),
+        body: JSON.stringify({ sequence }),
+      },
+    );
+  }
+
+  /**
+   * Searches discoverable recipients for starting a new conversation.
+   */
+  async searchRecipients(
+    query: string,
+    limit: number = 15,
+    token?: string,
+  ): Promise<{
+    items: Array<{
+      id: string;
+      displayName: string;
+      avatarUrl: string | null;
+      role?: string;
+      isVerified: boolean;
+    }>;
+  }> {
+    const params = new URLSearchParams({ query, limit: String(limit) });
+    const res = await fetch(
+      `${this.baseUrl}/api/v1/conversations/recipients?${params.toString()}`,
+      {
+        method: 'GET',
+        headers: this.getAuthHeaders(token),
+      },
+    );
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || 'Failed to search recipients.');
+    }
+    return await res.json();
+  }
+
+  /**
+   * Initiates, uploads binary via presigned URL, and completes a CHAT_ATTACHMENT upload.
+   */
+  async uploadChatAttachment(
+    file: File,
+    mediaType: 'IMAGE' | 'VIDEO' | 'DOCUMENT' | 'AUDIO',
+    token?: string,
+  ): Promise<{ id: string; fileName: string; mimeType: string; sizeBytes: number }> {
+    const initRes = await fetch(`${this.baseUrl}/api/v1/media/uploads/initiate`, {
+      method: 'POST',
+      headers: this.getAuthHeaders(token),
+      body: JSON.stringify({
+        originalName: file.name,
+        mimeType: file.type || 'application/octet-stream',
+        byteSize: file.size,
+        mediaType,
+        purpose: 'CHAT_ATTACHMENT',
+      }),
+    });
+    if (!initRes.ok) {
+      const err = await initRes.json().catch(() => ({}));
+      throw new Error(err.detail || err.message || 'Failed to initiate chat attachment upload.');
+    }
+    const initiated: InitiateUploadResult = await initRes.json();
+
+    await putToPresignedUrl({
+      uploadUrl: initiated.uploadUrl,
+      file,
+      requiredHeaders: initiated.requiredHeaders,
+    });
+
+    const completeRes = await fetch(
+      `${this.baseUrl}/api/v1/media/uploads/${encodeURIComponent(initiated.uploadId)}/complete`,
+      {
+        method: 'POST',
+        headers: this.getAuthHeaders(token),
+        body: JSON.stringify({}),
+      },
+    );
+    if (!completeRes.ok) {
+      const err = await completeRes.json().catch(() => ({}));
+      throw new Error(err.detail || err.message || 'Failed to complete attachment verification.');
+    }
+
+    return {
+      id: initiated.assetId,
+      fileName: file.name,
+      mimeType: file.type || 'application/octet-stream',
+      sizeBytes: file.size,
+    };
+  }
+
+  /**
+   * Queries bulk online/lastSeen presence for authorized contacts.
+   */
+  async getBulkPresence(
+    userIds: string[],
+    token?: string,
+  ): Promise<Array<{ userId: string; isOnline: boolean; lastSeenAt: string | null }>> {
+    if (userIds.length === 0) return [];
+    const params = new URLSearchParams({ userIds: userIds.slice(0, 50).join(',') });
+    const res = await fetch(`${this.baseUrl}/api/v1/presence?${params.toString()}`, {
+      method: 'GET',
+      headers: this.getAuthHeaders(token),
+    });
+    if (!res.ok) return [];
+    const data = await res.json().catch(() => ({ items: [] }));
+    return Array.isArray(data.items) ? data.items : [];
   }
 
   /**

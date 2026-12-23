@@ -25,7 +25,6 @@ export function BriefSummaryCard({
   title,
   category = 'Campaign Brief',
   brandName,
-  brandUserId,
   location,
   budgetFormatted,
   deadlineText,
@@ -36,7 +35,7 @@ export function BriefSummaryCard({
   ctaHref,
 }: BriefSummaryCardProps) {
   const isUrgent = deadlineText.toLowerCase().includes('today') || deadlineText.startsWith('1 ');
-  const resolvedHref = ctaHref || `/discover?q=${encodeURIComponent(title)}`;
+  const resolvedHref = ctaHref || `/assignments/${encodeURIComponent(id)}`;
 
   return (
     <div
@@ -77,21 +76,12 @@ export function BriefSummaryCard({
           ) : null}
         </div>
 
-        {brandUserId ? (
-          <Link
-            href={`/brand/${encodeURIComponent(brandUserId)}?brief=${encodeURIComponent(id)}`}
-            className="inline-flex items-center justify-center min-h-[34px] px-3.5 rounded-full bg-[#FFD64A] hover:bg-[#F0C52F] text-[#14110F] text-[12px] font-extrabold transition-colors"
-          >
-            {ctaLabel}
-          </Link>
-        ) : (
-          <Link
-            href={resolvedHref}
-            className="inline-flex items-center justify-center min-h-[34px] px-3.5 rounded-full bg-[#FFD64A] hover:bg-[#F0C52F] text-[#14110F] text-[12px] font-extrabold transition-colors"
-          >
-            {ctaLabel}
-          </Link>
-        )}
+        <Link
+          href={resolvedHref}
+          className="inline-flex items-center justify-center min-h-[34px] px-3.5 rounded-full bg-[#FFD64A] hover:bg-[#F0C52F] text-[#14110F] text-[12px] font-extrabold transition-colors"
+        >
+          {ctaLabel}
+        </Link>
       </div>
     </div>
   );

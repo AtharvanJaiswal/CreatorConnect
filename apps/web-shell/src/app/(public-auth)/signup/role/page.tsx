@@ -14,7 +14,7 @@ import { readPreferredRole, savePreferredRole } from '../../../../lib/onboarding
  */
 export default function SignupRolePage() {
   const router = useRouter();
-  const [selectedRole, setSelectedRole] = useState<SelfSelectableRole>('CREATOR');
+  const [selectedRole, setSelectedRole] = useState<SelfSelectableRole | null>(null);
 
   useEffect(() => {
     const saved = readPreferredRole();
@@ -24,6 +24,7 @@ export default function SignupRolePage() {
   }, []);
 
   const handleContinue = () => {
+    if (!selectedRole) return;
     savePreferredRole(selectedRole);
     router.push('/signup/mobile');
   };
@@ -62,7 +63,7 @@ export default function SignupRolePage() {
           ))}
         </div>
 
-        <AuthButton variant="primary" fullWidth onClick={handleContinue}>
+        <AuthButton variant="primary" fullWidth disabled={!selectedRole} onClick={handleContinue}>
           Continue →
         </AuthButton>
 

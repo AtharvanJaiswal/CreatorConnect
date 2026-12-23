@@ -548,19 +548,24 @@ test.describe('CreatorConnect Admin Console — Phase 4.1.2 Real-Backend E2E Sui
   });
 
   test.describe('Journey 1: Authentication, Session Invariants & Non-Admin Barriers', () => {
-    test('1.1 Root path / redirects to /admin/login and login renders hardened form only', async ({
+    test('1.1 Public root / stays isolated from /admin and /admin/login renders hardened form only', async ({
       page,
     }) => {
-      const res = await page.goto('/', { waitUntil: 'domcontentloaded' });
-      expect(res).not.toBeNull();
-      expect(res!.status()).toBeLessThan(400);
-      await page.waitForURL('**/admin/login');
+      const rootRes = await page.goto('/', { waitUntil: 'domcontentloaded' });
+      expect(rootRes).not.toBeNull();
+      expect(rootRes!.status()).toBeLessThan(400);
+      await expect(page.locator('a[href^="/admin"]')).toHaveCount(0);
+
+      const loginRes = await page.goto('/admin/login', { waitUntil: 'domcontentloaded' });
+      expect(loginRes).not.toBeNull();
+      expect(loginRes!.status()).toBe(200);
       await expect(page.getByRole('heading', { name: 'Admin Web Console' })).toBeVisible();
       await expect(page.locator('input[type="email"]')).toBeVisible();
       await expect(page.locator('input[type="password"]')).toBeVisible();
       await expect(page.getByRole('button', { name: /Authenticate & Enter/i })).toBeVisible();
       await expect(page.locator('text=Sign up as Creator')).toHaveCount(0);
       await expect(page.locator('text=Sign up as Brand')).toHaveCount(0);
+      await expect(page.locator('a[href="/login"], a[href^="/signup"]')).toHaveCount(0);
     });
 
     test('1.2 Unauthenticated browser & API access are strictly denied', async ({
@@ -633,11 +638,22 @@ test.describe('CreatorConnect Admin Console — Phase 4.1.2 Real-Backend E2E Sui
       '/admin/lifecycle',
     ];
 
-    test('2.1 Legacy consumer routes redirect server-side to /admin/login', async ({ page }) => {
+    test('2.1 Unmapped legacy paths return hardened 404 and consumer routes stay isolated from /admin', async ({
+      page,
+    }) => {
       for (const path of ['/creator', '/brand', '/discovery', '/onboarding']) {
-        await page.goto(path, { waitUntil: 'domcontentloaded' });
-        expect(page.url()).toContain('/admin/login');
+        const res = await page.goto(path, { waitUntil: 'domcontentloaded' });
+        expect(res, `Legacy path ${path} failed to return response`).not.toBeNull();
+        expect(res!.status(), `Legacy path ${path} should return 404`).toBe(404);
+        expect(res!.headers()['x-frame-options']).toBe('DENY');
+        expect(res!.headers()['content-security-policy']).toBeTruthy();
+        await expect(page.locator('a[href^="/admin"]')).toHaveCount(0);
       }
+
+      // Protected consumer route redirects unauthenticated users to consumer /login, never /admin/login
+      await page.goto('/home', { waitUntil: 'domcontentloaded' });
+      await page.waitForURL('**/login?next=%2Fhome');
+      expect(page.url()).not.toContain('/admin');
     });
 
     test('2.2 Unknown admin route returns HTTP 404 and all 19 canonical admin pages render without runtime errors', async ({
