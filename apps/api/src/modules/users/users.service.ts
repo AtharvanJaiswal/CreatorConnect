@@ -1,5 +1,6 @@
 import pino from 'pino';
 import { isValidExternalHttpUrl } from '@creatorconnect/utils';
+import type { UserIdentity } from '@creatorconnect/auth';
 import type {
   AdminPermission,
   RoleType,
@@ -73,8 +74,41 @@ export class UsersService {
     return this.mapEffectiveAvatarUrl(record);
   }
 
-  public async getProfile(userId: string): Promise<UserResponse> {
+  public async getProfile(userId: string, hydratedUser?: UserIdentity): Promise<UserResponse> {
     const prisma = getPrismaClient();
+
+    if (hydratedUser && hydratedUser.id === userId) {
+      const record = await prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          avatarUrl: true,
+          avatarMedia: {
+            select: {
+              id: true,
+              status: true,
+              storageKey: true,
+            },
+          },
+        },
+      });
+      if (!record) {
+        throw new IdentityNotSyncedError('User profile not found.');
+      }
+
+      const avatarUrl = await this.mapEffectiveAvatarUrl(record);
+      return toUserResponse(
+        {
+          ...hydratedUser,
+          firstName: record.firstName,
+          lastName: record.lastName,
+        },
+        avatarUrl,
+      );
+    }
+
     const record = await prisma.user.findUnique({
       where: { id: userId },
       include: {

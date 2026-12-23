@@ -32,13 +32,13 @@ export const discoveryModuleDRoutes: FastifyPluginAsync = async (fastify) => {
     '/api/v1/home/dashboard',
     {
       preHandler: [
+        optionalAuthenticate,
         fastify.rateLimit({
           endpoint: 'home-dashboard',
           max: 120,
           windowSeconds: 60,
           onRedisFailure: 'bounded-fallback',
         }),
-        optionalAuthenticate,
       ],
       schema: {
         description:

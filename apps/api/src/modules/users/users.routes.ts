@@ -47,7 +47,7 @@ export const usersRoutes: FastifyPluginAsync<UsersRoutesOptions> = async (fastif
       },
     },
     async (request, reply) => {
-      const profile = await service.getProfile(request.user.id);
+      const profile = await service.getProfile(request.user.id, request.user);
       return reply.status(200).send(profile);
     },
   );

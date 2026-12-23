@@ -55,6 +55,13 @@ export class PresenceService {
   public async getPresenceForContacts(
     viewerUserId: string,
     targetUserIds: readonly string[],
+    options?: {
+      skipConversationCheck?: boolean;
+      preloadedUsers?: ReadonlyMap<
+        string,
+        { isActive: boolean; showOnlineStatus: boolean; lastSeenAt: Date | null }
+      >;
+    },
   ): Promise<Map<string, PresenceStatus>> {
     const result = new Map<string, PresenceStatus>();
     const uniqueTargets = Array.from(new Set(targetUserIds)).slice(0, 50);
@@ -68,10 +75,11 @@ export class PresenceService {
     }
 
     const nonSelfTargets = uniqueTargets.filter((id) => id !== viewerUserId);
+    const skipConvCheck = Boolean(options?.skipConversationCheck);
 
     // 1. Find which non-self targets share an ACCEPTED non-deleted conversation and are not blocked
     const [sharedConversations, blocks] = await Promise.all([
-      nonSelfTargets.length > 0
+      nonSelfTargets.length > 0 && !skipConvCheck
         ? this.prisma.conversation.findMany({
             where: {
               deletedAt: null,
@@ -111,10 +119,18 @@ export class PresenceService {
     if (uniqueTargets.includes(viewerUserId)) {
       authorizedSet.add(viewerUserId);
     }
-    for (const conv of sharedConversations) {
-      for (const p of conv.participants) {
-        if (!blockedSet.has(p.userId)) {
-          authorizedSet.add(p.userId);
+    if (skipConvCheck) {
+      for (const id of nonSelfTargets) {
+        if (!blockedSet.has(id)) {
+          authorizedSet.add(id);
+        }
+      }
+    } else {
+      for (const conv of sharedConversations) {
+        for (const p of conv.participants) {
+          if (!blockedSet.has(p.userId)) {
+            authorizedSet.add(p.userId);
+          }
         }
       }
     }
@@ -124,11 +140,29 @@ export class PresenceService {
       return result;
     }
 
-    // 2. Load privacy preferences and lastSeenAt for authorized targets
-    const users = await this.prisma.user.findMany({
-      where: { id: { in: authorizedIds }, status: 'ACTIVE' },
-      select: { id: true, showOnlineStatus: true, lastSeenAt: true },
-    });
+    // 2. Load privacy preferences and lastSeenAt (reusing preloaded conversation user rows when available)
+    const preloadedUsers = options?.preloadedUsers;
+    const users: Array<{ id: string; showOnlineStatus: boolean; lastSeenAt: Date | null }> = [];
+    const missingIds: string[] = [];
+
+    for (const id of authorizedIds) {
+      const pre = preloadedUsers?.get(id);
+      if (pre) {
+        if (pre.isActive) {
+          users.push({ id, showOnlineStatus: pre.showOnlineStatus, lastSeenAt: pre.lastSeenAt });
+        }
+      } else {
+        missingIds.push(id);
+      }
+    }
+
+    if (missingIds.length > 0) {
+      const fetchedUsers = await this.prisma.user.findMany({
+        where: { id: { in: missingIds }, status: 'ACTIVE' },
+        select: { id: true, showOnlineStatus: true, lastSeenAt: true },
+      });
+      users.push(...fetchedUsers);
+    }
 
     const visibleIds = users.filter((u) => u.showOnlineStatus).map((u) => u.id);
     const onlineMap = await this.store.getBulkOnlineStatus(visibleIds);

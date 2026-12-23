@@ -70,6 +70,7 @@ export const PARTICIPANT_USER_SELECT = {
   firstName: true,
   lastName: true,
   avatarUrl: true,
+  status: true,
   lastSeenAt: true,
   showOnlineStatus: true,
   readReceiptsEnabled: true,
@@ -119,6 +120,7 @@ export type ParticipantWithUser = ConversationParticipant & {
     firstName: string | null;
     lastName: string | null;
     avatarUrl: string | null;
+    status?: string;
     lastSeenAt?: Date | null;
     showOnlineStatus?: boolean;
     readReceiptsEnabled?: boolean;
@@ -143,6 +145,27 @@ export type ParticipantWithUser = ConversationParticipant & {
     userRoles?: Array<{ role: { name: string } }>;
   } | null;
 };
+
+export interface PreloadedPeerPresenceUser {
+  isActive: boolean;
+  showOnlineStatus: boolean;
+  lastSeenAt: Date | null;
+}
+
+const preloadedPeersByResponse = new WeakMap<
+  ListConversationsResponse,
+  Map<string, PreloadedPeerPresenceUser>
+>();
+
+/**
+ * Returns participant presence metadata already loaded during listUserConversations
+ * without altering the public DirectConversationResponse JSON contract.
+ */
+export function getPreloadedPeersForConversationsResponse(
+  response: ListConversationsResponse,
+): Map<string, PreloadedPeerPresenceUser> | undefined {
+  return preloadedPeersByResponse.get(response);
+}
 
 export interface IMessagingRepository {
   createOrGetDirectConversation(
@@ -1401,6 +1424,19 @@ export class MessagingRepository implements IMessagingRepository {
 
     const convMap = new Map(conversations.map((c) => [c.id, c]));
     const unreadMap = new Map(unreadRows.map((u) => [u.conversation_id, Number(u.unread_count)]));
+    const preloadedPeers = new Map<string, PreloadedPeerPresenceUser>();
+
+    for (const conv of conversations) {
+      for (const p of conv.participants) {
+        if (p.userId !== userId && !p.leftAt && p.user) {
+          preloadedPeers.set(p.userId, {
+            isActive: p.user.status === undefined || p.user.status === 'ACTIVE',
+            showOnlineStatus: p.user.showOnlineStatus ?? true,
+            lastSeenAt: p.user.lastSeenAt ?? null,
+          });
+        }
+      }
+    }
 
     const items = pageIds
       .map((id) => {
@@ -1414,11 +1450,13 @@ export class MessagingRepository implements IMessagingRepository {
     const nextCursor =
       hasMore && lastRow ? encodeConversationInboxCursor(lastRow.sort_at, lastRow.id) : null;
 
-    return {
+    const response: ListConversationsResponse = {
       items,
       nextCursor,
       hasMore,
     };
+    preloadedPeersByResponse.set(response, preloadedPeers);
+    return response;
   }
 
   /**

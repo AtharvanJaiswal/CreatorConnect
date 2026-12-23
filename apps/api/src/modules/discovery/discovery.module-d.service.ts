@@ -566,7 +566,23 @@ export class DiscoveryModuleDService {
   // Helper: Curated / Real Profiles for Module D Discovery & Recommendations
   // --------------------------------------------------------------------------
   private async getRealRecommendations(role: string, limit = 8): Promise<ModuleDProfileCard[]> {
-    const isBrand = role === 'BRAND';
+    const normalizedRole = role.toUpperCase();
+    const cacheKey =
+      limit === 4 ? `recs:v1:${normalizedRole}` : `recs:v1:${normalizedRole}:${limit}`;
+    const redisClient = redisCache.getClient();
+
+    if (redisClient && redisCache.isRedisConnected()) {
+      try {
+        const cached = await redisClient.get(cacheKey);
+        if (cached) {
+          return JSON.parse(cached) as ModuleDProfileCard[];
+        }
+      } catch {
+        // Fallback to DB query on Redis read error
+      }
+    }
+
+    const isBrand = normalizedRole === 'BRAND';
     const users = await this.prisma.user
       .findMany({
         where: {
@@ -600,7 +616,13 @@ export class DiscoveryModuleDService {
       })
       .catch(() => []);
 
-    return users.map((u) => this.mapUserToProfileCard(u));
+    const items = users.map((u) => this.mapUserToProfileCard(u));
+
+    if (redisClient && redisCache.isRedisConnected()) {
+      void redisClient.setex(cacheKey, 60, JSON.stringify(items)).catch(() => {});
+    }
+
+    return items;
   }
 
   private async getRealDiscoveryItems(query: DiscoverQuery): Promise<ModuleDProfileCard[]> {

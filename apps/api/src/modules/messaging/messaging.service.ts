@@ -1,6 +1,8 @@
 import {
   messagingRepository,
   type IMessagingRepository,
+  type PreloadedPeerPresenceUser,
+  getPreloadedPeersForConversationsResponse,
   conversationAuthorizationService,
   type IConversationAuthorizationService,
   getPrismaClient,
@@ -69,15 +71,24 @@ export class MessagingService {
   private async enrichConversationsWithPresence(
     viewerUserId: string,
     conversations: DirectConversationResponse[],
+    preloadedPeers?: ReadonlyMap<string, PreloadedPeerPresenceUser>,
   ): Promise<DirectConversationResponse[]> {
     if (conversations.length === 0) return conversations;
-    const peerIds = conversations
+    const acceptedConversations = conversations.filter(
+      (c) => c.requestStatus === 'ACCEPTED' || !c.requestStatus,
+    );
+    const peerIds = acceptedConversations
       .map((c) => c.participants.find((p) => p.userId !== viewerUserId && !p.leftAt)?.userId)
       .filter((id): id is string => Boolean(id));
-    if (peerIds.length === 0) return conversations;
+    if (peerIds.length === 0) {
+      return conversations.map((c) => ({ ...c, peerPresence: null }));
+    }
 
     const presenceMap = await this.presenceSvc
-      .getPresenceForContacts(viewerUserId, peerIds)
+      .getPresenceForContacts(viewerUserId, peerIds, {
+        skipConversationCheck: true,
+        ...(preloadedPeers ? { preloadedUsers: preloadedPeers } : {}),
+      })
       .catch(() => new Map<string, PresenceStatus>());
 
     return conversations.map((c) => {
@@ -217,9 +228,10 @@ export class MessagingService {
       userId,
       Object.keys(params).length > 0 ? params : undefined,
     );
+    const preloadedPeers = getPreloadedPeersForConversationsResponse(res);
     return {
       ...res,
-      items: await this.enrichConversationsWithPresence(userId, res.items),
+      items: await this.enrichConversationsWithPresence(userId, res.items, preloadedPeers),
     };
   }
 

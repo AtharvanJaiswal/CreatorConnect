@@ -20,14 +20,14 @@ export class ProfilesRepository {
     });
   }
 
-  async findCreatorProfileByUserId(userId: string) {
+  async findCreatorProfileByUserId(userId: string, includeUserStatus = false) {
     return this.prisma.creatorProfile.findUnique({
       where: { userId },
       include: {
         categories: {
           include: { category: true },
         },
-        user: true,
+        ...(includeUserStatus ? { user: { select: { status: true } } } : {}),
       },
     });
   }
@@ -81,10 +81,10 @@ export class ProfilesRepository {
     });
   }
 
-  async findProfessionalProfileByUserId(userId: string) {
+  async findProfessionalProfileByUserId(userId: string, includeUserStatus = false) {
     return this.prisma.professionalProfile.findUnique({
       where: { userId },
-      include: { user: true },
+      ...(includeUserStatus ? { include: { user: { select: { status: true } } } } : {}),
     });
   }
 
@@ -112,10 +112,10 @@ export class ProfilesRepository {
     });
   }
 
-  async findBrandProfileByUserId(userId: string) {
+  async findBrandProfileByUserId(userId: string, includeUserStatus = false) {
     return this.prisma.brandProfile.findUnique({
       where: { userId },
-      include: { user: true },
+      ...(includeUserStatus ? { include: { user: { select: { status: true } } } } : {}),
     });
   }
 
@@ -251,10 +251,10 @@ export class ProfilesRepository {
     });
   }
 
-  async findPodcasterProfileByUserId(userId: string) {
+  async findPodcasterProfileByUserId(userId: string, includeUserStatus = false) {
     return this.prisma.podcasterProfile.findUnique({
       where: { userId },
-      include: { user: true },
+      ...(includeUserStatus ? { include: { user: { select: { status: true } } } } : {}),
     });
   }
 
