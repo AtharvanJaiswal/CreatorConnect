@@ -65,11 +65,11 @@ export default function OnboardingProfileSetupPage() {
 
     setIsSaving(true);
     try {
-      await apiClient.patch('/api/v1/users/me', {
+      const updatedUser = await apiClient.patch<typeof user>('/api/v1/users/me', {
         firstName: firstName.trim(),
         ...(lastName.trim() ? { lastName: lastName.trim() } : {}),
       });
-      await refreshUser();
+      await refreshUser(updatedUser);
       setSavedNotice('Profile details saved.');
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not update profile.');

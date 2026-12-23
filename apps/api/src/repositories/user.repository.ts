@@ -372,6 +372,14 @@ export class PrismaUserRepository implements IUserRepository {
         roleId: role.id,
       },
     });
+
+    const userRecord = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { supabaseAuthId: true },
+    });
+    if (userRecord) {
+      await redisCache.invalidateUser(userId, userRecord.supabaseAuthId);
+    }
   }
 }
 

@@ -23,72 +23,68 @@ export class DiscoveryModuleDService {
   async getHomeDashboard(userId?: string, requestedRole?: string): Promise<HomeDashboardResponse> {
     const role = (requestedRole || 'CREATOR').toUpperCase();
 
-    // Check user completion if authenticated
-    let completionPercentage = 100;
-    let greetingName = 'Creator';
+    const userPromise = userId
+      ? this.prisma.user
+          .findUnique({
+            where: { id: userId },
+            include: {
+              creatorProfile: true,
+              brandProfile: true,
+            },
+          })
+          .catch(() => null)
+      : Promise.resolve(null);
 
-    if (userId) {
-      try {
-        const user = await this.prisma.user.findUnique({
-          where: { id: userId },
-          include: {
-            creatorProfile: true,
-            brandProfile: true,
-          },
-        });
-
-        if (user) {
-          const rawName = [user.firstName, user.lastName].filter(Boolean).join(' ');
-          const emailPrefix = user.email ? (user.email.split('@')[0] ?? 'Creator') : 'Creator';
-          greetingName = rawName || emailPrefix;
-          if (role === 'CREATOR' && user.creatorProfile) {
-            completionPercentage = user.creatorProfile.completionScore || 100;
-          } else if (role === 'BRAND' && user.brandProfile) {
-            completionPercentage = 100;
-          }
-        }
-      } catch {
-        // Fallback to default completion
-      }
-    }
-
-    const recommendations = await this.getRealRecommendations(role, 4);
+    const recommendationsPromise = this.getRealRecommendations(role, 4);
 
     if (role === 'BRAND') {
-      const totalApplicants = userId
-        ? await this.prisma.application
-            .count({
-              where: { assignment: { brand: { userId } } },
-            })
-            .catch(() => 0)
-        : 0;
+      const [user, recommendations, totalApplicants, activeBriefs, hiredCount, realBriefs] =
+        await Promise.all([
+          userPromise,
+          recommendationsPromise,
+          userId
+            ? this.prisma.application
+                .count({
+                  where: { assignment: { brand: { userId } } },
+                })
+                .catch(() => 0)
+            : Promise.resolve(0),
+          userId
+            ? this.prisma.assignment
+                .count({
+                  where: { brand: { userId }, status: 'PUBLISHED', deletedAt: null },
+                })
+                .catch(() => 0)
+            : Promise.resolve(0),
+          userId
+            ? this.prisma.application
+                .count({
+                  where: { assignment: { brand: { userId } }, status: 'ACCEPTED' },
+                })
+                .catch(() => 0)
+            : Promise.resolve(0),
+          userId
+            ? this.prisma.assignment
+                .findMany({
+                  where: { brand: { userId }, deletedAt: null },
+                  take: 5,
+                  orderBy: { createdAt: 'desc' },
+                  include: { applications: true },
+                })
+                .catch(() => [])
+            : Promise.resolve([]),
+        ]);
 
-      const activeBriefs = userId
-        ? await this.prisma.assignment
-            .count({
-              where: { brand: { userId }, status: 'PUBLISHED', deletedAt: null },
-            })
-            .catch(() => 0)
-        : 0;
-
-      const hiredCount = userId
-        ? await this.prisma.application
-            .count({
-              where: { assignment: { brand: { userId } }, status: 'ACCEPTED' },
-            })
-            .catch(() => 0)
-        : 0;
-
-      const realBriefs = userId
-        ? await this.prisma.assignment
-            .findMany({
-              where: { brand: { userId }, deletedAt: null },
-              take: 5,
-              orderBy: { createdAt: 'desc' },
-              include: { applications: true },
-            })
-            .catch(() => [])
-        : [];
+      let completionPercentage = 100;
+      let greetingName = 'Creator';
+      if (user) {
+        const rawName = [user.firstName, user.lastName].filter(Boolean).join(' ');
+        const emailPrefix = user.email ? (user.email.split('@')[0] ?? 'Creator') : 'Creator';
+        greetingName = rawName || emailPrefix;
+        if (user.brandProfile) {
+          completionPercentage = 100;
+        }
+      }
 
       const campaignPipeline = realBriefs.map((b) => ({
         id: b.id,
@@ -119,21 +115,35 @@ export class DiscoveryModuleDService {
       };
     }
 
-    // Default to CREATOR dashboard
-    const openBriefsCount = await this.prisma.assignment
-      .count({
-        where: { status: 'PUBLISHED', deletedAt: null },
-      })
-      .catch(() => 0);
+    // Default to CREATOR / PROFESSIONAL / PODCASTER dashboard
+    const [user, recommendations, openBriefsCount, realOpps] = await Promise.all([
+      userPromise,
+      recommendationsPromise,
+      this.prisma.assignment
+        .count({
+          where: { status: 'PUBLISHED', deletedAt: null },
+        })
+        .catch(() => 0),
+      this.prisma.assignment
+        .findMany({
+          where: { status: 'PUBLISHED', deletedAt: null },
+          take: 5,
+          orderBy: { createdAt: 'desc' },
+          include: { brand: { include: { user: true } } },
+        })
+        .catch(() => []),
+    ]);
 
-    const realOpps = await this.prisma.assignment
-      .findMany({
-        where: { status: 'PUBLISHED', deletedAt: null },
-        take: 5,
-        orderBy: { createdAt: 'desc' },
-        include: { brand: { include: { user: true } } },
-      })
-      .catch(() => []);
+    let completionPercentage = 100;
+    let greetingName = 'Creator';
+    if (user) {
+      const rawName = [user.firstName, user.lastName].filter(Boolean).join(' ');
+      const emailPrefix = user.email ? (user.email.split('@')[0] ?? 'Creator') : 'Creator';
+      greetingName = rawName || emailPrefix;
+      if (role === 'CREATOR' && user.creatorProfile) {
+        completionPercentage = user.creatorProfile.completionScore || 100;
+      }
+    }
 
     const opportunities = realOpps.map((b) => ({
       id: b.id,

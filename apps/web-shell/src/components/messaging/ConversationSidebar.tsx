@@ -1,12 +1,13 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Plus, Search } from 'lucide-react';
+import { LifeBuoy, Plus, Search } from 'lucide-react';
 import type { DirectConversationResponse, PresenceStatus } from '@creatorconnect/contracts';
-import { getPeerDisplayName, getPeerParticipantId } from '../../lib/messaging-workflow-service';
-import { computeTotalUnreadCount } from '../../lib/messaging-utils';
-import { ThreadListItem } from './ThreadListItem';
+import { getPeerParticipantId } from '../../lib/messaging-workflow-service';
+import { computeTotalUnreadCount, filterConversations } from '../../lib/messaging-utils';
+import type { ConversationFilter } from '../../types/messaging';
+import { ConversationListItem } from './ConversationListItem';
 import { RequestQueueCard, type RequestQueueItemModel } from './RequestQueueCard';
 
 export interface ConversationSidebarProps {
@@ -44,17 +45,22 @@ export function ConversationSidebar({
   onAcceptRequest,
   onDeclineRequest,
 }: ConversationSidebarProps) {
+  const [filter, setFilter] = useState<ConversationFilter>('all');
   const primaryUnread = useMemo(() => computeTotalUnreadCount(conversations), [conversations]);
+  const unreadThreadsCount = useMemo(
+    () => conversations.filter((c) => (c.unreadCount ?? 0) > 0).length,
+    [conversations],
+  );
+  const briefThreadsCount = useMemo(
+    () => conversations.filter((c) => Boolean(c.assignmentId || c.collaborationRequestId)).length,
+    [conversations],
+  );
   const qLower = searchQuery.trim().toLowerCase();
 
-  const filteredConversations = useMemo(() => {
-    if (!qLower) return conversations;
-    return conversations.filter((c) => {
-      const name = getPeerDisplayName(c, currentUserId).toLowerCase();
-      const preview = (c.lastMessagePreview || '').toLowerCase();
-      return name.includes(qLower) || preview.includes(qLower);
-    });
-  }, [conversations, qLower, currentUserId]);
+  const filteredConversations = useMemo(
+    () => filterConversations(conversations, filter, searchQuery, currentUserId),
+    [conversations, filter, searchQuery, currentUserId],
+  );
 
   const filteredRequests = useMemo(() => {
     if (!qLower) return requests;
@@ -184,13 +190,38 @@ export function ConversationSidebar({
             </Link>
           )}
         </div>
+
+        {activeTab === 'primary' ? (
+          <div className="flex flex-wrap gap-1.5 pt-0.5">
+            {(
+              [
+                { id: 'all', label: `All (${conversations.length})` },
+                { id: 'unread', label: `Unread (${unreadThreadsCount})` },
+                { id: 'briefs', label: `Briefs (${briefThreadsCount})` },
+              ] as const
+            ).map((pill) => (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => setFilter(pill.id)}
+                className={`px-3 py-1 rounded-full text-[11px] font-extrabold border transition-colors ${
+                  filter === pill.id
+                    ? 'bg-[#14110F] text-white border-[#14110F]'
+                    : 'bg-[#FAF6EF] text-[#6F675E] border-[#E7E0D5] hover:border-[#14110F]'
+                }`}
+              >
+                {pill.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3 space-y-2">
+      <div className="flex-1 overflow-y-auto">
         {activeTab === 'primary' ? (
           filteredConversations.length === 0 ? (
             <div className="p-6 text-center text-[12.5px] text-[#A39A8F]">
-              {qLower
+              {qLower || filter !== 'all'
                 ? 'No matching conversations found.'
                 : 'Active conversations will appear here once you connect or shortlist a collaborator.'}
             </div>
@@ -200,13 +231,14 @@ export function ConversationSidebar({
               const presence = peerId ? presenceMap[peerId] : undefined;
               const typingList = typingUsersByConv[conv.id] || [];
               return (
-                <ThreadListItem
+                <ConversationListItem
                   key={conv.id}
                   conversation={conv}
                   currentUserId={currentUserId}
                   active={activeConversationId === conv.id}
                   isOnline={presence?.isOnline}
                   isTyping={typingList.length > 0}
+                  mode="chat"
                   href={`/messages/${encodeURIComponent(conv.id)}`}
                 />
               );
@@ -237,6 +269,16 @@ export function ConversationSidebar({
             )}
           </div>
         )}
+      </div>
+
+      <div className="p-3 border-t border-[#EFE9DF] bg-[#FAF6EF]">
+        <Link
+          href="/messages/support"
+          className="inline-flex items-center justify-center gap-2 w-full h-9 rounded-full bg-white border border-[#E7E0D5] hover:border-[#14110F] text-[12px] font-extrabold text-[#14110F] transition-colors"
+        >
+          <LifeBuoy className="w-3.5 h-3.5 text-[#C98A16]" aria-hidden="true" />
+          <span>Contact Support Chat</span>
+        </Link>
       </div>
     </aside>
   );

@@ -46,7 +46,10 @@ export default function BasicInfoPage() {
       setCityUpdatedAt(storedCityTs);
     }
 
-    Promise.all([profileService.getMeUser(accessToken), profileService.getMeProfiles(accessToken)])
+    Promise.all([
+      user ? Promise.resolve(user) : profileService.getMeUser(accessToken),
+      profileService.getMeProfiles(accessToken),
+    ])
       .then(([meUser, meProfiles]) => {
         if (!active) return;
         const name = [meUser.firstName, meUser.lastName].filter(Boolean).join(' ').trim();
@@ -106,7 +109,7 @@ export default function BasicInfoPage() {
 
     setSaving(true);
     try {
-      await profileService.updateMeUser(
+      const updatedUser = await profileService.updateMeUser(
         {
           firstName,
           ...(lastName ? { lastName } : {}),
@@ -134,7 +137,7 @@ export default function BasicInfoPage() {
         );
       }
 
-      await refreshUser();
+      await refreshUser(updatedUser);
       guard.markSavedSnapshot({ displayName: trimmedName, bio: bio.trim(), city: city.trim() });
       guard.navigateWithGuard('/profile/category-skills');
     } catch (err: unknown) {

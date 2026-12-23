@@ -1,11 +1,12 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Loader2, Plus, Send, X } from 'lucide-react';
+import { Loader2, Mic, Plus, Send, X } from 'lucide-react';
 import { AuthButton } from '../auth/AuthButton';
 import { ShareContentPickerModal } from './ShareContentPickerModal';
-import { createTypingThrottle, validateChatAttachmentFile } from '../../lib/messaging-utils';
+import { createTypingThrottle, validateChatAttachment } from '../../lib/messaging-utils';
 import { formatFileSize, messagingWorkflowService } from '../../lib/messaging-workflow-service';
+import type { AttachmentPickerCategory } from './MessagingActionModal';
 
 export interface UploadedAttachmentChip {
   id: string;
@@ -19,7 +20,14 @@ export interface MessageComposerProps {
   token?: string | null | undefined;
   disabled?: boolean | undefined;
   disabledReason?: string | undefined;
+  draftOverride?: string | null | undefined;
   onTypingChange?: ((isTyping: boolean) => void) | undefined;
+  onStartVoiceRecording?: (() => void) | undefined;
+  onInvalidAttachment?: ((errorDetail: string) => void) | undefined;
+  onOpenAttachmentSheet?: (() => void) | undefined;
+  onSelectPickerCategoryRef?: React.MutableRefObject<
+    ((category: AttachmentPickerCategory) => void) | null
+  >;
   onSend: (payload: {
     content: string;
     attachments: UploadedAttachmentChip[];
@@ -31,7 +39,12 @@ export function MessageComposer({
   token,
   disabled = false,
   disabledReason,
+  draftOverride,
   onTypingChange,
+  onStartVoiceRecording,
+  onInvalidAttachment,
+  onOpenAttachmentSheet,
+  onSelectPickerCategoryRef,
   onSend,
 }: MessageComposerProps) {
   const [text, setText] = useState('');
@@ -39,6 +52,14 @@ export function MessageComposer({
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const pdfInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (draftOverride) {
+      setText(draftOverride);
+    }
+  }, [draftOverride]);
 
   const onTypingRef = useRef(onTypingChange);
   onTypingRef.current = onTypingChange;
@@ -56,6 +77,36 @@ export function MessageComposer({
     };
   }, []);
 
+  if (onSelectPickerCategoryRef) {
+    onSelectPickerCategoryRef.current = (category: AttachmentPickerCategory) => {
+      if (category === 'MEDIA') {
+        fileInputRef.current?.click();
+      } else if (category === 'PDF') {
+        pdfInputRef.current?.click();
+      } else if (category === 'VOICE') {
+        onStartVoiceRecording?.();
+      } else if (category === 'PORTFOLIO') {
+        setText((prev) =>
+          prev.trim()
+            ? `${prev.trim()} — Sharing my verified portfolio samples on CreatorConnect`
+            : 'Sharing my verified portfolio showcase from CreatorConnect.',
+        );
+      } else if (category === 'MILESTONE') {
+        setText((prev) =>
+          prev.trim()
+            ? `${prev.trim()} — Milestone deliverables & escrow terms ready for review.`
+            : 'Proposing Milestone 1 deliverables under CreatorConnect Escrow protection.',
+        );
+      } else if (category === 'VENUE') {
+        setText((prev) =>
+          prev.trim()
+            ? `${prev.trim()} — Studio shoot location confirmed inside city hub.`
+            : 'Studio venue & shoot schedule details attached for our upcoming campaign.',
+        );
+      }
+    };
+  }
+
   const handleFileSelected = async (file: File) => {
     setUploadError(null);
     if (attachments.length >= 5) {
@@ -63,17 +114,27 @@ export function MessageComposer({
       return;
     }
 
-    const check = validateChatAttachmentFile(file);
-    if (!check.valid || !check.mediaType) {
-      setUploadError(check.error || 'Unsupported file.');
+    const check = validateChatAttachment(file);
+    if (!check.valid) {
+      const msg = check.error || 'Unsupported or oversized file (max 25 MB).';
+      setUploadError(msg);
+      onInvalidAttachment?.(msg);
       return;
     }
+
+    const mediaCategory = file.type.startsWith('video/')
+      ? 'VIDEO'
+      : file.type === 'application/pdf'
+        ? 'DOCUMENT'
+        : file.type.startsWith('audio/')
+          ? 'AUDIO'
+          : 'IMAGE';
 
     setUploading(true);
     try {
       const uploaded = await messagingWorkflowService.uploadChatAttachment(
         file,
-        check.mediaType,
+        mediaCategory,
         token ?? undefined,
       );
       setAttachments((prev) => [...prev, uploaded]);
@@ -136,10 +197,39 @@ export function MessageComposer({
       ) : null}
 
       <form onSubmit={handleSubmit} className="flex items-center gap-2.5">
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*,video/mp4,video/webm"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (file) void handleFileSelected(file);
+          }}
+        />
+        <input
+          ref={pdfInputRef}
+          type="file"
+          accept="application/pdf"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (file) void handleFileSelected(file);
+          }}
+        />
+
         <button
           type="button"
           disabled={disabled || uploading}
-          onClick={() => setPickerOpen(true)}
+          onClick={() => {
+            if (onOpenAttachmentSheet) {
+              onOpenAttachmentSheet();
+            } else {
+              setPickerOpen(true);
+            }
+          }}
           aria-label="Attach media or share content"
           className="w-9 h-9 rounded-full border border-[#E7E0D5] bg-white hover:border-[#14110F] grid place-items-center text-[#14110F] shrink-0 disabled:opacity-45"
         >
@@ -160,13 +250,23 @@ export function MessageComposer({
               throttleRef.current?.notifyKeystroke();
             }
           }}
-          placeholder={
-            disabled && disabledReason ? disabledReason : `Type a message to ${recipientName}…`
-          }
+          placeholder={disabled && disabledReason ? disabledReason : `Message ${recipientName}…`}
           className={`flex-1 h-11 rounded-full bg-[#FAF6EF] border-[1.5px] px-4 text-[13.5px] text-[#14110F] placeholder:text-[#A39A8F] focus:outline-none transition-colors ${
             text.trim() ? 'border-[#14110F] font-medium' : 'border-[#E7E0D5] focus:border-[#14110F]'
           } disabled:opacity-60`}
         />
+
+        {onStartVoiceRecording ? (
+          <button
+            type="button"
+            disabled={disabled || uploading}
+            onClick={onStartVoiceRecording}
+            aria-label="Record voice note"
+            className="w-9 h-9 rounded-full border border-[#E7E0D5] bg-white hover:border-[#14110F] grid place-items-center text-[#14110F] shrink-0 disabled:opacity-45"
+          >
+            <Mic className="w-4 h-4" aria-hidden="true" />
+          </button>
+        ) : null}
 
         <AuthButton
           type="submit"
@@ -176,7 +276,7 @@ export function MessageComposer({
           className="min-h-[42px] px-4"
         >
           <span className="inline-flex items-center gap-1.5">
-            <span>Send</span>
+            <span>Send →</span>
             <Send className="w-3.5 h-3.5" aria-hidden="true" />
           </span>
         </AuthButton>

@@ -1,6 +1,11 @@
 import pino from 'pino';
 import { isValidExternalHttpUrl } from '@creatorconnect/utils';
-import type { UpdateProfileRequest, UserResponse } from '@creatorconnect/contracts';
+import type {
+  AdminPermission,
+  RoleType,
+  UpdateProfileRequest,
+  UserResponse,
+} from '@creatorconnect/contracts';
 import { UserStatus, getPrismaClient } from '@creatorconnect/database';
 import { IUserRepository, userRepository } from '../../repositories/user.repository.js';
 import { redisCache, RedisCacheService } from '../../services/redis-cache.js';
@@ -32,6 +37,21 @@ export class UsersService {
     this.mediaSvc = media || mediaService;
   }
 
+  private async mapEffectiveAvatarUrl(record: {
+    avatarUrl: string | null;
+    avatarMedia?: { id: string; status: string; storageKey: string } | null;
+  }): Promise<string | null> {
+    if (record.avatarMedia && record.avatarMedia.status === 'ACTIVE') {
+      try {
+        return await this.mediaSvc.getSignedReadUrl(record.avatarMedia.storageKey, 900, true);
+      } catch {
+        return null;
+      }
+    }
+
+    return record.avatarUrl || null;
+  }
+
   private async resolveEffectiveAvatarUrl(userId: string): Promise<string | null> {
     const prisma = getPrismaClient();
     const record = await prisma.user.findUnique({
@@ -50,25 +70,71 @@ export class UsersService {
     });
     if (!record) return null;
 
-    if (record.avatarMedia && record.avatarMedia.status === 'ACTIVE') {
-      try {
-        return await this.mediaSvc.getSignedReadUrl(record.avatarMedia.storageKey, 900, true);
-      } catch {
-        return null;
-      }
-    }
-
-    return record.avatarUrl || null;
+    return this.mapEffectiveAvatarUrl(record);
   }
 
   public async getProfile(userId: string): Promise<UserResponse> {
-    const user = await this.userRepo.findById(userId);
-    if (!user) {
+    const prisma = getPrismaClient();
+    const record = await prisma.user.findUnique({
+      where: { id: userId },
+      include: {
+        userRoles: { include: { role: true } },
+        adminUserRoles: {
+          include: {
+            role: {
+              include: {
+                permissions: { include: { permission: true } },
+              },
+            },
+          },
+        },
+        avatarMedia: {
+          select: {
+            id: true,
+            status: true,
+            storageKey: true,
+          },
+        },
+      },
+    });
+    if (!record) {
       throw new IdentityNotSyncedError('User profile not found.');
     }
 
-    const avatarUrl = await this.resolveEffectiveAvatarUrl(userId);
-    return toUserResponse(user, avatarUrl);
+    const roles = record.userRoles.map((ur) => ur.role.name as RoleType);
+    let adminRoles: string[] | undefined;
+    let adminPermissions: AdminPermission[] | undefined;
+    if (roles.includes('ADMIN')) {
+      if (record.adminUserRoles.length > 0) {
+        adminRoles = record.adminUserRoles.map((aur) => aur.role.name);
+        const perms = new Set<AdminPermission>();
+        for (const aur of record.adminUserRoles) {
+          for (const rp of aur.role.permissions || []) {
+            if (rp.permission?.name) perms.add(rp.permission.name as AdminPermission);
+          }
+        }
+        adminPermissions = Array.from(perms);
+      } else {
+        adminRoles = [];
+        adminPermissions = [];
+      }
+    }
+
+    const avatarUrl = await this.mapEffectiveAvatarUrl(record);
+    return toUserResponse(
+      {
+        id: record.id,
+        supabaseAuthId: record.supabaseAuthId,
+        email: record.email,
+        firstName: record.firstName,
+        lastName: record.lastName,
+        status: record.status,
+        roles,
+        adminRoles,
+        adminPermissions,
+      },
+      avatarUrl,
+    );
   }
 
   public async updateProfile(userId: string, input: UpdateProfileRequest): Promise<UserResponse> {

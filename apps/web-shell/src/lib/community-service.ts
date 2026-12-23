@@ -1,0 +1,396 @@
+import type {
+  AdminReportListResponse,
+  AssignmentResponse,
+  CommunityCommentItem,
+  CommunityCommentListResponse,
+  CommunityEventItem,
+  CommunityEventListResponse,
+  CommunityItem,
+  CommunityListResponse,
+  CommunityPostItem,
+  CommunityPostListResponse,
+  CommunityPostType,
+  CreateAssignmentInput,
+  CreateCommunityEventInput,
+  CreateReportInput,
+  DiscoverResponse,
+  EventRsvpResponse,
+  HubFollowResponse,
+  MessageRequestResponse,
+  ModerateCommunityPostInput,
+  ReportResponse,
+  SupportTicketResponse,
+  UserFollowedHubsResponse,
+} from '@creatorconnect/contracts';
+import { apiClient } from './api-client';
+import { toApiPostType } from './community-utils';
+import type { UiCommunityPostType } from '../types/community';
+
+export type ListPostsParams = {
+  city?: string | undefined;
+  communityId?: string | undefined;
+  type?: CommunityPostType | UiCommunityPostType | 'ALL' | undefined;
+  cursor?: string | undefined;
+  limit?: number | undefined;
+};
+
+export type ListEventsParams = {
+  city?: string | undefined;
+  communityId?: string | undefined;
+  cursor?: string | undefined;
+  limit?: number | undefined;
+};
+
+export const communityService = {
+  // ============================================================================
+  // Managed Communities & City Hubs
+  // ============================================================================
+
+  async listCommunities(
+    params: { city?: string; search?: string; joinedOnly?: boolean; limit?: number } = {},
+    token?: string | null,
+  ): Promise<CommunityListResponse> {
+    return await apiClient.get<CommunityListResponse>('/api/v1/communities', {
+      token,
+      params,
+    });
+  },
+
+  async getCommunity(idOrSlug: string, token?: string | null): Promise<CommunityItem> {
+    return await apiClient.get<CommunityItem>(
+      `/api/v1/communities/${encodeURIComponent(idOrSlug)}`,
+      { token },
+    );
+  },
+
+  async getFollowedHubs(token?: string | null): Promise<UserFollowedHubsResponse> {
+    return await apiClient.get<UserFollowedHubsResponse>('/api/v1/community/hubs/following', {
+      token,
+    });
+  },
+
+  async followHub(city: string, token?: string | null): Promise<HubFollowResponse> {
+    return await apiClient.post<HubFollowResponse>(
+      '/api/v1/community/hubs/follow',
+      { city },
+      { token },
+    );
+  },
+
+  async unfollowHub(city: string, token?: string | null): Promise<HubFollowResponse> {
+    return await apiClient.post<HubFollowResponse>(
+      '/api/v1/community/hubs/unfollow',
+      { city },
+      { token },
+    );
+  },
+
+  // ============================================================================
+  // Feed Posts & Replies
+  // ============================================================================
+
+  async listPosts(
+    params: ListPostsParams = {},
+    token?: string | null,
+  ): Promise<CommunityPostListResponse> {
+    const query: Record<string, string | number | boolean | undefined> = {};
+    if (params.city) query.city = params.city;
+    if (params.communityId) query.communityId = params.communityId;
+    if (params.type && params.type !== 'ALL') {
+      query.type =
+        params.type === 'INTRO' ? toApiPostType('INTRO') : (params.type as CommunityPostType);
+    }
+    if (params.cursor) query.cursor = params.cursor;
+    if (params.limit) query.limit = params.limit;
+
+    return await apiClient.get<CommunityPostListResponse>('/api/v1/community/posts', {
+      token,
+      params: query,
+    });
+  },
+
+  async getPostById(id: string, token?: string | null): Promise<CommunityPostItem> {
+    return await apiClient.get<CommunityPostItem>(
+      `/api/v1/community/posts/${encodeURIComponent(id)}`,
+      { token },
+    );
+  },
+
+  async createPost(
+    input: {
+      title: string;
+      body: string;
+      type: UiCommunityPostType;
+      city?: string | undefined;
+      communityId?: string | undefined;
+      tags?: string[] | undefined;
+      linkedAssignmentId?: string | undefined;
+      linkedEventId?: string | undefined;
+    },
+    token?: string | null,
+  ): Promise<CommunityPostItem> {
+    const apiType = toApiPostType(input.type);
+    const mergedTags =
+      input.type === 'INTRO'
+        ? Array.from(new Set(['intro', ...(input.tags || [])])).slice(0, 5)
+        : input.tags;
+
+    return await apiClient.post<CommunityPostItem>(
+      '/api/v1/community/posts',
+      {
+        title: input.title,
+        body: input.body,
+        type: apiType,
+        ...(input.city ? { city: input.city } : {}),
+        ...(input.communityId ? { communityId: input.communityId } : {}),
+        ...(mergedTags && mergedTags.length > 0 ? { tags: mergedTags } : {}),
+        ...(input.linkedAssignmentId ? { linkedAssignmentId: input.linkedAssignmentId } : {}),
+        ...(input.linkedEventId ? { linkedEventId: input.linkedEventId } : {}),
+      },
+      { token },
+    );
+  },
+
+  async deletePost(
+    id: string,
+    token?: string | null,
+  ): Promise<{ id: string; status: string; deletedAt: string }> {
+    return await apiClient.delete<{ id: string; status: string; deletedAt: string }>(
+      `/api/v1/community/posts/${encodeURIComponent(id)}`,
+      { token },
+    );
+  },
+
+  async applaudPost(
+    id: string,
+    token?: string | null,
+  ): Promise<{ postId: string; applauded: boolean; applaudsCount: number }> {
+    return await apiClient.post<{ postId: string; applauded: boolean; applaudsCount: number }>(
+      `/api/v1/community/posts/${encodeURIComponent(id)}/applaud`,
+      {},
+      { token },
+    );
+  },
+
+  async listComments(
+    postId: string,
+    params: { parentCommentId?: string; cursor?: string; limit?: number } = {},
+    token?: string | null,
+  ): Promise<CommunityCommentListResponse> {
+    return await apiClient.get<CommunityCommentListResponse>(
+      `/api/v1/community/posts/${encodeURIComponent(postId)}/comments`,
+      { token, params },
+    );
+  },
+
+  async replyToPost(
+    postId: string,
+    content: string,
+    parentCommentId?: string,
+    token?: string | null,
+  ): Promise<CommunityCommentItem> {
+    return await apiClient.post<CommunityCommentItem>(
+      `/api/v1/community/posts/${encodeURIComponent(postId)}/comments`,
+      {
+        content,
+        ...(parentCommentId ? { parentCommentId } : {}),
+      },
+      { token },
+    );
+  },
+
+  async deleteComment(
+    commentId: string,
+    token?: string | null,
+  ): Promise<{ id: string; status: string; deletedAt: string }> {
+    return await apiClient.delete<{ id: string; status: string; deletedAt: string }>(
+      `/api/v1/community/comments/${encodeURIComponent(commentId)}`,
+      { token },
+    );
+  },
+
+  async applaudComment(
+    commentId: string,
+    token?: string | null,
+  ): Promise<{ commentId: string; applauded: boolean; applaudsCount: number }> {
+    return await apiClient.post<{ commentId: string; applauded: boolean; applaudsCount: number }>(
+      `/api/v1/community/comments/${encodeURIComponent(commentId)}/applaud`,
+      {},
+      { token },
+    );
+  },
+
+  // ============================================================================
+  // City Events & RSVP
+  // ============================================================================
+
+  async listEvents(
+    params: ListEventsParams = {},
+    token?: string | null,
+  ): Promise<CommunityEventListResponse> {
+    return await apiClient.get<CommunityEventListResponse>('/api/v1/community/events', {
+      token,
+      params,
+    });
+  },
+
+  async getEventById(id: string, token?: string | null): Promise<CommunityEventItem> {
+    return await apiClient.get<CommunityEventItem>(
+      `/api/v1/community/events/${encodeURIComponent(id)}`,
+      { token },
+    );
+  },
+
+  async createEvent(
+    input: CreateCommunityEventInput,
+    token?: string | null,
+  ): Promise<CommunityEventItem> {
+    return await apiClient.post<CommunityEventItem>('/api/v1/community/events', input, { token });
+  },
+
+  async rsvpEvent(
+    id: string,
+    status: 'CONFIRMED' | 'CANCELLED' = 'CONFIRMED',
+    token?: string | null,
+  ): Promise<EventRsvpResponse> {
+    return await apiClient.post<EventRsvpResponse>(
+      `/api/v1/community/events/${encodeURIComponent(id)}/rsvp`,
+      { status },
+      { token },
+    );
+  },
+
+  // ============================================================================
+  // Discover Collabs & City Radar (J04) + Say Hi (DLG-56) + Convert (DLG-73)
+  // ============================================================================
+
+  async listDiscoverCollabs(
+    params: { role?: string; city?: string; cursor?: string; limit?: number } = {},
+    token?: string | null,
+  ): Promise<DiscoverResponse> {
+    return await apiClient.get<DiscoverResponse>('/api/v1/discover', {
+      token,
+      params: {
+        ...(params.role && params.role !== 'ALL' ? { role: params.role } : {}),
+        ...(params.city ? { city: params.city } : {}),
+        ...(params.cursor ? { cursor: params.cursor } : {}),
+        limit: params.limit ?? 20,
+      },
+    });
+  },
+
+  async sendSayHiRequest(
+    recipientId: string,
+    content: string,
+    token?: string | null,
+  ): Promise<MessageRequestResponse> {
+    return await apiClient.post<MessageRequestResponse>(
+      '/api/v1/chat/requests',
+      { recipientId, content },
+      { token },
+    );
+  },
+
+  async convertOpportunityToAssignment(
+    post: Pick<CommunityPostItem, 'title' | 'body' | 'city'>,
+    options: { budgetInr?: number; deadlineIso?: string } = {},
+    token?: string | null,
+  ): Promise<AssignmentResponse> {
+    const defaultDeadline = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
+    const budgetMin = Math.max(500, Math.round(options.budgetInr ?? 15000));
+    const payload: CreateAssignmentInput = {
+      title: post.title.slice(0, 200),
+      description: `${post.body}\n\n[Converted from ${post.city} Hub opportunity post]`,
+      budgetType: 'FIXED',
+      budgetMin,
+      budgetMax: budgetMin,
+      currency: 'INR',
+      deadline: options.deadlineIso || defaultDeadline,
+      isRemote: false,
+      location: post.city,
+    };
+
+    return await apiClient.post<AssignmentResponse>('/api/v1/assignments', payload, { token });
+  },
+
+  // ============================================================================
+  // Safety, Appeals & Admin Moderation Queue (J05 / J10)
+  // ============================================================================
+
+  async submitPostReport(input: CreateReportInput, token?: string | null): Promise<ReportResponse> {
+    return await apiClient.post<ReportResponse>('/api/v1/reports', input, { token });
+  },
+
+  async submitHiddenPostAppeal(
+    postId: string,
+    appealNote: string,
+    token?: string | null,
+  ): Promise<SupportTicketResponse> {
+    return await apiClient.post<SupportTicketResponse>(
+      '/api/v1/support/tickets',
+      {
+        category: 'POLICY_APPEAL',
+        priority: 'NORMAL',
+        subject: `Community post moderation appeal (${postId.slice(0, 8)})`,
+        description: appealNote,
+      },
+      { token },
+    );
+  },
+
+  async moderatePost(
+    postId: string,
+    action: ModerateCommunityPostInput['action'],
+    reason: string,
+    token?: string | null,
+  ): Promise<{ id: string; status: string; action: string; moderatedAt: string }> {
+    return await apiClient.patch<{
+      id: string;
+      status: string;
+      action: string;
+      moderatedAt: string;
+    }>(
+      `/api/v1/admin/community/posts/${encodeURIComponent(postId)}/moderate`,
+      { action, reason } satisfies ModerateCommunityPostInput,
+      { token },
+    );
+  },
+
+  async adminListCommunityReports(
+    params: { status?: string; limit?: number } = {},
+    token?: string | null,
+  ): Promise<AdminReportListResponse> {
+    return await apiClient.get<AdminReportListResponse>('/api/v1/admin/reports', {
+      token,
+      params: {
+        limit: params.limit ?? 50,
+        ...(params.status && params.status !== 'ALL' ? { status: params.status } : {}),
+      },
+    });
+  },
+
+  async adminResolveReport(
+    reportId: string,
+    action: string,
+    notes: string,
+    token?: string | null,
+  ): Promise<unknown> {
+    return await apiClient.post(
+      `/api/v1/admin/reports/${encodeURIComponent(reportId)}/resolve`,
+      { action, notes },
+      { token },
+    );
+  },
+
+  async adminDismissReport(
+    reportId: string,
+    reason: string,
+    token?: string | null,
+  ): Promise<unknown> {
+    return await apiClient.post(
+      `/api/v1/admin/reports/${encodeURIComponent(reportId)}/dismiss`,
+      { reason },
+      { token },
+    );
+  },
+};

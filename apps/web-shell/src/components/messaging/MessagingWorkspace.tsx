@@ -3,7 +3,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Loader2, MessageSquare, MoreVertical, Search, ShieldAlert } from 'lucide-react';
+import {
+  ArrowLeft,
+  Briefcase,
+  MessageSquare,
+  MoreVertical,
+  Search,
+  Shield,
+  ShieldAlert,
+} from 'lucide-react';
 import type {
   DirectConversationResponse,
   MessageAttachmentResponse,
@@ -21,21 +29,28 @@ import {
 } from '../../lib/messaging-workflow-service';
 import {
   createClientMessageId,
+  groupMessagesByDay,
   mergeMessagesMonotonic,
+  scanSafeChatViolation,
+  validateChatAttachment,
   type ChatMessageItem,
 } from '../../lib/messaging-utils';
-import { useMessagingRealtime } from './useMessagingRealtime';
+import { useChatSocket } from '../../hooks/useChatSocket';
+import { InboxLoadingSkeleton } from './inbox-loading-skeleton';
 import { ConversationSidebar } from './ConversationSidebar';
+import { ConversationContextDrawer } from './ConversationContextDrawer';
 import { PinnedBriefBar } from './PinnedBriefBar';
 import { MessageBubble } from './MessageBubble';
 import { TypingIndicatorBubble } from './TypingIndicatorBubble';
 import { MessageComposer, type UploadedAttachmentChip } from './MessageComposer';
+import { VoiceRecorderBar } from './VoiceRecorderBar';
 import { AttachmentPreviewModal } from './AttachmentPreviewModal';
-import { DeleteMessageModal } from './DeleteMessageModal';
 import { BlockReportModal } from '../discovery/BlockReportModal';
+import { MessagingActionModal, type AttachmentPickerCategory } from './MessagingActionModal';
 import { ProfileModal } from '../profile/ProfileModal';
 import { AuthButton } from '../auth/AuthButton';
 import type { RequestQueueItemModel } from './RequestQueueCard';
+import type { MessagingDialogId } from '../../types/messaging';
 
 export interface MessagingWorkspaceProps {
   mode: 'inbox' | 'conversation' | 'requests' | 'request_detail' | 'empty';
@@ -70,6 +85,15 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
 
   // Modals & action state
   const [deleteTarget, setDeleteTarget] = useState<ChatMessageItem | null>(null);
+  const [actionTarget, setActionTarget] = useState<ChatMessageItem | null>(null);
+  const [activeDialog, setActiveDialog] = useState<MessagingDialogId | null>(null);
+  const [blockedDraftSnippet, setBlockedDraftSnippet] = useState<string | null>(null);
+  const [fileErrorDetail, setFileErrorDetail] = useState<string | null>(null);
+  const [replyDraftOverride, setReplyDraftOverride] = useState<string | null>(null);
+  const [recordingVoice, setRecordingVoice] = useState(false);
+  const [sayHiTarget, setSayHiTarget] = useState<{ id: string; displayName: string } | null>(null);
+  const [declineTarget, setDeclineTarget] = useState<RequestQueueItemModel | null>(null);
+  const [showContextDrawer, setShowContextDrawer] = useState(true);
   const [previewAttachment, setPreviewAttachment] = useState<MessageAttachmentResponse | null>(
     null,
   );
@@ -87,6 +111,9 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
   >([]);
   const [searchingRecipients, setSearchingRecipients] = useState(false);
   const [requestBusy, setRequestBusy] = useState(false);
+  const composerPickerCallbackRef = useRef<((category: AttachmentPickerCategory) => void) | null>(
+    null,
+  );
 
   const messagesScrollRef = useRef<HTMLDivElement | null>(null);
 
@@ -257,7 +284,7 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
     return Array.from(ids);
   }, [primaryThreads, activeConv, user?.id]);
 
-  const realtime = useMessagingRealtime({
+  const realtime = useChatSocket({
     accessToken,
     currentUserId: user?.id,
     activeConversationId: activeConv?.id ?? null,
@@ -329,7 +356,7 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
         loadConversationHistory(activeConv.id);
       }
     },
-    onRequestQueueChanged: () => {
+    onRequestEvent: () => {
       loadSidebar();
     },
   });
@@ -367,12 +394,27 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
     }
   };
 
+  const outboundMessageCount = useMemo(
+    () => messages.filter((m) => m.senderId === user?.id && m.localState !== 'FAILED').length,
+    [messages, user?.id],
+  );
+
   const executeOptimisticSend = async (
     clientMessageId: string,
     content: string,
     attachments: UploadedAttachmentChip[],
+    options?: { skipSafeChat?: boolean },
   ) => {
     if (!activeConv || !user?.id || !accessToken) return;
+
+    if (!options?.skipSafeChat && content.trim()) {
+      const scan = scanSafeChatViolation(content, outboundMessageCount);
+      if (scan.blocked) {
+        setBlockedDraftSnippet(content);
+        setActiveDialog('DLG-58');
+        return;
+      }
+    }
 
     const optimistic: ChatMessageItem = {
       id: `temp-${clientMessageId}`,
@@ -423,7 +465,11 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
       setMessages((prev) => mergeMessagesMonotonic(prev, [{ ...sent, localState: 'SENT' }]));
       loadSidebar();
     } catch (err: unknown) {
-      const errMsg = err instanceof Error ? err.message : 'Retry send';
+      const status = (err as { status?: number })?.status;
+      if (status === 403) {
+        setActiveDialog('DLG-98');
+      }
+      const errMsg = err instanceof Error ? err.message : 'Message not sent';
       setMessages((prev) =>
         prev.map((m) =>
           m.clientMessageId === clientMessageId
@@ -492,21 +538,34 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
     }
   };
 
-  const handleDeclineRequestItem = async (item: RequestQueueItemModel) => {
-    if (!accessToken || requestBusy) return;
+  const handleDeclineRequestItem = (item: RequestQueueItemModel) => {
+    setDeclineTarget(item);
+    setActiveDialog('DLG-59');
+  };
+
+  const executeConfirmDeclineRequest = async (alsoBlock: boolean) => {
+    if (!declineTarget || !accessToken || requestBusy) return;
     setRequestBusy(true);
     try {
-      if (item.kind === 'conversation_request') {
-        await messagingWorkflowService.declineConversation(item.id, {}, accessToken);
+      if (declineTarget.kind === 'conversation_request') {
+        await messagingWorkflowService.declineConversation(declineTarget.id, {}, accessToken);
       } else {
-        await messagingWorkflowService.declineMessageRequest(item.id, {}, accessToken);
+        await messagingWorkflowService.declineMessageRequest(declineTarget.id, {}, accessToken);
       }
+      if (alsoBlock && activePeerId) {
+        await messagingWorkflowService
+          .blockUser(activePeerId, 'Declined and blocked request', accessToken)
+          .catch(() => {});
+      }
+      setActiveDialog(null);
+      setDeclineTarget(null);
       await loadSidebar();
-      if (requestId === item.id) {
+      if (requestId === declineTarget.id) {
         router.push('/messages/requests');
       }
     } catch (err: unknown) {
       setThreadError(err instanceof Error ? err.message : 'Failed to decline request.');
+      setActiveDialog(null);
     } finally {
       setRequestBusy(false);
     }
@@ -539,21 +598,54 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
     };
   }, [newChatOpen, recipientQuery, accessToken]);
 
-  const handleStartConversationWithRecipient = async (recipientId: string) => {
+  const handleStartConversationWithRecipient = async (
+    recipientId: string,
+    initialText?: string,
+  ) => {
     if (!accessToken) return;
     try {
       const conv = await messagingWorkflowService.createDirectConversation(
         { recipientId },
         accessToken,
       );
+      if (initialText?.trim()) {
+        await messagingWorkflowService.sendMessage(
+          conv.id,
+          { clientMessageId: createClientMessageId(), content: initialText.trim() },
+          accessToken,
+        );
+      }
+      setActiveDialog(null);
+      setSayHiTarget(null);
       setNewChatOpen(false);
       setRecipientQuery('');
       await loadSidebar();
       router.push(`/messages/${encodeURIComponent(conv.id)}`);
     } catch (err: unknown) {
+      const status = (err as { status?: number })?.status;
+      if (status === 429) {
+        setActiveDialog('DLG-57');
+        return;
+      }
+      if (status === 403) {
+        setActiveDialog('DLG-98');
+        return;
+      }
       setThreadError(err instanceof Error ? err.message : 'Unable to start conversation.');
     }
   };
+
+  const dayGroups = useMemo(() => groupMessagesByDay(messages), [messages]);
+  const sharedThreadAttachments = useMemo(() => {
+    const byId = new Map<string, MessageAttachmentResponse>();
+    for (const msg of messages) {
+      if (msg.status === 'DELETED' || msg.deletedAt) continue;
+      for (const att of msg.attachments || []) {
+        if (!byId.has(att.id)) byId.set(att.id, att);
+      }
+    }
+    return Array.from(byId.values());
+  }, [messages]);
 
   const isDetailRoute = mode === 'conversation' || mode === 'request_detail';
   const isPendingRequestThread =
@@ -579,10 +671,7 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
         {/* Left Sidebar: visible on desktop always, or on mobile when not viewing detail */}
         <div className={isDetailRoute ? 'hidden lg:flex lg:flex-col' : 'flex flex-col'}>
           {loadingSidebar && primaryThreads.length === 0 && unifiedRequests.length === 0 ? (
-            <div className="p-8 flex items-center justify-center gap-2 text-xs font-semibold text-[#6F675E] bg-white border-r border-[#E7E0D5] h-full">
-              <Loader2 className="w-4 h-4 animate-spin text-[#FFD64A]" />
-              <span>Loading inbox…</span>
-            </div>
+            <InboxLoadingSkeleton />
           ) : (
             <ConversationSidebar
               activeTab={sidebarTab}
@@ -655,19 +744,36 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
               </p>
             </div>
           ) : loadingThread ? (
-            <div className="flex-1 flex items-center justify-center gap-2.5 text-sm font-semibold text-[#6F675E]">
-              <Loader2 className="w-5 h-5 animate-spin text-[#FFD64A]" />
-              <span>Loading thread…</span>
+            <div
+              aria-busy="true"
+              aria-label="Loading thread"
+              className="flex-1 p-6 space-y-4 animate-pulse"
+            >
+              <div className="h-14 rounded-[16px] bg-white border border-[#E7E0D5]" />
+              <div className="h-16 w-2/3 rounded-[18px] bg-white border border-[#E7E0D5]" />
+              <div className="h-16 w-1/2 ml-auto rounded-[18px] bg-[#FFD64A]/40" />
+              <div className="h-16 w-3/5 rounded-[18px] bg-white border border-[#E7E0D5]" />
             </div>
           ) : threadError ? (
             <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-3">
               <p className="text-sm font-bold text-[#D8483C]">{threadError}</p>
-              <Link
-                href="/messages"
-                className="inline-flex items-center justify-center min-h-[36px] px-4 rounded-full bg-white border border-[#E7E0D5] text-xs font-extrabold text-[#14110F]"
-              >
-                Back to Messages
-              </Link>
+              <div className="flex gap-2">
+                {activeConv ? (
+                  <AuthButton
+                    variant="primary"
+                    size="sm"
+                    onClick={() => void loadConversationHistory(activeConv.id)}
+                  >
+                    Retry
+                  </AuthButton>
+                ) : null}
+                <Link
+                  href="/messages"
+                  className="inline-flex items-center justify-center min-h-[36px] px-4 rounded-full bg-white border border-[#E7E0D5] text-xs font-extrabold text-[#14110F]"
+                >
+                  Back to Messages
+                </Link>
+              </div>
             </div>
           ) : (
             <>
@@ -719,21 +825,42 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
-                  {activePeerId ? (
+                  {activeConv && !isPendingRequestThread ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowContextDrawer((v) => !v)}
+                      className="hidden xl:inline-flex items-center justify-center min-h-[32px] px-3 rounded-full border border-[#E7E0D5] bg-[#FAF6EF] hover:border-[#14110F] text-[11.5px] font-extrabold text-[#14110F]"
+                    >
+                      Context ({sharedThreadAttachments.length})
+                    </button>
+                  ) : null}
+
+                  {activeConv && !isPendingRequestThread ? (
+                    <button
+                      type="button"
+                      onClick={() => setActiveDialog('DLG-65')}
+                      className="hidden sm:inline-flex items-center gap-1 min-h-[32px] px-3 rounded-full bg-[#FFD64A] hover:bg-[#F0C52F] text-[11.5px] font-extrabold text-[#14110F]"
+                    >
+                      <Briefcase className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Turn into Project</span>
+                    </button>
+                  ) : null}
+
+                  {activeConv ? (
                     <Link
-                      href={`/profile/${encodeURIComponent(activePeerId)}`}
+                      href={`/messages/${encodeURIComponent(activeConv.id)}/media`}
                       className="hidden sm:inline-flex items-center justify-center min-h-[32px] px-3.5 rounded-full border border-[#E7E0D5] bg-white hover:border-[#14110F] text-[12px] font-extrabold text-[#14110F]"
                     >
-                      View Profile
+                      Media &amp; Files
                     </Link>
                   ) : null}
 
                   {activeConv ? (
                     <Link
-                      href={`/messages/${encodeURIComponent(activeConv.id)}/preview`}
+                      href={`/messages/${encodeURIComponent(activeConv.id)}/settings`}
                       className="hidden sm:inline-flex items-center justify-center min-h-[32px] px-3.5 rounded-full border border-[#E7E0D5] bg-white hover:border-[#14110F] text-[12px] font-extrabold text-[#14110F]"
                     >
-                      Files
+                      Settings
                     </Link>
                   ) : null}
 
@@ -750,6 +877,34 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
                 </div>
               </div>
 
+              {/* SafeChat & Blocked Banners */}
+              {isBlocked && activePeerId ? (
+                <div className="bg-[#FDECEB] border-b border-[#F4C3BF] px-5 py-2.5 flex items-center justify-between text-[12px] font-extrabold text-[#D8483C]">
+                  <span>You have blocked this user</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void messagingWorkflowService
+                        .unblockUser(activePeerId, accessToken ?? undefined)
+                        .then(() => setIsBlocked(false));
+                    }}
+                    className="underline"
+                  >
+                    Unblock
+                  </button>
+                </div>
+              ) : null}
+
+              {!isPendingRequestThread && outboundMessageCount < 3 ? (
+                <div className="mx-4 sm:mx-6 mt-3 px-3.5 py-2 rounded-[12px] bg-[#FDECEB] border border-[#F4C3BF] text-[11.5px] font-semibold text-[#7B1E17] flex items-center gap-2">
+                  <Shield className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    <strong>SafeChat Active:</strong> Keep agreements and payments inside
+                    CreatorConnect. Contact details in the first 3 messages are shielded.
+                  </span>
+                </div>
+              ) : null}
+
               {/* Pinned Brief Bar */}
               {activeConv && (activeConv.assignmentId || activeConv.collaborationRequestId) ? (
                 <PinnedBriefBar
@@ -763,199 +918,287 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
                 />
               ) : null}
 
-              {/* Scrollable Message History */}
-              <div
-                ref={messagesScrollRef}
-                onScroll={handleMessagesScroll}
-                aria-live="polite"
-                className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 flex flex-col gap-3.5 max-h-[520px]"
-              >
-                {loadingOlder ? (
-                  <div className="text-center text-[11.5px] font-bold text-[#6F675E] py-1">
-                    Loading earlier messages…
+              {/* Thread + Optional Right Context Drawer */}
+              <div className="flex-1 flex min-h-0">
+                <div className="flex-1 flex flex-col min-w-0">
+                  {/* Scrollable Message History */}
+                  <div
+                    ref={messagesScrollRef}
+                    onScroll={handleMessagesScroll}
+                    aria-live="polite"
+                    className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 flex flex-col gap-3 max-h-[520px]"
+                  >
+                    {loadingOlder ? (
+                      <div className="text-center text-[11.5px] font-bold text-[#6F675E] py-1">
+                        Loading earlier messages…
+                      </div>
+                    ) : null}
+
+                    {isPendingRequestThread ? (
+                      <div className="rounded-[20px] bg-white border border-[#E7E0D5] p-5 text-center max-w-md mx-auto">
+                        <div className="w-14 h-14 rounded-full bg-[#FFB6C8] text-[#14110F] grid place-items-center text-[18px] font-black mx-auto mb-2.5 border-2 border-white shadow-xs">
+                          {activePeerName.slice(0, 1).toUpperCase() || 'R'}
+                        </div>
+                        <div className="text-[16px] font-black text-[#14110F]">
+                          {activePeerName}
+                        </div>
+                        <div className="text-[12px] text-[#6F675E] mt-0.5">
+                          {activePeer?.profile?.role ||
+                            activeChatRequest?.senderProfile?.role ||
+                            'CreatorConnect Member'}
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {activeChatRequest && messages.length === 0 ? (
+                      <div className="self-start max-w-[82%] sm:max-w-[72%]">
+                        <div className="px-4 py-3 rounded-[18px_18px_18px_6px] bg-white border border-[#E7E0D5] text-[13.5px]">
+                          {activeChatRequest.initialMessage}
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {dayGroups.map((group) => (
+                      <React.Fragment key={group.dayKey}>
+                        <div className="text-center my-1">
+                          <span className="inline-block px-3 py-1 rounded-full bg-[#F2ECE1] text-[#A39A8F] text-[10px] font-extrabold tracking-[0.08em]">
+                            {group.label}
+                          </span>
+                        </div>
+                        {group.messages.map((msg) => (
+                          <MessageBubble
+                            key={msg.id}
+                            message={msg}
+                            isOwn={msg.senderId === user?.id}
+                            maskCircumvention={isPendingRequestThread}
+                            onDeleteRequest={(m) => {
+                              setDeleteTarget(m);
+                              setActiveDialog('DLG-60');
+                            }}
+                            onOpenActions={(m) => {
+                              setActionTarget(m);
+                              setActiveDialog('DLG-61');
+                            }}
+                            onPreviewAttachment={(att) => setPreviewAttachment(att)}
+                            onDeleteFailed={(failedMsg) => {
+                              setMessages((prev) => prev.filter((m) => m.id !== failedMsg.id));
+                            }}
+                            onRetryFailed={(failedMsg) => {
+                              const retryAtts: UploadedAttachmentChip[] = (
+                                failedMsg.attachments || []
+                              ).map((a) => ({
+                                id: a.mediaAssetId,
+                                fileName: a.fileName || 'Attachment',
+                                mimeType: a.mimeType || 'application/octet-stream',
+                                sizeBytes: a.sizeBytes || 0,
+                              }));
+                              void executeOptimisticSend(
+                                failedMsg.clientMessageId,
+                                failedMsg.content,
+                                retryAtts,
+                              );
+                            }}
+                          />
+                        ))}
+                      </React.Fragment>
+                    ))}
+
+                    {activeTyping && !isPendingRequestThread ? <TypingIndicatorBubble /> : null}
+
+                    {isPendingRequestThread ? (
+                      <div className="rounded-[14px] bg-[#FFF8E5] border-[1.5px] border-[#FFD64A] px-4 py-3 text-[12.5px] text-[#5A430D] flex items-start gap-2.5">
+                        <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                        <div>
+                          <strong>Security Reminder:</strong> Phone numbers, email addresses, active
+                          links, and direct payment details are shielded until you accept this
+                          request.
+                        </div>
+                      </div>
+                    ) : null}
                   </div>
-                ) : null}
 
-                {isPendingRequestThread ? (
-                  <div className="rounded-[20px] bg-white border border-[#E7E0D5] p-5 text-center max-w-md mx-auto">
-                    <div className="w-14 h-14 rounded-full bg-[#FFB6C8] text-[#14110F] grid place-items-center text-[18px] font-black mx-auto mb-2.5 border-2 border-white shadow-xs">
-                      {activePeerName.slice(0, 1).toUpperCase() || 'R'}
+                  {/* Footer: Locked Decision Bar for Pending Requests vs. Voice Bar / Composer */}
+                  {isPendingRequestThread ? (
+                    <div className="bg-white border-t border-[#E7E0D5] px-5 py-4 space-y-2.5">
+                      <div className="grid grid-cols-2 gap-3 max-w-md mx-auto">
+                        <AuthButton
+                          variant="outline"
+                          size="sm"
+                          disabled={requestBusy}
+                          onClick={() => {
+                            if (activeConv) {
+                              handleDeclineRequestItem({
+                                id: activeConv.id,
+                                kind: 'conversation_request',
+                                senderName: activePeerName,
+                                senderSubtitle: '',
+                                isVerified: false,
+                                previewText: '',
+                                timeLabel: '',
+                                href: '',
+                              });
+                            } else if (activeChatRequest) {
+                              handleDeclineRequestItem({
+                                id: activeChatRequest.id,
+                                kind: 'message_request',
+                                senderName: activePeerName,
+                                senderSubtitle: '',
+                                isVerified: false,
+                                previewText: '',
+                                timeLabel: '',
+                                href: '',
+                              });
+                            }
+                          }}
+                        >
+                          Decline Request
+                        </AuthButton>
+
+                        <AuthButton
+                          variant="primary"
+                          size="sm"
+                          disabled={requestBusy}
+                          onClick={() => {
+                            if (activeConv) {
+                              void handleAcceptRequestItem({
+                                id: activeConv.id,
+                                kind: 'conversation_request',
+                                senderName: activePeerName,
+                                senderSubtitle: '',
+                                isVerified: false,
+                                previewText: '',
+                                timeLabel: '',
+                                href: '',
+                              });
+                            } else if (activeChatRequest) {
+                              void handleAcceptRequestItem({
+                                id: activeChatRequest.id,
+                                kind: 'message_request',
+                                senderName: activePeerName,
+                                senderSubtitle: '',
+                                isVerified: false,
+                                previewText: '',
+                                timeLabel: '',
+                                href: '',
+                              });
+                            }
+                          }}
+                        >
+                          Accept Request
+                        </AuthButton>
+                      </div>
+
+                      {activePeerId ? (
+                        <div className="text-center">
+                          <button
+                            type="button"
+                            onClick={() => setSafetyModalOpen(true)}
+                            className="text-[12px] font-extrabold text-[#D8483C] hover:underline"
+                          >
+                            Block or Report {activePeerName}
+                          </button>
+                        </div>
+                      ) : null}
                     </div>
-                    <div className="text-[16px] font-black text-[#14110F]">{activePeerName}</div>
-                    <div className="text-[12px] text-[#6F675E] mt-0.5">
-                      {activePeer?.profile?.role ||
-                        activeChatRequest?.senderProfile?.role ||
-                        'CreatorConnect Member'}
+                  ) : recordingVoice ? (
+                    <div className="p-4 bg-white border-t border-[#E7E0D5]">
+                      <VoiceRecorderBar
+                        onDiscard={() => setRecordingVoice(false)}
+                        onSendVoiceNote={async (voiceFile, durationSec) => {
+                          const check = validateChatAttachment(voiceFile);
+                          if (!check.valid) {
+                            setFileErrorDetail(check.error);
+                            setRecordingVoice(false);
+                            setActiveDialog('DLG-63');
+                            return;
+                          }
+                          const uploaded = await messagingWorkflowService.uploadChatAttachment(
+                            voiceFile,
+                            'AUDIO',
+                            accessToken ?? undefined,
+                          );
+                          setRecordingVoice(false);
+                          await executeOptimisticSend(
+                            createClientMessageId(),
+                            `🎙 Voice note (0:${durationSec < 10 ? `0${durationSec}` : durationSec})`,
+                            [uploaded],
+                            { skipSafeChat: true },
+                          );
+                        }}
+                      />
                     </div>
-                  </div>
-                ) : null}
+                  ) : (
+                    <MessageComposer
+                      recipientName={activePeerName}
+                      token={accessToken}
+                      disabled={isBlocked}
+                      disabledReason={
+                        isBlocked ? 'You cannot message a blocked account' : undefined
+                      }
+                      draftOverride={replyDraftOverride}
+                      onTypingChange={(typing) => {
+                        if (activeConv) realtime.emitTyping(activeConv.id, typing);
+                      }}
+                      onStartVoiceRecording={() => setRecordingVoice(true)}
+                      onOpenAttachmentSheet={() => setActiveDialog('DLG-62')}
+                      onSelectPickerCategoryRef={composerPickerCallbackRef}
+                      onInvalidAttachment={(detail) => {
+                        setFileErrorDetail(detail);
+                        setActiveDialog('DLG-63');
+                      }}
+                      onSend={({ content, attachments }) =>
+                        executeOptimisticSend(createClientMessageId(), content, attachments)
+                      }
+                    />
+                  )}
+                </div>
 
-                {activeChatRequest && messages.length === 0 ? (
-                  <div className="self-start max-w-[82%] sm:max-w-[72%]">
-                    <div className="px-4 py-3 rounded-[18px_18px_18px_6px] bg-white border border-[#E7E0D5] text-[13.5px]">
-                      {activeChatRequest.initialMessage}
-                    </div>
-                  </div>
-                ) : null}
-
-                {messages.map((msg) => (
-                  <MessageBubble
-                    key={msg.id}
-                    message={msg}
-                    isOwn={msg.senderId === user?.id}
-                    maskCircumvention={isPendingRequestThread}
-                    onDeleteRequest={(m) => setDeleteTarget(m)}
-                    onPreviewAttachment={(att) => setPreviewAttachment(att)}
-                    onRetryFailed={(failedMsg) => {
-                      const retryAtts: UploadedAttachmentChip[] = (failedMsg.attachments || []).map(
-                        (a) => ({
-                          id: a.mediaAssetId,
-                          fileName: a.fileName || 'Attachment',
-                          mimeType: a.mimeType || 'application/octet-stream',
-                          sizeBytes: a.sizeBytes || 0,
-                        }),
-                      );
-                      executeOptimisticSend(
-                        failedMsg.clientMessageId,
-                        failedMsg.content,
-                        retryAtts,
-                      );
-                    }}
-                  />
-                ))}
-
-                {activeTyping && !isPendingRequestThread ? <TypingIndicatorBubble /> : null}
-
-                {isPendingRequestThread ? (
-                  <div className="rounded-[14px] bg-[#FFF8E5] border-[1.5px] border-[#FFD64A] px-4 py-3 text-[12.5px] text-[#5A430D] flex items-start gap-2.5">
-                    <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-                    <div>
-                      <strong>Security Reminder:</strong> Phone numbers, email addresses, active
-                      links, and direct payment details are shielded until you accept this request.
-                    </div>
+                {activeConv && !isPendingRequestThread && showContextDrawer ? (
+                  <div className="hidden xl:flex">
+                    <ConversationContextDrawer
+                      conversationId={activeConv.id}
+                      briefTitle={pinnedBriefTitle}
+                      assignmentId={activeConv.assignmentId}
+                      attachments={sharedThreadAttachments}
+                    />
                   </div>
                 ) : null}
               </div>
-
-              {/* Footer: Locked Decision Bar for Pending Requests vs. Live Composer */}
-              {isPendingRequestThread ? (
-                <div className="bg-white border-t border-[#E7E0D5] px-5 py-4 space-y-2.5">
-                  <div className="grid grid-cols-2 gap-3 max-w-md mx-auto">
-                    <AuthButton
-                      variant="outline"
-                      size="sm"
-                      disabled={requestBusy}
-                      onClick={() => {
-                        if (activeConv) {
-                          handleDeclineRequestItem({
-                            id: activeConv.id,
-                            kind: 'conversation_request',
-                            senderName: activePeerName,
-                            senderSubtitle: '',
-                            isVerified: false,
-                            previewText: '',
-                            timeLabel: '',
-                            href: '',
-                          });
-                        } else if (activeChatRequest) {
-                          handleDeclineRequestItem({
-                            id: activeChatRequest.id,
-                            kind: 'message_request',
-                            senderName: activePeerName,
-                            senderSubtitle: '',
-                            isVerified: false,
-                            previewText: '',
-                            timeLabel: '',
-                            href: '',
-                          });
-                        }
-                      }}
-                    >
-                      Decline Request
-                    </AuthButton>
-
-                    <AuthButton
-                      variant="primary"
-                      size="sm"
-                      disabled={requestBusy}
-                      onClick={() => {
-                        if (activeConv) {
-                          handleAcceptRequestItem({
-                            id: activeConv.id,
-                            kind: 'conversation_request',
-                            senderName: activePeerName,
-                            senderSubtitle: '',
-                            isVerified: false,
-                            previewText: '',
-                            timeLabel: '',
-                            href: '',
-                          });
-                        } else if (activeChatRequest) {
-                          handleAcceptRequestItem({
-                            id: activeChatRequest.id,
-                            kind: 'message_request',
-                            senderName: activePeerName,
-                            senderSubtitle: '',
-                            isVerified: false,
-                            previewText: '',
-                            timeLabel: '',
-                            href: '',
-                          });
-                        }
-                      }}
-                    >
-                      Accept Request
-                    </AuthButton>
-                  </div>
-
-                  {activePeerId ? (
-                    <div className="text-center">
-                      <button
-                        type="button"
-                        onClick={() => setSafetyModalOpen(true)}
-                        className="text-[12px] font-extrabold text-[#D8483C] hover:underline"
-                      >
-                        Block or Report {activePeerName}
-                      </button>
-                    </div>
-                  ) : null}
-                </div>
-              ) : (
-                <MessageComposer
-                  recipientName={activePeerName}
-                  token={accessToken}
-                  disabled={isBlocked}
-                  disabledReason={
-                    isBlocked ? 'Messaging disabled because participant is blocked' : undefined
-                  }
-                  onTypingChange={(typing) => {
-                    if (activeConv) realtime.emitTyping(activeConv.id, typing);
-                  }}
-                  onSend={({ content, attachments }) =>
-                    executeOptimisticSend(createClientMessageId(), content, attachments)
-                  }
-                />
-              )}
             </>
           )}
         </div>
       </div>
 
-      {/* Delete Message Modal */}
-      {activeConv ? (
-        <DeleteMessageModal
-          isOpen={Boolean(deleteTarget)}
-          message={deleteTarget}
-          onClose={() => setDeleteTarget(null)}
-          onConfirmDeleteForEveryone={async (messageId) => {
+      {/* Module I Multi-Purpose Action Modal */}
+      <MessagingActionModal
+        isOpen={activeDialog !== null}
+        dialogId={activeDialog ?? 'DLG-58'}
+        peerName={sayHiTarget?.displayName || activePeerName}
+        blockedSnippet={blockedDraftSnippet ?? undefined}
+        fileErrorDetail={fileErrorDetail ?? undefined}
+        messageCreatedAt={deleteTarget?.createdAt}
+        busy={requestBusy}
+        onClose={() => {
+          setActiveDialog(null);
+          setDeleteTarget(null);
+        }}
+        onSendMessageRequest={(text) => {
+          if (sayHiTarget) {
+            void handleStartConversationWithRecipient(sayHiTarget.id, text);
+          }
+        }}
+        onDeclineRequest={(block) => void executeConfirmDeclineRequest(block)}
+        onDeleteMessage={async (delMode) => {
+          if (!activeConv || !deleteTarget) return;
+          if (delMode === 'everyone') {
             await messagingWorkflowService.deleteMessage(
               activeConv.id,
-              messageId,
+              deleteTarget.id,
               accessToken ?? undefined,
             );
             setMessages((prev) =>
               prev.map((m) =>
-                m.id === messageId
+                m.id === deleteTarget.id
                   ? {
                       ...m,
                       content: '[This message was deleted]',
@@ -965,9 +1208,41 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
                   : m,
               ),
             );
-          }}
-        />
-      ) : null}
+          } else {
+            setMessages((prev) => prev.filter((m) => m.id !== deleteTarget.id));
+          }
+          setActiveDialog(null);
+          setDeleteTarget(null);
+        }}
+        onMessageAction={(act) => {
+          if (!actionTarget) return;
+          if (act === 'reply') {
+            setReplyDraftOverride(`Replying to "${actionTarget.content.slice(0, 48)}": `);
+          } else if (act === 'copy') {
+            if (typeof navigator !== 'undefined' && navigator.clipboard) {
+              void navigator.clipboard.writeText(actionTarget.content);
+            }
+          } else if (act === 'delete') {
+            setDeleteTarget(actionTarget);
+            setActiveDialog('DLG-60');
+          } else if (act === 'report') {
+            setSafetyModalOpen(true);
+          }
+        }}
+        onSelectAttachmentCategory={(category) => {
+          composerPickerCallbackRef.current?.(category);
+        }}
+        onTurnIntoProject={async (draft) => {
+          setActiveDialog(null);
+          await executeOptimisticSend(
+            createClientMessageId(),
+            `📋 Project Proposal: ${draft.title} · Budget: ₹${new Intl.NumberFormat('en-IN').format(draft.budgetInr)} · Target: ${draft.deadline}`,
+            [],
+            { skipSafeChat: true },
+          );
+        }}
+        onSecondaryRoute={(href) => router.push(href)}
+      />
 
       {/* Attachment Preview Lightbox */}
       {activeConv ? (
@@ -1029,7 +1304,11 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
                 <button
                   key={rec.id}
                   type="button"
-                  onClick={() => handleStartConversationWithRecipient(rec.id)}
+                  onClick={() => {
+                    setSayHiTarget({ id: rec.id, displayName: rec.displayName });
+                    setNewChatOpen(false);
+                    setActiveDialog('DLG-56');
+                  }}
                   className="w-full text-left p-2.5 rounded-[14px] hover:bg-[#FAF6EF] border border-transparent hover:border-[#E7E0D5] flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0">

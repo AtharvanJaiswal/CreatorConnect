@@ -1,4 +1,14 @@
-import type { MessageResponse } from '@creatorconnect/contracts';
+import type { DirectConversationResponse, MessageResponse } from '@creatorconnect/contracts';
+import type {
+  ChatFileValidation,
+  ConversationFilter,
+  DailyRequestQuotaState,
+  MessageDayGroup,
+  MessageDeliveryState,
+  MuteDuration,
+  OptimisticAckPayload,
+  SafeChatScanResult,
+} from '../types/messaging';
 
 export type OptimisticDeliveryState = 'SENDING' | 'SENT' | 'DELIVERED' | 'READ' | 'FAILED';
 
@@ -290,4 +300,297 @@ export function computeTotalUnreadCount(
   items: ReadonlyArray<{ unreadCount?: number | undefined }>,
 ): number {
   return items.reduce((sum, item) => sum + Math.max(0, item.unreadCount ?? 0), 0);
+}
+
+// ==============================================================================
+// Module I Pure Helpers & Algorithms
+// ==============================================================================
+
+export const TYPING_TTL_MS = 2500;
+export const MAX_VOICE_NOTE_SECONDS = 120;
+export const CHAT_ATTACHMENT_MAX_BYTES = 25 * 1024 * 1024;
+export const DELETE_FOR_EVERYONE_WINDOW_MS = 15 * 60 * 1000;
+export const DAILY_MESSAGE_REQUEST_LIMIT = 3;
+export const SAFECHAT_MONITORED_MESSAGES = 3;
+
+const SAFECHAT_PHONE_REGEX = /(?:\+91[\s-]?)?(?:[6-9]\d{4}[\s-]?\d{5}|[6-9]\d{4}[Xx*]{5})\b/i;
+const SAFECHAT_EMAIL_REGEX = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/;
+const SAFECHAT_UPI_REGEX =
+  /\b[\w.-]+@(?:okaxis|okhdfcbank|okicici|oksbi|ybl|paytm|upi|ibl|axl)\b|(?:paypal\.me|whatsapp)/i;
+const SAFECHAT_URL_REGEX = /(?:https?:\/\/|www\.)[^\s]+/i;
+
+/**
+ * SafeChat anti-bypass guard active on the first 3 outbound messages (messageIndex < 3)
+ * and on all DLG-56 message requests.
+ */
+export function scanSafeChatViolation(text: string, messageIndex: number): SafeChatScanResult {
+  if (!text || !text.trim() || messageIndex >= SAFECHAT_MONITORED_MESSAGES) {
+    return { blocked: false, reason: null, match: null };
+  }
+
+  const upiMatch = text.match(SAFECHAT_UPI_REGEX);
+  if (upiMatch) {
+    return { blocked: true, reason: 'UPI', match: upiMatch[0] };
+  }
+
+  const emailMatch = text.match(SAFECHAT_EMAIL_REGEX);
+  if (emailMatch) {
+    return { blocked: true, reason: 'EMAIL', match: emailMatch[0] };
+  }
+
+  const phoneMatch = text.match(SAFECHAT_PHONE_REGEX);
+  if (phoneMatch) {
+    return { blocked: true, reason: 'PHONE', match: phoneMatch[0] };
+  }
+
+  const urlMatch = text.match(SAFECHAT_URL_REGEX);
+  if (urlMatch) {
+    return { blocked: true, reason: 'EXTERNAL_LINK', match: urlMatch[0] };
+  }
+
+  return { blocked: false, reason: null, match: null };
+}
+
+/**
+ * Reconciles an optimistic message bubble matching clientTempId with authoritative server ack.
+ */
+export function reconcileOptimisticMessage(
+  messages: readonly ChatMessageItem[],
+  ack: OptimisticAckPayload,
+): ChatMessageItem[] {
+  const existingOptimistic = messages.find(
+    (m) => m.id === ack.clientTempId || m.clientMessageId === ack.clientTempId,
+  );
+
+  const reconciled: ChatMessageItem = existingOptimistic
+    ? {
+        ...existingOptimistic,
+        id: ack.serverId,
+        sequence: ack.sequence ?? existingOptimistic.sequence,
+        createdAt: ack.createdAt ?? existingOptimistic.createdAt,
+        localState: 'SENT',
+        localError: undefined,
+      }
+    : {
+        id: ack.serverId,
+        conversationId: '',
+        senderId: '',
+        sequence: ack.sequence ?? '0',
+        clientMessageId: ack.clientTempId,
+        content: '',
+        status: 'SENT',
+        attachments: [],
+        deletedAt: null,
+        createdAt: ack.createdAt ?? new Date().toISOString(),
+        updatedAt: ack.createdAt ?? new Date().toISOString(),
+        localState: 'SENT',
+      };
+
+  const withoutTemp = messages.filter(
+    (m) => m.id !== ack.clientTempId && m.clientMessageId !== ack.clientTempId,
+  );
+  return mergeMessagesMonotonic(withoutTemp, [reconciled]);
+}
+
+/**
+ * Returns true if the current timestamp is within the 15-minute Delete for Everyone window.
+ */
+export function canDeleteForEveryone(sentAt: Date | string, now: Date = new Date()): boolean {
+  const sentMs = sentAt instanceof Date ? sentAt.getTime() : new Date(sentAt).getTime();
+  if (!Number.isFinite(sentMs)) return false;
+  const elapsedMs = now.getTime() - sentMs;
+  return elapsedMs >= -60_000 && elapsedMs <= DELETE_FOR_EVERYONE_WINDOW_MS;
+}
+
+const UNSAFE_CHAT_EXTS = new Set(['svg', 'html', 'htm', 'js', 'exe', 'bat', 'cmd', 'sh']);
+
+/**
+ * Module I attachment validator: enforces 25 MB limit and supported MIME types (triggers DLG-63).
+ */
+export function validateChatAttachment(
+  file: Pick<File, 'name' | 'type' | 'size'>,
+): ChatFileValidation {
+  const mime = (file.type || '').toLowerCase().trim();
+  const ext = file.name.split('.').pop()?.toLowerCase() || '';
+
+  if (UNSAFE_CHAT_EXTS.has(ext) || mime === 'image/svg+xml') {
+    return {
+      valid: false,
+      reason: 'MIME',
+      error: `File format (${ext || mime}) is not supported for chat attachments.`,
+    };
+  }
+
+  const isAllowedMime =
+    mime.startsWith('image/') ||
+    mime === 'video/mp4' ||
+    mime === 'video/webm' ||
+    mime === 'application/pdf' ||
+    mime === 'audio/webm' ||
+    mime === 'audio/mp4' ||
+    mime === 'audio/ogg';
+
+  if (!isAllowedMime) {
+    return {
+      valid: false,
+      reason: 'MIME',
+      error: `Unsupported file type (${file.type || ext || 'unknown'}). Upload images, MP4/WebM video, PDF, or audio.`,
+    };
+  }
+
+  if (!Number.isFinite(file.size) || file.size <= 0 || file.size > CHAT_ATTACHMENT_MAX_BYTES) {
+    return {
+      valid: false,
+      reason: 'SIZE',
+      error: 'Files must be 25 MB or smaller for direct Cloudflare R2 chat uploads.',
+    };
+  }
+
+  return { valid: true, reason: null, error: null };
+}
+
+/**
+ * Computes daily free-tier direct message request quota (3/day default, triggers DLG-57).
+ */
+export function computeDailyRequestQuota(
+  used: number,
+  limit: number = DAILY_MESSAGE_REQUEST_LIMIT,
+  resetAt: Date | string = getNextUtcMidnightIso(),
+): DailyRequestQuotaState {
+  const safeLimit = Math.max(1, Math.floor(limit));
+  const safeUsed = Math.max(0, Math.floor(Number.isFinite(used) ? used : 0));
+  const remaining = Math.max(0, safeLimit - safeUsed);
+  const resetDate = new Date(resetAt);
+
+  return {
+    used: safeUsed,
+    limit: safeLimit,
+    remaining,
+    isExhausted: safeUsed >= safeLimit,
+    resetAtIso: Number.isFinite(resetDate.getTime())
+      ? resetDate.toISOString()
+      : getNextUtcMidnightIso(),
+  };
+}
+
+function getNextUtcMidnightIso(now: Date = new Date()): string {
+  const tomorrow = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0),
+  );
+  return tomorrow.toISOString();
+}
+
+/**
+ * Formats voice note seconds as m:ss (e.g. 42 -> "0:42", 120 -> "2:00").
+ */
+export function formatAudioDuration(seconds: number): string {
+  const safe = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${mins}:${secs < 10 ? `0${secs}` : secs}`;
+}
+
+function toIstDateKey(date: Date): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date);
+  return parts;
+}
+
+/**
+ * Groups messages by IST calendar day into TODAY, YESTERDAY, or formatted IST date headers.
+ */
+export function groupMessagesByDay<T extends { createdAt: string }>(
+  messages: readonly T[],
+  now: Date = new Date(),
+): MessageDayGroup<T>[] {
+  const todayKey = toIstDateKey(now);
+  const yesterday = new Date(now.getTime() - 86_400_000);
+  const yesterdayKey = toIstDateKey(yesterday);
+
+  const groups = new Map<string, MessageDayGroup<T>>();
+
+  for (const msg of messages) {
+    const dt = new Date(msg.createdAt);
+    if (!Number.isFinite(dt.getTime())) continue;
+    const dayKey = toIstDateKey(dt);
+    let group = groups.get(dayKey);
+    if (!group) {
+      const label =
+        dayKey === todayKey
+          ? 'TODAY'
+          : dayKey === yesterdayKey
+            ? 'YESTERDAY'
+            : dt
+                .toLocaleDateString('en-IN', {
+                  timeZone: 'Asia/Kolkata',
+                  month: 'short',
+                  day: 'numeric',
+                  year: 'numeric',
+                })
+                .toUpperCase();
+      group = { dayKey, label, messages: [] };
+      groups.set(dayKey, group);
+    }
+    group.messages.push(msg);
+  }
+
+  return Array.from(groups.values());
+}
+
+/**
+ * Maps local message status & deliveryStatus to Module I delivery tick state.
+ */
+export function resolveMessageDeliveryState(
+  msg: Pick<ChatMessageItem, 'localState' | 'deliveryStatus'>,
+): MessageDeliveryState {
+  if (msg.localState === 'SENDING') return 'sending';
+  if (msg.localState === 'FAILED') return 'failed';
+  if (msg.deliveryStatus === 'READ') return 'read';
+  if (msg.deliveryStatus === 'DELIVERED') return 'delivered';
+  return 'sent';
+}
+
+/**
+ * Computes mute-until ISO string (or 'FOREVER') from DLG-64 duration option.
+ */
+export function computeMuteUntilIso(duration: MuteDuration, now: Date = new Date()): string {
+  if (duration === '8h') {
+    return new Date(now.getTime() + 8 * 3_600_000).toISOString();
+  }
+  if (duration === '1w') {
+    return new Date(now.getTime() + 7 * 86_400_000).toISOString();
+  }
+  return new Date(now.getTime() + 365 * 10 * 86_400_000).toISOString();
+}
+
+/**
+ * Pure filter for Inbox tabs (All / Unread / Briefs) + search text.
+ */
+export function filterConversations(
+  conversations: readonly DirectConversationResponse[],
+  filter: ConversationFilter,
+  searchQuery: string,
+  currentUserId?: string,
+): DirectConversationResponse[] {
+  const q = searchQuery.trim().toLowerCase();
+  return conversations.filter((conv) => {
+    if (filter === 'unread' && (conv.unreadCount ?? 0) <= 0) {
+      return false;
+    }
+    if (filter === 'briefs' && !conv.assignmentId && !conv.collaborationRequestId) {
+      return false;
+    }
+    if (!q) return true;
+
+    const peer = conv.participants.find((p) => p.userId !== currentUserId) ?? conv.participants[0];
+    const haystack = [conv.title, peer?.profile?.displayName, conv.lastMessagePreview]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    return haystack.includes(q);
+  });
 }

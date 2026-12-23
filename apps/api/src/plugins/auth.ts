@@ -50,10 +50,9 @@ const authPluginAsync: FastifyPluginAsync<AuthPluginOptions> = async (fastify, o
    * Authoritative authentication and account status pre-handler hook.
    * Runtime semantics:
    * 1. JWT signature and claims verification
-   * 2. Supabase sub resolution
-   * 3. Authoritative PostgreSQL account-status check (Redis NEVER authorizes ACTIVE status)
-   * 4. Reject SUSPENDED/DEACTIVATED immediately
-   * 5. Continue authorization only when PostgreSQL confirms ACTIVE
+   * 2. Cache-first lookup by sub (TTL 60s; fails open to DB on Redis error/miss)
+   * 3. Fallback to PostgreSQL userRepo.findBySub(sub) on cache miss & warm cache
+   * 4. Reject SUSPENDED/DEACTIVATED immediately (cache is invalidated on status/role mutations)
    */
   const authenticate = async (request: FastifyRequest, _reply: FastifyReply) => {
     const authHeader = request.headers.authorization;
@@ -64,39 +63,35 @@ const authPluginAsync: FastifyPluginAsync<AuthPluginOptions> = async (fastify, o
     const token = authHeader.substring(7).trim();
     const tokenPayload = await verifier.verifyToken(token);
 
-    // PostgreSQL is the sole, authoritative source of truth for account status
-    const statusRecord = await userRepo.getStatusBySub(tokenPayload.sub);
-    if (!statusRecord) {
-      throw new IdentityNotSyncedError('User profile not synchronized with platform.');
-    }
-
-    if (statusRecord.status === 'SUSPENDED') {
-      throw new UserSuspendedError('Account is suspended. Access denied.');
-    }
-
-    if (statusRecord.status === 'DEACTIVATED') {
-      throw new UserDeactivatedError('Account is deactivated. Access denied.');
-    }
-
-    if (statusRecord.status !== 'ACTIVE') {
-      throw new UserSuspendedError('Account is not in active state.');
-    }
-
-    // Status is authoritatively ACTIVE in PostgreSQL. Now load user metadata and roles.
     let user = await cache.getCachedUserBySub(tokenPayload.sub);
     if (user && user.roles.includes('ADMIN') && !Array.isArray(user.adminPermissions)) {
       // Stale cached ADMIN record lacking authoritative adminPermissions array: force DB refresh
       user = null;
     }
+
+    const wasCacheMiss = !user;
     if (!user) {
       user = await userRepo.findBySub(tokenPayload.sub);
-      if (user) {
-        await cache.cacheUser(user);
-      }
     }
 
     if (!user) {
-      throw new IdentityNotSyncedError('User record could not be loaded.');
+      throw new IdentityNotSyncedError('User profile not synchronized with platform.');
+    }
+
+    if (user.status === 'SUSPENDED') {
+      throw new UserSuspendedError('Account is suspended. Access denied.');
+    }
+
+    if (user.status === 'DEACTIVATED') {
+      throw new UserDeactivatedError('Account is deactivated. Access denied.');
+    }
+
+    if (user.status !== 'ACTIVE') {
+      throw new UserSuspendedError('Account is not in active state.');
+    }
+
+    if (wasCacheMiss) {
+      await cache.setCachedUserBySub(tokenPayload.sub, user, 60);
     }
 
     request.user = user;

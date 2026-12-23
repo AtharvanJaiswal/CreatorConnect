@@ -90,6 +90,13 @@ export const NAV_SECTIONS: NavSection[] = [
         permission: 'reports.review',
       },
       {
+        name: 'Community Queue',
+        href: '/admin/community/queue',
+        icon: ShieldCheck,
+        badgeVariant: 'warning',
+        permissions: ['reports.review', 'reports.resolve', 'reviews.moderate', 'projects.moderate'],
+      },
+      {
         name: 'Reviews',
         href: '/admin/reviews',
         icon: Star,

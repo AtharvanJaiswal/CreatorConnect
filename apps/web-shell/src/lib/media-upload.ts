@@ -6,6 +6,7 @@ import type {
   PortfolioMediaResponse,
   UserResponse,
 } from '@creatorconnect/contracts';
+import { apiClient } from './api-client';
 
 export const ALLOWED_IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 
@@ -374,7 +375,9 @@ export async function bindAvatarToUser(
   if (!res.ok) {
     throw new Error(await parseErrorDetail(res, 'Failed to bind avatar to profile'));
   }
-  return res.json();
+  const updated: UserResponse = await res.json();
+  apiClient.clearMeCache();
+  return updated;
 }
 
 export async function removeUserAvatar(token?: string | null): Promise<UserResponse> {
@@ -385,7 +388,9 @@ export async function removeUserAvatar(token?: string | null): Promise<UserRespo
   if (!res.ok) {
     throw new Error(await parseErrorDetail(res, 'Failed to remove avatar'));
   }
-  return res.json();
+  const updated: UserResponse = await res.json();
+  apiClient.clearMeCache();
+  return updated;
 }
 
 export async function deleteMediaAsset(
