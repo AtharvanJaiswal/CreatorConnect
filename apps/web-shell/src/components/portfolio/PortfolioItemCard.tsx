@@ -10,6 +10,7 @@ import {
   extractBrandTags,
 } from '../../lib/portfolio-utils';
 import { BrandTagBadge } from './BrandTagBadge';
+import { sanitizeRemoteImageUrl } from '../../lib/responsive-utils';
 
 export interface PortfolioItemCardProps {
   item: PortfolioItemResponse;
@@ -28,7 +29,9 @@ export function PortfolioItemCard({
 }: PortfolioItemCardProps) {
   const bucket = classifyPortfolioItemBucket(item);
   const firstMedia = item.media?.[0]?.mediaAsset;
-  const thumbUrl = firstMedia?.thumbnailUrl || firstMedia?.previewUrl || firstMedia?.url || null;
+  const thumbUrl = sanitizeRemoteImageUrl(
+    firstMedia?.thumbnailUrl || firstMedia?.previewUrl || firstMedia?.url || null,
+  );
   const cloudInfo = item.externalUrl ? classifyCloudProviderUrl(item.externalUrl) : null;
   const visConfig = VISIBILITY_OPTIONS.find((v) => v.value === item.visibility);
   const brandTags = extractBrandTags(item.tags || []);

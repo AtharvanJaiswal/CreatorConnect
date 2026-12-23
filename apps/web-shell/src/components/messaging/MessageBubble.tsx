@@ -10,6 +10,7 @@ import {
   getMessageEditTimeRemainingMinutes,
 } from '../../lib/messaging-workflow-service';
 import { analyzeAndMaskCircumvention, type ChatMessageItem } from '../../lib/messaging-utils';
+import { sanitizeRemoteImageUrl } from '../../lib/responsive-utils';
 
 export interface MessageBubbleProps {
   message: ChatMessageItem;
@@ -142,7 +143,9 @@ export const MessageBubble = memo(function MessageBubble({
                 >
                   {mediaThumbs.map((att) => {
                     const kind = categorizeMediaType(att.mimeType, att.fileName);
-                    const previewSrc = att.thumbnailUrl || att.previewUrl || att.downloadUrl;
+                    const previewSrc = sanitizeRemoteImageUrl(
+                      att.thumbnailUrl || att.previewUrl || att.downloadUrl,
+                    );
                     return (
                       <button
                         key={att.id}

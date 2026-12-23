@@ -20,6 +20,7 @@ import { AdminBadge } from '../../../components/admin/ui/AdminBadge';
 import { AdminButton } from '../../../components/admin/ui/AdminButton';
 import { AdminErrorBanner } from '../../../components/admin/ui/AdminErrorBanner';
 import { PermissionGate } from '../../../components/admin/ui/PermissionGate';
+import { sanitizeRemoteImageUrl } from '../../../lib/responsive-utils';
 import {
   AddTagModal,
   DirectMessageModal,
@@ -518,9 +519,9 @@ export default function AdminUsersPage() {
                       <td className="py-3.5 px-3 whitespace-nowrap">
                         <div className="flex items-center gap-2.5">
                           <div className="w-8 h-8 rounded-full overflow-hidden bg-[#FFD64A] border border-[#14110F]/10 flex items-center justify-center font-extrabold text-[11px] text-[#14110F] shrink-0">
-                            {row.avatarUrl ? (
+                            {sanitizeRemoteImageUrl(row.avatarUrl) ? (
                               <img
-                                src={row.avatarUrl}
+                                src={sanitizeRemoteImageUrl(row.avatarUrl)!}
                                 alt={fullName}
                                 className="w-full h-full object-cover"
                               />

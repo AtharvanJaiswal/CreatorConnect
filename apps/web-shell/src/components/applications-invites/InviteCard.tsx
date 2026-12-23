@@ -6,6 +6,7 @@ import type { InvitationViewModel } from '../../types/applications-invites';
 import { formatPaiseToInr } from '../../lib/applications-invites-utils';
 import { formatRelativeTime } from '../../lib/discovery-utils';
 import { AuthButton } from '../auth/AuthButton';
+import { sanitizeRemoteImageUrl } from '../../lib/responsive-utils';
 
 export interface InviteCardProps {
   invite: InvitationViewModel;
@@ -50,7 +51,9 @@ export function InviteCard({
   onCancel,
 }: InviteCardProps) {
   const counterpartName = variant === 'inbox' ? invite.inviterName : invite.inviteeName;
-  const counterpartAvatar = variant === 'inbox' ? invite.inviterAvatarUrl : invite.inviteeAvatarUrl;
+  const counterpartAvatar = sanitizeRemoteImageUrl(
+    variant === 'inbox' ? invite.inviterAvatarUrl : invite.inviteeAvatarUrl,
+  );
   const initial = counterpartName.trim().slice(0, 1).toUpperCase() || 'C';
   const badge = getStatusBadge(invite);
   const canCancel =

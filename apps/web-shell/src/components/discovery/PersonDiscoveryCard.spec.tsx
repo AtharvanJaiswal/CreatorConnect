@@ -47,4 +47,22 @@ describe('PersonDiscoveryCard responsive layout', () => {
     expect(html).toContain('View Profile');
     expect(html).toContain('Connect');
   });
+
+  it('drops stale blob/localhost avatarUrl values and renders initials fallback cleanly', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(PersonDiscoveryCard, {
+        profile: {
+          ...sampleProfile,
+          name: 'Test Creator',
+          avatarUrl: 'blob:http://localhost:64735/15eadfb7-54d5-4427-a2ec-bcc66e5d72f1',
+        },
+        actionLabel: 'Connect',
+        onAction: () => {},
+      }),
+    );
+
+    expect(html).not.toContain('<img');
+    expect(html).not.toContain('blob:http://localhost');
+    expect(html).toContain('TC');
+  });
 });

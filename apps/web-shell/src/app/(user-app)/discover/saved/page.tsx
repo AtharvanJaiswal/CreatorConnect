@@ -9,6 +9,7 @@ import { apiClient } from '../../../../lib/api-client';
 import { StandardStateView } from '../../../../components/common/StandardStateView';
 import { AuthButton } from '../../../../components/auth/AuthButton';
 import { ResponsiveActionBar } from '../../../../components/layout/ResponsiveActionBar';
+import { sanitizeRemoteImageUrl } from '../../../../lib/responsive-utils';
 
 /**
  * E12: Saved Profiles (GET / POST / DELETE /api/v1/saved-creators) + DLG-28 Undo Toast.
@@ -140,9 +141,9 @@ export default function SavedProfilesPage() {
               <div className="flex items-start justify-between gap-2.5">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-11 h-11 rounded-full bg-[#FFD64A] border border-[#14110F] grid place-items-center text-[15px] font-black shrink-0 overflow-hidden">
-                    {item.creator.avatarUrl ? (
+                    {sanitizeRemoteImageUrl(item.creator.avatarUrl) ? (
                       <img
-                        src={item.creator.avatarUrl}
+                        src={sanitizeRemoteImageUrl(item.creator.avatarUrl)!}
                         alt={item.creator.displayName}
                         className="w-full h-full object-cover"
                       />

@@ -61,3 +61,38 @@ export function getResponsiveGridCols(
       return 'grid-cols-1 lg:grid-cols-[minmax(320px,1fr)_1.3fr]';
   }
 }
+
+const LOCAL_OR_LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '0.0.0.0', '[::1]', '::1']);
+
+/**
+ * Rejects stale `blob:` URLs and `localhost` / loopback URLs stored in user records
+ * so UI components fall back cleanly to initials/placeholder visuals.
+ */
+export function sanitizeRemoteImageUrl(url?: string | null): string | null {
+  if (typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith('blob:') || lower.startsWith('file:') || lower.startsWith('javascript:')) {
+    return null;
+  }
+
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return trimmed;
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return null;
+    }
+    const host = parsed.hostname.toLowerCase();
+    if (LOCAL_OR_LOOPBACK_HOSTS.has(host) || host.endsWith('.local')) {
+      return null;
+    }
+    return trimmed;
+  } catch {
+    return null;
+  }
+}

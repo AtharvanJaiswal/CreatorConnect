@@ -10,6 +10,7 @@ import {
   formatPortfolioBytes,
 } from '../../lib/portfolio-utils';
 import { BrandTagBadge } from './BrandTagBadge';
+import { sanitizeRemoteImageUrl } from '../../lib/responsive-utils';
 
 export interface PinnedHeroCardProps {
   item: PortfolioItemResponse;
@@ -19,7 +20,9 @@ export interface PinnedHeroCardProps {
 
 export function PinnedHeroCard({ item, viewerHref, editHref }: PinnedHeroCardProps) {
   const firstMedia = item.media?.[0]?.mediaAsset;
-  const thumbUrl = firstMedia?.previewUrl || firstMedia?.thumbnailUrl || firstMedia?.url || null;
+  const thumbUrl = sanitizeRemoteImageUrl(
+    firstMedia?.previewUrl || firstMedia?.thumbnailUrl || firstMedia?.url || null,
+  );
   const cloud = item.externalUrl ? classifyCloudProviderUrl(item.externalUrl) : null;
   const vis = VISIBILITY_OPTIONS.find((v) => v.value === item.visibility);
   const brandTags = extractBrandTags(item.tags || []);

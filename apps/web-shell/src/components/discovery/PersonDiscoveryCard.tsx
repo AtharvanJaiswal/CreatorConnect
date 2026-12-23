@@ -6,6 +6,7 @@ import { CheckCircle2, MapPin, Star } from 'lucide-react';
 import type { ModuleDProfileCard } from '@creatorconnect/contracts';
 import { AuthButton } from '../auth/AuthButton';
 import { ResponsiveCardRow } from '../layout/ResponsiveCardRow';
+import { sanitizeRemoteImageUrl } from '../../lib/responsive-utils';
 
 export interface PersonDiscoveryCardProps {
   profile: ModuleDProfileCard;
@@ -31,6 +32,7 @@ export function PersonDiscoveryCard({
   showViewProfile = true,
 }: PersonDiscoveryCardProps) {
   const isBrand = profile.role.toUpperCase() === 'BRAND';
+  const safeAvatarUrl = sanitizeRemoteImageUrl(profile.avatarUrl);
   const profileHref = isBrand
     ? `/brand/${encodeURIComponent(profile.userId || profile.id)}`
     : `/profile/${encodeURIComponent(profile.userId || profile.id)}`;
@@ -64,9 +66,9 @@ export function PersonDiscoveryCard({
       <ResponsiveCardRow
         media={
           <Link href={profileHref} className="shrink-0 block">
-            {profile.avatarUrl ? (
+            {safeAvatarUrl ? (
               <img
-                src={profile.avatarUrl}
+                src={safeAvatarUrl}
                 alt={profile.name}
                 className={`${
                   compact ? 'w-10 h-10' : 'w-12 h-12'

@@ -4,6 +4,7 @@ import {
   clampFluidPx,
   getResponsiveGridCols,
   PAGE_CONTAINER_MAX_WIDTH,
+  sanitizeRemoteImageUrl,
 } from './responsive-utils';
 
 describe('responsive-utils', () => {
@@ -35,5 +36,20 @@ describe('responsive-utils', () => {
     expect(getResponsiveGridCols('split')).toBe(
       'grid-cols-1 lg:grid-cols-[minmax(320px,1fr)_1.3fr]',
     );
+  });
+
+  it('sanitizes stale blob and localhost/127.0.0.1 image URLs while preserving valid remote URLs', () => {
+    expect(
+      sanitizeRemoteImageUrl('blob:http://localhost:64735/15eadfb7-54d5-4427-a2ec-bcc66e5d72f1'),
+    ).toBeNull();
+    expect(sanitizeRemoteImageUrl('http://localhost:3000/avatar.png')).toBeNull();
+    expect(sanitizeRemoteImageUrl('http://127.0.0.1:8080/photo.jpg')).toBeNull();
+    expect(sanitizeRemoteImageUrl('')).toBeNull();
+    expect(sanitizeRemoteImageUrl(null)).toBeNull();
+
+    expect(sanitizeRemoteImageUrl('https://cdn.example.com/avatars/user-1.webp')).toBe(
+      'https://cdn.example.com/avatars/user-1.webp',
+    );
+    expect(sanitizeRemoteImageUrl('/images/default-avatar.png')).toBe('/images/default-avatar.png');
   });
 });

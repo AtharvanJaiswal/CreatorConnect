@@ -8,6 +8,7 @@ import {
   getPeerDisplayName,
   getPeerParticipant,
 } from '../../lib/messaging-workflow-service';
+import { sanitizeRemoteImageUrl } from '../../lib/responsive-utils';
 
 export interface ThreadListItemProps {
   conversation: DirectConversationResponse;
@@ -43,6 +44,7 @@ export function ThreadListItem({
     isOwnLast &&
     peer &&
     BigInt(peer.lastReadSequence || '0') >= BigInt(conversation.currentSequence || '0');
+  const safeAvatarUrl = sanitizeRemoteImageUrl(peer?.profile?.avatarUrl);
 
   return (
     <Link
@@ -54,9 +56,9 @@ export function ThreadListItem({
       }`}
     >
       <div className="relative shrink-0">
-        {peer?.profile?.avatarUrl ? (
+        {safeAvatarUrl ? (
           <img
-            src={peer.profile.avatarUrl}
+            src={safeAvatarUrl}
             alt={peerName}
             className="w-11 h-11 rounded-full object-cover border-2 border-white shadow-[0_3px_10px_rgba(20,17,15,0.09)]"
           />

@@ -23,6 +23,7 @@ import {
 } from '../../../../../lib/community-utils';
 import type { CommunityPost, CommunityReply } from '../../../../../types/community';
 import { ModuleStateView } from '../../../../../components/applications-invites/ModuleStateView';
+import { sanitizeRemoteImageUrl } from '../../../../../lib/responsive-utils';
 import { CommunityActionModal } from '../../../../../components/community/CommunityActionModal';
 import { ReportAbuseDialog } from '../../../../../components/messaging/report-abuse-dialog';
 import { AuthButton } from '../../../../../components/auth/AuthButton';
@@ -228,10 +229,10 @@ export default function CommunityPostDetailPage() {
             >
               <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <div className="flex items-center gap-3">
-                  {post.author?.avatarUrl ? (
+                  {sanitizeRemoteImageUrl(post.author?.avatarUrl) ? (
                     <img
-                      src={post.author.avatarUrl}
-                      alt={post.author.name}
+                      src={sanitizeRemoteImageUrl(post.author?.avatarUrl)!}
+                      alt={post.author?.name || 'Author'}
                       className="w-10 h-10 rounded-full object-cover border-2 border-[#14110F]"
                     />
                   ) : (

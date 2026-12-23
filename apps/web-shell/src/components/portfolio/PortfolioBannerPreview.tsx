@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { sanitizeRemoteImageUrl } from '../../lib/responsive-utils';
 
 export interface PortfolioBannerPreviewProps {
   displayName: string;
@@ -13,6 +14,7 @@ export function PortfolioBannerPreview({
   avatarUrl,
   previewImageUrl,
 }: PortfolioBannerPreviewProps) {
+  const safeAvatarUrl = sanitizeRemoteImageUrl(avatarUrl);
   const initial = displayName.trim().slice(0, 1).toUpperCase() || 'C';
 
   return (
@@ -28,8 +30,8 @@ export function PortfolioBannerPreview({
 
       <div className="px-4 pb-3 flex items-center gap-3 relative z-[4]">
         <div className="w-[62px] h-[62px] rounded-full bg-[#FFD64A] border-[3px] border-white -mt-[34px] grid place-items-center text-[20px] font-black text-[#14110F] shadow-[0_6px_16px_rgba(20,17,15,0.14)] overflow-hidden shrink-0">
-          {avatarUrl ? (
-            <img src={avatarUrl} alt={displayName} className="w-full h-full object-cover" />
+          {safeAvatarUrl ? (
+            <img src={safeAvatarUrl} alt={displayName} className="w-full h-full object-cover" />
           ) : (
             initial
           )}
