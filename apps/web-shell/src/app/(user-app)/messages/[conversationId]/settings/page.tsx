@@ -23,12 +23,12 @@ import { ModuleStateView } from '../../../../../components/applications-invites/
 import { MessagingActionModal } from '../../../../../components/messaging/MessagingActionModal';
 import { AuthButton } from '../../../../../components/auth/AuthButton';
 
-const MUTED_STORAGE_KEY = 'cc_muted_conversations_v1';
+const MUTED_THREADS_STORE = 'muted_threads';
 
 function readMutedUntil(conversationId: string): string | null {
   if (typeof window === 'undefined') return null;
   try {
-    const raw = window.localStorage.getItem(MUTED_STORAGE_KEY);
+    const raw = window.localStorage.getItem(MUTED_THREADS_STORE);
     if (!raw) return null;
     const map = JSON.parse(raw) as Record<string, string>;
     const val = map[conversationId];
@@ -42,14 +42,14 @@ function readMutedUntil(conversationId: string): string | null {
 function writeMutedUntil(conversationId: string, untilIso: string | null): void {
   if (typeof window === 'undefined') return;
   try {
-    const raw = window.localStorage.getItem(MUTED_STORAGE_KEY);
+    const raw = window.localStorage.getItem(MUTED_THREADS_STORE);
     const map: Record<string, string> = raw ? (JSON.parse(raw) as Record<string, string>) : {};
     if (untilIso) {
       map[conversationId] = untilIso;
     } else {
       delete map[conversationId];
     }
-    window.localStorage.setItem(MUTED_STORAGE_KEY, JSON.stringify(map));
+    window.localStorage.setItem(MUTED_THREADS_STORE, JSON.stringify(map));
   } catch {
     // Ignore storage write failure
   }
