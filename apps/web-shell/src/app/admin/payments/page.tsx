@@ -9,11 +9,18 @@ import { AdminBadge } from '../../../components/admin/ui/AdminBadge';
 import { AdminButton } from '../../../components/admin/ui/AdminButton';
 import { AdminInput, AdminSelect } from '../../../components/admin/ui/AdminInput';
 import { AdminErrorBanner } from '../../../components/admin/ui/AdminErrorBanner';
+import { PermissionGate } from '../../../components/admin/ui/PermissionGate';
 import { apiClient } from '../../../lib/api-client';
 import { parseAdminApiError, type AdminErrorState } from '../../../lib/admin-error';
+import { useAuth } from '../../../providers/auth-provider';
+import { hasAnyAdminPermission, type AdminUserLike } from '../../../lib/admin-permissions';
 import type { AdminPaymentListItem, AdminPaymentListResponse } from '@creatorconnect/contracts';
 
 export default function AdminPaymentsPage() {
+  const { user } = useAuth();
+  const canReadPayments = hasAnyAdminPermission(user as AdminUserLike | null | undefined, [
+    'payments.read',
+  ]);
   const [payments, setPayments] = useState<AdminPaymentListItem[]>([]);
   const [totalVolumeMinor, setTotalVolumeMinor] = useState<string>('0');
   const [isLoading, setIsLoading] = useState(true);
@@ -22,6 +29,10 @@ export default function AdminPaymentsPage() {
   const [statusFilter, setStatusFilter] = useState('ALL');
 
   const fetchPayments = useCallback(async () => {
+    if (!canReadPayments) {
+      setIsLoading(false);
+      return;
+    }
     setIsLoading(true);
     setFetchError(null);
     try {
@@ -40,7 +51,7 @@ export default function AdminPaymentsPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [statusFilter]);
+  }, [canReadPayments, statusFilter]);
 
   useEffect(() => {
     fetchPayments();
@@ -124,75 +135,77 @@ export default function AdminPaymentsPage() {
   ];
 
   return (
-    <div className="space-y-6 font-sans-body">
-      {/* Title */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#14110F] tracking-tight">
-            Payments & Escrow Transactions
-          </h1>
-          <p className="text-xs sm:text-sm text-[#6F675E] mt-1">
-            Real-time Razorpay escrow intentions, gateway status tracking, and platform take-rate
-            ledger records. Total filtered volume: {formatCurrency(totalVolumeMinor)}.
-          </p>
+    <PermissionGate permission="payments.read" showLockedPlaceholder lockedRole="alert">
+      <div className="space-y-6 font-sans-body">
+        {/* Title */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#14110F] tracking-tight">
+              Payments & Escrow Transactions
+            </h1>
+            <p className="text-xs sm:text-sm text-[#6F675E] mt-1">
+              Real-time Razorpay escrow intentions, gateway status tracking, and platform take-rate
+              ledger records. Total filtered volume: {formatCurrency(totalVolumeMinor)}.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Link
+              href="/admin/refunds"
+              className="btn-pill btn-pill-secondary text-xs px-4 py-2 font-bold"
+            >
+              Refund Queue
+            </Link>
+            <Link
+              href="/admin/reconciliation"
+              className="btn-pill btn-pill-secondary text-xs px-4 py-2 font-bold"
+            >
+              Reconciliation
+            </Link>
+            <AdminButton
+              variant="outline"
+              size="sm"
+              onClick={fetchPayments}
+              loading={isLoading}
+              icon={<RefreshCw className="w-3.5 h-3.5" />}
+            >
+              Refresh
+            </AdminButton>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <Link
-            href="/admin/refunds"
-            className="btn-pill btn-pill-secondary text-xs px-4 py-2 font-bold"
-          >
-            Refund Queue
-          </Link>
-          <Link
-            href="/admin/reconciliation"
-            className="btn-pill btn-pill-secondary text-xs px-4 py-2 font-bold"
-          >
-            Reconciliation
-          </Link>
-          <AdminButton
-            variant="outline"
-            size="sm"
-            onClick={fetchPayments}
-            loading={isLoading}
-            icon={<RefreshCw className="w-3.5 h-3.5" />}
-          >
-            Refresh
-          </AdminButton>
-        </div>
+        {fetchError && <AdminErrorBanner error={fetchError} onRetry={fetchPayments} />}
+
+        {/* Filter Bar */}
+        <AdminCard padding="sm">
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+            <div className="sm:col-span-8">
+              <AdminInput
+                placeholder="Search by Payment Intent ID or Razorpay transaction ID..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                icon={<Search className="w-4 h-4" />}
+              />
+            </div>
+
+            <div className="sm:col-span-4">
+              <AdminSelect
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                options={[
+                  { value: 'ALL', label: 'All Payment States' },
+                  { value: 'SUCCEEDED', label: 'Succeeded & Escrow Funded' },
+                  { value: 'REQUIRES_PAYMENT_METHOD', label: 'Awaiting Gateway Checkout' },
+                  { value: 'FAILED', label: 'Failed Payments' },
+                ]}
+              />
+            </div>
+          </div>
+        </AdminCard>
+
+        {/* Table */}
+        <AdminTable columns={columns} data={filteredPayments} isLoading={isLoading} />
       </div>
-
-      {fetchError && <AdminErrorBanner error={fetchError} onRetry={fetchPayments} />}
-
-      {/* Filter Bar */}
-      <AdminCard padding="sm">
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
-          <div className="sm:col-span-8">
-            <AdminInput
-              placeholder="Search by Payment Intent ID or Razorpay transaction ID..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              icon={<Search className="w-4 h-4" />}
-            />
-          </div>
-
-          <div className="sm:col-span-4">
-            <AdminSelect
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              options={[
-                { value: 'ALL', label: 'All Payment States' },
-                { value: 'SUCCEEDED', label: 'Succeeded & Escrow Funded' },
-                { value: 'REQUIRES_PAYMENT_METHOD', label: 'Awaiting Gateway Checkout' },
-                { value: 'FAILED', label: 'Failed Payments' },
-              ]}
-            />
-          </div>
-        </div>
-      </AdminCard>
-
-      {/* Table */}
-      <AdminTable columns={columns} data={filteredPayments} isLoading={isLoading} />
-    </div>
+    </PermissionGate>
   );
 }

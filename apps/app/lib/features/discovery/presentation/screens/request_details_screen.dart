@@ -279,16 +279,14 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
       ),
       child: Row(
         children: [
-          CircleAvatar(
-            radius: 27,
+          CreatorAvatarImage(
+            imageUrl: _request.senderAvatarUrl,
+            name: _request.senderName,
+            size: 54,
             backgroundColor: AppColors.primary,
-            backgroundImage: safeNetworkImage(_request.senderAvatarUrl),
-            child: safeNetworkImage(_request.senderAvatarUrl) == null
-                ? Text(
-                    _request.senderName.isNotEmpty ? _request.senderName[0].toUpperCase() : 'C',
-                    style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 20, color: AppColors.textPrimary),
-                  )
-                : null,
+            foregroundColor: AppColors.textPrimary,
+            borderColor: AppColors.textPrimary,
+            borderWidth: 1.5,
           ),
           const SizedBox(width: 14),
           Expanded(

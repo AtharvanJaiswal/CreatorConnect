@@ -31,7 +31,7 @@ class ProfileRemoteException implements Exception {
 }
 
 class ProfileRemoteDataSource {
-  static const Duration _requestTimeout = Duration(seconds: 6);
+  static const Duration _requestTimeout = Duration(seconds: 10);
 
   final http.Client _httpClient;
   final bool _hasCustomHttpClient;
@@ -141,18 +141,13 @@ class ProfileRemoteDataSource {
           } catch (_) {}
         } else {
           try {
-            final session = Supabase.instance.client.auth.currentSession;
-            if (session != null) {
-              final refreshed = await Supabase.instance.client.auth
-                  .refreshSession();
-              final newToken = refreshed.session?.accessToken;
-              if (newToken != null &&
-                  newToken.isNotEmpty &&
-                  newToken != token) {
-                response = await requestFn(
-                  _buildHeaders(newToken),
-                ).timeout(effectiveTimeout);
-              }
+            final newToken = await ApiClient.refreshSessionSingleFlight();
+            if (newToken != null &&
+                newToken.isNotEmpty &&
+                newToken != token) {
+              response = await requestFn(
+                _buildHeaders(newToken),
+              ).timeout(effectiveTimeout);
             }
           } catch (_) {}
         }

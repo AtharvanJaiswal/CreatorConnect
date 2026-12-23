@@ -230,22 +230,14 @@ class _DlgSendMessageRequestSheetState
                 ),
                 child: Row(
                   children: [
-                    CircleAvatar(
-                      radius: 20,
+                    CreatorAvatarImage(
+                      imageUrl: widget.recipientAvatar,
+                      name: widget.recipientName,
+                      size: 40,
                       backgroundColor: Colors.white,
-                      backgroundImage: safeNetworkImage(widget.recipientAvatar),
-                      child: safeNetworkImage(widget.recipientAvatar) == null
-                          ? Text(
-                              widget.recipientName.isNotEmpty
-                                  ? widget.recipientName[0].toUpperCase()
-                                  : '?',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 15,
-                                color: AppColors.textPrimary,
-                              ),
-                            )
-                          : null,
+                      foregroundColor: AppColors.textPrimary,
+                      borderColor: AppColors.border,
+                      borderWidth: 1,
                     ),
                     const SizedBox(width: 12),
                     Expanded(

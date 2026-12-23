@@ -22,10 +22,25 @@ class EscrowLiabilityConflictException extends AppException {
 }
 
 class SettingsRemoteDataSource {
-  static const Duration _timeout = Duration(seconds: 8);
+  static const Duration _timeout = Duration(seconds: 12);
   final http.Client _client;
 
   SettingsRemoteDataSource({http.Client? client}) : _client = client ?? http.Client();
+
+  Future<http.Response> _send(
+    Future<http.Response> Function(Map<String, String> headers) requestFn,
+  ) async {
+    var headers = await ApiClient.buildHeaders();
+    var res = await requestFn(headers).timeout(_timeout);
+    if (res.statusCode == 401) {
+      final refreshedToken = await ApiClient.refreshSessionSingleFlight();
+      if (refreshedToken != null && refreshedToken.isNotEmpty) {
+        headers = await ApiClient.buildHeaders(refreshedToken);
+        res = await requestFn(headers).timeout(_timeout);
+      }
+    }
+    return res;
+  }
 
   Uri _uri(String path, [Map<String, dynamic>? queryParams]) {
     final baseUri = EnvironmentConfig.normalizeApiUri(path);
@@ -80,10 +95,9 @@ class SettingsRemoteDataSource {
   // Blocked Users
   // ---------------------------------------------------------------------------
   Future<List<BlockedUserModel>> getBlockedUsers() async {
-    final headers = await ApiClient.buildHeaders();
-    final res = await _client
-        .get(_uri('/api/v1/blocks', {'limit': 100}), headers: headers)
-        .timeout(_timeout);
+    final res = await _send(
+      (headers) => _client.get(_uri('/api/v1/blocks', {'limit': 100}), headers: headers),
+    );
     _handleHttpError(res, 'getBlockedUsers');
 
     final data = jsonDecode(res.body);
@@ -95,10 +109,9 @@ class SettingsRemoteDataSource {
   // Messaging Privacy Settings (0019: /api/v1/users/me/messaging-privacy)
   // ---------------------------------------------------------------------------
   Future<Map<String, dynamic>?> getMessagingPrivacy() async {
-    final headers = await ApiClient.buildHeaders();
-    final res = await _client
-        .get(_uri('/api/v1/users/me/messaging-privacy'), headers: headers)
-        .timeout(_timeout);
+    final res = await _send(
+      (headers) => _client.get(_uri('/api/v1/users/me/messaging-privacy'), headers: headers),
+    );
     if (res.statusCode == 404) return null;
     _handleHttpError(res, 'getMessagingPrivacy');
     final decoded = jsonDecode(res.body);
@@ -109,41 +122,38 @@ class SettingsRemoteDataSource {
     bool? showOnlineStatus,
     bool? readReceiptsEnabled,
   }) async {
-    final headers = await ApiClient.buildHeaders();
     final body = jsonEncode({
       if (showOnlineStatus != null) 'showOnlineStatus': showOnlineStatus,
       if (readReceiptsEnabled != null)
         'readReceiptsEnabled': readReceiptsEnabled,
     });
-    final res = await _client
-        .patch(
-          _uri('/api/v1/users/me/messaging-privacy'),
-          headers: headers,
-          body: body,
-        )
-        .timeout(_timeout);
+    final res = await _send(
+      (headers) => _client.patch(
+        _uri('/api/v1/users/me/messaging-privacy'),
+        headers: headers,
+        body: body,
+      ),
+    );
     _handleHttpError(res, 'updateMessagingPrivacy');
     final decoded = jsonDecode(res.body);
     return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
   }
 
   Future<void> unblockUser(String blockIdOrUserId) async {
-    final headers = await ApiClient.buildHeaders();
-    final res = await _client
-        .delete(_uri('/api/v1/blocks/$blockIdOrUserId'), headers: headers)
-        .timeout(_timeout);
+    final res = await _send(
+      (headers) => _client.delete(_uri('/api/v1/blocks/$blockIdOrUserId'), headers: headers),
+    );
     _handleHttpError(res, 'unblockUser');
   }
 
   Future<BlockedUserModel> blockUser({required String targetUserId, String? reason}) async {
-    final headers = await ApiClient.buildHeaders();
     final body = jsonEncode({
       'targetUserId': targetUserId,
       if (reason != null && reason.isNotEmpty) 'reason': reason,
     });
-    final res = await _client
-        .post(_uri('/api/v1/blocks'), headers: headers, body: body)
-        .timeout(_timeout);
+    final res = await _send(
+      (headers) => _client.post(_uri('/api/v1/blocks'), headers: headers, body: body),
+    );
     _handleHttpError(res, 'blockUser');
 
     final data = jsonDecode(res.body);
@@ -154,10 +164,9 @@ class SettingsRemoteDataSource {
   // Notification Preferences
   // ---------------------------------------------------------------------------
   Future<NotificationPreferenceSetting> getNotificationPreferences() async {
-    final headers = await ApiClient.buildHeaders();
-    final res = await _client
-        .get(_uri('/api/v1/notification-preferences'), headers: headers)
-        .timeout(_timeout);
+    final res = await _send(
+      (headers) => _client.get(_uri('/api/v1/notification-preferences'), headers: headers),
+    );
     _handleHttpError(res, 'getNotificationPreferences');
 
     final data = jsonDecode(res.body);
@@ -166,13 +175,12 @@ class SettingsRemoteDataSource {
   }
 
   Future<void> updateNotificationPreferences(NotificationPreferenceSetting preferences) async {
-    final headers = await ApiClient.buildHeaders();
     final body = jsonEncode({
       'preferences': preferences.toApiUpdateItems(),
     });
-    final res = await _client
-        .put(_uri('/api/v1/notification-preferences'), headers: headers, body: body)
-        .timeout(_timeout);
+    final res = await _send(
+      (headers) => _client.put(_uri('/api/v1/notification-preferences'), headers: headers, body: body),
+    );
     _handleHttpError(res, 'updateNotificationPreferences');
   }
 
@@ -186,7 +194,6 @@ class SettingsRemoteDataSource {
     String? linkedAssignmentId,
     int? escrowAmount,
   }) async {
-    final headers = await ApiClient.buildHeaders();
     final payload = <String, dynamic>{
       'category': category.apiValue,
       'subject': subject,
@@ -196,9 +203,9 @@ class SettingsRemoteDataSource {
       if (escrowAmount != null && escrowAmount > 0)
         'escrowAmount': escrowAmount,
     };
-    final res = await _client
-        .post(_uri('/api/v1/support/tickets'), headers: headers, body: jsonEncode(payload))
-        .timeout(_timeout);
+    final res = await _send(
+      (headers) => _client.post(_uri('/api/v1/support/tickets'), headers: headers, body: jsonEncode(payload)),
+    );
     _handleHttpError(res, 'createSupportTicket');
 
     final data = jsonDecode(res.body);
@@ -206,10 +213,9 @@ class SettingsRemoteDataSource {
   }
 
   Future<List<SupportTicketModel>> getMyTickets() async {
-    final headers = await ApiClient.buildHeaders();
-    final res = await _client
-        .get(_uri('/api/v1/support/tickets'), headers: headers)
-        .timeout(_timeout);
+    final res = await _send(
+      (headers) => _client.get(_uri('/api/v1/support/tickets'), headers: headers),
+    );
     _handleHttpError(res, 'getMyTickets');
 
     final data = jsonDecode(res.body);
@@ -221,34 +227,31 @@ class SettingsRemoteDataSource {
   // Account Lifecycle & Erasure
   // ---------------------------------------------------------------------------
   Future<void> deactivateAccount({String? reason}) async {
-    final headers = await ApiClient.buildHeaders();
     final body = jsonEncode({
       if (reason != null && reason.isNotEmpty) 'reason': reason,
       'confirmation': true,
     });
-    final res = await _client
-        .post(_uri('/api/v1/users/me/deactivate'), headers: headers, body: body)
-        .timeout(_timeout);
+    final res = await _send(
+      (headers) => _client.post(_uri('/api/v1/users/me/deactivate'), headers: headers, body: body),
+    );
     _handleHttpError(res, 'deactivateAccount');
   }
 
   Future<void> reactivateAccount() async {
-    final headers = await ApiClient.buildHeaders();
     final body = jsonEncode({'confirmation': true});
-    final res = await _client
-        .post(_uri('/api/v1/users/me/reactivate'), headers: headers, body: body)
-        .timeout(_timeout);
+    final res = await _send(
+      (headers) => _client.post(_uri('/api/v1/users/me/reactivate'), headers: headers, body: body),
+    );
     _handleHttpError(res, 'reactivateAccount');
   }
 
   Future<ErasureRequestStatusModel> requestAccountErasure({String? reason}) async {
-    final headers = await ApiClient.buildHeaders();
     final body = jsonEncode({
       if (reason != null && reason.isNotEmpty) 'reason': reason,
     });
-    final res = await _client
-        .post(_uri('/api/v1/privacy/erasure-request'), headers: headers, body: body)
-        .timeout(_timeout);
+    final res = await _send(
+      (headers) => _client.post(_uri('/api/v1/privacy/erasure-request'), headers: headers, body: body),
+    );
     _handleHttpError(res, 'requestAccountErasure');
 
     final data = jsonDecode(res.body);
@@ -256,11 +259,10 @@ class SettingsRemoteDataSource {
   }
 
   Future<ErasureRequestStatusModel?> getErasureStatus() async {
-    final headers = await ApiClient.buildHeaders();
     try {
-      final res = await _client
-          .get(_uri('/api/v1/privacy/erasure-request/status'), headers: headers)
-          .timeout(_timeout);
+      final res = await _send(
+        (headers) => _client.get(_uri('/api/v1/privacy/erasure-request/status'), headers: headers),
+      );
       if (res.statusCode == 404) return null;
       _handleHttpError(res, 'getErasureStatus');
 
@@ -273,20 +275,18 @@ class SettingsRemoteDataSource {
   }
 
   Future<void> confirmErasure(String confirmationCode) async {
-    final headers = await ApiClient.buildHeaders();
     final body = jsonEncode({'confirmationCode': confirmationCode});
-    final res = await _client
-        .post(_uri('/api/v1/privacy/erasure-request/confirm'), headers: headers, body: body)
-        .timeout(_timeout);
+    final res = await _send(
+      (headers) => _client.post(_uri('/api/v1/privacy/erasure-request/confirm'), headers: headers, body: body),
+    );
     _handleHttpError(res, 'confirmErasure');
   }
 
   Future<void> cancelErasure(String reason) async {
-    final headers = await ApiClient.buildHeaders();
     final body = jsonEncode({'reason': reason});
-    final res = await _client
-        .post(_uri('/api/v1/privacy/erasure-request/cancel'), headers: headers, body: body)
-        .timeout(_timeout);
+    final res = await _send(
+      (headers) => _client.post(_uri('/api/v1/privacy/erasure-request/cancel'), headers: headers, body: body),
+    );
     _handleHttpError(res, 'cancelErasure');
   }
 }

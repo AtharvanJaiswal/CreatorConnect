@@ -48,9 +48,15 @@ import {
 } from '../../../../components/admin/users/user-ui-helpers';
 import { apiClient } from '../../../../lib/api-client';
 import { parseAdminApiError, type AdminErrorState } from '../../../../lib/admin-error';
+import { useAuth } from '../../../../providers/auth-provider';
+import { hasAnyAdminPermission, type AdminUserLike } from '../../../../lib/admin-permissions';
 
 export default function AdminUserDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: userId } = use(params);
+  const { user: authUser } = useAuth();
+  const canReadUsers = hasAnyAdminPermission(authUser as AdminUserLike | null | undefined, [
+    'users.read',
+  ]);
 
   const [details, setDetails] = useState<AdminUserDetailsResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -90,6 +96,10 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
   }, []);
 
   const fetchUser = useCallback(async () => {
+    if (!canReadUsers) {
+      setIsLoading(false);
+      return;
+    }
     setIsLoading(true);
     setFetchError(null);
     try {
@@ -104,7 +114,7 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
     } finally {
       setIsLoading(false);
     }
-  }, [userId]);
+  }, [userId, canReadUsers]);
 
   const loadTabData = useCallback(
     async (tab: AdminUserTabKey, force = false) => {
@@ -189,6 +199,14 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
       await loadTabData(activeTab, true);
     }
   };
+
+  if (!canReadUsers) {
+    return (
+      <PermissionGate permission="users.read" showLockedPlaceholder lockedRole="alert">
+        <div />
+      </PermissionGate>
+    );
+  }
 
   if (isLoading && !details) {
     return (

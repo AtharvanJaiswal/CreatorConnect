@@ -7,6 +7,7 @@ import 'package:creatorconnect/core/config/env_config.dart';
 import 'package:creatorconnect/core/errors/app_exception.dart';
 import 'package:creatorconnect/core/logging/app_logger.dart';
 import 'package:creatorconnect/core/network/api_client.dart';
+import 'package:creatorconnect/features/chat/data/datasources/chat_socket_service.dart';
 import 'package:creatorconnect/features/creator_collaboration/data/datasources/creator_collab_remote_datasource.dart';
 import 'package:creatorconnect/features/creator_collaboration/domain/entities/creator_collab_entities.dart';
 import 'package:creatorconnect/features/creator_collaboration/domain/repositories/creator_collab_repository.dart';
@@ -120,6 +121,15 @@ void main() {
         EnvironmentConfig.normalizeApiUrl('/api/v1/communities'),
         'http://cc-staging-alb-1828127537.ap-southeast-2.elb.amazonaws.com/api/v1/communities',
       );
+      expect(
+        EnvironmentConfig.normalizeApiUrl('/api/v1'),
+        'http://cc-staging-alb-1828127537.ap-southeast-2.elb.amazonaws.com/api/v1',
+      );
+      expect(
+        EnvironmentConfig.normalizeApiUrl('api/v1/profile'),
+        'http://cc-staging-alb-1828127537.ap-southeast-2.elb.amazonaws.com/api/v1/profile',
+      );
+      expect(ChatSocketService.socketPath, '/socket.io');
     });
 
     test('validateRequired rejects missing SUPABASE_ANON_KEY or HTTP in prod, and AppLogger redacts tokens & signed URL queries', () {

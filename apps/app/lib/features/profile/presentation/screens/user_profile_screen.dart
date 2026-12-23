@@ -20,6 +20,8 @@ import '../../../module_g/presentation/controllers/module_g_controllers.dart';
 import '../../../portfolio/data/datasources/media_upload_remote_datasource.dart';
 import '../../../portfolio/data/datasources/portfolio_remote_datasource.dart';
 import '../../../portfolio/domain/entities/portfolio_entities.dart';
+import '../../../reviews/data/datasources/reviews_remote_datasource.dart';
+import '../../../reviews/domain/entities/review_entities.dart';
 import '../../data/datasources/profile_remote_datasource.dart';
 import '../../data/repositories/profile_repository_impl.dart';
 import '../../domain/entities/profile_entities.dart';
@@ -64,6 +66,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   String? _applicationsError;
   List<ApplicationItem> _applications = const [];
   List<CampaignBrief> _brandBriefs = const [];
+  ReputationSummaryEntity? _reputation;
+  int _pendingReviewsCount = 0;
 
   String _userId = '';
   String _userEmail = '';
@@ -905,6 +909,13 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     );
   }
 
+  String get _reviewsKpiValue {
+    final avg = _reputation?.averageRating;
+    final total = _reputation?.totalReviews ?? 0;
+    if (avg == null || total <= 0) return 'New';
+    return '${avg.toStringAsFixed(1)} ★';
+  }
+
   Widget _buildKpiRow() {
     return Row(
       children: [
@@ -915,8 +926,22 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           ),
         ),
         const SizedBox(width: 8),
-        const Expanded(
-          child: StudioMetricTile(value: 'New', label: 'Reviews'),
+        Expanded(
+          child: InkWell(
+            onTap: FeatureFlags.enablePeerReviews
+                ? () async {
+                    await Navigator.pushNamed(context, '/reviews');
+                    if (mounted) await _loadQuickActionCounts();
+                  }
+                : null,
+            borderRadius: BorderRadius.circular(18),
+            child: StudioMetricTile(
+              value: _reviewsKpiValue,
+              label: (_reputation?.totalReviews ?? 0) > 0
+                  ? '${_reputation!.totalReviews} Reviews'
+                  : 'Reviews',
+            ),
+          ),
         ),
         const SizedBox(width: 8),
         Expanded(
@@ -936,6 +961,19 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       _isLoadingApplications = true;
       _applicationsError = null;
     });
+    if (FeatureFlags.enablePeerReviews && _userId.isNotEmpty) {
+      try {
+        final reviewsDs = ReviewsRemoteDataSource();
+        final rep = await reviewsDs.getUserReputation(_userId);
+        final pending = await reviewsDs.getPendingReviews();
+        if (mounted) {
+          setState(() {
+            _reputation = rep;
+            _pendingReviewsCount = pending.length;
+          });
+        }
+      } catch (_) {}
+    }
     try {
       if (targetRole == UserRole.brand) {
         final briefs = await _campaignRepo.getBrandBriefs();
@@ -1153,6 +1191,29 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             onTap: _showReferUnavailableSheet,
           );
 
+    final reviewsCard = FeatureFlags.enablePeerReviews
+        ? Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: _Me01QuickActionCard(
+              icon: Icons.star_outline_rounded,
+              title: 'My Reviews',
+              subtitle: (_reputation?.totalReviews ?? 0) > 0
+                  ? '${_reputation!.averageRating!.toStringAsFixed(1)} avg · ${_reputation!.totalReviews} received'
+                  : 'Pending & received feedback',
+              badgeLabel: _pendingReviewsCount > 0
+                  ? '$_pendingReviewsCount pending'
+                  : null,
+              isLoading: false,
+              isHighlighted: _pendingReviewsCount > 0,
+              animationDuration: animDuration,
+              onTap: () async {
+                await Navigator.pushNamed(context, '/reviews');
+                if (mounted) await _loadQuickActionCounts();
+              },
+            ),
+          )
+        : const SizedBox.shrink();
+
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth < 260) {
@@ -1161,18 +1222,24 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               appliedCard,
               const SizedBox(height: 12),
               referCard,
+              reviewsCard,
             ],
           );
         }
-        return IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(child: appliedCard),
-              const SizedBox(width: 12),
-              Expanded(child: referCard),
-            ],
-          ),
+        return Column(
+          children: [
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: appliedCard),
+                  const SizedBox(width: 12),
+                  Expanded(child: referCard),
+                ],
+              ),
+            ),
+            reviewsCard,
+          ],
         );
       },
     );

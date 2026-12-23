@@ -1,0 +1,1468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CreatorConnect — Module L: Membership &amp; Payments (Mobile UI)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+<style>
+/* ============================================================
+   CREATORCONNECT — MODULE L (MEMBERSHIP & PAYMENTS) MOBILE UI
+   Catalogue Draft 1 · Rules R-PAY-01 to -06 · Razorpay India UX
+   ============================================================ */
+:root{
+  color-scheme:light;
+  --bg-canvas:#F3EFE8;
+  --bg-primary:#FAF7F2;
+  --bg-secondary:#F2EDE4;
+  --surface:#FFFFFF;
+  --primary:#FFD64A;
+  --primary-hover:#F4C832;
+  --gold:#B88200;
+  --gold-accent:#DF9E00;
+  --lavender-soft:#F5F2FD;
+  --lavender-ink:#4B3985;
+  --blue-soft:#EEF4FE;
+  --blue-ink:#1D4ED8;
+  --ink:#161311;
+  --ink-soft:#2E2925;
+  --text-secondary:#6B635A;
+  --text-muted:#9A9187;
+  --border:#E8E1D6;
+  --border-strong:#D8CFC2;
+  --divider:#EFEAE1;
+  --success:#1F8A59;
+  --success-bg:#EAF6F0;
+  --warning:#A86F0A;
+  --warning-bg:#FCF4E3;
+  --error:#C94236;
+  --error-bg:#FCECEB;
+  --sh-xs:0 1px 2px rgba(22,19,17,.04);
+  --sh-sm:0 4px 16px rgba(22,19,17,.05);
+  --sh-md:0 14px 36px rgba(22,19,17,.07);
+  --sh-phone:0 28px 64px rgba(22,19,17,.12), 0 6px 18px rgba(22,19,17,.06);
+}
+
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{scroll-behavior:smooth}
+body{
+  margin:0;
+  background:var(--bg-canvas);
+  background-image:radial-gradient(rgba(22,19,17,.045) 1px, transparent 1px);
+  background-size:24px 24px;
+  color:var(--ink);
+  font-family:'Archivo',system-ui,-apple-system,'Segoe UI',sans-serif;
+  -webkit-font-smoothing:antialiased;
+  font-variant-numeric:tabular-nums;
+  min-height:100vh;
+}
+
+svg.ic{display:block;flex-shrink:0}
+
+/* ---- Sticky Topbar ---- */
+.topbar{
+  position:sticky;top:0;z-index:100;
+  background:rgba(250,247,242,.88);
+  backdrop-filter:blur(18px);
+  -webkit-backdrop-filter:blur(18px);
+  border-bottom:1px solid var(--border);
+}
+.topbar-inner{
+  max-width:1320px;margin:0 auto;padding:12px 28px;
+  display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;
+}
+.brand-lockup{display:flex;align-items:center;gap:10px}
+.brand-mark{
+  width:30px;height:30px;border-radius:9px;background:var(--ink);color:var(--primary);
+  display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;letter-spacing:-.04em;
+}
+.brand-text{font-size:14px;font-weight:800;letter-spacing:-.02em}
+.brand-sep{color:var(--border-strong);font-weight:400}
+.brand-mod{font-size:12.5px;color:var(--text-secondary);font-weight:600}
+.top-nav{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.tnav-btn{
+  background:transparent;color:var(--text-secondary);
+  font-size:12px;font-weight:600;padding:7px 12px;border-radius:999px;
+  transition:all .16s ease;text-decoration:none;
+}
+.tnav-btn:hover{background:rgba(22,19,17,.05);color:var(--ink)}
+.tnav-btn.active{background:var(--ink);color:#fff}
+
+/* ---- Main Wrapper ---- */
+.wrap{max-width:1320px;margin:0 auto;padding:36px 28px 96px}
+
+/* ---- Editorial Hero ---- */
+.hero{
+  background:var(--surface);border:1px solid var(--border);border-radius:30px;
+  padding:40px 42px 34px;box-shadow:var(--sh-sm);position:relative;overflow:hidden;
+  margin-bottom:44px;
+}
+.hero::after{
+  content:'';position:absolute;top:-110px;right:-60px;width:360px;height:360px;border-radius:999px;
+  background:radial-gradient(circle, rgba(255,214,74,.28) 0%, rgba(234,228,252,.18) 52%, transparent 72%);
+  pointer-events:none;
+}
+.eyebrow{
+  display:inline-flex;align-items:center;gap:8px;
+  font-family:'JetBrains Mono',monospace;font-size:10.5px;font-weight:600;
+  letter-spacing:.1em;text-transform:uppercase;color:var(--text-muted);
+  margin-bottom:14px;position:relative;z-index:2;
+}
+.eyebrow-dot{width:6px;height:6px;border-radius:999px;background:var(--success)}
+.doc-title{
+  font-size:clamp(32px,4.2vw,48px);font-weight:800;letter-spacing:-.035em;line-height:1.05;
+  margin:0 0 12px;max-width:820px;position:relative;z-index:2;
+}
+.doc-title em{
+  font-family:'Instrument Serif',Georgia,serif;font-style:italic;font-weight:400;
+  color:var(--gold-accent);letter-spacing:-.01em;
+}
+.doc-sub{
+  font-size:14.5px;color:var(--text-secondary);max-width:720px;line-height:1.6;
+  margin:0 0 28px;position:relative;z-index:2;
+}
+.hero-stats{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;
+  position:relative;z-index:2;
+}
+.hstat{
+  background:var(--bg-primary);border:1px solid var(--border);border-radius:18px;padding:14px 16px;
+}
+.hstat-v{font-size:19px;font-weight:800;letter-spacing:-.03em;line-height:1.15;margin-bottom:3px}
+.hstat-l{font-size:11.5px;color:var(--text-secondary);font-weight:500}
+
+/* ---- Section Headers ---- */
+.sec-head{
+  display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;
+  margin:54px 0 22px;padding-bottom:14px;border-bottom:1px solid var(--border);
+}
+.sec-eyebrow{
+  font-family:'JetBrains Mono',monospace;font-size:10.5px;font-weight:600;letter-spacing:.12em;
+  text-transform:uppercase;color:var(--gold);margin-bottom:6px;
+}
+.sec-title{font-size:24px;font-weight:800;letter-spacing:-.03em;margin:0}
+.sec-sub{font-size:13.5px;color:var(--text-secondary);margin:4px 0 0;max-width:680px;line-height:1.5}
+.pill-badge{
+  font-family:'JetBrains Mono',monospace;font-size:10.5px;font-weight:600;
+  background:var(--surface);border:1px solid var(--border);border-radius:999px;
+  padding:6px 12px;color:var(--text-secondary);white-space:nowrap;
+}
+
+/* ---- Research Grid ---- */
+.research-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.rcard{
+  background:var(--surface);border:1px solid var(--border);border-radius:22px;
+  padding:20px;box-shadow:var(--sh-xs);display:flex;flex-direction:column;gap:8px;
+}
+.rcard-num{font-family:'JetBrains Mono',monospace;font-size:10.5px;font-weight:600;color:var(--gold);letter-spacing:.06em}
+.rcard h3{margin:0;font-size:15px;font-weight:800;letter-spacing:-.02em}
+.rcard p{margin:0;font-size:12.5px;color:var(--text-secondary);line-height:1.55}
+.rcard-tag{
+  margin-top:auto;padding-top:10px;border-top:1px solid var(--divider);
+  font-size:10.5px;font-weight:600;color:var(--text-muted);font-family:'JetBrains Mono',monospace;
+}
+
+/* ---- Phone Grid ---- */
+.sub-label{
+  font-family:'JetBrains Mono',monospace;font-size:10.5px;font-weight:600;letter-spacing:.1em;
+  text-transform:uppercase;color:var(--text-muted);margin:32px 0 14px;
+}
+.phones-row{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px;align-items:start;
+}
+.phones-row.two{
+  grid-template-columns:repeat(2,minmax(0,1fr));max-width:820px;margin:0 auto;
+}
+.phone-col{
+  display:flex;flex-direction:column;align-items:center;gap:12px;width:100%;
+}
+.phone-meta{
+  width:100%;max-width:366px;display:flex;align-items:center;justify-content:space-between;gap:10px;
+}
+.screen-chip{
+  display:inline-flex;align-items:center;gap:8px;
+  font-size:13px;font-weight:800;letter-spacing:-.01em;color:var(--ink);
+}
+.screen-chip span{
+  background:var(--ink);color:var(--primary);font-family:'JetBrains Mono',monospace;
+  font-size:10px;font-weight:600;padding:3px 7px;border-radius:7px;
+}
+.role-chip{
+  font-size:10.5px;font-weight:600;color:var(--text-muted);
+  background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:4px 9px;white-space:nowrap;
+}
+.phone-note{
+  width:100%;max-width:366px;font-size:11.6px;color:var(--text-secondary);line-height:1.48;padding:0 4px;
+}
+.phone-note strong{color:var(--ink)}
+
+/* ---- Device Frame ---- */
+.phone{
+  width:100%;max-width:366px;height:748px;
+  background:var(--bg-primary);
+  border:7px solid var(--ink);
+  border-radius:46px;
+  box-shadow:var(--sh-phone);
+  position:relative;overflow:hidden;
+  display:flex;flex-direction:column;
+}
+.notch{
+  position:absolute;top:9px;left:50%;transform:translateX(-50%);
+  width:88px;height:22px;background:var(--ink);border-radius:999px;z-index:10;
+}
+.statusbar{
+  height:40px;padding:12px 24px 0;
+  display:flex;align-items:center;justify-content:space-between;
+  font-size:11.5px;font-weight:700;flex-shrink:0;
+}
+.sb-icons{display:flex;align-items:center;gap:5px;color:var(--ink)}
+.app-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:8px 18px 11px;flex-shrink:0;
+}
+.ab-left{display:flex;align-items:center;gap:10px;min-width:0}
+.icon-btn{
+  width:34px;height:34px;border-radius:999px;background:var(--surface);
+  border:1px solid var(--border);display:flex;align-items:center;justify-content:center;
+  cursor:pointer;color:var(--ink);flex-shrink:0;transition:background .14s;
+}
+.icon-btn:hover{background:var(--bg-secondary)}
+.ab-title{font-size:16px;font-weight:800;letter-spacing:-.025em;line-height:1.15}
+.ab-sub{font-size:10.8px;color:var(--text-muted);font-weight:500}
+
+.screen-scroll{
+  flex:1;overflow-y:auto;padding:2px 15px 16px;display:flex;flex-direction:column;gap:11px;
+}
+.screen-scroll::-webkit-scrollbar{width:0}
+
+.phone-footer{
+  padding:11px 15px 19px;background:rgba(250,247,242,.96);
+  border-top:1px solid var(--divider);flex-shrink:0;
+}
+.btn-primary{
+  width:100%;border:1px solid var(--ink);background:var(--primary);color:var(--ink);
+  font-family:inherit;font-size:13.2px;font-weight:800;padding:12.5px 16px;border-radius:999px;
+  cursor:pointer;box-shadow:0 2px 0 var(--ink);transition:transform .1s, box-shadow .1s, background .14s;
+}
+.btn-primary:hover{background:var(--primary-hover)}
+.btn-primary:active{transform:translateY(1.5px);box-shadow:0 .5px 0 var(--ink)}
+.btn-secondary{
+  width:100%;border:1px solid var(--border-strong);background:var(--surface);color:var(--ink);
+  font-family:inherit;font-size:12.6px;font-weight:700;padding:11px 14px;border-radius:999px;
+  cursor:pointer;transition:border-color .14s, background .14s;
+}
+.btn-secondary:hover{border-color:var(--ink);background:var(--bg-primary)}
+.btn-danger{
+  width:100%;border:1px solid rgba(201,66,54,.3);background:var(--error-bg);color:var(--error);
+  font-family:inherit;font-size:12.6px;font-weight:700;padding:11px 14px;border-radius:999px;cursor:pointer;
+}
+
+/* Mobile cards & components */
+.mcard{
+  background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:13px;
+  box-shadow:var(--sh-xs);
+}
+.mcard.dark{background:var(--ink);color:#fff;border-color:var(--ink)}
+.mcard.warm{background:var(--bg-secondary);box-shadow:none}
+.mcard.selected{border:1.5px solid var(--ink);background:#FFFDF6}
+
+.seg-tabs{
+  display:grid;grid-template-columns:1fr 1fr;gap:3px;
+  background:var(--bg-secondary);padding:3px;border-radius:999px;border:1px solid var(--border);
+}
+.seg-tabs.three{grid-template-columns:repeat(3,1fr)}
+.seg-tab{
+  border:none;background:transparent;color:var(--text-secondary);
+  font-family:inherit;font-size:11.5px;font-weight:700;padding:7px 8px;border-radius:999px;
+  cursor:pointer;transition:all .14s;
+}
+.seg-tab.active{background:var(--surface);color:var(--ink);box-shadow:var(--sh-xs)}
+
+/* Plan card */
+.plan-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:6px}
+.plan-name{font-size:14.5px;font-weight:800;letter-spacing:-.02em}
+.plan-price{font-size:20px;font-weight:800;letter-spacing:-.03em}
+.plan-price small{font-size:10.5px;font-weight:600;color:var(--text-muted)}
+.plan-badge{
+  font-size:9.5px;font-weight:800;padding:3px 7px;border-radius:999px;white-space:nowrap;
+  background:var(--primary);color:var(--ink);
+}
+.plan-badge.soft{background:var(--bg-secondary);color:var(--text-secondary)}
+.plan-list{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:5px}
+.plan-list li{
+  display:flex;align-items:center;gap:7px;font-size:11.3px;color:var(--text-secondary);font-weight:500;
+}
+.plan-list li svg{color:var(--success)}
+
+/* Summary lines */
+.kv-row{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  font-size:12px;color:var(--text-secondary);padding:5px 0;
+}
+.kv-row.total{
+  border-top:1px solid var(--divider);margin-top:6px;padding-top:10px;
+  font-size:14px;font-weight:800;color:var(--ink);
+}
+.pay-opt{
+  display:flex;align-items:center;gap:10px;border:1px solid var(--border);
+  border-radius:14px;padding:10px 11px;cursor:pointer;transition:all .14s;background:var(--surface);
+}
+.pay-opt.sel{border-color:var(--ink);background:var(--bg-primary)}
+.pay-ic{
+  width:32px;height:32px;border-radius:10px;background:var(--bg-secondary);
+  display:flex;align-items:center;justify-content:center;color:var(--ink);flex-shrink:0;
+}
+.pay-title{font-size:12.2px;font-weight:700}
+.pay-sub{font-size:10.3px;color:var(--text-muted)}
+.radio-dot{
+  margin-left:auto;width:16px;height:16px;border-radius:999px;border:1.8px solid var(--border-strong);
+  display:flex;align-items:center;justify-content:center;flex-shrink:0;
+}
+.pay-opt.sel .radio-dot{border-color:var(--ink)}
+.pay-opt.sel .radio-dot::after{content:'';width:8px;height:8px;border-radius:999px;background:var(--ink)}
+
+.rzp-bar{
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  font-size:10.5px;color:var(--text-muted);font-weight:600;padding:4px 0;
+}
+
+/* Status pills */
+.state-pill{
+  display:inline-flex;align-items:center;gap:4px;font-size:9.8px;font-weight:700;
+  padding:3px 8px;border-radius:999px;white-space:nowrap;
+}
+.state-pill.ok{background:var(--success-bg);color:var(--success)}
+.state-pill.warn{background:var(--warning-bg);color:var(--warning)}
+.state-pill.err{background:var(--error-bg);color:var(--error)}
+.state-pill.info{background:var(--blue-soft);color:var(--blue-ink)}
+.state-pill.muted{background:var(--bg-secondary);color:var(--text-secondary)}
+
+/* Result panels in L03 */
+.result-panel{display:none;flex-direction:column;gap:12px}
+.result-panel.show{display:flex}
+.res-hero{
+  border-radius:22px;padding:22px 16px;text-align:center;
+  display:flex;flex-direction:column;align-items:center;gap:8px;
+}
+.res-circle{
+  width:52px;height:52px;border-radius:999px;display:flex;align-items:center;justify-content:center;
+}
+
+/* Quota bars in L04 */
+.quota-item{display:flex;flex-direction:column;gap:5px}
+.quota-head{display:flex;justify-content:space-between;font-size:11.3px;font-weight:700}
+.quota-head span:last-child{color:var(--text-muted);font-weight:600}
+.qbar{height:7px;border-radius:999px;background:var(--bg-secondary);overflow:hidden}
+.qbar-fill{height:100%;border-radius:999px;background:var(--ink)}
+.qbar-fill.gold{background:var(--gold-accent)}
+.qbar-fill.ok{background:var(--success)}
+
+/* History item in L05 */
+.inv-row{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+}
+.inv-title{font-size:12.5px;font-weight:800}
+.inv-sub{font-size:10.5px;color:var(--text-muted);margin-top:1px}
+.inv-amt{font-size:13px;font-weight:800;text-align:right}
+.inv-actions{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  margin-top:9px;padding-top:8px;border-top:1px solid var(--divider);
+}
+.mini-btn{
+  border:none;background:var(--bg-secondary);color:var(--ink);
+  font-family:inherit;font-size:10.8px;font-weight:700;padding:5px 10px;border-radius:999px;
+  cursor:pointer;display:inline-flex;align-items:center;gap:4px;
+}
+.mini-btn:hover{background:var(--primary)}
+.mini-btn.ghost{background:transparent;color:var(--text-secondary);padding:5px 6px}
+.mini-btn.ghost:hover{color:var(--ink);background:var(--bg-secondary)}
+
+/* L06 Boost preview */
+.boost-opt{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  border:1px solid var(--border);border-radius:16px;padding:11px 12px;cursor:pointer;background:var(--surface);
+}
+.boost-opt.sel{border:1.5px solid var(--ink);background:#FFFDF6}
+.feat-preview{
+  position:relative;border:1.5px solid var(--gold-accent);border-radius:20px;padding:12px;
+  background:linear-gradient(135deg,#FFFDF4 0%,#FFFFFF 65%);
+}
+.feat-tag{
+  display:inline-flex;align-items:center;gap:4px;
+  background:var(--ink);color:var(--primary);font-size:9.5px;font-weight:800;
+  padding:3px 8px;border-radius:999px;margin-bottom:8px;letter-spacing:.04em;text-transform:uppercase;
+}
+.avatar{
+  width:42px;height:42px;border-radius:50%;object-fit:cover;
+  border:1.5px solid var(--surface);box-shadow:0 0 0 1px var(--border);flex-shrink:0;
+}
+
+/* Form controls */
+.radio-list{display:flex;flex-direction:column;gap:6px}
+.radio-row{
+  display:flex;align-items:center;gap:8px;font-size:11.6px;font-weight:600;
+  border:1px solid var(--border);border-radius:12px;padding:8px 10px;cursor:pointer;background:var(--surface);
+}
+.radio-row input{accent-color:var(--ink)}
+textarea.m-input{
+  width:100%;min-height:82px;resize:none;border:1px solid var(--border);
+  background:var(--bg-primary);border-radius:14px;padding:10px 11px;
+  font-family:inherit;font-size:12px;line-height:1.45;color:var(--ink);outline:none;
+}
+textarea.m-input:focus{border-color:var(--ink);background:var(--surface)}
+
+.info-note{
+  display:flex;gap:8px;align-items:flex-start;
+  background:var(--lavender-soft);border:1px solid rgba(75,57,133,.15);
+  border-radius:14px;padding:9px 11px;font-size:11px;color:var(--lavender-ink);line-height:1.42;font-weight:500;
+}
+.warn-note{
+  display:flex;gap:8px;align-items:flex-start;
+  background:var(--warning-bg);border:1px solid rgba(168,111,10,.22);
+  border-radius:14px;padding:9px 11px;font-size:11px;color:var(--warning);line-height:1.42;font-weight:500;
+}
+
+/* ---- Standard 4 States ---- */
+.states-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.state-card{
+  background:var(--surface);border:1px solid var(--border);border-radius:22px;padding:16px;
+  box-shadow:var(--sh-xs);display:flex;flex-direction:column;gap:12px;
+}
+.sc-head{display:flex;align-items:center;justify-content:space-between}
+.sc-title{font-size:13px;font-weight:800}
+.sc-tag{font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:600;padding:3px 8px;border-radius:999px;background:var(--bg-secondary);color:var(--text-secondary)}
+.mini-screen{
+  background:var(--bg-primary);border:1px solid var(--border);border-radius:18px;padding:14px;
+  flex:1;min-height:165px;display:flex;flex-direction:column;justify-content:center;gap:8px;
+}
+.skel{
+  height:11px;border-radius:999px;
+  background:linear-gradient(90deg, #E8E1D6 25%, #F4F0E8 50%, #E8E1D6 75%);
+  background-size:200% 100%;animation:shimmer 1.6s infinite;
+}
+@keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.spin{
+  width:28px;height:28px;border-radius:999px;border:3px solid var(--border);
+  border-top-color:var(--ink);animation:rot 1s linear infinite;
+}
+@keyframes rot{to{transform:rotate(360deg)}}
+
+/* ---- 8 Dialogs Grid ---- */
+.sheets-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;align-items:stretch}
+.sheet-wrap{
+  background:rgba(22,19,17,.05);border:1px solid var(--border);border-radius:24px;
+  padding:14px 12px 12px;display:flex;flex-direction:column;gap:9px;
+}
+.sheet-id-row{display:flex;align-items:center;justify-content:space-between;padding:0 3px}
+.dlg-pill{
+  font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;
+  background:var(--ink);color:var(--primary);padding:3px 8px;border-radius:999px;
+}
+.dlg-type{font-size:10px;font-weight:600;color:var(--text-muted)}
+.sheet-card{
+  background:var(--surface);border:1px solid var(--border);border-radius:20px;
+  padding:15px;box-shadow:var(--sh-sm);display:flex;flex-direction:column;gap:9px;flex:1;
+}
+.sheet-card h4{margin:0;font-size:14.5px;font-weight:800;letter-spacing:-.02em}
+.sheet-card p{margin:0;font-size:11.6px;color:var(--text-secondary);line-height:1.48}
+.sheet-actions{display:flex;gap:6px;margin-top:auto;padding-top:6px}
+.sheet-actions .btn-primary,.sheet-actions .btn-secondary,.sheet-actions .btn-danger{padding:9px 10px;font-size:11.6px}
+
+/* ---- Flow & Spec Table ---- */
+.flow-bar{
+  display:flex;flex-wrap:wrap;align-items:center;gap:7px;
+  background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:14px 18px;margin-bottom:16px;
+}
+.flow-node{
+  font-size:11.2px;font-weight:700;padding:5px 10px;border-radius:999px;
+  background:var(--bg-primary);border:1px solid var(--border);color:var(--text-secondary);
+}
+.flow-node.dark{background:var(--ink);color:var(--primary);border-color:var(--ink)}
+.flow-arrow{color:var(--text-muted);font-size:12px}
+
+.table-card{background:var(--surface);border:1px solid var(--border);border-radius:24px;overflow:hidden;box-shadow:var(--sh-xs)}
+.table-scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:12.5px;min-width:700px}
+thead th{
+  background:var(--ink);color:#fff;text-align:left;padding:12px 15px;
+  font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+}
+tbody td{padding:12px 15px;border-bottom:1px solid var(--divider);vertical-align:top;line-height:1.48;color:var(--ink-soft)}
+tbody tr:last-child td{border-bottom:none}
+.code-pill{
+  font-family:'JetBrains Mono',monospace;font-size:10.5px;font-weight:600;
+  background:var(--bg-secondary);color:var(--ink);padding:3px 7px;border-radius:6px;white-space:nowrap;
+}
+
+/* Toast */
+.toast{
+  position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(90px);
+  background:var(--ink);color:#fff;padding:11px 18px;border-radius:999px;
+  font-size:12.5px;font-weight:600;box-shadow:var(--sh-md);z-index:300;
+  transition:transform .22s ease, opacity .22s ease;opacity:0;pointer-events:none;
+}
+.toast.show{transform:translateX(-50%) translateY(0);opacity:1}
+
+@media (max-width:1180px){
+  .phones-row,.sheets-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .research-grid,.states-grid,.hero-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:760px){
+  .phones-row,.phones-row.two,.sheets-grid,.research-grid,.states-grid,.hero-stats{grid-template-columns:1fr}
+  .hero{padding:26px 22px}
+  .wrap{padding:24px 16px 76px}
+  .topbar-inner{padding:10px 16px}
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand-lockup">
+      <div class="brand-mark">CC</div>
+      <div class="brand-text">CreatorConnect</div>
+      <span class="brand-sep">/</span>
+      <span class="brand-mod">Module L · Membership &amp; Payments</span>
+    </div>
+    <nav class="top-nav">
+      <a class="tnav-btn active" href="#research">Research</a>
+      <a class="tnav-btn" href="#screens">Screens (L01–L07)</a>
+      <a class="tnav-btn" href="#states">States</a>
+      <a class="tnav-btn" href="#dialogs">Dialogs (8)</a>
+      <a class="tnav-btn" href="#spec">Spec</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- HERO -->
+  <section class="hero">
+    <div class="eyebrow"><span class="eyebrow-dot"></span>Screen &amp; Dialog Catalogue · Draft 1 · Rules R-PAY-01 to -06</div>
+    <h1 class="doc-title">Membership &amp; <em>Payments</em> — Mobile UI</h1>
+    <p class="doc-sub">
+      End-to-end mobile UI for <strong>Module L (Razorpay Checkout, Plans, Quotas, Invoices, Profile Boost &amp; Refunds)</strong> across all four roles. Designed with UPI-first Indian payment UX, GST transparency, non-dismissible processing protection, and honest downgrade/cancel messaging.
+    </p>
+    <div class="hero-stats">
+      <div class="hstat"><div class="hstat-v">7 Screens</div><div class="hstat-l">L01 Plans → L07 Refund request</div></div>
+      <div class="hstat"><div class="hstat-v">8 Popups</div><div class="hstat-l">DLG-79 Razorpay through DLG-86 Boost</div></div>
+      <div class="hstat"><div class="hstat-v">Razorpay</div><div class="hstat-l">UPI · Cards · Net Banking · Wallets</div></div>
+      <div class="hstat"><div class="hstat-v">4 States</div><div class="hstat-l">Loading · Empty · Error · Offline</div></div>
+    </div>
+  </section>
+
+  <!-- UX RESEARCH -->
+  <section id="research">
+    <div class="sec-head">
+      <div>
+        <div class="sec-eyebrow">01 · Payments UX Research</div>
+        <h2 class="sec-title">Zero-surprise checkout &amp; retention trust</h2>
+        <p class="sec-sub">Built around Indian mobile checkout habits (UPI first, explicit GST line) and Catalogue rules R-PAY-01 to -06.</p>
+      </div>
+      <span class="pill-badge">Razorpay · India</span>
+    </div>
+    <div class="research-grid">
+      <article class="rcard">
+        <div class="rcard-num">01 / UPI FIRST</div>
+        <h3>Fastest Method at Top</h3>
+        <p>Put UPI (GPay, PhonePe, Paytm) first inside checkout (L02) followed by cards, net banking, and wallets — minimizing friction before handing off to Razorpay SDK (DLG-79).</p>
+        <div class="rcard-tag">L02 · DLG-79</div>
+      </article>
+      <article class="rcard">
+        <div class="rcard-num">02 / TRANSPARENCY</div>
+        <h3>GST &amp; Quota Clarity</h3>
+        <p>Always separate base plan price from tax note before tap-to-pay, and map every plan tier directly to real app quotas (G, H, I, F, J) so upgrades feel concrete.</p>
+        <div class="rcard-tag">L01 · L04 · Page 17</div>
+      </article>
+      <article class="rcard">
+        <div class="rcard-num">03 / SAFETY</div>
+        <h3>Non-Dismissible Processing</h3>
+        <p>During webhook confirmation (DLG-80), block accidental back-swipes with a clear “Do not close the app” notice, preventing duplicate charges and anxious retries.</p>
+        <div class="rcard-tag">DLG-80 · L03</div>
+      </article>
+      <article class="rcard">
+        <div class="rcard-num">04 / HONEST EXIT</div>
+        <h3>No Dark-Pattern Cancels</h3>
+        <p>Cancel (DLG-83) states clearly that access continues until the period end date; downgrade (DLG-84) lists the exact quotas that shrink before confirming.</p>
+        <div class="rcard-tag">DLG-83 · DLG-84 · L07</div>
+      </article>
+    </div>
+  </section>
+
+  <!-- CORE MOBILE SCREENS -->
+  <section id="screens">
+    <div class="sec-head">
+      <div>
+        <div class="sec-eyebrow">02 · End-to-End Mobile Screens</div>
+        <h2 class="sec-title">L01 through L07</h2>
+        <p class="sec-sub">Interactive 366px phone frames. Toggle Monthly/Annual in L01, payment method in L02, Success/Pending/Failed in L03, and boost duration in L06.</p>
+      </div>
+      <span class="pill-badge">7 Interactive Frames</span>
+    </div>
+
+    <div class="sub-label">Flow A · Plan Selection, Checkout &amp; Result (L01 – L03)</div>
+    <div class="phones-row">
+      <!-- L01: PLANS & BENEFITS -->
+      <div class="phone-col">
+        <div class="phone-meta">
+          <div class="screen-chip"><span>L01</span> Plans &amp; benefits</div>
+          <div class="role-chip">All Roles</div>
+        </div>
+        <div class="phone">
+          <div class="notch"></div>
+          <div class="statusbar">
+            <span>9:41</span>
+            <div class="sb-icons">
+              <svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5.5 5.5 0 0 1 7 0"/><circle cx="12" cy="19.5" r=".7" fill="currentColor"/></svg>
+              <svg class="ic" width="18" height="12" viewBox="0 0 24 14" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="1" width="18" height="12" rx="3"/><rect x="3.5" y="3.5" width="13" height="7" rx="1.5" fill="currentColor" stroke="none"/><path d="M22 4.5v5" stroke-linecap="round"/></svg>
+            </div>
+          </div>
+          <div class="app-bar">
+            <div class="ab-left">
+              <button class="icon-btn" type="button" data-toast="Back to Me / Settings">
+                <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+              </button>
+              <div>
+                <div class="ab-title">Plans &amp; benefits</div>
+                <div class="ab-sub">Compare tiers &amp; quotas</div>
+              </div>
+            </div>
+            <span class="state-pill muted">Free active</span>
+          </div>
+
+          <div class="screen-scroll">
+            <div class="seg-tabs" id="billingToggle">
+              <button type="button" class="seg-tab active" data-cycle="monthly">Monthly</button>
+              <button type="button" class="seg-tab" data-cycle="yearly">Yearly · Save 20%</button>
+            </div>
+
+            <!-- Free Tier -->
+            <div class="mcard">
+              <div class="plan-top">
+                <div>
+                  <div class="plan-name">Free</div>
+                  <div class="plan-price">₹0 <small>/ mo</small></div>
+                </div>
+                <span class="plan-badge soft">Current</span>
+              </div>
+              <ul class="plan-list">
+                <li><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><path d="M20 6L9 17l-5-5"/></svg>1 active assignment · 5 apps/mo</li>
+                <li><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><path d="M20 6L9 17l-5-5"/></svg>3 portfolio items · 1 home city hub</li>
+              </ul>
+            </div>
+
+            <!-- Premium Tier -->
+            <div class="mcard selected">
+              <div class="plan-top">
+                <div>
+                  <div class="plan-name">Premium</div>
+                  <div class="plan-price" id="premPrice">₹499 <small>/ mo</small></div>
+                </div>
+                <span class="plan-badge">Popular</span>
+              </div>
+              <ul class="plan-list">
+                <li><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><path d="M20 6L9 17l-5-5"/></svg>5 active assignments · 30 apps/mo</li>
+                <li><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><path d="M20 6L9 17l-5-5"/></svg>15 portfolio items · 5 city hubs</li>
+                <li><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><path d="M20 6L9 17l-5-5"/></svg>Priority message requests</li>
+              </ul>
+            </div>
+
+            <!-- Brand Tier -->
+            <div class="mcard">
+              <div class="plan-top">
+                <div>
+                  <div class="plan-name">Brand</div>
+                  <div class="plan-price" id="brandPrice">₹1,999 <small>/ mo</small></div>
+                </div>
+                <span class="plan-badge soft">For Brands</span>
+              </div>
+              <ul class="plan-list">
+                <li><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><path d="M20 6L9 17l-5-5"/></svg>15 active assignments · Direct invites</li>
+                <li><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><path d="M20 6L9 17l-5-5"/></svg>Company verification &amp; insights</li>
+              </ul>
+            </div>
+
+            <div class="info-note">
+              <svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="margin-top:1px"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01" stroke-linecap="round"/></svg>
+              <span>Illustrative pricing shown for UI layout — final tier prices load live from backend Plans API (R15).</span>
+            </div>
+          </div>
+
+          <div class="phone-footer">
+            <button type="button" class="btn-primary" data-toast="Proceeding to L02 Checkout (Premium)">Continue with Premium</button>
+          </div>
+        </div>
+        <div class="phone-note"><strong>Triggers:</strong> Leads to <strong>L02</strong>. Downgrading opens <strong>DLG-84</strong> warning.</div>
+      </div>
+
+      <!-- L02: CHECKOUT -->
+      <div class="phone-col">
+        <div class="phone-meta">
+          <div class="screen-chip"><span>L02</span> Checkout</div>
+          <div class="role-chip">Razorpay SDK</div>
+        </div>
+        <div class="phone">
+          <div class="notch"></div>
+          <div class="statusbar">
+            <span>9:41</span>
+            <div class="sb-icons">
+              <svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5.5 5.5 0 0 1 7 0"/><circle cx="12" cy="19.5" r=".7" fill="currentColor"/></svg>
+              <svg class="ic" width="18" height="12" viewBox="0 0 24 14" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="1" width="18" height="12" rx="3"/><rect x="3.5" y="3.5" width="13" height="7" rx="1.5" fill="currentColor" stroke="none"/><path d="M22 4.5v5" stroke-linecap="round"/></svg>
+            </div>
+          </div>
+          <div class="app-bar">
+            <div class="ab-left">
+              <button class="icon-btn" type="button" data-toast="Back to L01 Plans">
+                <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+              </button>
+              <div>
+                <div class="ab-title">Checkout</div>
+                <div class="ab-sub">Order summary</div>
+              </div>
+            </div>
+            <span class="state-pill info">Secure</span>
+          </div>
+
+          <div class="screen-scroll">
+            <div class="mcard">
+              <div style="font-size:13px;font-weight:800;margin-bottom:8px">Order summary</div>
+              <div class="kv-row"><span>Premium Plan (Monthly)</span><span style="color:var(--ink);font-weight:700">₹499.00</span></div>
+              <div class="kv-row"><span>GST (18% tax note)</span><span>₹89.82</span></div>
+              <div class="kv-row"><span>Renews</span><span>Jan 23, 2027</span></div>
+              <div class="kv-row total"><span>Total payable</span><span>₹588.82</span></div>
+            </div>
+
+            <div style="font-size:12px;font-weight:800;padding:2px 2px 0">Select payment method</div>
+            <div id="payMethods" style="display:flex;flex-direction:column;gap:8px">
+              <div class="pay-opt sel" data-method="UPI">
+                <div class="pay-ic"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg></div>
+                <div><div class="pay-title">UPI</div><div class="pay-sub">GPay, PhonePe, Paytm, BHIM</div></div>
+                <div class="radio-dot"></div>
+              </div>
+              <div class="pay-opt" data-method="Cards">
+                <div class="pay-ic"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M2 10h20"/></svg></div>
+                <div><div class="pay-title">Credit / Debit Card</div><div class="pay-sub">Visa, Mastercard, RuPay</div></div>
+                <div class="radio-dot"></div>
+              </div>
+              <div class="pay-opt" data-method="Net Banking">
+                <div class="pay-ic"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M3 10l9-6 9 6M4 10v8M9 10v8M15 10v8M20 10v8M2 20h20"/></svg></div>
+                <div><div class="pay-title">Net Banking</div><div class="pay-sub">All major Indian banks</div></div>
+                <div class="radio-dot"></div>
+              </div>
+              <div class="pay-opt" data-method="Wallets">
+                <div class="pay-ic"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M20 7H4a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"/><circle cx="17" cy="13" r="1.2" fill="currentColor"/></svg></div>
+                <div><div class="pay-title">Wallets</div><div class="pay-sub">Amazon Pay, Mobikwik, Freecharge</div></div>
+                <div class="radio-dot"></div>
+              </div>
+            </div>
+
+            <div class="rzp-bar">
+              <svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+              Secured by Razorpay · 256-bit encryption
+            </div>
+          </div>
+
+          <div class="phone-footer">
+            <button type="button" class="btn-primary" id="payNowBtn" data-toast="Opening DLG-79 Razorpay Sheet (UPI)">Pay ₹588.82</button>
+          </div>
+        </div>
+        <div class="phone-note"><strong>Triggers:</strong> Opens <strong>DLG-79</strong> Razorpay SDK sheet, then <strong>DLG-80</strong> processing overlay → <strong>L03</strong>.</div>
+      </div>
+
+      <!-- L03: PAYMENT RESULT -->
+      <div class="phone-col">
+        <div class="phone-meta">
+          <div class="screen-chip"><span>L03</span> Payment result</div>
+          <div class="role-chip">3 States</div>
+        </div>
+        <div class="phone">
+          <div class="notch"></div>
+          <div class="statusbar">
+            <span>9:41</span>
+            <div class="sb-icons">
+              <svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5.5 5.5 0 0 1 7 0"/><circle cx="12" cy="19.5" r=".7" fill="currentColor"/></svg>
+              <svg class="ic" width="18" height="12" viewBox="0 0 24 14" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="1" width="18" height="12" rx="3"/><rect x="3.5" y="3.5" width="13" height="7" rx="1.5" fill="currentColor" stroke="none"/><path d="M22 4.5v5" stroke-linecap="round"/></svg>
+            </div>
+          </div>
+          <div class="app-bar">
+            <div class="ab-left">
+              <div>
+                <div class="ab-title">Payment status</div>
+                <div class="ab-sub">Toggle to preview all 3 outcomes</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="screen-scroll">
+            <div class="seg-tabs three" id="resultToggle">
+              <button type="button" class="seg-tab active" data-res="success">Success</button>
+              <button type="button" class="seg-tab" data-res="pending">Pending</button>
+              <button type="button" class="seg-tab" data-res="failed">Failed</button>
+            </div>
+
+            <!-- SUCCESS -->
+            <div class="result-panel show" id="res-success">
+              <div class="res-hero" style="background:var(--success-bg);border:1px solid rgba(31,138,89,.2)">
+                <div class="res-circle" style="background:var(--success);color:#fff">
+                  <svg class="ic" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6L9 17l-5-5"/></svg>
+                </div>
+                <div style="font-size:18px;font-weight:800;color:var(--ink)">Premium unlocked!</div>
+                <div style="font-size:12px;color:#276347">Receipt ID: <strong style="font-family:'JetBrains Mono',monospace">pay_Q8xK29mL</strong></div>
+              </div>
+              <div class="mcard">
+                <div style="font-size:12px;font-weight:800;margin-bottom:6px">What unlocked</div>
+                <ul class="plan-list">
+                  <li><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><path d="M20 6L9 17l-5-5"/></svg>5 active assignments enabled</li>
+                  <li><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><path d="M20 6L9 17l-5-5"/></svg>30 applications / month quota</li>
+                  <li><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><path d="M20 6L9 17l-5-5"/></svg>15 portfolio items &amp; 5 city hubs</li>
+                </ul>
+              </div>
+            </div>
+
+            <!-- PENDING -->
+            <div class="result-panel" id="res-pending">
+              <div class="res-hero" style="background:var(--warning-bg);border:1px solid rgba(168,111,10,.22)">
+                <div class="res-circle" style="background:var(--warning);color:#fff">
+                  <svg class="ic" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                </div>
+                <div style="font-size:18px;font-weight:800;color:var(--ink)">Payment pending</div>
+                <div style="font-size:12px;color:#7C5308;line-height:1.45">Waiting for your bank/UPI confirmation. We’ll update your plan automatically once cleared.</div>
+              </div>
+              <div class="mcard warm" style="font-size:11.6px;color:var(--text-secondary);line-height:1.5">
+                Ref ID: <strong style="font-family:'JetBrains Mono',monospace;color:var(--ink)">ord_P4wN12kV</strong><br/>Please don’t pay again while this transaction is still confirming.
+              </div>
+            </div>
+
+            <!-- FAILED -->
+            <div class="result-panel" id="res-failed">
+              <div class="res-hero" style="background:var(--error-bg);border:1px solid rgba(201,66,54,.22)">
+                <div class="res-circle" style="background:var(--error);color:#fff">
+                  <svg class="ic" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                </div>
+                <div style="font-size:18px;font-weight:800;color:var(--ink)">Payment didn’t go through</div>
+                <div style="font-size:12px;color:#8D2E25;line-height:1.45">Your UPI app declined the request or timed out. <strong>No feature was unlocked</strong> and no money was kept.</div>
+              </div>
+              <button type="button" class="btn-secondary" data-toast="Returning to L02 to choose another method">Try another method</button>
+            </div>
+          </div>
+
+          <div class="phone-footer" style="display:flex;flex-direction:column;gap:7px">
+            <button type="button" class="btn-primary" data-toast="Opening L04 Subscription">Go to Subscription</button>
+          </div>
+        </div>
+        <div class="phone-note"><strong>Triggers:</strong> Mirrors <strong>DLG-82</strong> (success) / <strong>DLG-81</strong> (failed) → leads to <strong>L04</strong>.</div>
+      </div>
+    </div>
+
+    <div class="sub-label">Flow B · Subscription Management, Invoices, Boost &amp; Refunds (L04 – L07)</div>
+    <div class="phones-row">
+      <!-- L04: SUBSCRIPTION -->
+      <div class="phone-col">
+        <div class="phone-meta">
+          <div class="screen-chip"><span>L04</span> Subscription</div>
+          <div class="role-chip">Quota Usage</div>
+        </div>
+        <div class="phone">
+          <div class="notch"></div>
+          <div class="statusbar">
+            <span>9:41</span>
+            <div class="sb-icons">
+              <svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5.5 5.5 0 0 1 7 0"/><circle cx="12" cy="19.5" r=".7" fill="currentColor"/></svg>
+              <svg class="ic" width="18" height="12" viewBox="0 0 24 14" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="1" width="18" height="12" rx="3"/><rect x="3.5" y="3.5" width="13" height="7" rx="1.5" fill="currentColor" stroke="none"/><path d="M22 4.5v5" stroke-linecap="round"/></svg>
+            </div>
+          </div>
+          <div class="app-bar">
+            <div class="ab-left">
+              <button class="icon-btn" type="button" data-toast="Back to Me">
+                <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+              </button>
+              <div>
+                <div class="ab-title">Subscription</div>
+                <div class="ab-sub">Current plan &amp; renewal</div>
+              </div>
+            </div>
+            <span class="state-pill ok">Active</span>
+          </div>
+
+          <div class="screen-scroll">
+            <div class="mcard dark">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start">
+                <div>
+                  <div style="font-size:10.5px;color:#C8BFB5;font-weight:600;text-transform:uppercase;letter-spacing:.08em">Current tier</div>
+                  <div style="font-size:22px;font-weight:800;margin-top:2px">Premium</div>
+                </div>
+                <div style="text-align:right">
+                  <div style="font-size:17px;font-weight:800;color:var(--primary)">₹499</div>
+                  <div style="font-size:10px;color:#C8BFB5">per month</div>
+                </div>
+              </div>
+              <div style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.12);font-size:11px;color:#D6CEC4;display:flex;justify-content:space-between">
+                <span>Dec 23 – Jan 23</span>
+                <span>Auto-renews</span>
+              </div>
+            </div>
+
+            <!-- Status preview chips -->
+            <div style="display:flex;gap:5px;flex-wrap:wrap">
+              <span class="state-pill ok">Active</span>
+              <span class="state-pill warn">Expiring</span>
+              <span class="state-pill info">Grace</span>
+              <span class="state-pill err">Payment failed</span>
+            </div>
+
+            <div class="mcard" style="display:flex;flex-direction:column;gap:11px">
+              <div style="font-size:12.5px;font-weight:800">Usage against quotas</div>
+              <div class="quota-item">
+                <div class="quota-head"><span>Active assignments (G)</span><span>3 / 5</span></div>
+                <div class="qbar"><div class="qbar-fill" style="width:60%"></div></div>
+              </div>
+              <div class="quota-item">
+                <div class="quota-head"><span>Applications this month (H)</span><span>18 / 30</span></div>
+                <div class="qbar"><div class="qbar-fill gold" style="width:60%"></div></div>
+              </div>
+              <div class="quota-item">
+                <div class="quota-head"><span>Portfolio items (F)</span><span>11 / 15</span></div>
+                <div class="qbar"><div class="qbar-fill ok" style="width:73%"></div></div>
+              </div>
+              <div class="quota-item">
+                <div class="quota-head"><span>Followed city hubs (J)</span><span>2 / 5</span></div>
+                <div class="qbar"><div class="qbar-fill" style="width:40%"></div></div>
+              </div>
+            </div>
+
+            <div style="display:flex;gap:8px">
+              <button type="button" class="btn-secondary" style="font-size:11.8px;padding:10px" data-toast="Opening DLG-84 Downgrade warning">Change plan</button>
+              <button type="button" class="btn-danger" style="font-size:11.8px;padding:10px" data-toast="Opening DLG-83 Cancel subscription">Cancel plan</button>
+            </div>
+          </div>
+
+          <div class="phone-footer">
+            <button type="button" class="btn-primary" data-toast="Opening L05 Payment history">View payment history</button>
+          </div>
+        </div>
+        <div class="phone-note"><strong>Triggers:</strong> Opens <strong>DLG-83</strong> (cancel) &amp; <strong>DLG-84</strong> (downgrade). Leads to <strong>L05</strong>.</div>
+      </div>
+
+      <!-- L05: PAYMENT HISTORY -->
+      <div class="phone-col">
+        <div class="phone-meta">
+          <div class="screen-chip"><span>L05</span> Payment history</div>
+          <div class="role-chip">Invoices</div>
+        </div>
+        <div class="phone">
+          <div class="notch"></div>
+          <div class="statusbar">
+            <span>9:41</span>
+            <div class="sb-icons">
+              <svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5.5 5.5 0 0 1 7 0"/><circle cx="12" cy="19.5" r=".7" fill="currentColor"/></svg>
+              <svg class="ic" width="18" height="12" viewBox="0 0 24 14" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="1" width="18" height="12" rx="3"/><rect x="3.5" y="3.5" width="13" height="7" rx="1.5" fill="currentColor" stroke="none"/><path d="M22 4.5v5" stroke-linecap="round"/></svg>
+            </div>
+          </div>
+          <div class="app-bar">
+            <div class="ab-left">
+              <button class="icon-btn" type="button" data-toast="Back to L04 Subscription">
+                <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+              </button>
+              <div>
+                <div class="ab-title">Payment history</div>
+                <div class="ab-sub">Invoices &amp; receipts</div>
+              </div>
+            </div>
+            <span class="role-chip">3 items</span>
+          </div>
+
+          <div class="screen-scroll">
+            <div class="mcard">
+              <div class="inv-row">
+                <div><div class="inv-title">Premium Plan</div><div class="inv-sub">Dec 23, 2026 · UPI</div></div>
+                <div><div class="inv-amt">₹588.82</div><span class="state-pill ok">Paid</span></div>
+              </div>
+              <div class="inv-actions">
+                <button type="button" class="mini-btn ghost" data-toast="Downloading PDF invoice #INV-2041">
+                  <svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+                  Invoice PDF
+                </button>
+                <button type="button" class="mini-btn" data-toast="Opening L07 Refund request">Request refund</button>
+              </div>
+            </div>
+
+            <div class="mcard">
+              <div class="inv-row">
+                <div><div class="inv-title">Profile Boost (7 Days)</div><div class="inv-sub">Dec 04, 2026 · Card</div></div>
+                <div><div class="inv-amt">₹299.00</div><span class="state-pill ok">Paid</span></div>
+              </div>
+              <div class="inv-actions">
+                <button type="button" class="mini-btn ghost" data-toast="Downloading PDF invoice #INV-1988">
+                  <svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+                  Invoice PDF
+                </button>
+                <span style="font-size:10.3px;color:var(--text-muted)">Window closed</span>
+              </div>
+            </div>
+
+            <div class="mcard">
+              <div class="inv-row">
+                <div><div class="inv-title">Premium Plan</div><div class="inv-sub">Nov 23, 2026 · UPI</div></div>
+                <div><div class="inv-amt">₹588.82</div><span class="state-pill warn">Refunded</span></div>
+              </div>
+              <div class="inv-actions">
+                <button type="button" class="mini-btn ghost" data-toast="Downloading credit note #CN-082">
+                  <svg class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+                  Credit note
+                </button>
+                <span style="font-size:10.3px;color:var(--warning);font-weight:600">Processed in 5 days</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="phone-footer">
+            <button type="button" class="btn-secondary" data-toast="Back to L04 Subscription">Back to Subscription</button>
+          </div>
+        </div>
+        <div class="phone-note"><strong>Triggers:</strong> Opens <strong>DLG-85</strong> / routes to <strong>L07 Refund request</strong> inside the policy window.</div>
+      </div>
+
+      <!-- L06: BOOST MY PROFILE -->
+      <div class="phone-col">
+        <div class="phone-meta">
+          <div class="screen-chip"><span>L06</span> Boost my profile</div>
+          <div class="role-chip">Featured Slot</div>
+        </div>
+        <div class="phone">
+          <div class="notch"></div>
+          <div class="statusbar">
+            <span>9:41</span>
+            <div class="sb-icons">
+              <svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5.5 5.5 0 0 1 7 0"/><circle cx="12" cy="19.5" r=".7" fill="currentColor"/></svg>
+              <svg class="ic" width="18" height="12" viewBox="0 0 24 14" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="1" width="18" height="12" rx="3"/><rect x="3.5" y="3.5" width="13" height="7" rx="1.5" fill="currentColor" stroke="none"/><path d="M22 4.5v5" stroke-linecap="round"/></svg>
+            </div>
+          </div>
+          <div class="app-bar">
+            <div class="ab-left">
+              <button class="icon-btn" type="button" data-toast="Back to Me / Profile">
+                <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+              </button>
+              <div>
+                <div class="ab-title">Boost my profile</div>
+                <div class="ab-sub">Appear in Featured slots</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="screen-scroll">
+            <div style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.08em">Live preview in Discover</div>
+            <div class="feat-preview">
+              <div class="feat-tag">
+                <svg class="ic" width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.1 6.7.9-4.9 4.7 1.2 6.7L12 17.4l-5.9 3.2 1.2-6.7-4.9-4.7 6.7-.9L12 2z"/></svg>
+                Featured
+              </div>
+              <div style="display:flex;align-items:center;gap:10px">
+                <img class="avatar" src="data:image/jpeg;base64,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" alt="Ananya Sharma" />
+                <div>
+                  <div style="font-size:13.5px;font-weight:800">Ananya Sharma</div>
+                  <div style="font-size:11px;color:var(--text-muted)">Portrait Photographer · Noida</div>
+                </div>
+                <span class="state-pill ok" style="margin-left:auto">4.9★</span>
+              </div>
+            </div>
+
+            <div style="font-size:12px;font-weight:800;margin-top:4px">Choose duration</div>
+            <div id="boostOpts" style="display:flex;flex-direction:column;gap:8px">
+              <div class="boost-opt" data-price="149">
+                <div><div class="pay-title">3 Days</div><div class="pay-sub">Dec 23 – Dec 26</div></div>
+                <div style="font-size:14px;font-weight:800">₹149</div>
+              </div>
+              <div class="boost-opt sel" data-price="299">
+                <div><div class="pay-title">7 Days <span class="plan-badge" style="margin-left:4px">Best value</span></div><div class="pay-sub">Dec 23 – Dec 30</div></div>
+                <div style="font-size:14px;font-weight:800">₹299</div>
+              </div>
+              <div class="boost-opt" data-price="499">
+                <div><div class="pay-title">14 Days</div><div class="pay-sub">Dec 23 – Jan 06</div></div>
+                <div style="font-size:14px;font-weight:800">₹499</div>
+              </div>
+            </div>
+
+            <div class="info-note">
+              <svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01" stroke-linecap="round"/></svg>
+              <span>Featured profiles are clearly labeled and appear at the top of matching Discover searches (E01/E06).</span>
+            </div>
+          </div>
+
+          <div class="phone-footer">
+            <button type="button" class="btn-primary" id="boostBtn" data-toast="Opening DLG-86 Confirm boost (₹299)">Continue · ₹299</button>
+          </div>
+        </div>
+        <div class="phone-note"><strong>Triggers:</strong> Opens <strong>DLG-86</strong> confirm dialog → Razorpay (<strong>DLG-79</strong>) → <strong>L03</strong>.</div>
+      </div>
+    </div>
+
+    <div class="sub-label">Flow C · Refund Request (L07)</div>
+    <div class="phones-row two">
+      <!-- L07: REFUND REQUEST -->
+      <div class="phone-col">
+        <div class="phone-meta">
+          <div class="screen-chip"><span>L07</span> Refund request</div>
+          <div class="role-chip">Policy Window</div>
+        </div>
+        <div class="phone">
+          <div class="notch"></div>
+          <div class="statusbar">
+            <span>9:41</span>
+            <div class="sb-icons">
+              <svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5.5 5.5 0 0 1 7 0"/><circle cx="12" cy="19.5" r=".7" fill="currentColor"/></svg>
+              <svg class="ic" width="18" height="12" viewBox="0 0 24 14" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="1" width="18" height="12" rx="3"/><rect x="3.5" y="3.5" width="13" height="7" rx="1.5" fill="currentColor" stroke="none"/><path d="M22 4.5v5" stroke-linecap="round"/></svg>
+            </div>
+          </div>
+          <div class="app-bar">
+            <div class="ab-left">
+              <button class="icon-btn" type="button" data-toast="Back to L05 Payment history">
+                <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+              </button>
+              <div>
+                <div class="ab-title">Refund request</div>
+                <div class="ab-sub">Inside policy window</div>
+              </div>
+            </div>
+            <span class="state-pill warn">Eligible</span>
+          </div>
+
+          <div class="screen-scroll">
+            <div class="mcard warm">
+              <div class="inv-row">
+                <div><div class="inv-title">Premium Plan</div><div class="inv-sub">Paid Dec 23 · pay_Q8xK29mL</div></div>
+                <div class="inv-amt">₹588.82</div>
+              </div>
+            </div>
+
+            <div style="font-size:12px;font-weight:800">Reason for refund</div>
+            <div class="radio-list">
+              <label class="radio-row"><input type="radio" name="l07r" checked /> Charged by mistake / duplicate</label>
+              <label class="radio-row"><input type="radio" name="l07r" /> Features didn’t work as expected</label>
+              <label class="radio-row"><input type="radio" name="l07r" /> Forgot to cancel before renewal</label>
+              <label class="radio-row"><input type="radio" name="l07r" /> Other reason</label>
+            </div>
+
+            <div>
+              <div style="font-size:11.5px;font-weight:700;margin-bottom:6px">Note (optional)</div>
+              <textarea class="m-input" placeholder="Add any helpful detail for our Finance team..."></textarea>
+            </div>
+
+            <div class="warn-note">
+              <svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01" stroke-linecap="round"/></svg>
+              <span>Refunds are reviewed by Finance (Admin R17). Approved refunds return to the original payment method.</span>
+            </div>
+          </div>
+
+          <div class="phone-footer">
+            <button type="button" class="btn-primary" data-toast="Refund request submitted → Routed to Admin R17">Submit refund request</button>
+          </div>
+        </div>
+        <div class="phone-note"><strong>Triggers:</strong> Mirrors <strong>DLG-85</strong> sheet. Leads back to <strong>L05 Payment history</strong>.</div>
+      </div>
+
+      <!-- DLG-82 FULL-SCREEN PREVIEW -->
+      <div class="phone-col">
+        <div class="phone-meta">
+          <div class="screen-chip"><span>DLG-82</span> Success full-screen</div>
+          <div class="role-chip">Celebration</div>
+        </div>
+        <div class="phone" style="background:var(--ink);color:#fff">
+          <div class="notch" style="background:#000"></div>
+          <div class="statusbar" style="color:#fff">
+            <span>9:41</span>
+            <div class="sb-icons" style="color:#fff">
+              <svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5.5 5.5 0 0 1 7 0"/><circle cx="12" cy="19.5" r=".7" fill="currentColor"/></svg>
+              <svg class="ic" width="18" height="12" viewBox="0 0 24 14" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="1" width="18" height="12" rx="3"/><rect x="3.5" y="3.5" width="13" height="7" rx="1.5" fill="currentColor" stroke="none"/><path d="M22 4.5v5" stroke-linecap="round"/></svg>
+            </div>
+          </div>
+          <div class="screen-scroll" style="justify-content:center;align-items:center;text-align:center;gap:14px">
+            <div style="width:68px;height:68px;border-radius:999px;background:var(--primary);color:var(--ink);display:flex;align-items:center;justify-content:center">
+              <svg class="ic" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6L9 17l-5-5"/></svg>
+            </div>
+            <div>
+              <div style="font-size:24px;font-weight:800;letter-spacing:-.03em">You’re on <em style="font-family:'Instrument Serif',Georgia,serif;font-style:italic;color:var(--primary);font-weight:400">Premium</em></div>
+              <div style="font-size:12.5px;color:#CFC6BC;margin-top:6px;line-height:1.5;max-width:260px">All upgraded quotas are live immediately across your assignments, applications, and hubs.</div>
+            </div>
+            <div style="width:100%;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:13px 15px;text-align:left;font-size:11.8px;color:#E2DBD2">
+              <div style="display:flex;justify-content:space-between;margin-bottom:5px"><span style="color:#A89F95">Receipt ID</span><span style="font-family:'JetBrains Mono',monospace">pay_Q8xK29mL</span></div>
+              <div style="display:flex;justify-content:space-between;margin-bottom:5px"><span style="color:#A89F95">Amount paid</span><span>₹588.82</span></div>
+              <div style="display:flex;justify-content:space-between"><span style="color:#A89F95">Next renewal</span><span>Jan 23, 2027</span></div>
+            </div>
+          </div>
+          <div class="phone-footer" style="background:transparent;border-top-color:rgba(255,255,255,.12);display:flex;flex-direction:column;gap:8px">
+            <button type="button" class="btn-primary" style="border-color:var(--primary);box-shadow:none" data-toast="Closed DLG-82 → Opened L04 Subscription">Done</button>
+            <button type="button" class="btn-secondary" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.28)" data-toast="Opening invoice PDF">View invoice</button>
+          </div>
+        </div>
+        <div class="phone-note"><strong>Full-screen popup:</strong> Shown once on payment confirmation before routing to <strong>L04</strong>.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- STANDARD 4 STATES -->
+  <section id="states">
+    <div class="sec-head">
+      <div>
+        <div class="sec-eyebrow">03 · Standard States</div>
+        <h2 class="sec-title">Loading, Empty, Error &amp; Offline</h2>
+        <p class="sec-sub">Mandatory states for every list and data screen in Module L.</p>
+      </div>
+      <span class="pill-badge">L04 / L05 Variants</span>
+    </div>
+    <div class="states-grid">
+      <div class="state-card">
+        <div class="sc-head"><div class="sc-title">Loading</div><span class="sc-tag">Skeleton</span></div>
+        <div class="mini-screen">
+          <div class="skel" style="height:44px;border-radius:14px"></div>
+          <div class="skel" style="width:72%"></div>
+          <div class="skel" style="width:90%"></div>
+          <div class="skel" style="width:54%"></div>
+        </div>
+      </div>
+      <div class="state-card">
+        <div class="sc-head"><div class="sc-title">Empty</div><span class="sc-tag">0 Invoices</span></div>
+        <div class="mini-screen" style="text-align:center;align-items:center">
+          <div style="font-size:13px;font-weight:800">No payments yet</div>
+          <div style="font-size:11px;color:var(--text-secondary);line-height:1.45">Your invoices and receipts will show here after your first upgrade or boost.</div>
+          <button type="button" class="mini-btn" style="background:var(--primary)" data-toast="Opening L01 Plans">Explore plans →</button>
+        </div>
+      </div>
+      <div class="state-card">
+        <div class="sc-head"><div class="sc-title">Error</div><span class="sc-tag">Plain Copy</span></div>
+        <div class="mini-screen" style="text-align:center;align-items:center">
+          <div style="font-size:13px;font-weight:800">Couldn’t load billing</div>
+          <div style="font-size:11px;color:var(--text-secondary);line-height:1.45">We couldn’t reach our payment service. No charge was made.</div>
+          <button type="button" class="btn-secondary" style="width:auto;padding:7px 16px;font-size:11.5px" data-toast="Retrying billing fetch...">Retry</button>
+        </div>
+      </div>
+      <div class="state-card">
+        <div class="sc-head"><div class="sc-title">Offline</div><span class="sc-tag">Cached</span></div>
+        <div class="mini-screen" style="justify-content:flex-start">
+          <div class="warn-note" style="padding:7px 9px">Offline — checkout paused</div>
+          <div style="background:#fff;border:1px solid var(--border);border-radius:12px;padding:9px;font-size:11px;color:var(--text-secondary)">
+            Saved plan: <strong style="color:var(--ink)">Premium</strong> (until Jan 23). Connect to pay or download PDFs.
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ALL 8 DIALOGS -->
+  <section id="dialogs">
+    <div class="sec-head">
+      <div>
+        <div class="sec-eyebrow">04 · Dialogs &amp; Sheets (Complete Set)</div>
+        <h2 class="sec-title">DLG-79 through DLG-86</h2>
+        <p class="sec-sub">Every popup defined for Module L in Section 5 of the Screen &amp; Dialog Catalogue.</p>
+      </div>
+      <span class="pill-badge">8 Popups</span>
+    </div>
+    <div class="sheets-grid">
+      <div class="sheet-wrap">
+        <div class="sheet-id-row"><span class="dlg-pill">DLG-79</span><span class="dlg-type">System SDK</span></div>
+        <div class="sheet-card">
+          <h4>Razorpay payment sheet</h4>
+          <p>Razorpay’s own native sheet for UPI, cards, net banking, and wallets (L02, L06).</p>
+          <div class="sheet-actions">
+            <button type="button" class="btn-secondary" data-toast="Razorpay closed">Close</button>
+            <button type="button" class="btn-primary" data-toast="Launching Razorpay SDK → DLG-80">Pay</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sheet-wrap">
+        <div class="sheet-id-row"><span class="dlg-pill">DLG-80</span><span class="dlg-type">Full · Locked</span></div>
+        <div class="sheet-card" style="align-items:center;text-align:center">
+          <div class="spin"></div>
+          <h4>Processing payment</h4>
+          <p>Confirming with your bank. Please do not close or press back.</p>
+        </div>
+      </div>
+
+      <div class="sheet-wrap">
+        <div class="sheet-id-row"><span class="dlg-pill">DLG-81</span><span class="dlg-type">Dialog</span></div>
+        <div class="sheet-card">
+          <h4>Payment failed</h4>
+          <p>Plain reason shown; confirms <strong>no feature was unlocked</strong> (L03).</p>
+          <div class="sheet-actions">
+            <button type="button" class="btn-secondary" data-toast="Switching method">Method</button>
+            <button type="button" class="btn-primary" data-toast="Retrying payment">Try again</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sheet-wrap">
+        <div class="sheet-id-row"><span class="dlg-pill">DLG-82</span><span class="dlg-type">Full-screen</span></div>
+        <div class="sheet-card">
+          <h4>Payment successful</h4>
+          <p>Shows what unlocked and the receipt ID (previewed full-size above).</p>
+          <div class="sheet-actions">
+            <button type="button" class="btn-secondary" data-toast="Viewing invoice">Invoice</button>
+            <button type="button" class="btn-primary" data-toast="Done → L04">Done</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sheet-wrap">
+        <div class="sheet-id-row"><span class="dlg-pill">DLG-83</span><span class="dlg-type">Dialog</span></div>
+        <div class="sheet-card">
+          <h4>Cancel subscription?</h4>
+          <p>Your Premium access continues until <strong>Jan 23, 2027</strong>. No further renewals after that.</p>
+          <div class="sheet-actions">
+            <button type="button" class="btn-secondary" data-toast="Kept Premium plan">Keep</button>
+            <button type="button" class="btn-danger" data-toast="Plan scheduled to cancel">Cancel plan</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sheet-wrap">
+        <div class="sheet-id-row"><span class="dlg-pill">DLG-84</span><span class="dlg-type">Dialog</span></div>
+        <div class="sheet-card">
+          <h4>Downgrade warning</h4>
+          <p>Moving to Free shrinks quotas: assignments (5→1), apps (30→5), hubs (5→1). Extra items pause cleanly.</p>
+          <div class="sheet-actions">
+            <button type="button" class="btn-secondary" data-toast="Cancelled downgrade">Back</button>
+            <button type="button" class="btn-primary" data-toast="Continuing downgrade">Continue</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sheet-wrap">
+        <div class="sheet-id-row"><span class="dlg-pill">DLG-85</span><span class="dlg-type">Sheet</span></div>
+        <div class="sheet-card">
+          <h4>Refund request</h4>
+          <p>Reason list, optional note, policy window, and refundable amount (₹588.82).</p>
+          <div class="sheet-actions">
+            <button type="button" class="btn-secondary" data-toast="Closed refund sheet">Cancel</button>
+            <button type="button" class="btn-primary" data-toast="Submitted refund request">Submit</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sheet-wrap">
+        <div class="sheet-id-row"><span class="dlg-pill">DLG-86</span><span class="dlg-type">Dialog</span></div>
+        <div class="sheet-card">
+          <h4>Confirm boost</h4>
+          <p>7-day Featured slot (Dec 23–30) for <strong>₹299</strong>. Highlights your profile atop Discover searches.</p>
+          <div class="sheet-actions">
+            <button type="button" class="btn-secondary" data-toast="Cancelled boost">Cancel</button>
+            <button type="button" class="btn-primary" data-toast="Proceeding to Razorpay (DLG-79)">Pay</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FLOW & CATALOGUE SPEC -->
+  <section id="spec">
+    <div class="sec-head">
+      <div>
+        <div class="sec-eyebrow">05 · Flow &amp; Catalogue Compliance</div>
+        <h2 class="sec-title">Module L Reference Table</h2>
+        <p class="sec-sub">Verified 1-to-1 against <em>CreatorConnect — Screen &amp; Dialog Catalogue (Draft 1)</em>.</p>
+      </div>
+      <span class="pill-badge">R-PAY-01 to -06</span>
+    </div>
+
+    <div class="flow-bar">
+      <span class="flow-node dark">L01 Plans</span><span class="flow-arrow">→</span>
+      <span class="flow-node dark">L02 Checkout</span><span class="flow-arrow">→</span>
+      <span class="flow-node">DLG-79 Razorpay</span><span class="flow-arrow">→</span>
+      <span class="flow-node">DLG-80 Processing</span><span class="flow-arrow">→</span>
+      <span class="flow-node dark">L03 Result</span><span class="flow-arrow">→</span>
+      <span class="flow-node dark">L04 Subscription</span><span class="flow-arrow">→</span>
+      <span class="flow-node dark">L05 History</span><span class="flow-arrow">→</span>
+      <span class="flow-node dark">L07 Refund</span>
+      <span class="flow-arrow">·</span>
+      <span class="flow-node dark">L06 Boost</span><span class="flow-arrow">→</span><span class="flow-node">DLG-86</span><span class="flow-arrow">→</span><span class="flow-node">L03</span>
+    </div>
+
+    <div class="table-card">
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr><th>ID</th><th>Screen / Dialog</th><th>Purpose &amp; Data</th><th>Dialogs / Next</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><span class="code-pill">L01</span></td><td><strong>Plans &amp; benefits</strong></td><td>Compare Free, Premium &amp; Brand plans, prices, quotas, current plan.</td><td><span class="code-pill">DLG-84</span> → <span class="code-pill">L02</span></td></tr>
+            <tr><td><span class="code-pill">L02</span></td><td><strong>Checkout</strong></td><td>Order summary, tax note, UPI / cards / net banking / wallets.</td><td><span class="code-pill">DLG-79</span> · <span class="code-pill">DLG-80</span> → <span class="code-pill">L03</span></td></tr>
+            <tr><td><span class="code-pill">L03</span></td><td><strong>Payment result</strong></td><td>Success, failed, or pending; receipt ID and what unlocked.</td><td><span class="code-pill">DLG-81</span> · <span class="code-pill">DLG-82</span> → <span class="code-pill">L04</span></td></tr>
+            <tr><td><span class="code-pill">L04</span></td><td><strong>Subscription</strong></td><td>Plan, period dates, status (active/expiring/grace/failed), quota usage.</td><td><span class="code-pill">DLG-83</span> · <span class="code-pill">DLG-84</span> → <span class="code-pill">L05</span></td></tr>
+            <tr><td><span class="code-pill">L05</span></td><td><strong>Payment history</strong></td><td>Date, item, amount, status, PDF invoice download.</td><td><span class="code-pill">DLG-85</span> → <span class="code-pill">L07</span></td></tr>
+            <tr><td><span class="code-pill">L06</span></td><td><strong>Boost my profile</strong></td><td>Boost options, dates, live Featured preview.</td><td><span class="code-pill">DLG-86</span> → <span class="code-pill">L03</span></td></tr>
+            <tr><td><span class="code-pill">L07</span></td><td><strong>Refund request</strong></td><td>Payment, reason, note, policy window, status.</td><td><span class="code-pill">DLG-85</span> → <span class="code-pill">L05</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+  const toastEl = document.getElementById('toast');
+  let toastTimer = null;
+  function showToast(msg){
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2300);
+  }
+
+  document.querySelectorAll('[data-toast]').forEach(el => {
+    el.addEventListener('click', () => showToast(el.getAttribute('data-toast')));
+  });
+
+  // Topnav active
+  const navs = document.querySelectorAll('.tnav-btn');
+  navs.forEach(a => a.addEventListener('click', () => {
+    navs.forEach(n => n.classList.remove('active'));
+    a.classList.add('active');
+  }));
+
+  // L01 billing cycle toggle
+  const bTabs = document.querySelectorAll('#billingToggle .seg-tab');
+  const premPrice = document.getElementById('premPrice');
+  const brandPrice = document.getElementById('brandPrice');
+  bTabs.forEach(tab => tab.addEventListener('click', () => {
+    bTabs.forEach(t => t.classList.toggle('active', t === tab));
+    const yr = tab.getAttribute('data-cycle') === 'yearly';
+    premPrice.innerHTML = yr ? '₹399 <small>/ mo (billed yearly)</small>' : '₹499 <small>/ mo</small>';
+    brandPrice.innerHTML = yr ? '₹1,599 <small>/ mo (billed yearly)</small>' : '₹1,999 <small>/ mo</small>';
+  }));
+
+  // L02 payment method selector
+  const payOpts = document.querySelectorAll('#payMethods .pay-opt');
+  const payNowBtn = document.getElementById('payNowBtn');
+  payOpts.forEach(opt => opt.addEventListener('click', () => {
+    payOpts.forEach(o => o.classList.toggle('sel', o === opt));
+    payNowBtn.setAttribute('data-toast', 'Opening DLG-79 Razorpay Sheet (' + opt.getAttribute('data-method') + ')');
+  }));
+
+  // L03 result state toggle
+  const rTabs = document.querySelectorAll('#resultToggle .seg-tab');
+  rTabs.forEach(tab => tab.addEventListener('click', () => {
+    const key = tab.getAttribute('data-res');
+    rTabs.forEach(t => t.classList.toggle('active', t === tab));
+    ['success','pending','failed'].forEach(k => {
+      document.getElementById('res-' + k).classList.toggle('show', k === key);
+    });
+  }));
+
+  // L06 boost duration selector
+  const bOpts = document.querySelectorAll('#boostOpts .boost-opt');
+  const boostBtn = document.getElementById('boostBtn');
+  bOpts.forEach(opt => opt.addEventListener('click', () => {
+    bOpts.forEach(o => o.classList.toggle('sel', o === opt));
+    const p = opt.getAttribute('data-price');
+    boostBtn.textContent = 'Continue · ₹' + p;
+    boostBtn.setAttribute('data-toast', 'Opening DLG-86 Confirm boost (₹' + p + ')');
+  }));
+})();
+</script>
+</body>
+</html>

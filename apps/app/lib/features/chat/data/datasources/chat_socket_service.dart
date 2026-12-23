@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 import '../../../../core/config/env_config.dart';
+import '../../../../core/network/api_client.dart';
 
 /// Structured Socket.IO ack result exposing server domain error codes (`USER_BLOCKED`, `CHAT_REQUEST_PENDING`, etc.)
 class SocketAckResult {
@@ -21,8 +22,10 @@ class SocketAckResult {
 
 /// Service managing real-time WebSocket communication via Socket.IO (`EnvironmentConfig.current.realtimeUrl`)
 class ChatSocketService {
+  static const String socketPath = '/socket.io';
   io.Socket? _socket;
   String? _currentToken;
+  bool _isRefreshingAuth = false;
   final Set<String> _joinedRooms = <String>{};
   final Set<String> _subscribedPresenceUserIds = <String>{};
   Timer? _heartbeatTimer;
@@ -99,6 +102,7 @@ class ChatSocketService {
       _socket = io.io(
         targetUrl,
         io.OptionBuilder()
+            .setPath(socketPath)
             .setTransports(['websocket'])
             .disableAutoConnect()
             .setAuth({'token': token})
@@ -111,7 +115,7 @@ class ChatSocketService {
       );
 
       _socket!.onConnect((_) {
-        debugPrint('[ChatSocketService] Connected to $targetUrl');
+        debugPrint('[ChatSocketService] Connected to $targetUrl$socketPath');
         _connectionStateController.add(true);
         if (_isAppActive) {
           _startHeartbeat();
@@ -136,6 +140,7 @@ class ChatSocketService {
         debugPrint('[ChatSocketService] Connection error: $err');
         _stopHeartbeat();
         _connectionStateController.add(false);
+        unawaited(_refreshSocketAuthIfNeeded(targetUrl, err));
       });
 
       _socket!.onError((err) {
@@ -215,6 +220,31 @@ class ChatSocketService {
       _socket!.connect();
     } catch (e) {
       debugPrint('[ChatSocketService] Failed to initialize socket: $e');
+    }
+  }
+
+  Future<void> _refreshSocketAuthIfNeeded(String targetUrl, dynamic err) async {
+    if (_isRefreshingAuth) return;
+    final msg = err.toString().toLowerCase();
+    final looksAuthError = msg.contains('token') ||
+        msg.contains('unauthorized') ||
+        msg.contains('expired') ||
+        msg.contains('auth') ||
+        msg.contains('401');
+    if (!looksAuthError) return;
+    _isRefreshingAuth = true;
+    try {
+      final freshToken =
+          await ApiClient.refreshSessionSingleFlight() ??
+          await ApiClient.getValidAccessToken();
+      if (freshToken != null &&
+          freshToken.isNotEmpty &&
+          freshToken != _currentToken) {
+        connect(token: freshToken, url: targetUrl);
+      }
+    } catch (_) {
+    } finally {
+      _isRefreshingAuth = false;
     }
   }
 

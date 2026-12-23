@@ -113,7 +113,12 @@ class _D02BrandHomeScreenState extends ConsumerState<D02BrandHomeScreen> {
                       message: state.hasRealDashboardCache
                           ? 'Offline — showing saved brand workspace'
                           : state.errorMessage ?? 'You are offline right now',
-                      onRetry: () => notifier.loadDashboard('BRAND'),
+                      onRetry: () {
+                        ref
+                            .read(networkConnectivityProvider.notifier)
+                            .retryConnectivity();
+                        notifier.loadDashboard('BRAND');
+                      },
                     );
                   },
                 ),

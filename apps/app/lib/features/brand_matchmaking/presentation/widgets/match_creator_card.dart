@@ -31,13 +31,6 @@ class MatchCreatorCard extends StatelessWidget {
     required this.onMessage,
   });
 
-  String _initials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts.first.isEmpty) return 'CR';
-    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
-    return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
-  }
-
   @override
   Widget build(BuildContext context) {
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
@@ -82,42 +75,14 @@ class MatchCreatorCard extends StatelessWidget {
                 InkWell(
                   onTap: onViewProfile,
                   borderRadius: BorderRadius.circular(999),
-                  child: Container(
-                    width: 56,
-                    height: 56,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: AppColors.tintLavender,
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: match.avatarUrl.isNotEmpty
-                        ? SafeImage(
-                            url: match.avatarUrl,
-                            width: 56,
-                            height: 56,
-                            fit: BoxFit.cover,
-                            errorWidget: Center(
-                              child: Text(
-                                _initials(match.name),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 16,
-                                  color: AppColors.textPrimary,
-                                ),
-                              ),
-                            ),
-                          )
-                        : Center(
-                            child: Text(
-                              _initials(match.name),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 16,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
-                          ),
+                  child: CreatorAvatarImage(
+                    imageUrl: match.avatarUrl,
+                    name: match.name,
+                    size: 56,
+                    backgroundColor: AppColors.tintLavender,
+                    foregroundColor: AppColors.textPrimary,
+                    borderColor: AppColors.border,
+                    borderWidth: 1,
                   ),
                 ),
                 const SizedBox(width: 11),

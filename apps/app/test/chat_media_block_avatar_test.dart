@@ -781,13 +781,14 @@ void main() {
       expect(spyRemote.lastUpdateUserInfoArgs!['avatarUrl'], isNull);
     });
 
-    testWidgets('safeNetworkImage & CreatorAvatarImage handle invalid URLs safely and fall back to initials', (
+    testWidgets('safeNetworkImage & CreatorAvatarImage handle invalid URLs safely and fall back to initials or default person icon', (
       tester,
     ) async {
       expect(safeNetworkImage(''), isNull);
       expect(safeNetworkImage('file:///storage/emulated/0/a.jpg'), isNull);
       expect(safeNetworkImage('blob:http://localhost/123'), isNull);
       expect(safeNetworkImage('https://cdn.example.com/a.jpg'), isNotNull);
+      expect(resolveSafeImageUrl('/uploads/avatars/u-1.jpg'), endsWith('/uploads/avatars/u-1.jpg'));
 
       await tester.pumpWidget(
         const MaterialApp(
@@ -800,6 +801,37 @@ void main() {
         ),
       );
       await tester.pump();
+      expect(find.text('RK'), findsOneWidget);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: CreatorAvatarImage(
+              imageUrl: '',
+              name: '',
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.byIcon(Icons.person_rounded), findsOneWidget);
+    });
+
+    testWidgets('CreatorAvatarImage tries loading real network URL while showing default placeholder until frame arrives', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: CreatorAvatarImage(
+              imageUrl: 'https://cdn.example.com/avatars/riya.jpg',
+              name: 'Riya Kapoor',
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(Image), findsOneWidget);
       expect(find.text('RK'), findsOneWidget);
     });
   });

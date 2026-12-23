@@ -5,7 +5,10 @@ import { ResolveDisputeInputSchema } from '@creatorconnect/contracts';
 import { Value } from '@creatorconnect/validation';
 import AdminAuditTrailPage from '../../app/admin/audit/page';
 import AdminDisputesPage from '../../app/admin/disputes/page';
+import AdminPaymentsPage from '../../app/admin/payments/page';
+import AdminReconciliationPage from '../../app/admin/reconciliation/page';
 import AdminReferralsPage from '../../app/admin/referrals/page';
+import AdminVerificationPage from '../../app/admin/verification/page';
 import {
   validateAuditDateRange,
   getAuditActionBadgeVariant,
@@ -139,7 +142,27 @@ describe('Phase 4.1 Frontend Screens — Contract, Permission & Safety Unit Test
   });
 
   describe('3. Referrals Feature Safety (/admin/referrals)', () => {
-    it('communicates Planned Feature / Not Yet Available state with zero fake metrics or mutations', () => {
+    it('blocks unauthorized staff via PermissionGate and shows Planned Feature when permitted', () => {
+      mockUseAuth.mockReturnValue({
+        user: {
+          id: 'admin-mod',
+          roles: ['ADMIN'],
+          adminRoles: ['MODERATOR'],
+          adminPermissions: ['reports.review'],
+        },
+      });
+      const blockedHtml = renderToStaticMarkup(<AdminReferralsPage />);
+      expect(blockedHtml).toContain('Restricted action: Requires payments.read or settings.read');
+      expect(blockedHtml).not.toContain('Planned Feature');
+
+      mockUseAuth.mockReturnValue({
+        user: {
+          id: 'admin-finance',
+          roles: ['ADMIN'],
+          adminRoles: ['FINANCE_ADMIN'],
+          adminPermissions: ['payments.read'],
+        },
+      });
       const html = renderToStaticMarkup(<AdminReferralsPage />);
       expect(html).toContain('Planned Feature');
       expect(html).toContain('Backend Implementation Not Yet Available');
@@ -150,6 +173,44 @@ describe('Phase 4.1 Frontend Screens — Contract, Permission & Safety Unit Test
       expect(html).not.toContain('<button');
       expect(html).not.toContain('₹');
       expect(html).not.toContain('$');
+    });
+  });
+
+  describe('4. Verification Queue & Route Permission Guards', () => {
+    it('renders L2 Social Submissions tab in /admin/verification when users.read is granted', () => {
+      mockUseAuth.mockReturnValue({
+        user: {
+          id: 'admin-ver',
+          roles: ['ADMIN'],
+          adminRoles: ['USER_ADMIN'],
+          adminPermissions: ['users.read', 'users.update'],
+        },
+      });
+      const html = renderToStaticMarkup(<AdminVerificationPage />);
+      expect(html).toContain('L2 Social Submissions');
+      expect(html).toContain('Creators &amp; Production Talent');
+      expect(html).toContain('Brand Clients &amp; Agencies');
+    });
+
+    it('blocks direct URL access on /admin/payments and /admin/reconciliation without required permissions', () => {
+      mockUseAuth.mockReturnValue({
+        user: {
+          id: 'admin-support',
+          roles: ['ADMIN'],
+          adminRoles: ['SUPPORT_ADMIN'],
+          adminPermissions: ['support.manage'],
+        },
+      });
+
+      const paymentsHtml = renderToStaticMarkup(<AdminPaymentsPage />);
+      expect(paymentsHtml).toContain(
+        'Restricted action: Requires payments.read administrative privilege.',
+      );
+
+      const reconHtml = renderToStaticMarkup(<AdminReconciliationPage />);
+      expect(reconHtml).toContain(
+        'Restricted action: Requires payments.reconcile administrative privilege.',
+      );
     });
   });
 });

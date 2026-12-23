@@ -85,6 +85,10 @@ import 'features/creator_collaboration/presentation/screens/collab_detail_screen
 import 'features/creator_collaboration/presentation/screens/create_collab_request_screen.dart';
 import 'features/creator_collaboration/presentation/screens/my_collab_interests_screen.dart';
 import 'features/creator_collaboration/presentation/screens/my_collab_posts_screen.dart';
+import 'features/reviews/domain/entities/review_entities.dart';
+import 'features/reviews/presentation/screens/k01_write_review_screen.dart';
+import 'features/reviews/presentation/screens/k02_my_reviews_screen.dart';
+import 'features/reviews/presentation/screens/k03_review_detail_screen.dart';
 
 // Module N: Settings & Account Management
 import 'features/settings/presentation/screens/settings_home_screen.dart';
@@ -1011,6 +1015,75 @@ class _CreatorConnectAppState extends State<CreatorConnectApp>
           }
           return MaterialPageRoute(
             builder: (_) => _guarded(H06InviteDetailScreen(inviteId: invId)),
+          );
+        }
+        if (settings.name == '/reviews' && FeatureFlags.enablePeerReviews) {
+          final args = settings.arguments;
+          final initialTab = args is MyReviewsTab
+              ? args
+              : MyReviewsTab.pending;
+          return MaterialPageRoute(
+            builder: (_) => _guarded(
+              K02MyReviewsScreen(initialTab: initialTab),
+            ),
+          );
+        }
+        if (settings.name == '/reviews/write' &&
+            FeatureFlags.enablePeerReviews) {
+          final args = settings.arguments as Map<String, dynamic>?;
+          final projectId = (args?['projectId'] ?? '').toString();
+          if (projectId.isEmpty) {
+            return MaterialPageRoute(
+              builder: (_) => const Scaffold(
+                body: Center(child: Text('Project ID is missing')),
+              ),
+            );
+          }
+          return MaterialPageRoute(
+            builder: (_) => _guarded(
+              K01WriteReviewScreen(
+                projectId: projectId,
+                projectTitle:
+                    (args?['projectTitle'] ?? 'Completed Project').toString(),
+                counterpartyName:
+                    (args?['counterpartyName'] ?? 'Collaborator').toString(),
+                counterpartyRole:
+                    (args?['counterpartyRole'] ?? 'COLLABORATOR').toString(),
+                counterpartyAvatarUrl: args?['counterpartyAvatarUrl'] as String?,
+                completedAt: args?['completedAt'] as DateTime?,
+                existingReview: args?['existingReview'] as PeerReviewEntity?,
+              ),
+            ),
+          );
+        }
+        if (settings.name == '/reviews/detail' &&
+            FeatureFlags.enablePeerReviews) {
+          final args = settings.arguments;
+          String reviewId = '';
+          PeerReviewEntity? initial;
+          if (args is PeerReviewEntity) {
+            reviewId = args.id;
+            initial = args;
+          } else if (args is Map<String, dynamic>) {
+            reviewId = (args['reviewId'] ?? '').toString();
+            initial = args['initialReview'] as PeerReviewEntity?;
+          } else if (args is String) {
+            reviewId = args;
+          }
+          if (reviewId.isEmpty) {
+            return MaterialPageRoute(
+              builder: (_) => const Scaffold(
+                body: Center(child: Text('Review ID is missing')),
+              ),
+            );
+          }
+          return MaterialPageRoute(
+            builder: (_) => _guarded(
+              K03ReviewDetailScreen(
+                reviewId: reviewId,
+                initialReview: initial,
+              ),
+            ),
           );
         }
         return null;

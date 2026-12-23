@@ -218,32 +218,14 @@ class _SavedCreatorsTab extends ConsumerWidget {
               children: [
                 Row(
                   children: [
-                    Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: AppColors.tintLavender,
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: c.avatarUrl.isNotEmpty
-                          ? SafeImage(
-                              url: c.avatarUrl,
-                              width: 48,
-                              height: 48,
-                              fit: BoxFit.cover,
-                            )
-                          : Center(
-                              child: Text(
-                                c.name.isNotEmpty
-                                    ? c.name.substring(0, 1).toUpperCase()
-                                    : 'C',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
+                    CreatorAvatarImage(
+                      imageUrl: c.avatarUrl,
+                      name: c.name,
+                      size: 48,
+                      backgroundColor: AppColors.tintLavender,
+                      foregroundColor: AppColors.textPrimary,
+                      borderColor: AppColors.border,
+                      borderWidth: 1,
                     ),
                     const SizedBox(width: 10),
                     Expanded(

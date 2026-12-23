@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../../core/errors/app_error_handler.dart';
+import '../../../../core/config/feature_flags.dart';
+import '../../../reviews/domain/entities/review_entities.dart';
+import '../../../reviews/presentation/controllers/reviews_controllers.dart';
+import '../../../reviews/presentation/screens/k01_write_review_screen.dart';
+import '../../../reviews/presentation/screens/k03_review_detail_screen.dart';
 import '../../domain/entities/module_g_entities.dart';
 import '../controllers/module_g_controllers.dart';
 import '../theme/module_g_theme.dart';
@@ -18,130 +22,56 @@ class G13ProjectCompletedScreen extends ConsumerWidget {
     this.initialProject,
   });
 
-  Future<void> _openReviewSheet(
+  PeerReviewEntity _toPeerReview(
+    ProjectReviewEntity r,
+    ModuleGProjectEntity project,
+  ) {
+    return PeerReviewEntity(
+      id: r.id,
+      projectId: r.projectId,
+      projectTitle: project.title,
+      reviewerId: r.reviewerId,
+      revieweeId: r.revieweeId,
+      rating: r.rating,
+      communicationRating: r.communicationRating,
+      qualityRating: r.qualityRating,
+      adherenceRating: r.adherenceRating,
+      feedback: r.feedback,
+      status: ReviewStatus.fromApi(r.status),
+      editCount: r.editCount,
+      createdAt: r.createdAt,
+      updatedAt: r.createdAt,
+      reviewerName: r.reviewerId == project.clientId ? 'Brand' : 'Creator',
+      revieweeName: r.revieweeId == project.clientId ? 'Brand' : 'Creator',
+    );
+  }
+
+  Future<void> _openK01Review(
     BuildContext context,
     WidgetRef ref,
-    ModuleGProjectEntity project,
-  ) async {
-    var rating = 5;
-    final feedbackCtrl = TextEditingController();
-    var submitting = false;
-    String? err;
-
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => Padding(
-          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
-          child: SafeArea(
-            top: false,
-            child: Container(
-              decoration: const BoxDecoration(
-                color: ModuleGColors.surface,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-              ),
-              padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Write a Review',
-                    style: ModuleGTypography.cardTitle(),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Published reviews can be edited once within 48 hours after submission.',
-                    style: ModuleGTypography.metadata(),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: List.generate(5, (i) {
-                      final star = i + 1;
-                      return IconButton(
-                        onPressed: () => setModalState(() => rating = star),
-                        icon: Icon(
-                          star <= rating
-                              ? Icons.star_rounded
-                              : Icons.star_border_rounded,
-                          size: 32,
-                          color: ModuleGColors.primaryPress,
-                        ),
-                      );
-                    }),
-                  ),
-                  TextField(
-                    controller: feedbackCtrl,
-                    maxLines: 4,
-                    maxLength: 2000,
-                    decoration: InputDecoration(
-                      hintText:
-                          'Share honest feedback about deliverables, communication, and professionalism…',
-                      errorText: err,
-                      filled: true,
-                      fillColor: ModuleGColors.bgPrimary,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(13),
-                        borderSide: const BorderSide(
-                          color: ModuleGColors.border,
-                          width: 1.5,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  ModuleGPillButton(
-                    label: 'Publish Review',
-                    style: ModuleGButtonStyle.primary,
-                    fullWidth: true,
-                    isLoading: submitting,
-                    onPressed: submitting
-                        ? null
-                        : () async {
-                            final text = feedbackCtrl.text.trim();
-                            if (text.length < 10) {
-                              setModalState(
-                                () => err =
-                                    'Please write at least 10 characters.',
-                              );
-                              return;
-                            }
-                            setModalState(() {
-                              submitting = true;
-                              err = null;
-                            });
-                            try {
-                              await ref
-                                  .read(moduleGRemoteDataSourceProvider)
-                                  .createProjectReview(
-                                    project.id,
-                                    rating: rating,
-                                    feedback: text,
-                                  );
-                              ref.invalidate(projectReviewsProvider(project.id));
-                              if (ctx.mounted) Navigator.pop(ctx);
-                            } catch (e) {
-                              setModalState(() {
-                                submitting = false;
-                                err = AppErrorHandler.friendlyMessage(
-                                  e,
-                                  operation: 'module_g.createReview',
-                                );
-                              });
-                            }
-                          },
-                  ),
-                ],
-              ),
-            ),
-          ),
+    ModuleGProjectEntity project, {
+    required bool isClient,
+    ProjectReviewEntity? existingReview,
+  }) async {
+    final counterpartyName = isClient ? 'Creator' : 'Brand';
+    final saved = await Navigator.of(context).push<PeerReviewEntity>(
+      MaterialPageRoute(
+        builder: (_) => K01WriteReviewScreen(
+          projectId: project.id,
+          projectTitle: project.title,
+          counterpartyName: counterpartyName,
+          counterpartyRole: isClient ? 'CREATOR' : 'CLIENT',
+          completedAt: project.completedAt ?? project.updatedAt,
+          existingReview: existingReview != null
+              ? _toPeerReview(existingReview, project)
+              : null,
         ),
       ),
     );
-    feedbackCtrl.dispose();
+    if (saved != null) {
+      ref.invalidate(projectReviewsProvider(project.id));
+      ref.invalidate(myReviewsControllerProvider);
+    }
   }
 
   @override
@@ -155,8 +85,16 @@ class G13ProjectCompletedScreen extends ConsumerWidget {
     final escrow = escrowAsync.valueOrNull;
     final reviews = reviewsAsync.valueOrNull ?? const <ProjectReviewEntity>[];
     final currentUserId = roleContext?.userId;
-    final hasReviewed = currentUserId != null &&
-        reviews.any((r) => r.reviewerId == currentUserId);
+    ProjectReviewEntity? ownReview;
+    if (currentUserId != null) {
+      for (final r in reviews) {
+        if (r.reviewerId == currentUserId) {
+          ownReview = r;
+          break;
+        }
+      }
+    }
+    final hasReviewed = ownReview != null;
     final isClient =
         currentUserId != null && project != null && project.clientId == currentUserId;
 
@@ -184,8 +122,10 @@ class G13ProjectCompletedScreen extends ConsumerWidget {
                         p,
                         escrow,
                         reviews,
+                        ownReview,
                         hasReviewed,
                         isClient,
+                        currentUserId,
                       ),
                     )
                   : _buildContent(
@@ -194,8 +134,10 @@ class G13ProjectCompletedScreen extends ConsumerWidget {
                       project,
                       escrow,
                       reviews,
+                      ownReview,
                       hasReviewed,
                       isClient,
+                      currentUserId,
                     ),
             ),
           ],
@@ -210,8 +152,10 @@ class G13ProjectCompletedScreen extends ConsumerWidget {
     ModuleGProjectEntity project,
     EscrowBalanceEntity? escrow,
     List<ProjectReviewEntity> reviews,
+    ProjectReviewEntity? ownReview,
     bool hasReviewed,
     bool isClient,
+    String? currentUserId,
   ) {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
@@ -283,68 +227,107 @@ class G13ProjectCompletedScreen extends ConsumerWidget {
             ],
           ),
         ),
-        ModuleGCard(
-          highlight: true,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('REVIEWS', style: ModuleGTypography.sectionLabel()),
-              const SizedBox(height: 6),
-              Text(
-                hasReviewed
-                    ? 'You have already submitted your review for this project.'
-                    : 'Reviews become visible once published on the recipient\'s public profile.',
-                style: ModuleGTypography.body().copyWith(fontSize: 13),
-              ),
-              if (!hasReviewed &&
-                  project.status == ModuleGProjectStatus.completed) ...[
-                const SizedBox(height: 12),
-                ModuleGPillButton(
-                  label: 'Write a Review →',
-                  style: ModuleGButtonStyle.primary,
-                  fullWidth: true,
-                  onPressed: () => _openReviewSheet(context, ref, project),
+        if (FeatureFlags.enablePeerReviews) ...[
+          ModuleGCard(
+            highlight: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('REVIEWS', style: ModuleGTypography.sectionLabel()),
+                const SizedBox(height: 6),
+                Text(
+                  hasReviewed
+                      ? (ownReview != null && ownReview.canEditWithin48Hours
+                            ? 'Your review is published. You can still edit it within 48 hours of submitting.'
+                            : 'You have already submitted your review for this project.')
+                      : 'Reviews become visible once published on the recipient\'s public profile.',
+                  style: ModuleGTypography.body().copyWith(fontSize: 13),
                 ),
+                if (!hasReviewed &&
+                    project.status == ModuleGProjectStatus.completed) ...[
+                  const SizedBox(height: 12),
+                  ModuleGPillButton(
+                    label: 'Write a Review →',
+                    style: ModuleGButtonStyle.primary,
+                    fullWidth: true,
+                    onPressed: () => _openK01Review(
+                      context,
+                      ref,
+                      project,
+                      isClient: isClient,
+                    ),
+                  ),
+                ] else if (hasReviewed &&
+                    ownReview != null &&
+                    ownReview.canEditWithin48Hours) ...[
+                  const SizedBox(height: 12),
+                  ModuleGPillButton(
+                    label: 'Edit My Review',
+                    style: ModuleGButtonStyle.outline,
+                    fullWidth: true,
+                    onPressed: () => _openK01Review(
+                      context,
+                      ref,
+                      project,
+                      isClient: isClient,
+                      existingReview: ownReview,
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
-        ),
-        if (reviews.isNotEmpty) ...[
-          Text(
-            'PROJECT REVIEWS (${reviews.length})',
-            style: ModuleGTypography.sectionLabel(),
-          ),
-          const SizedBox(height: 6),
-          ...reviews.map(
-            (r) => ModuleGCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Text(
-                        '★ ${r.rating}.0',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w900,
-                          color: ModuleGColors.yellowText,
-                        ),
+          if (reviews.isNotEmpty) ...[
+            Text(
+              'PROJECT REVIEWS (${reviews.length})',
+              style: ModuleGTypography.sectionLabel(),
+            ),
+            const SizedBox(height: 6),
+            ...reviews.map(
+              (r) => InkWell(
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => K03ReviewDetailScreen(
+                        reviewId: r.id,
+                        initialReview: _toPeerReview(r, project),
+                        currentUserId: currentUserId,
                       ),
-                      const Spacer(),
+                    ),
+                  );
+                },
+                borderRadius: BorderRadius.circular(18),
+                child: ModuleGCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            '★ ${r.rating}.0',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w900,
+                              color: ModuleGColors.yellowText,
+                            ),
+                          ),
+                          const Spacer(),
+                          Text(
+                            ModuleGDates.formatShortDate(r.createdAt),
+                            style: ModuleGTypography.metadata(),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
                       Text(
-                        ModuleGDates.formatShortDate(r.createdAt),
-                        style: ModuleGTypography.metadata(),
+                        r.feedback,
+                        style: ModuleGTypography.body().copyWith(fontSize: 13),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    r.feedback,
-                    style: ModuleGTypography.body().copyWith(fontSize: 13),
-                  ),
-                ],
+                ),
               ),
             ),
-          ),
+          ],
         ],
         const SizedBox(height: 8),
         if (isClient)

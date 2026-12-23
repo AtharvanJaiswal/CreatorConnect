@@ -107,7 +107,12 @@ class D01CreatorHomeScreen extends ConsumerWidget {
                       message: state.hasRealDashboardCache
                           ? 'Offline — showing saved dashboard snapshot'
                           : state.errorMessage ?? 'You are offline right now',
-                      onRetry: () => notifier.loadDashboard(state.role),
+                      onRetry: () {
+                        ref
+                            .read(networkConnectivityProvider.notifier)
+                            .retryConnectivity();
+                        notifier.loadDashboard(state.role);
+                      },
                     );
                   },
                 ),

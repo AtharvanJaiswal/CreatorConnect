@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/safe_image.dart';
 import '../../domain/entities/invitation_entities.dart';
 import 'countdown_badge_widget.dart';
 
@@ -26,7 +27,8 @@ class InvitationCardWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     final title = isSentView ? invitation.recipientName : invitation.senderName;
     final role = isSentView ? invitation.recipientRole : invitation.senderRole;
-    final letter = title.isNotEmpty ? title[0].toUpperCase() : 'C';
+    final avatarUrl =
+        isSentView ? invitation.recipientAvatarUrl : invitation.senderAvatarUrl;
 
     return GestureDetector(
       onTap: onTap,
@@ -55,22 +57,20 @@ class InvitationCardWidget extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: isSentView ? AppColors.accent : AppColors.textPrimary,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    letter,
-                    style: TextStyle(
-                      color: isSentView ? AppColors.textPrimary : Colors.white,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 15,
-                    ),
-                  ),
+                CreatorAvatarImage(
+                  imageUrl: avatarUrl,
+                  name: title,
+                  size: 38,
+                  circular: false,
+                  borderRadius: 10,
+                  backgroundColor:
+                      isSentView ? AppColors.accent : AppColors.textPrimary,
+                  foregroundColor:
+                      isSentView ? AppColors.textPrimary : Colors.white,
+                  borderColor:
+                      isSentView ? AppColors.accent : AppColors.textPrimary,
+                  borderWidth: 0,
+                  singleInitial: true,
                 ),
                 const SizedBox(width: 10),
                 Expanded(

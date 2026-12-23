@@ -1,18 +1,37 @@
 import 'package:flutter/material.dart';
+import '../config/env_config.dart';
 import '../theme/app_colors.dart';
 
-/// Returns a valid [NetworkImage] only if the URL is non-empty and has a valid HTTP/HTTPS scheme.
-/// Avoids CanvasKit/Web runtime crashes when empty strings or invalid schemas are supplied.
-ImageProvider? safeNetworkImage(String? url) {
-  if (url == null || url.trim().isEmpty) return null;
+/// Resolves valid HTTP/HTTPS image URLs (supporting backend-relative paths like `/uploads/...`)
+/// while rejecting empty, `file://`, `blob:`, or invalid URLs cleanly.
+String? resolveSafeImageUrl(String? url) {
+  if (url == null) return null;
   final clean = url.trim();
+  if (clean.isEmpty) return null;
+  if (clean.startsWith('/')) {
+    final baseUri = Uri.tryParse(EnvironmentConfig.current.apiBaseUrl);
+    if (baseUri != null &&
+        (baseUri.scheme == 'http' || baseUri.scheme == 'https') &&
+        baseUri.host.isNotEmpty) {
+      return '${baseUri.origin}$clean';
+    }
+    return null;
+  }
   final uri = Uri.tryParse(clean);
   if (uri != null &&
       (uri.scheme == 'http' || uri.scheme == 'https') &&
       uri.host.isNotEmpty) {
-    return NetworkImage(clean);
+    return clean;
   }
   return null;
+}
+
+/// Returns a valid [NetworkImage] only if [resolveSafeImageUrl] resolves to a valid HTTP/HTTPS URL.
+/// Avoids CanvasKit/Web runtime crashes when empty strings or invalid schemas are supplied.
+ImageProvider? safeNetworkImage(String? url) {
+  final resolved = resolveSafeImageUrl(url);
+  if (resolved == null) return null;
+  return NetworkImage(resolved);
 }
 
 /// Returns a [DecorationImage] only if [safeNetworkImage] resolves to a valid provider.
@@ -31,6 +50,7 @@ class SafeImage extends StatelessWidget {
   final int? cacheHeight;
   final BoxFit fit;
   final Widget? errorWidget;
+  final Widget? placeholderWidget;
 
   const SafeImage({
     super.key,
@@ -41,17 +61,19 @@ class SafeImage extends StatelessWidget {
     this.cacheHeight,
     this.fit = BoxFit.cover,
     this.errorWidget,
+    this.placeholderWidget,
   });
 
   @override
   Widget build(BuildContext context) {
     final baseProvider = safeNetworkImage(url);
+    final fallback = errorWidget ??
+        CreatorDefaultImageTemplate(
+          width: width,
+          height: height,
+        );
     if (baseProvider == null) {
-      return errorWidget ??
-          CreatorDefaultImageTemplate(
-            width: width,
-            height: height,
-          );
+      return fallback;
     }
     final provider = (cacheWidth != null || cacheHeight != null)
         ? ResizeImage.resizeIfNeeded(cacheWidth, cacheHeight, baseProvider)
@@ -62,12 +84,14 @@ class SafeImage extends StatelessWidget {
       height: height,
       fit: fit,
       gaplessPlayback: true,
+      frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+        if (wasSynchronouslyLoaded || frame != null) {
+          return child;
+        }
+        return placeholderWidget ?? fallback;
+      },
       errorBuilder: (context, error, stackTrace) {
-        return errorWidget ??
-            CreatorDefaultImageTemplate(
-              width: width,
-              height: height,
-            );
+        return fallback;
       },
     );
   }
@@ -203,19 +227,26 @@ class CreatorAvatarImage extends StatelessWidget {
     final decodeSize = (size * dpr).round().clamp(48, 512);
     final innerSize = (size - borderWidth * 2).clamp(16.0, size);
 
+    final hasName = name.trim().isNotEmpty;
     final fallback = Container(
       width: innerSize,
       height: innerSize,
       color: backgroundColor,
       alignment: Alignment.center,
-      child: Text(
-        _initials,
-        style: TextStyle(
-          fontSize: (size * 0.32).clamp(10.0, 18.0),
-          fontWeight: FontWeight.w900,
-          color: foregroundColor,
-        ),
-      ),
+      child: hasName
+          ? Text(
+              _initials,
+              style: TextStyle(
+                fontSize: (size * 0.32).clamp(10.0, 18.0),
+                fontWeight: FontWeight.w900,
+                color: foregroundColor,
+              ),
+            )
+          : Icon(
+              Icons.person_rounded,
+              size: (size * 0.5).clamp(14.0, 30.0),
+              color: foregroundColor,
+            ),
     );
 
     final safeImg = SafeImage(
@@ -225,6 +256,7 @@ class CreatorAvatarImage extends StatelessWidget {
       cacheWidth: decodeSize,
       cacheHeight: decodeSize,
       fit: BoxFit.cover,
+      placeholderWidget: fallback,
       errorWidget: fallback,
     );
 

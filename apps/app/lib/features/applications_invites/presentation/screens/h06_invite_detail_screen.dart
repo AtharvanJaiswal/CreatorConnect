@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/safe_image.dart';
 import '../../data/repositories/applications_invites_repository.dart';
 import '../../domain/entities/invitation_entities.dart';
 import '../bottom_sheets/dlg_54_decline_invite_sheet.dart';
@@ -103,14 +104,28 @@ class _H06InviteDetailScreenState extends ConsumerState<H06InviteDetailScreen> {
                 inv.projectTitle,
                 style: AppTypography.headingLarge().copyWith(fontSize: 22),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 8),
               Row(
                 children: [
-                  Text(
-                    'From ${inv.senderName} · ${inv.senderRole}',
-                    style: AppTypography.bodyMedium(
-                      color: AppColors.textSecondary,
-                    ).copyWith(fontSize: 13, fontWeight: FontWeight.w600),
+                  CreatorAvatarImage(
+                    imageUrl: inv.senderAvatarUrl,
+                    name: inv.senderName,
+                    size: 28,
+                    backgroundColor: AppColors.backgroundSecondary,
+                    foregroundColor: AppColors.textPrimary,
+                    borderColor: AppColors.border,
+                    borderWidth: 1,
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'From ${inv.senderName} · ${inv.senderRole}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.bodyMedium(
+                        color: AppColors.textSecondary,
+                      ).copyWith(fontSize: 13, fontWeight: FontWeight.w600),
+                    ),
                   ),
                   const SizedBox(width: 4),
                   const Icon(Icons.verified, size: 14, color: AppColors.success),

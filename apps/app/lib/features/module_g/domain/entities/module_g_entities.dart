@@ -1208,7 +1208,10 @@ class ProjectReviewEntity {
   });
 
   bool get canEditWithin48Hours =>
-      DateTime.now().toUtc().difference(createdAt.toUtc()).inHours < 48;
+      status.toUpperCase() != 'HIDDEN' &&
+      status.toUpperCase() != 'REMOVED' &&
+      DateTime.now().toUtc().difference(createdAt.toUtc()) <=
+          const Duration(hours: 48);
 
   factory ProjectReviewEntity.fromJson(Map<String, dynamic> json) {
     return ProjectReviewEntity(

@@ -148,6 +148,18 @@ class EnvironmentConfig {
     return base.endsWith('/api/v1') ? base : '$base/api/v1';
   }
 
+  static String _deriveOrigin(String rawUrl, {required String fallback}) {
+    final uri = Uri.tryParse(rawUrl.trim());
+    if (uri != null && uri.hasScheme && uri.host.isNotEmpty) {
+      return Uri(
+        scheme: uri.scheme,
+        host: uri.host,
+        port: uri.hasPort ? uri.port : null,
+      ).toString();
+    }
+    return fallback;
+  }
+
   static EnvironmentConfig get current {
     const envSupabaseUrl = String.fromEnvironment(
       'SUPABASE_URL',
@@ -195,7 +207,12 @@ class EnvironmentConfig {
               : 'https://dev-api.creatorconnect.com/api/v1',
           realtimeUrl: customRt.isNotEmpty
               ? customRt
-              : 'wss://dev-realtime.creatorconnect.com',
+              : (customBase.isNotEmpty
+                    ? _deriveOrigin(
+                        customBase,
+                        fallback: 'wss://dev-realtime.creatorconnect.com',
+                      )
+                    : 'wss://dev-realtime.creatorconnect.com'),
           supabaseUrl: resolvedSupabaseUrl,
           supabaseAnonKey: resolvedAnonKey,
           googleWebClientId: resolvedGoogleClientId,
@@ -207,7 +224,11 @@ class EnvironmentConfig {
           apiBaseUrl: customBase.isNotEmpty
               ? _withApiV1(customBase)
               : '$stagingHttpOrigin/api/v1',
-          realtimeUrl: customRt.isNotEmpty ? customRt : stagingHttpOrigin,
+          realtimeUrl: customRt.isNotEmpty
+              ? customRt
+              : (customBase.isNotEmpty
+                    ? _deriveOrigin(customBase, fallback: stagingHttpOrigin)
+                    : stagingHttpOrigin),
           supabaseUrl: resolvedSupabaseUrl,
           supabaseAnonKey: resolvedAnonKey,
           googleWebClientId: resolvedGoogleClientId,
@@ -221,7 +242,12 @@ class EnvironmentConfig {
               : 'https://api.creatorconnect.com/api/v1',
           realtimeUrl: customRt.isNotEmpty
               ? customRt
-              : 'wss://realtime.creatorconnect.com',
+              : (customBase.isNotEmpty
+                    ? _deriveOrigin(
+                        customBase,
+                        fallback: 'wss://realtime.creatorconnect.com',
+                      )
+                    : 'wss://realtime.creatorconnect.com'),
           supabaseUrl: resolvedSupabaseUrl,
           supabaseAnonKey: resolvedAnonKey,
           googleWebClientId: resolvedGoogleClientId,
@@ -255,9 +281,13 @@ class EnvironmentConfig {
     if (!cleanPath.startsWith('/')) {
       cleanPath = '/$cleanPath';
     }
+    final pathOnly = cleanPath.split('?').first;
     // Root infrastructure probes live outside `/api/v1`
-    if (cleanPath == '/health' || cleanPath == '/ready') {
+    if (pathOnly == '/health' || pathOnly == '/ready') {
       return '$rootBaseUrl$cleanPath';
+    }
+    if (cleanPath == '/api/v1') {
+      return base;
     }
     // If base already ends with /api/v1 and path starts with /api/v1/, strip from path
     if (base.endsWith('/api/v1') && cleanPath.startsWith('/api/v1/')) {

@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../../core/config/feature_flags.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/safe_image.dart';
 import '../../../auth/data/datasources/auth_local_datasource.dart';
+import '../../../reviews/presentation/widgets/public_reviews_section.dart';
 import '../../../chat/presentation/bottom_sheets/dlg_send_message_request_sheet.dart';
 import '../../../chat/presentation/controllers/chat_controllers.dart';
 import '../../../settings/presentation/controllers/settings_controllers.dart';
@@ -535,13 +537,14 @@ class _D10BrandPublicProfileScreenState
                             selected: _selectedTab == 1,
                             onTap: () => setState(() => _selectedTab = 1),
                           ),
-                          _BrandTabButton(
-                            label: profile.reviewCount > 0
-                                ? 'Reviews (${profile.reviewCount})'
-                                : 'Reviews',
-                            selected: _selectedTab == 2,
-                            onTap: () => setState(() => _selectedTab = 2),
-                          ),
+                          if (FeatureFlags.enablePeerReviews)
+                            _BrandTabButton(
+                              label: profile.reviewCount > 0
+                                  ? 'Reviews (${profile.reviewCount})'
+                                  : 'Reviews',
+                              selected: _selectedTab == 2,
+                              onTap: () => setState(() => _selectedTab = 2),
+                            ),
                         ],
                       ),
                     ),
@@ -555,7 +558,13 @@ class _D10BrandPublicProfileScreenState
                     child: switch (_selectedTab) {
                       0 => _buildBriefsTab(context, profile),
                       1 => _buildAboutTab(profile),
-                      _ => _buildReviewsTab(profile),
+                      _ => FeatureFlags.enablePeerReviews
+                          ? PublicReviewsSection(
+                              targetUserId: targetUserId,
+                              emptyLabel: 'No creator reviews recorded yet.',
+                              currentUserId: authUserId,
+                            )
+                          : _buildBriefsTab(context, profile),
                     },
                   ),
                 ),
@@ -932,99 +941,6 @@ class _D10BrandPublicProfileScreenState
           ],
         ],
       ),
-    );
-  }
-
-  Widget _buildReviewsTab(PublicProfileModel profile) {
-    final reviews = profile.reviews.isNotEmpty
-        ? profile.reviews
-        : (profile.latestReview != null ? [profile.latestReview!] : const []);
-    if (reviews.isEmpty) {
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: const Center(
-          child: Text(
-            'No creator reviews recorded yet.',
-            style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
-          ),
-        ),
-      );
-    }
-
-    return Column(
-      children: reviews.map((review) {
-        final reviewer = (review['brandName'] ??
-                review['reviewerName'] ??
-                'Verified Creator')
-            .toString();
-        final comment =
-            (review['comment'] ?? review['feedback'] ?? '').toString();
-        final rawRating = review['rating'];
-        final starCount = rawRating is num
-            ? rawRating.round().clamp(1, 5)
-            : (int.tryParse('${rawRating ?? 5}') ?? 5).clamp(1, 5);
-        return Container(
-          width: double.infinity,
-          margin: const EdgeInsets.only(bottom: 10),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: AppColors.border),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Text(
-                      reviewer,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 13.5,
-                      ),
-                    ),
-                  ),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: List.generate(
-                      5,
-                      (index) => Icon(
-                        index < starCount
-                            ? Icons.star_rounded
-                            : Icons.star_border_rounded,
-                        size: 15,
-                        color: const Color(0xFFFFB800),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              if (comment.isNotEmpty) ...[
-                const SizedBox(height: 6),
-                Text(
-                  comment,
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    color: AppColors.textSecondary,
-                    height: 1.45,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        );
-      }).toList(),
     );
   }
 

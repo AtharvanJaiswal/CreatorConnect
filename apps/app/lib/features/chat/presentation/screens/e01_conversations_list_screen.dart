@@ -726,13 +726,14 @@ class _E01ConversationsListScreenState
                 children: [
                   Row(
                     children: [
-                      CircleAvatar(
-                        radius: 20,
+                      CreatorAvatarImage(
+                        imageUrl: req.senderAvatar,
+                        name: req.senderName,
+                        size: 40,
                         backgroundColor: AppColors.backgroundSecondary,
-                        child: Text(
-                          req.senderName.isNotEmpty ? req.senderName[0].toUpperCase() : '?',
-                          style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.textPrimary),
-                        ),
+                        foregroundColor: AppColors.textPrimary,
+                        borderColor: AppColors.border,
+                        borderWidth: 1,
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -864,13 +865,14 @@ class _E01ConversationsListScreenState
             ),
             Row(
               children: [
-                CircleAvatar(
-                  radius: 22,
+                CreatorAvatarImage(
+                  imageUrl: req.senderAvatar,
+                  name: req.senderName,
+                  size: 44,
                   backgroundColor: AppColors.backgroundSecondary,
-                  child: Text(
-                    req.senderName.isNotEmpty ? req.senderName[0].toUpperCase() : '?',
-                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: AppColors.textPrimary),
-                  ),
+                  foregroundColor: AppColors.textPrimary,
+                  borderColor: AppColors.border,
+                  borderWidth: 1,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -1307,16 +1309,14 @@ class _NewMessageRecipientPickerSheetState
 
                               return ListTile(
                                 contentPadding: const EdgeInsets.symmetric(vertical: 4),
-                                leading: CircleAvatar(
-                                  radius: 20,
+                                leading: CreatorAvatarImage(
+                                  imageUrl: avatarUrl,
+                                  name: name,
+                                  size: 40,
                                   backgroundColor: AppColors.backgroundSecondary,
-                                  backgroundImage: safeNetworkImage(avatarUrl),
-                                  child: safeNetworkImage(avatarUrl) == null
-                                      ? Text(
-                                          name.isNotEmpty ? name[0].toUpperCase() : '?',
-                                          style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.textPrimary),
-                                        )
-                                      : null,
+                                  foregroundColor: AppColors.textPrimary,
+                                  borderColor: AppColors.border,
+                                  borderWidth: 1,
                                 ),
                                 title: Row(
                                   children: [

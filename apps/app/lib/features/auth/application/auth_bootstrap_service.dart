@@ -17,6 +17,7 @@ import '../../discovery/data/datasources/module_d_remote_datasource.dart';
 import '../../discovery/presentation/controllers/module_d_controllers.dart';
 import '../../module_g/presentation/controllers/module_g_controllers.dart';
 import '../../portfolio/presentation/controllers/portfolio_controllers.dart';
+import '../../reviews/presentation/controllers/reviews_controllers.dart';
 import '../../profile/data/datasources/profile_remote_datasource.dart';
 import '../../profile/data/repositories/profile_repository_impl.dart';
 import '../../profile/domain/entities/profile_entities.dart';
@@ -424,6 +425,7 @@ class AuthSessionCoordinator {
       container.invalidate(projectDisputesProvider);
       container.invalidate(disputeDetailProvider);
       container.invalidate(projectReviewsProvider);
+      container.invalidate(myReviewsControllerProvider);
       container.invalidate(projectCancellationsProvider);
 
       // Brand Matchmaking & Creator Collaboration session caches

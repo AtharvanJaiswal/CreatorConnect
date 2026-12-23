@@ -168,7 +168,12 @@ export const NAV_SECTIONS: NavSection[] = [
         icon: FileText,
         permission: 'payments.reconcile',
       },
-      { name: 'Referrals & Subscriptions', href: '/admin/referrals', icon: Star },
+      {
+        name: 'Referrals & Subscriptions',
+        href: '/admin/referrals',
+        icon: Star,
+        permissions: ['payments.read', 'settings.read'],
+      },
     ],
   },
   {

@@ -203,22 +203,14 @@ class MessageBubbleWidget extends StatelessWidget {
         if (showAvatar)
           Padding(
             padding: const EdgeInsets.only(bottom: 2),
-            child: CircleAvatar(
-              radius: 14,
+            child: CreatorAvatarImage(
+              imageUrl: peerAvatar ?? message.senderAvatar,
+              name: peerName ?? message.senderName,
+              size: 28,
               backgroundColor: AppColors.backgroundSecondary,
-              backgroundImage: safeNetworkImage(peerAvatar ?? message.senderAvatar),
-              child: safeNetworkImage(peerAvatar ?? message.senderAvatar) == null
-                  ? Text(
-                      (peerName ?? message.senderName).isNotEmpty
-                          ? (peerName ?? message.senderName)[0].toUpperCase()
-                          : '?',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.textPrimary,
-                      ),
-                    )
-                  : null,
+              foregroundColor: AppColors.textPrimary,
+              borderColor: AppColors.border,
+              borderWidth: 1,
             ),
           )
         else
