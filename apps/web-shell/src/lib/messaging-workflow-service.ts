@@ -20,8 +20,15 @@ import type {
   ListMessageRequestsQuery,
   ListMessageRequestsResponse,
   MessageRequestStatus,
+  SupportTicketListResponse,
+  SupportTicketMessageListResponse,
+  SupportTicketMessageResponse,
+  SupportTicketResponse,
+  CreateSupportTicketInput,
+  CreateSupportMessageInput,
 } from '@creatorconnect/contracts';
 
+import { apiClient } from './api-client';
 import { putToPresignedUrl, type InitiateUploadResult } from './media-upload';
 import { getWorkflowApiBaseUrl } from './env';
 import { calculateBackoffDelayMs, parseRetryAfterHeader } from './retry';
@@ -867,6 +874,58 @@ export class MessagingWorkflowService {
     }
 
     return await res.json();
+  }
+
+  // ==============================================================================
+  // Support Chat (I07 -> /api/v1/support/tickets)
+  // ==============================================================================
+
+  listSupportTickets(
+    options: { cursor?: string; limit?: number } = {},
+    token?: string | null,
+  ): Promise<SupportTicketListResponse> {
+    return apiClient.get<SupportTicketListResponse>('/api/v1/support/tickets', {
+      token,
+      params: options,
+    });
+  }
+
+  createSupportTicket(
+    input: CreateSupportTicketInput,
+    token?: string | null,
+  ): Promise<SupportTicketResponse> {
+    return apiClient.post<SupportTicketResponse>('/api/v1/support/tickets', input, { token });
+  }
+
+  listSupportMessages(
+    ticketId: string,
+    options: { cursor?: string; limit?: number } = {},
+    token?: string | null,
+  ): Promise<SupportTicketMessageListResponse> {
+    return apiClient.get<SupportTicketMessageListResponse>(
+      `/api/v1/support/tickets/${encodeURIComponent(ticketId)}/messages`,
+      { token, params: options },
+    );
+  }
+
+  sendSupportMessage(
+    ticketId: string,
+    input: CreateSupportMessageInput,
+    token?: string | null,
+  ): Promise<SupportTicketMessageResponse> {
+    return apiClient.post<SupportTicketMessageResponse>(
+      `/api/v1/support/tickets/${encodeURIComponent(ticketId)}/messages`,
+      input,
+      { token },
+    );
+  }
+
+  resolveSupportTicket(ticketId: string, token?: string | null): Promise<SupportTicketResponse> {
+    return apiClient.post<SupportTicketResponse>(
+      `/api/v1/support/tickets/${encodeURIComponent(ticketId)}/resolve`,
+      {},
+      { token },
+    );
   }
 }
 

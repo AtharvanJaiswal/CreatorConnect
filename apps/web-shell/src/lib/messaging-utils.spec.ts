@@ -1,14 +1,23 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import type { MessageResponse } from '@creatorconnect/contracts';
 import {
+  type ChatMessageItem,
   analyzeAndMaskCircumvention,
+  canDeleteForEveryone,
+  CHAT_ATTACHMENT_MAX_BYTES,
+  computeDailyRequestQuota,
   computeTotalUnreadCount,
   createTypingThrottle,
+  filterConversations,
+  formatAudioDuration,
+  groupMessagesByDay,
   mergeMessagesMonotonic,
+  reconcileOptimisticMessage,
+  scanSafeChatViolation,
+  validateChatAttachment,
   validateChatAttachmentFile,
 } from './messaging-utils';
 
-const makeMsg = (overrides: Partial<MessageResponse> = {}): MessageResponse => ({
+const makeMsg = (overrides: Partial<ChatMessageItem> = {}): ChatMessageItem => ({
   id: 'msg-1',
   conversationId: 'conv-1',
   senderId: 'user-1',
@@ -127,5 +136,128 @@ describe('messaging-utils', () => {
 
   it('sums unread badge counts cleanly across conversations', () => {
     expect(computeTotalUnreadCount([{ unreadCount: 2 }, { unreadCount: 0 }, {}])).toBe(2);
+  });
+
+  it('detects SafeChat violations (phone, email, UPI, URL) only within the first 3 messages', () => {
+    expect(scanSafeChatViolation('Call me on +91 9820012345', 0)).toMatchObject({
+      blocked: true,
+      reason: 'PHONE',
+    });
+    expect(scanSafeChatViolation('Call 98200XXXXX for details', 1)).toMatchObject({
+      blocked: true,
+      reason: 'PHONE',
+    });
+    expect(scanSafeChatViolation('Email creator@example.com please', 2)).toMatchObject({
+      blocked: true,
+      reason: 'EMAIL',
+    });
+    expect(scanSafeChatViolation('Pay me on priya@okicici right now', 0)).toMatchObject({
+      blocked: true,
+      reason: 'UPI',
+    });
+    expect(scanSafeChatViolation('Check https://external.site/deal', 1)).toMatchObject({
+      blocked: true,
+      reason: 'EXTERNAL_LINK',
+    });
+    expect(scanSafeChatViolation('Loved your summer lookbook reel!', 0).blocked).toBe(false);
+    // Allowed after first 3 messages
+    expect(scanSafeChatViolation('Email creator@example.com please', 3).blocked).toBe(false);
+  });
+
+  it('reconciles optimistic message bubbles and enforces 15-minute delete-for-everyone window', () => {
+    const optimistic = makeMsg({
+      id: 'temp-1',
+      sequence: '0',
+      clientMessageId: 'cid-opt',
+      content: 'Sending reel...',
+      localState: 'SENDING',
+      createdAt: '2026-12-23T10:00:00.000Z',
+    });
+    const reconciled = reconcileOptimisticMessage([optimistic], {
+      clientTempId: 'cid-opt',
+      serverId: 'srv-1',
+      sequence: '9',
+      createdAt: '2026-12-23T10:00:01.000Z',
+    });
+    expect(reconciled).toHaveLength(1);
+    expect(reconciled[0]?.id).toBe('srv-1');
+    expect(reconciled[0]?.sequence).toBe('9');
+    expect(reconciled[0]?.localState).toBe('SENT');
+
+    const now = new Date('2026-12-23T10:15:00.000Z');
+    expect(canDeleteForEveryone('2026-12-23T10:00:00.000Z', now)).toBe(true);
+    expect(canDeleteForEveryone('2026-12-23T09:59:59.000Z', now)).toBe(false);
+  });
+
+  it('validates 25 MB / MIME chat attachments, 3/day request quota, audio duration, and day grouping', () => {
+    expect(
+      validateChatAttachment({
+        name: 'voice.webm',
+        type: 'audio/webm',
+        size: 1024 * 1024,
+      }).valid,
+    ).toBe(true);
+    expect(
+      validateChatAttachment({
+        name: 'oversized.mp4',
+        type: 'video/mp4',
+        size: CHAT_ATTACHMENT_MAX_BYTES + 1,
+      }),
+    ).toMatchObject({ valid: false, reason: 'SIZE' });
+    expect(
+      validateChatAttachment({
+        name: 'archive.zip',
+        type: 'application/zip',
+        size: 1024,
+      }),
+    ).toMatchObject({ valid: false, reason: 'MIME' });
+
+    const q = computeDailyRequestQuota(3, 3, '2026-12-24T00:00:00.000Z');
+    expect(q.remaining).toBe(0);
+    expect(q.isExhausted).toBe(true);
+
+    expect(formatAudioDuration(42)).toBe('0:42');
+    expect(formatAudioDuration(120)).toBe('2:00');
+
+    const grouped = groupMessagesByDay(
+      [
+        makeMsg({ id: 'm1', createdAt: '2026-12-22T06:00:00.000Z' }),
+        makeMsg({ id: 'm2', createdAt: '2026-12-23T06:00:00.000Z' }),
+      ],
+      new Date('2026-12-23T08:00:00.000Z'),
+    );
+    expect(grouped.map((g) => g.label)).toEqual(['YESTERDAY', 'TODAY']);
+
+    const filtered = filterConversations(
+      [
+        {
+          id: 'c1',
+          type: 'DIRECT',
+          title: 'Zara Brief',
+          assignmentId: 'a1',
+          applicationId: null,
+          currentSequence: '1',
+          unreadCount: 2,
+          createdAt: '2026-12-23T10:00:00.000Z',
+          updatedAt: '2026-12-23T10:00:00.000Z',
+          participants: [],
+        },
+        {
+          id: 'c2',
+          type: 'DIRECT',
+          title: 'Rohan Chat',
+          assignmentId: null,
+          applicationId: null,
+          currentSequence: '1',
+          unreadCount: 0,
+          createdAt: '2026-12-23T10:00:00.000Z',
+          updatedAt: '2026-12-23T10:00:00.000Z',
+          participants: [],
+        },
+      ],
+      'briefs',
+      'zara',
+    );
+    expect(filtered.map((c) => c.id)).toEqual(['c1']);
   });
 });
