@@ -33,10 +33,13 @@ vi.mock('../providers/auth-provider', () => ({
     session: null,
     user: null,
     isLoading: false,
+    isNewUser: false,
+    authError: null,
   }),
 }));
 
 import GoogleAuthHandoffPage from '../app/(public-auth)/auth/google/page';
+import SplashPage from '../app/(public-auth)/page';
 
 describe('Google OAuth Handoff & Loop Prevention', () => {
   beforeEach(() => {
@@ -132,5 +135,11 @@ describe('Google OAuth Handoff & Loop Prevention', () => {
     const normalRootRes = middleware(normalRootReq);
     expect(normalRootRes.status).toBe(200);
     expect(normalRootRes.headers.get('location')).toBeNull();
+  });
+
+  it('renders SplashPage cleanly without /admin links while session profile load is pending', () => {
+    const html = renderToStaticMarkup(<SplashPage />);
+    expect(html).toContain('CREATORCONNECT');
+    expect(html).not.toContain('/admin/login');
   });
 });

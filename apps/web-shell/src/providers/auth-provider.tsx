@@ -243,8 +243,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (currentSession?.access_token) {
         setAccessToken(currentSession.access_token);
         tokenRef.current = currentSession.access_token;
-        if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
-          // Defer backend/Supabase calls outside onAuthStateChange so auth locks never deadlock
+        if (
+          event === 'INITIAL_SESSION' ||
+          event === 'SIGNED_IN' ||
+          event === 'TOKEN_REFRESHED' ||
+          event === 'USER_UPDATED'
+        ) {
+          // Defer backend/Supabase calls outside onAuthStateChange so auth locks never deadlock,
+          // and keep isLoading=true until fetchUserProfile completes (deduplicated via inflightProfileRef).
           const token = currentSession.access_token;
           setTimeout(() => {
             void fetchUserProfile(token).finally(() => {

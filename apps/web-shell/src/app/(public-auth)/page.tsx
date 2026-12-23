@@ -19,7 +19,7 @@ import { sanitizeRedirectPath } from '../../lib/auth-validation';
  */
 export default function SplashPage() {
   const router = useRouter();
-  const { user, isLoading, isNewUser, authError } = useAuth();
+  const { user, session, isLoading, isNewUser, authError } = useAuth();
 
   useEffect(() => {
     if (typeof window !== 'undefined' && window.location.search) {
@@ -34,7 +34,10 @@ export default function SplashPage() {
       }
     }
 
-    if (isLoading) return;
+    // Never redirect to /welcome/1 or /login while AuthProvider is loading or /users/me is in-flight
+    if (isLoading || (session?.access_token && !user && !authError)) {
+      return;
+    }
 
     const storedOAuthNext = readOAuthNextPath();
 
@@ -66,7 +69,7 @@ export default function SplashPage() {
     }, 900);
 
     return () => clearTimeout(timer);
-  }, [user, isLoading, isNewUser, authError, router]);
+  }, [user, session, isLoading, isNewUser, authError, router]);
 
   return (
     <div className="min-h-screen bg-[#FFD64A] cc-anim-logo">

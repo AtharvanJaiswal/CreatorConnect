@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '../../../providers/auth-provider';
@@ -16,7 +16,7 @@ const MAX_LOGIN_ATTEMPTS = 5;
 function LoginInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { login } = useAuth();
+  const { login, user, isLoading, isNewUser } = useAuth();
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -32,6 +32,14 @@ function LoginInner() {
   const [attemptsLeft, setAttemptsLeft] = useState<number>(MAX_LOGIN_ATTEMPTS);
   const [suspendedDetail, setSuspendedDetail] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Redirect already-authenticated users cleanly away from /login
+  useEffect(() => {
+    if (isLoading || !user || suspendedDetail) return;
+    const rawNext = sanitizeRedirectPath(searchParams.get('next'), '/dashboard');
+    const safeTarget = rawNext.startsWith('/admin') ? '/dashboard' : rawNext;
+    router.replace(isNewUser ? '/signup/consent' : safeTarget);
+  }, [isLoading, user, isNewUser, suspendedDetail, searchParams, router]);
 
   const parsed = parseLoginIdentifier(identifier);
   const identifierError =
