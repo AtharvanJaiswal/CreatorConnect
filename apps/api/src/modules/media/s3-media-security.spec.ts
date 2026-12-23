@@ -5,6 +5,7 @@ import { getPrismaClient, RoleType, UserStatus } from '@creatorconnect/database'
 import { generateUuidV7 } from '@creatorconnect/utils';
 import { buildApp } from '../../app.js';
 import { defaultJwtVerifier } from '../../services/jwt-verifier.js';
+import { redisCache } from '../../services/redis-cache.js';
 import { createTestJwt, createTestKeySet } from '../../../../../tests/fixtures/auth-test-helper.js';
 import { mediaService } from './media.service.js';
 import {
@@ -469,10 +470,11 @@ describe('S3 Media Upload, Privacy, Authorization & Security Suite', () => {
         },
       });
       expect(initSusp.statusCode).toBe(200);
-      await prisma.user.update({
+      const updatedSusp = await prisma.user.update({
         where: { id: suspendedUserId },
         data: { status: UserStatus.SUSPENDED },
       });
+      await redisCache.invalidateUser(updatedSusp.id, updatedSusp.supabaseAuthId);
       const suspComplete = await app.inject({
         method: 'POST',
         url: `/api/v1/media/uploads/${initSusp.json().uploadId}/complete`,

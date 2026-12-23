@@ -96,12 +96,24 @@ export class RedisCacheService {
    * NOTE: Per architectural invariant, Redis is NEVER the sole authority for account status.
    */
   public async cacheUser(user: UserIdentity, ttlSeconds = 300): Promise<void> {
+    await this.setCachedUserBySub(user.supabaseAuthId, user, ttlSeconds);
+  }
+
+  /**
+   * Caches user identity metadata (including status and roles) under user:sub and user:id.
+   * NOTE: Status/role mutations must call invalidateUser() immediately post-commit.
+   */
+  public async setCachedUserBySub(sub: string, user: UserIdentity, ttlSeconds = 60): Promise<void> {
     if (!this.client || !this.isConnected) return;
 
     try {
       const data = JSON.stringify(user);
-      await this.client.setex(`user:sub:${user.supabaseAuthId}`, ttlSeconds, data);
+      await this.client.setex(`user:sub:${sub}`, ttlSeconds, data);
       await this.client.setex(`user:id:${user.id}`, ttlSeconds, data);
+      if (user.status === 'ACTIVE') {
+        this.invalidationTombstones.delete(`sub:${sub}`);
+        this.invalidationTombstones.delete(`id:${user.id}`);
+      }
     } catch {
       // Ephemeral cache write failure: fail silently, DB remains authoritative
     }

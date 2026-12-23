@@ -6,6 +6,7 @@ import type {
   NotificationItem,
   ProjectResponse,
   ReputationSummaryResponse,
+  UserResponse,
 } from '@creatorconnect/contracts';
 import { apiClient } from './api-client';
 import { profileService } from './profile-service';
@@ -31,6 +32,7 @@ export const dashboardService = {
   async getCreatorHomeBundle(
     userId: string | undefined,
     token?: string | null,
+    preloadedUser?: UserResponse | null,
   ): Promise<CreatorDashboardBundle> {
     const [dashboard, projects, reputation, meUser, meProfiles, socialVerifications] =
       await Promise.all([
@@ -49,7 +51,9 @@ export const dashboardService = {
               .get<ReputationSummaryResponse>(`/api/v1/users/${userId}/reputation`, { token })
               .catch(() => null)
           : Promise.resolve(null),
-        profileService.getMeUser(token).catch(() => null),
+        preloadedUser
+          ? Promise.resolve(preloadedUser)
+          : profileService.getMeUser(token).catch(() => null),
         profileService.getMeProfiles(token).catch(() => null),
         profileService.listSocialVerifications(token).catch(() => null),
       ]);

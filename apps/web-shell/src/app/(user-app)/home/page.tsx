@@ -33,12 +33,13 @@ export default function CreatorHomePage() {
   const homeVariant = getRoleHomeSectionVariant(user?.roles);
 
   useEffect(() => {
+    if (!user?.id || !accessToken) return;
     let active = true;
     setLoading(true);
 
     Promise.all([
-      dashboardService.getCreatorHomeBundle(user?.id, accessToken),
-      user?.id && accessToken && homeVariant === 'PROFESSIONAL'
+      dashboardService.getCreatorHomeBundle(user.id, accessToken, user),
+      homeVariant === 'PROFESSIONAL'
         ? portfolioService.listOwnerItems(user.id, accessToken).catch(() => null)
         : Promise.resolve(null),
     ])
@@ -61,7 +62,7 @@ export default function CreatorHomePage() {
     return () => {
       active = false;
     };
-  }, [user?.id, accessToken]);
+  }, [user, accessToken, homeVariant]);
 
   const dashboard = bundle?.dashboard;
   const ratingAvg = bundle?.reputation?.averageRating;

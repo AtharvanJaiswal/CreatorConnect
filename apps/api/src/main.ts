@@ -1,7 +1,11 @@
 import './env.js';
+import { getPrismaClient } from '@creatorconnect/database';
 import { buildApp } from './app.js';
 
 async function start() {
+  const prisma = getPrismaClient();
+  await prisma.$connect();
+
   const app = await buildApp();
 
   const port = parseInt(process.env.PORT || '3000', 10);
@@ -13,6 +17,7 @@ async function start() {
       app.log.info({ signal }, 'Received termination signal, closing server gracefully');
       try {
         await app.close();
+        await prisma.$disconnect();
         app.log.info('Server closed cleanly');
         process.exit(0);
       } catch (err) {

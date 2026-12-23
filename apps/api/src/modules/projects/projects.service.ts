@@ -16,8 +16,6 @@ import {
   NotFoundError,
   ForbiddenError,
   BadRequestError,
-  UserSuspendedError,
-  UserDeactivatedError,
   DeliverableStateError,
   AttachmentScanPendingError,
   AttachmentRejectedError,
@@ -47,25 +45,7 @@ export class ProjectsService {
       : new S3StorageService(),
   ) {}
 
-  private async assertUserActive(userId: string): Promise<void> {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { status: true },
-    });
-    if (!user) {
-      throw new NotFoundError('User not found.');
-    }
-    if (user.status === 'SUSPENDED') {
-      throw new UserSuspendedError('Account is suspended. Access denied.');
-    }
-    if (user.status === 'DEACTIVATED') {
-      throw new UserDeactivatedError('Account is deactivated. Access denied.');
-    }
-  }
-
   async getProject(userId: string, projectId: string, isAdmin = false): Promise<ProjectResponse> {
-    await this.assertUserActive(userId);
-
     const project = await this.repo.findById(projectId);
     if (!project) {
       throw new ProjectNotFoundError('Project not found.');
@@ -86,8 +66,6 @@ export class ProjectsService {
       status?: ProjectStatus | undefined;
     },
   ): Promise<ProjectResponse[]> {
-    await this.assertUserActive(userId);
-
     const projects = await this.repo.findByUserId(userId, filters);
     return projects.map((p) => this.mapProject(p));
   }
@@ -97,8 +75,6 @@ export class ProjectsService {
     input: CreateProjectInput,
     isAdmin = false,
   ): Promise<ProjectResponse> {
-    await this.assertUserActive(callerUserId);
-
     const assignment = await this.prisma.assignment.findUnique({
       where: { id: input.assignmentId },
       include: { brand: true },
@@ -213,8 +189,6 @@ export class ProjectsService {
     projectId: string,
     isAdmin = false,
   ): Promise<ProjectDeliverableResponse[]> {
-    await this.assertUserActive(userId);
-
     const project = await this.prisma.project.findUnique({
       where: { id: projectId },
       include: {
@@ -242,8 +216,6 @@ export class ProjectsService {
     deliverableId: string,
     isAdmin = false,
   ): Promise<ProjectDeliverableResponse> {
-    await this.assertUserActive(userId);
-
     const deliverable = await this.repo.findDeliverableById(deliverableId);
     if (!deliverable || deliverable.projectId !== projectId) {
       throw new DeliverableNotFoundError('Deliverable not found.');
@@ -264,8 +236,6 @@ export class ProjectsService {
     input: CreateProjectDeliverableInput,
     isAdmin = false,
   ): Promise<ProjectDeliverableResponse> {
-    await this.assertUserActive(callerUserId);
-
     const project = await this.prisma.project.findUnique({
       where: { id: projectId },
     });
@@ -325,8 +295,6 @@ export class ProjectsService {
     input: UpdateProjectDeliverableInput,
     isAdmin = false,
   ): Promise<ProjectDeliverableResponse> {
-    await this.assertUserActive(callerUserId);
-
     const deliverable = await this.repo.findDeliverableById(deliverableId);
     if (!deliverable || deliverable.projectId !== projectId) {
       throw new DeliverableNotFoundError('Deliverable not found.');
@@ -399,8 +367,6 @@ export class ProjectsService {
         return cached.body;
       }
     }
-
-    await this.assertUserActive(talentUserId);
 
     const deliverable = await this.repo.findDeliverableById(deliverableId);
     if (!deliverable || deliverable.projectId !== projectId) {
@@ -586,8 +552,6 @@ export class ProjectsService {
         return cached.body;
       }
     }
-
-    await this.assertUserActive(clientUserId);
 
     const deliverable = await this.repo.findDeliverableById(deliverableId);
     if (!deliverable || deliverable.projectId !== projectId) {
@@ -804,8 +768,6 @@ export class ProjectsService {
     deliverableId: string,
     isAdmin = false,
   ): Promise<DeliverableSubmissionResponse[]> {
-    await this.assertUserActive(userId);
-
     const deliverable = await this.repo.findDeliverableById(deliverableId);
     if (!deliverable || deliverable.projectId !== projectId) {
       throw new DeliverableNotFoundError('Deliverable not found.');
@@ -842,8 +804,6 @@ export class ProjectsService {
     assetId: string,
     isAdmin = false,
   ): Promise<DeliverableAttachmentResponse> {
-    await this.assertUserActive(userId);
-
     const deliverable = await this.repo.findDeliverableById(deliverableId);
     if (!deliverable || deliverable.projectId !== projectId) {
       throw new DeliverableNotFoundError('Deliverable not found.');
