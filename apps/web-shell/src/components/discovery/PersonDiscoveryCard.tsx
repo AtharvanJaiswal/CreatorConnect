@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { CheckCircle2, MapPin, Star } from 'lucide-react';
 import type { ModuleDProfileCard } from '@creatorconnect/contracts';
 import { AuthButton } from '../auth/AuthButton';
+import { ResponsiveCardRow } from '../layout/ResponsiveCardRow';
+import { sanitizeRemoteImageUrl } from '../../lib/responsive-utils';
 
 export interface PersonDiscoveryCardProps {
   profile: ModuleDProfileCard;
@@ -30,6 +32,7 @@ export function PersonDiscoveryCard({
   showViewProfile = true,
 }: PersonDiscoveryCardProps) {
   const isBrand = profile.role.toUpperCase() === 'BRAND';
+  const safeAvatarUrl = sanitizeRemoteImageUrl(profile.avatarUrl);
   const profileHref = isBrand
     ? `/brand/${encodeURIComponent(profile.userId || profile.id)}`
     : `/profile/${encodeURIComponent(profile.userId || profile.id)}`;
@@ -54,18 +57,18 @@ export function PersonDiscoveryCard({
 
   return (
     <div
-      className={`rounded-[18px] border transition-all duration-200 ${
+      className={`rounded-[18px] border transition-all duration-200 min-w-0 ${
         highlighted
           ? 'border-[#14110F] bg-[#FFFDF7]'
           : 'border-[#E7E0D5] bg-white hover:border-[#14110F]'
       } ${compact ? 'p-3' : 'p-4'}`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3.5">
-        <div className="flex items-center gap-3 min-w-0 flex-1">
-          <Link href={profileHref} className="shrink-0">
-            {profile.avatarUrl ? (
+      <ResponsiveCardRow
+        media={
+          <Link href={profileHref} className="shrink-0 block">
+            {safeAvatarUrl ? (
               <img
-                src={profile.avatarUrl}
+                src={safeAvatarUrl}
                 alt={profile.name}
                 className={`${
                   compact ? 'w-10 h-10' : 'w-12 h-12'
@@ -83,12 +86,13 @@ export function PersonDiscoveryCard({
               </span>
             )}
           </Link>
-
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 flex-wrap">
+        }
+        body={
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
               <Link
                 href={profileHref}
-                className="text-[14.5px] font-extrabold text-[#14110F] hover:underline truncate"
+                className="text-[14.5px] font-extrabold text-[#14110F] hover:underline break-words"
               >
                 {profile.name}
               </Link>
@@ -98,12 +102,12 @@ export function PersonDiscoveryCard({
                   aria-label="Verified profile"
                 />
               ) : null}
-              <span className="px-2 py-0.5 rounded-full bg-[#F2ECE1] text-[10px] font-extrabold uppercase tracking-wide text-[#6F675E]">
+              <span className="px-2 py-0.5 rounded-full bg-[#F2ECE1] text-[10px] font-extrabold uppercase tracking-wide text-[#6F675E] shrink-0">
                 {profile.role}
               </span>
             </div>
 
-            <div className="text-[12px] text-[#6F675E] font-medium truncate mt-0.5">
+            <div className="text-[12px] text-[#6F675E] font-medium break-words sm:truncate mt-0.5">
               {subtitleParts.join(' · ')}
             </div>
 
@@ -125,30 +129,34 @@ export function PersonDiscoveryCard({
               </div>
             ) : null}
           </div>
-        </div>
+        }
+        actions={
+          showViewProfile || onAction ? (
+            <>
+              {showViewProfile && !compact ? (
+                <Link
+                  href={profileHref}
+                  className="inline-flex items-center justify-center min-h-[40px] sm:min-h-[34px] px-3.5 rounded-full border border-[#E7E0D5] bg-white text-[12px] font-extrabold text-[#14110F] hover:border-[#14110F] transition-colors w-full sm:w-auto"
+                >
+                  View Profile
+                </Link>
+              ) : null}
 
-        <div className="flex items-center gap-2 shrink-0">
-          {showViewProfile && !compact ? (
-            <Link
-              href={profileHref}
-              className="inline-flex items-center justify-center min-h-[34px] px-3.5 rounded-full border border-[#E7E0D5] bg-white text-[12px] font-extrabold text-[#14110F] hover:border-[#14110F] transition-colors"
-            >
-              View Profile
-            </Link>
-          ) : null}
-
-          {onAction ? (
-            <AuthButton
-              size="sm"
-              variant={actionVariant}
-              disabled={actionBusy}
-              onClick={() => onAction(profile)}
-            >
-              {actionLabel}
-            </AuthButton>
-          ) : null}
-        </div>
-      </div>
+              {onAction ? (
+                <AuthButton
+                  size="sm"
+                  variant={actionVariant}
+                  disabled={actionBusy}
+                  onClick={() => onAction(profile)}
+                  className="min-h-[40px] sm:min-h-[34px] w-full sm:w-auto justify-center"
+                >
+                  {actionLabel}
+                </AuthButton>
+              ) : null}
+            </>
+          ) : undefined
+        }
+      />
 
       {matchReasons && matchReasons.length > 0 ? (
         <div className="flex flex-wrap items-center gap-1.5 mt-3 pt-2.5 border-t border-[#F2ECE1]">

@@ -5,12 +5,19 @@ export const PRESENCE_HEARTBEAT_INTERVAL_MS = 25_000;
 export const PRESENCE_OFFLINE_DEBOUNCE_MS = 4_000;
 export const PRESENCE_DB_SYNC_MIN_INTERVAL_MS = 30_000;
 
+export interface IPresenceRedisPipeline {
+  zremrangebyscore(key: string, min: number | string, max: number | string): unknown;
+  zcard(key: string): unknown;
+  exec(): Promise<Array<[Error | null, unknown]> | null>;
+}
+
 export interface IPresenceRedisClient {
   zadd(key: string, score: number | string, member: string): Promise<number | string>;
   zrem(key: string, ...members: string[]): Promise<number>;
   zremrangebyscore(key: string, min: number | string, max: number | string): Promise<number>;
   zcard(key: string): Promise<number>;
   expire(key: string, seconds: number): Promise<number>;
+  pipeline?(): IPresenceRedisPipeline;
 }
 
 export interface PresenceTransitionResult {
@@ -121,6 +128,31 @@ export class RedisPresenceStore {
     const client = this.getClient();
     if (!client || uniqueIds.length === 0) {
       return result;
+    }
+
+    if (typeof client.pipeline === 'function') {
+      try {
+        const staleBefore = nowMs - this.staleThresholdMs;
+        const pipeline = client.pipeline();
+        for (const id of uniqueIds) {
+          const key = buildPresenceSocketKey(id);
+          pipeline.zremrangebyscore(key, '-inf', staleBefore);
+          pipeline.zcard(key);
+        }
+        const execResults = await pipeline.exec();
+        if (execResults && execResults.length === uniqueIds.length * 2) {
+          for (let i = 0; i < uniqueIds.length; i++) {
+            const zcardEntry = execResults[i * 2 + 1];
+            const id = uniqueIds[i]!;
+            if (zcardEntry && !zcardEntry[0]) {
+              result.set(id, Number(zcardEntry[1] ?? 0) > 0);
+            }
+          }
+          return result;
+        }
+      } catch {
+        return result;
+      }
     }
 
     const entries = await Promise.all(

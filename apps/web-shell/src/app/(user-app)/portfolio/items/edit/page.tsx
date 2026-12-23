@@ -20,6 +20,7 @@ import { DeletePortfolioModal } from '../../../../../components/portfolio/Delete
 import { UnsavedChangesModal } from '../../../../../components/profile/UnsavedChangesModal';
 import { useUnsavedChangesGuard } from '../../../../../components/profile/useUnsavedChangesGuard';
 import { AuthButton } from '../../../../../components/auth/AuthButton';
+import { PageContainer } from '../../../../../components/layout/PageContainer';
 
 function EditPortfolioItemInner() {
   const router = useRouter();
@@ -165,7 +166,7 @@ function EditPortfolioItemInner() {
   };
 
   return (
-    <main className="max-w-[740px] mx-auto px-4 sm:px-7 py-6 pb-16">
+    <PageContainer variant="narrow" padded={false} className="pb-12">
       <button
         type="button"
         onClick={() => guard.navigateWithGuard('/portfolio')}
@@ -365,7 +366,7 @@ function EditPortfolioItemInner() {
         onKeepEditing={guard.keepEditing}
         onDiscard={guard.discardAndNavigate}
       />
-    </main>
+    </PageContainer>
   );
 }
 
@@ -373,9 +374,9 @@ export default function EditPortfolioItemPage() {
   return (
     <Suspense
       fallback={
-        <div className="max-w-[740px] mx-auto px-4 sm:px-7 py-6">
+        <PageContainer variant="narrow" padded={false}>
           <div className="h-72 rounded-[20px] bg-white border border-[#E7E0D5] animate-pulse" />
-        </div>
+        </PageContainer>
       }
     >
       <EditPortfolioItemInner />

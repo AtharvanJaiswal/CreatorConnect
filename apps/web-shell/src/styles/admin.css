@@ -168,7 +168,13 @@
   background: #a39a8f;
 }
 
-/* Native <dialog> modal scroll containment (Modern Web Guidance) */
+/* Native <dialog> modal & drawer scroll containment (Modern Web Guidance) */
+html,
+body {
+  overflow-x: clip;
+  max-width: 100%;
+}
+
 dialog:modal {
   overscroll-behavior: contain;
 }

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Info, MapPin, ShieldCheck } from 'lucide-react';
 import type { CollabProfileCard, RadarNode } from '../../types/community';
 import { computeRadarNodePositions } from '../../lib/community-utils';
+import { sanitizeRemoteImageUrl } from '../../lib/responsive-utils';
 
 export interface CityRadarPanelProps {
   profiles: readonly CollabProfileCard[];
@@ -85,7 +86,7 @@ export function CityRadarPanel({ profiles, city, onSayHi }: CityRadarPanelProps)
             ? `City-level creator radar showing ${nodes.length} active collaborators in ${city}`
             : `City-level creator radar showing ${nodes.length} collaborators`
         }
-        className="max-w-full h-auto"
+        className="w-full max-w-[260px] h-auto aspect-square"
       >
         <defs>
           <radialGradient id="cc-radar-grad" cx="50%" cy="50%" r="50%">
@@ -188,9 +189,9 @@ export function CityRadarPanel({ profiles, city, onSayHi }: CityRadarPanelProps)
       {selectedNode && selectedProfile ? (
         <div className="w-full rounded-[16px] border-[1.5px] border-[#E7E0D5] border-l-4 border-l-[#FFB6C8] bg-gradient-to-br from-[#FFF5F8] to-white p-3.5">
           <div className="flex items-center gap-2.5">
-            {selectedProfile.avatarUrl ? (
+            {sanitizeRemoteImageUrl(selectedProfile.avatarUrl) ? (
               <img
-                src={selectedProfile.avatarUrl}
+                src={sanitizeRemoteImageUrl(selectedProfile.avatarUrl)!}
                 alt={selectedProfile.name}
                 className="w-9 h-9 rounded-full object-cover border-[1.5px] border-[#14110F] shrink-0"
               />

@@ -3,6 +3,7 @@ import type {
   DiscoveredCreatorResponse,
   ModuleDProfileCard,
 } from '@creatorconnect/contracts';
+import { sanitizeRemoteImageUrl } from './responsive-utils';
 
 export type DiscoveryRoleTab = 'ALL' | 'CREATOR' | 'BRAND' | 'PROFESSIONAL' | 'PODCASTER';
 export type DiscoverySortOption = 'relevance' | 'rating' | 'rateAsc' | 'rateDesc' | 'newest';
@@ -249,13 +250,15 @@ export function mapDiscoveredCreatorToCard(item: DiscoveredCreatorResponse): Mod
   ].slice(0, 4);
   const startingRate = item.startingRate ?? 0;
 
+  const safeAvatarUrl = sanitizeRemoteImageUrl(item.avatarUrl);
+
   return {
     id: item.userId || item.id,
     userId: item.userId || item.id,
     name: item.displayName,
     handle: `@${item.displayName.toLowerCase().replace(/[^a-z0-9]+/g, '') || 'creator'}`,
     role: 'CREATOR',
-    ...(item.avatarUrl ? { avatarUrl: item.avatarUrl } : {}),
+    ...(safeAvatarUrl ? { avatarUrl: safeAvatarUrl } : {}),
     category: primaryCategory,
     city: item.locationCity || (item.isRemote ? 'Remote' : ''),
     ...(item.locationCountry ? { state: item.locationCountry } : {}),

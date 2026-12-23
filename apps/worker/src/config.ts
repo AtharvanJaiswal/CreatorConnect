@@ -24,7 +24,7 @@ export function loadWorkerConfig(): WorkerConfig {
       Math.max(parseInt(process.env.OUTBOX_BATCH_SIZE || '50', 10), 1),
       500,
     ),
-    outboxPollIntervalMs: Math.max(parseInt(process.env.OUTBOX_POLL_INTERVAL_MS || '50', 10), 10),
+    outboxPollIntervalMs: Math.max(parseInt(process.env.OUTBOX_POLL_INTERVAL_MS || '2000', 10), 10),
     outboxLeaseDurationSeconds: Math.min(
       Math.max(parseInt(process.env.OUTBOX_LEASE_DURATION_SECONDS || '30', 10), 5),
       300,

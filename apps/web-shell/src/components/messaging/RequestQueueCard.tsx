@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { AuthButton } from '../auth/AuthButton';
 import { analyzeAndMaskCircumvention } from '../../lib/messaging-utils';
+import { sanitizeRemoteImageUrl } from '../../lib/responsive-utils';
 
 export interface RequestQueueItemModel {
   id: string;
@@ -33,6 +34,7 @@ export function RequestQueueCard({
   onDecline,
 }: RequestQueueCardProps) {
   const shielded = analyzeAndMaskCircumvention(item.previewText);
+  const safeAvatarUrl = sanitizeRemoteImageUrl(item.senderAvatarUrl);
   const initials = item.senderName
     .split(/\s+/)
     .slice(0, 2)
@@ -49,9 +51,9 @@ export function RequestQueueCard({
     >
       <Link href={item.href} className="flex items-center justify-between gap-2.5 group">
         <div className="flex items-center gap-2.5 min-w-0">
-          {item.senderAvatarUrl ? (
+          {safeAvatarUrl ? (
             <img
-              src={item.senderAvatarUrl}
+              src={safeAvatarUrl}
               alt={item.senderName}
               className="w-10 h-10 rounded-full object-cover border-2 border-white shrink-0"
             />

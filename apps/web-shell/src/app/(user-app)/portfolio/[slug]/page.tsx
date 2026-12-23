@@ -10,6 +10,8 @@ import { PORTFOLIO_TYPE_FILTERS, type PortfolioFilterId } from '../../../../lib/
 import { classifyPortfolioItemBucket, filterPortfolioItems } from '../../../../lib/portfolio-utils';
 import { PortfolioItemCard } from '../../../../components/portfolio/PortfolioItemCard';
 import { AuthButton } from '../../../../components/auth/AuthButton';
+import { PageContainer } from '../../../../components/layout/PageContainer';
+import { sanitizeRemoteImageUrl } from '../../../../lib/responsive-utils';
 
 export default function PublicPortfolioShowcasePage() {
   const params = useParams<{ slug: string }>();
@@ -70,7 +72,7 @@ export default function PublicPortfolioShowcasePage() {
   };
 
   return (
-    <main className="max-w-[1120px] mx-auto px-4 sm:px-7 py-6 pb-16">
+    <PageContainer padded={false} className="pb-12">
       <section className="bg-[#FAF6EF] border border-[#DDD4C6] rounded-[24px] overflow-hidden shadow-[0_18px_50px_rgba(20,17,15,0.08)]">
         {/* Banner Strip */}
         <div
@@ -106,9 +108,9 @@ export default function PublicPortfolioShowcasePage() {
               <div className="relative z-[4] flex flex-wrap items-start justify-between gap-4 pt-3.5 mb-5">
                 <div className="flex items-start gap-4">
                   <div className="w-[92px] h-[92px] rounded-full -mt-[58px] shrink-0 bg-[#FFD64A] border-4 border-white shadow-[0_10px_26px_rgba(20,17,15,0.16)] grid place-items-center text-[30px] font-black text-[#14110F] overflow-hidden">
-                    {profile.avatarUrl ? (
+                    {sanitizeRemoteImageUrl(profile.avatarUrl) ? (
                       <img
-                        src={profile.avatarUrl}
+                        src={sanitizeRemoteImageUrl(profile.avatarUrl)!}
                         alt={profile.name}
                         className="w-full h-full object-cover"
                       />
@@ -188,6 +190,6 @@ export default function PublicPortfolioShowcasePage() {
           )}
         </div>
       </section>
-    </main>
+    </PageContainer>
   );
 }

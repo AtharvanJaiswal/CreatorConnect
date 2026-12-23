@@ -140,8 +140,8 @@ export default function AdminRefundsPage() {
     {
       key: 'paymentIntentId',
       header: 'Refund Case & Payment Intent',
-      headerClassName: 'min-w-[300px] lg:w-[44%]',
-      className: 'min-w-[300px] lg:w-[44%]',
+      headerClassName: 'min-w-[200px] sm:min-w-[300px] lg:w-[44%]',
+      className: 'min-w-[200px] sm:min-w-[300px] lg:w-[44%]',
       render: (row) => (
         <div className="flex flex-col">
           <span className="font-bold text-[#14110F]">

@@ -81,7 +81,7 @@ export function AttachmentPreviewModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-3xl rounded-[24px] bg-[#14110F] text-white border border-[#2C2621] shadow-[0_24px_60px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col max-h-[90vh]">
+      <div className="w-[calc(100vw-2rem)] max-w-3xl rounded-[24px] bg-[#14110F] text-white border border-[#2C2621] shadow-[0_24px_60px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col max-h-[85dvh]">
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">

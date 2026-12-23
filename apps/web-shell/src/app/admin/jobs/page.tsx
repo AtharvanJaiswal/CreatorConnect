@@ -117,7 +117,7 @@ export default function AdminJobsPage() {
                   </AdminBadge>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2 text-center my-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-center my-4">
                   <div className="p-2.5 rounded-xl bg-[#FAF6EF] border border-[#E7E0D5]">
                     <span className="text-[10px] text-[#6F675E] uppercase font-bold block">
                       Waiting

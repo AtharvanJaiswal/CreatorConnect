@@ -6,6 +6,7 @@ import { ArrowLeft } from 'lucide-react';
 import { useAuth } from '../../../../providers/auth-provider';
 import { PortfolioBannerPreview } from '../../../../components/portfolio/PortfolioBannerPreview';
 import { AuthButton } from '../../../../components/auth/AuthButton';
+import { PageContainer } from '../../../../components/layout/PageContainer';
 
 export default function PortfolioBannerPage() {
   const { user } = useAuth();
@@ -36,7 +37,7 @@ export default function PortfolioBannerPage() {
   };
 
   return (
-    <main className="max-w-[680px] mx-auto px-4 sm:px-7 py-6 pb-16">
+    <PageContainer variant="narrow" padded={false} className="pb-12">
       <Link
         href="/portfolio"
         className="inline-flex items-center gap-1.5 text-[12.5px] font-bold text-[#6F675E] hover:text-[#14110F] mb-4"
@@ -118,6 +119,6 @@ export default function PortfolioBannerPage() {
           </button>
         </div>
       </section>
-    </main>
+    </PageContainer>
   );
 }

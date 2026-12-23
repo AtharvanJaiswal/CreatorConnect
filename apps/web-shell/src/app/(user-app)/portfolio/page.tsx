@@ -18,6 +18,8 @@ import { PortfolioItemCard } from '../../../components/portfolio/PortfolioItemCa
 import { PortfolioQuotaModal } from '../../../components/portfolio/PortfolioQuotaModal';
 import { PortfolioWorkerGuard } from '../../../components/portfolio/PortfolioWorkerGuard';
 import { AuthButton } from '../../../components/auth/AuthButton';
+import { PageContainer } from '../../../components/layout/PageContainer';
+import { ResponsiveActionBar } from '../../../components/layout/ResponsiveActionBar';
 
 export default function PortfolioOwnerWorkspacePage() {
   const router = useRouter();
@@ -94,48 +96,46 @@ export default function PortfolioOwnerWorkspacePage() {
 
   return (
     <PortfolioWorkerGuard>
-      <main className="max-w-[1120px] mx-auto px-4 sm:px-7 py-6 pb-16">
-        <div className="flex flex-wrap items-end justify-between gap-4 mb-5">
-          <div>
-            <h1 className="text-[25px] font-black tracking-tight text-[#14110F]">My Portfolio</h1>
-            <p className="text-[13.5px] text-[#6F675E] mt-0.5">
-              Manage pinned work samples, public cloud drive archives, reels, and photo series.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            {user?.id ? (
+      <PageContainer padded={false} className="pb-12">
+        <ResponsiveActionBar
+          title="My Portfolio"
+          subtitle="Manage pinned work samples, public cloud drive archives, reels, and photo series."
+          className="mb-5"
+          actions={
+            <>
+              {user?.id ? (
+                <Link
+                  href={`/portfolio/${encodeURIComponent(user.id)}`}
+                  className="inline-flex items-center justify-center min-h-[38px] px-3.5 rounded-full bg-white border border-[#E7E0D5] hover:border-[#14110F] text-[12px] font-extrabold text-[#14110F]"
+                >
+                  Public Showcase
+                </Link>
+              ) : null}
               <Link
-                href={`/portfolio/${encodeURIComponent(user.id)}`}
-                className="inline-flex items-center justify-center min-h-[34px] px-3.5 rounded-full bg-white border border-[#E7E0D5] hover:border-[#14110F] text-[12px] font-extrabold text-[#14110F]"
+                href="/portfolio/banner"
+                className="inline-flex items-center justify-center min-h-[38px] px-3.5 rounded-full bg-white border border-[#E7E0D5] hover:border-[#14110F] text-[12px] font-extrabold text-[#14110F]"
               >
-                Public Showcase
+                Edit Banner
               </Link>
-            ) : null}
-            <Link
-              href="/portfolio/banner"
-              className="inline-flex items-center justify-center min-h-[34px] px-3.5 rounded-full bg-white border border-[#E7E0D5] hover:border-[#14110F] text-[12px] font-extrabold text-[#14110F]"
-            >
-              Edit Banner
-            </Link>
-            <AuthButton
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => guardAddRoute('/portfolio/add/link')}
-            >
-              Link Cloud Folder
-            </AuthButton>
-            <AuthButton
-              type="button"
-              variant="primary"
-              size="sm"
-              onClick={() => guardAddRoute('/portfolio/upload')}
-            >
-              + Add Portfolio Item
-            </AuthButton>
-          </div>
-        </div>
+              <AuthButton
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => guardAddRoute('/portfolio/add/link')}
+              >
+                Link Cloud Folder
+              </AuthButton>
+              <AuthButton
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={() => guardAddRoute('/portfolio/upload')}
+              >
+                + Add Portfolio Item
+              </AuthButton>
+            </>
+          }
+        />
 
         {!authLoading && !accessToken ? (
           <div className="bg-white border border-[#E7E0D5] rounded-[20px] p-8 text-center space-y-3">
@@ -243,7 +243,7 @@ export default function PortfolioOwnerWorkspacePage() {
           limit={quotaLimit}
           onClose={() => setQuotaModalOpen(false)}
         />
-      </main>
+      </PageContainer>
     </PortfolioWorkerGuard>
   );
 }

@@ -55,7 +55,7 @@ export default function DiscoverRecommendationsPage() {
   }, [primaryRole, accessToken]);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 min-w-0">
       <div>
         <Link
           href="/discover"
@@ -64,9 +64,7 @@ export default function DiscoverRecommendationsPage() {
           <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
           <span>Back to Discovery</span>
         </Link>
-        <h1 className="text-[28px] font-black tracking-[-0.03em] text-[#14110F]">
-          Recommended for You
-        </h1>
+        <h1 className="cc-h1 font-black tracking-[-0.03em] text-[#14110F]">Recommended for You</h1>
         <p className="text-[13.5px] text-[#6F675E] mt-1">
           Transparent rule-based matching ranked by niche overlap, city proximity, and verified
           reviews.

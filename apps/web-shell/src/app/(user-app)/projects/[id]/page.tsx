@@ -51,6 +51,7 @@ import { MilestoneProgressTrack } from '../../../../components/assignments/Miles
 import { ProfileModal } from '../../../../components/profile/ProfileModal';
 import { ConfirmActionDialog } from '../../../../components/common/ConfirmActionDialog';
 import { AuthButton } from '../../../../components/auth/AuthButton';
+import { PageContainer } from '../../../../components/layout/PageContainer';
 
 export default function ProjectWorkspacePage() {
   const params = useParams<{ id: string }>();
@@ -326,7 +327,7 @@ export default function ProjectWorkspacePage() {
   };
 
   return (
-    <div className="max-w-[1160px] mx-auto px-4 sm:px-7 py-6 pb-16">
+    <PageContainer padded={false} className="pb-12">
       <Link
         href={isBrandClient ? '/brand/briefs' : '/assignments/applications'}
         className="inline-flex items-center gap-1.5 text-[12.5px] font-bold text-[#6F675E] hover:text-[#14110F] mb-4"
@@ -847,6 +848,6 @@ export default function ProjectWorkspacePage() {
           await loadWorkspace();
         }}
       />
-    </div>
+    </PageContainer>
   );
 }

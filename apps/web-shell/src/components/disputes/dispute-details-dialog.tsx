@@ -193,7 +193,7 @@ export function DisputeDetailsDialog({
       aria-modal="true"
       aria-labelledby="dispute-details-dialog-title"
     >
-      <div className="relative w-full max-w-[720px] rounded-[28px] bg-white border border-[#E7E0D5] p-6 sm:p-8 shadow-2xl flex flex-col max-h-[90vh] overflow-y-auto">
+      <div className="relative w-[calc(100vw-2rem)] max-w-[720px] rounded-[28px] bg-white border border-[#E7E0D5] p-5 sm:p-8 shadow-2xl flex flex-col max-h-[85dvh] overflow-y-auto">
         <button
           onClick={onClose}
           aria-label="Close dialog"

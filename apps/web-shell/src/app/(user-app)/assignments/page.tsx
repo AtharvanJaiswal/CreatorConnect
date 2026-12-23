@@ -185,7 +185,7 @@ function AssignmentsFeedContent() {
             e.preventDefault();
             updateUrlFilters({ ...urlFilters, q: queryInput.trim() || undefined });
           }}
-          className="flex-1 min-w-[240px] h-[44px] rounded-full bg-white border-[1.5px] border-[#E7E0D5] focus-within:border-[#14110F] px-4 flex items-center gap-2.5"
+          className="flex-1 min-w-0 w-full sm:w-auto sm:min-w-[240px] h-[44px] rounded-full bg-white border-[1.5px] border-[#E7E0D5] focus-within:border-[#14110F] px-4 flex items-center gap-2.5"
         >
           <Search className="w-4 h-4 text-[#A39A8F] shrink-0" aria-hidden="true" />
           <input

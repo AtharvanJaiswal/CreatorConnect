@@ -41,7 +41,7 @@ export function SessionExpiredDialog({ isOpen, onLogin }: SessionExpiredDialogPr
         // Non-dismissible: block Escape / close requests
         e.preventDefault();
       }}
-      className="cc-modal m-auto w-full max-w-[380px] rounded-[28px] bg-white border-[1.5px] border-[#E7E0D5] p-6 sm:p-7 text-center shadow-[0_24px_60px_rgba(20,17,15,0.24)] font-auth-sans"
+      className="cc-modal m-auto w-[calc(100vw-2rem)] max-w-[380px] max-h-[85dvh] overflow-y-auto rounded-[28px] bg-white border-[1.5px] border-[#E7E0D5] p-6 sm:p-7 text-center shadow-[0_24px_60px_rgba(20,17,15,0.24)] font-auth-sans"
     >
       <div className="w-12 h-12 rounded-full bg-[#F2ECE1] text-[#14110F] mx-auto mb-3.5 flex items-center justify-center">
         <Clock className="w-5 h-5" aria-hidden="true" />

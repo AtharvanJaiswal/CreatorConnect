@@ -91,7 +91,8 @@ const authPluginAsync: FastifyPluginAsync<AuthPluginOptions> = async (fastify, o
     }
 
     if (wasCacheMiss) {
-      await cache.setCachedUserBySub(tokenPayload.sub, user, 60);
+      // Non-blocking cache warm so Redis write latency does not delay the response
+      void cache.setCachedUserBySub(tokenPayload.sub, user, 60).catch(() => {});
     }
 
     request.user = user;

@@ -277,7 +277,7 @@ export default function MyApplicationsDashboardPage() {
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(320px,1fr)_1.3fr] gap-5 items-start">
             <div className="space-y-3.5">
               {visibleItems.map((app) => (
                 <ApplicationCard

@@ -51,6 +51,10 @@ describe('CreatorUserNavbar deferred inbox fetch', () => {
     const html = renderToStaticMarkup(<CreatorUserNavbar />);
     expect(html).toContain('Messages');
     expect(html).toContain('href="/messages"');
+    expect(html).toContain('aria-label="Open navigation menu"');
+    expect(html).toContain('cc-drawer');
+    expect(html).toContain('aria-label="Close navigation menu"');
+    expect(html).toContain('Log Out');
     expect(mockListConversations).not.toHaveBeenCalled();
   });
 });

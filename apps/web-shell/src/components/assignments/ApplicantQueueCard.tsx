@@ -5,6 +5,7 @@ import type { ApplicationResponse, PublicProfileResponse } from '@creatorconnect
 import { APPLICATION_STATUS_META } from '../../lib/assignments-config';
 import { formatInrExact } from '../../lib/discovery-utils';
 import { AuthButton } from '../auth/AuthButton';
+import { sanitizeRemoteImageUrl } from '../../lib/responsive-utils';
 
 export interface ApplicantQueueCardProps {
   application: ApplicationResponse;
@@ -50,9 +51,9 @@ export function ApplicantQueueCard({
     >
       <div className="flex items-center justify-between gap-2.5 mb-2.5">
         <div className="flex items-center gap-2.5 min-w-0">
-          {profile?.avatarUrl ? (
+          {sanitizeRemoteImageUrl(profile?.avatarUrl) ? (
             <img
-              src={profile.avatarUrl}
+              src={sanitizeRemoteImageUrl(profile?.avatarUrl)!}
               alt={name}
               className="w-11 h-11 rounded-full object-cover border-2 border-white shrink-0"
             />

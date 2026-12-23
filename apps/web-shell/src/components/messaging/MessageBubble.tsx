@@ -10,6 +10,7 @@ import {
   getMessageEditTimeRemainingMinutes,
 } from '../../lib/messaging-workflow-service';
 import { analyzeAndMaskCircumvention, type ChatMessageItem } from '../../lib/messaging-utils';
+import { sanitizeRemoteImageUrl } from '../../lib/responsive-utils';
 
 export interface MessageBubbleProps {
   message: ChatMessageItem;
@@ -142,7 +143,9 @@ export const MessageBubble = memo(function MessageBubble({
                 >
                   {mediaThumbs.map((att) => {
                     const kind = categorizeMediaType(att.mimeType, att.fileName);
-                    const previewSrc = att.thumbnailUrl || att.previewUrl || att.downloadUrl;
+                    const previewSrc = sanitizeRemoteImageUrl(
+                      att.thumbnailUrl || att.previewUrl || att.downloadUrl,
+                    );
                     return (
                       <button
                         key={att.id}
@@ -178,7 +181,7 @@ export const MessageBubble = memo(function MessageBubble({
                       key={att.id}
                       type="button"
                       onClick={() => onPreviewAttachment?.(att)}
-                      className="w-full min-w-[230px] flex items-center gap-3 rounded-[12px] bg-black/5 px-3 py-2 text-left hover:bg-black/10 transition-colors"
+                      className="w-full min-w-0 sm:min-w-[230px] flex items-center gap-3 rounded-[12px] bg-black/5 px-3 py-2 text-left hover:bg-black/10 transition-colors"
                     >
                       <span className="w-8 h-8 rounded-full bg-[#14110F] text-white grid place-items-center shrink-0">
                         <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />

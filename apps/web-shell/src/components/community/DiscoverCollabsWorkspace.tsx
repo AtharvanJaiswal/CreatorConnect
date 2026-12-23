@@ -13,6 +13,7 @@ import { ModuleStateView } from '../applications-invites/ModuleStateView';
 import { MessagingActionModal } from '../messaging/MessagingActionModal';
 import { CityRadarPanel } from './CityRadarPanel';
 import { AuthButton } from '../auth/AuthButton';
+import { sanitizeRemoteImageUrl } from '../../lib/responsive-utils';
 
 export interface DiscoverCollabsWorkspaceProps {
   mode?: 'collabs' | 'radar' | undefined;
@@ -277,9 +278,9 @@ export function DiscoverCollabsWorkspace({ mode = 'collabs' }: DiscoverCollabsWo
                   >
                     <div className="flex items-center gap-2.5">
                       <div className="relative w-11 h-11 shrink-0">
-                        {profile.avatarUrl ? (
+                        {sanitizeRemoteImageUrl(profile.avatarUrl) ? (
                           <img
-                            src={profile.avatarUrl}
+                            src={sanitizeRemoteImageUrl(profile.avatarUrl)!}
                             alt={profile.name}
                             className="w-11 h-11 rounded-full object-cover border-2 border-[#14110F]"
                           />

@@ -20,6 +20,7 @@ import {
   getPostCardAccentClass,
   getPostTypeBadgeMeta,
 } from '../../lib/community-utils';
+import { sanitizeRemoteImageUrl } from '../../lib/responsive-utils';
 
 export interface CommunityPostCardProps {
   post: CommunityPost;
@@ -83,10 +84,10 @@ export const CommunityPostCard = React.memo(function CommunityPostCard({
       {/* Author Header */}
       <div className="flex items-start justify-between gap-2.5 mb-2.5">
         <div className="flex items-center gap-2.5 min-w-0">
-          {post.author?.avatarUrl ? (
+          {sanitizeRemoteImageUrl(post.author?.avatarUrl) ? (
             <img
-              src={post.author.avatarUrl}
-              alt={post.author.name}
+              src={sanitizeRemoteImageUrl(post.author?.avatarUrl)!}
+              alt={post.author?.name || 'Author'}
               className="w-9 h-9 rounded-full object-cover border-[1.5px] border-[#14110F] shrink-0"
             />
           ) : (

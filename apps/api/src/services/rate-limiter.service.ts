@@ -90,45 +90,45 @@ export class RateLimiterService {
       const primaryRedisKey = `rl:p:${primaryKey}`;
       const secondaryRedisKey = `rl:s:${endpoint}:${ip}`;
 
-      // Pipeline atomic execution
+      // Pipeline atomic execution: initialize window TTL inline with SET ... EX ... NX
       const pipeline = client.pipeline();
+      pipeline.set(primaryRedisKey, '0', 'EX', windowSeconds, 'NX');
       pipeline.incr(primaryRedisKey);
       pipeline.ttl(primaryRedisKey);
+      pipeline.set(secondaryRedisKey, '0', 'EX', windowSeconds, 'NX');
       pipeline.incr(secondaryRedisKey);
       pipeline.ttl(secondaryRedisKey);
 
       const results = await pipeline.exec();
       if (
         !results ||
-        results.length < 4 ||
+        results.length < 6 ||
         !results[0] ||
         !results[1] ||
         !results[2] ||
-        !results[3]
+        !results[3] ||
+        !results[4] ||
+        !results[5]
       ) {
         throw new Error('Redis pipeline failed to return expected results');
       }
 
-      const primaryErr = results[0][0];
-      const primaryCount = (results[0][1] as number) || 1;
-      let primaryTtl = (results[1][1] as number) || -1;
+      const primaryErr = results[0][0] || results[1][0];
+      const primaryCount = (results[1][1] as number) || 1;
+      const primaryTtlRaw = results[2][1] as number;
+      const primaryTtl =
+        typeof primaryTtlRaw === 'number' && primaryTtlRaw > 0 ? primaryTtlRaw : windowSeconds;
 
-      const secondaryErr = results[2][0];
-      const secondaryCount = (results[2][1] as number) || 1;
-      let secondaryTtl = (results[3][1] as number) || -1;
+      const secondaryErr = results[3][0] || results[4][0];
+      const secondaryCount = (results[4][1] as number) || 1;
+      const secondaryTtlRaw = results[5][1] as number;
+      const secondaryTtl =
+        typeof secondaryTtlRaw === 'number' && secondaryTtlRaw > 0
+          ? secondaryTtlRaw
+          : windowSeconds;
 
       if (primaryErr || secondaryErr) {
         throw primaryErr || secondaryErr;
-      }
-
-      // If key is new (TTL == -1), set expiration
-      if (primaryTtl === -1) {
-        await client.expire(primaryRedisKey, windowSeconds);
-        primaryTtl = windowSeconds;
-      }
-      if (secondaryTtl === -1) {
-        await client.expire(secondaryRedisKey, windowSeconds);
-        secondaryTtl = windowSeconds;
       }
 
       const resetSeconds = Math.max(1, primaryTtl);

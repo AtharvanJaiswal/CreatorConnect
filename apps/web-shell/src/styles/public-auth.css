@@ -22,6 +22,43 @@
   --cc-auth-warning: #c98a16;
   --cc-auth-error: #d8483c;
   --cc-auth-disabled: #d8d1c6;
+  --text-h1: clamp(1.5rem, 1.2429rem + 1.1429vw, 2.125rem);
+  --text-h2: clamp(1.125rem, 0.9964rem + 0.5714vw, 1.4375rem);
+  --page-pad-x: clamp(1rem, 0.6912rem + 1.3725vw, 2.25rem);
+  --section-gap: clamp(1rem, 0.7941rem + 0.915vw, 1.75rem);
+}
+
+html,
+body {
+  overflow-x: clip;
+  max-width: 100%;
+}
+
+img,
+video {
+  max-inline-size: 100%;
+  block-size: auto;
+}
+
+.cc-h1 {
+  font-size: var(--text-h1);
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.cc-h2 {
+  font-size: var(--text-h2);
+  line-height: 1.22;
+  text-wrap: balance;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 .font-auth-sans {
@@ -176,6 +213,30 @@ dialog.cc-modal:modal {
 
 dialog.cc-modal::backdrop {
   background: rgba(20, 17, 15, 0.56);
+  backdrop-filter: blur(3px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+dialog.cc-drawer {
+  margin: 0;
+  margin-left: auto;
+  height: 100dvh;
+  max-height: 100dvh;
+  width: min(320px, 88vw);
+  max-width: 88vw;
+  border: 0;
+  padding: 0;
+  background: #ffffff;
+  color: #14110f;
+}
+
+dialog.cc-drawer:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.cc-drawer::backdrop {
+  background: rgba(20, 17, 15, 0.52);
   backdrop-filter: blur(3px);
   overflow: hidden;
   overscroll-behavior: contain;

@@ -11,6 +11,7 @@ import {
   PauseCircle,
   PlayCircle,
 } from 'lucide-react';
+import { sanitizeRemoteImageUrl } from '../../../../lib/responsive-utils';
 import type {
   AdminUserActivityTabResponse,
   AdminUserAssignmentsTabResponse,
@@ -290,9 +291,9 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-start sm:items-center gap-4">
             <div className="w-14 h-14 rounded-full overflow-hidden border-2 border-[#14110F]/10 bg-[#FFD64A] flex items-center justify-center shrink-0">
-              {user.avatarUrl ? (
+              {sanitizeRemoteImageUrl(user.avatarUrl) ? (
                 <img
-                  src={user.avatarUrl}
+                  src={sanitizeRemoteImageUrl(user.avatarUrl)!}
                   alt={displayName}
                   className="w-full h-full object-cover"
                 />

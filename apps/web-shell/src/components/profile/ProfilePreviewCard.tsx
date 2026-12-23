@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { ShieldCheck } from 'lucide-react';
+import { sanitizeRemoteImageUrl } from '../../lib/responsive-utils';
 
 export function ProfilePreviewCard({
   displayName,
@@ -20,6 +21,7 @@ export function ProfilePreviewCard({
   avatarUrl?: string | null;
   isVerified: boolean;
 }) {
+  const safeAvatarUrl = sanitizeRemoteImageUrl(avatarUrl);
   const initials = displayName
     .split(/\s+/)
     .slice(0, 2)
@@ -37,9 +39,9 @@ export function ProfilePreviewCard({
       </div>
 
       <div className="flex items-center gap-3 mb-3">
-        {avatarUrl ? (
+        {safeAvatarUrl ? (
           <img
-            src={avatarUrl}
+            src={safeAvatarUrl}
             alt={`${displayName} avatar`}
             className="w-[54px] h-[54px] rounded-full object-cover border-2 border-[#14110F]"
           />

@@ -29,6 +29,8 @@ export class RedisCacheService {
           lazyConnect: true,
           maxRetriesPerRequest: 1,
           enableOfflineQueue: false,
+          commandTimeout: 500,
+          connectTimeout: 2000,
           keepAlive: 30_000,
           retryStrategy: (times: number) => Math.min(times * 250, 5000),
           ...(target.tls ? { tls: target.tls } : {}),
@@ -108,8 +110,10 @@ export class RedisCacheService {
 
     try {
       const data = JSON.stringify(user);
-      await this.client.setex(`user:sub:${sub}`, ttlSeconds, data);
-      await this.client.setex(`user:id:${user.id}`, ttlSeconds, data);
+      const pipeline = this.client.pipeline();
+      pipeline.setex(`user:sub:${sub}`, ttlSeconds, data);
+      pipeline.setex(`user:id:${user.id}`, ttlSeconds, data);
+      await pipeline.exec();
       if (user.status === 'ACTIVE') {
         this.invalidationTombstones.delete(`sub:${sub}`);
         this.invalidationTombstones.delete(`id:${user.id}`);

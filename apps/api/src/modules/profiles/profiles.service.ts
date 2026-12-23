@@ -42,9 +42,10 @@ export class ProfilesService {
     callerId?: string,
     isAdmin = false,
   ): Promise<CreatorProfileResponse> {
-    let profile = await this.repo.findCreatorProfileById(idOrUserId);
+    let profile: Awaited<ReturnType<ProfilesRepository['findCreatorProfileById']>> | null =
+      await this.repo.findCreatorProfileById(idOrUserId);
     if (!profile) {
-      profile = await this.repo.findCreatorProfileByUserId(idOrUserId);
+      profile = (await this.repo.findCreatorProfileByUserId(idOrUserId, true)) as any;
     }
 
     if (!profile || profile.deletedAt || profile.user.status !== 'ACTIVE') {
@@ -60,7 +61,7 @@ export class ProfilesService {
 
   async getMyCreatorProfile(userId: string): Promise<CreatorProfileResponse> {
     const profile = await this.repo.findCreatorProfileByUserId(userId);
-    if (!profile || profile.deletedAt || profile.user.status !== 'ACTIVE') {
+    if (!profile || profile.deletedAt) {
       throw new NotFoundError('Creator profile not found.');
     }
     return this.mapCreatorProfile(profile);
@@ -360,9 +361,10 @@ export class ProfilesService {
     callerId?: string,
     isAdmin = false,
   ): Promise<ProfessionalProfileResponse> {
-    let profile = await this.repo.findProfessionalProfileById(idOrUserId);
+    let profile: Awaited<ReturnType<ProfilesRepository['findProfessionalProfileById']>> | null =
+      await this.repo.findProfessionalProfileById(idOrUserId);
     if (!profile) {
-      profile = await this.repo.findProfessionalProfileByUserId(idOrUserId);
+      profile = (await this.repo.findProfessionalProfileByUserId(idOrUserId, true)) as any;
     }
 
     if (!profile || profile.deletedAt || profile.user.status !== 'ACTIVE') {
@@ -428,9 +430,10 @@ export class ProfilesService {
     callerId?: string,
     isAdmin = false,
   ): Promise<BrandProfileResponse> {
-    let profile = await this.repo.findBrandProfileById(idOrUserId);
+    let profile: Awaited<ReturnType<ProfilesRepository['findBrandProfileById']>> | null =
+      await this.repo.findBrandProfileById(idOrUserId);
     if (!profile) {
-      profile = await this.repo.findBrandProfileByUserId(idOrUserId);
+      profile = (await this.repo.findBrandProfileByUserId(idOrUserId, true)) as any;
     }
 
     if (!profile || profile.deletedAt || profile.user.status !== 'ACTIVE') {
@@ -446,7 +449,7 @@ export class ProfilesService {
 
   async getMyBrandProfile(userId: string): Promise<BrandProfileResponse> {
     const profile = await this.repo.findBrandProfileByUserId(userId);
-    if (!profile || profile.deletedAt || profile.user.status !== 'ACTIVE') {
+    if (!profile || profile.deletedAt) {
       throw new NotFoundError('Brand profile not found.');
     }
     return this.mapBrandProfile(profile);
@@ -544,9 +547,10 @@ export class ProfilesService {
     callerId?: string,
     isAdmin = false,
   ): Promise<PodcasterProfileResponse> {
-    let profile = await this.repo.findPodcasterProfileById(idOrUserId);
+    let profile: Awaited<ReturnType<ProfilesRepository['findPodcasterProfileById']>> | null =
+      await this.repo.findPodcasterProfileById(idOrUserId);
     if (!profile) {
-      profile = await this.repo.findPodcasterProfileByUserId(idOrUserId);
+      profile = (await this.repo.findPodcasterProfileByUserId(idOrUserId, true)) as any;
     }
 
     if (!profile || profile.deletedAt || profile.user.status !== 'ACTIVE') {

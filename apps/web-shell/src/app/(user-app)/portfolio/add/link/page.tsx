@@ -23,6 +23,7 @@ import { DriveAccessGuidanceModal } from '../../../../../components/portfolio/Dr
 import { PortfolioQuotaModal } from '../../../../../components/portfolio/PortfolioQuotaModal';
 import { PortfolioWorkerGuard } from '../../../../../components/portfolio/PortfolioWorkerGuard';
 import { UnsavedChangesModal } from '../../../../../components/profile/UnsavedChangesModal';
+import { PageContainer } from '../../../../../components/layout/PageContainer';
 import { useUnsavedChangesGuard } from '../../../../../components/profile/useUnsavedChangesGuard';
 import { AuthButton } from '../../../../../components/auth/AuthButton';
 
@@ -157,7 +158,7 @@ export default function AddCloudLinkPage() {
 
   return (
     <PortfolioWorkerGuard>
-      <main className="max-w-[740px] mx-auto px-4 sm:px-7 py-6 pb-16">
+      <PageContainer variant="narrow" padded={false} className="pb-12">
         <button
           type="button"
           onClick={() => guard.navigateWithGuard('/portfolio')}
@@ -385,7 +386,7 @@ export default function AddCloudLinkPage() {
           onKeepEditing={guard.keepEditing}
           onDiscard={guard.discardAndNavigate}
         />
-      </main>
+      </PageContainer>
     </PortfolioWorkerGuard>
   );
 }
