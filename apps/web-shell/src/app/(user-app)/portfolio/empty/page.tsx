@@ -3,10 +3,11 @@
 import React from 'react';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
+import { PageContainer } from '../../../../components/layout/PageContainer';
 
 export default function PortfolioEmptyPage() {
   return (
-    <main className="max-w-[780px] mx-auto px-4 sm:px-7 py-8 pb-16">
+    <PageContainer variant="narrow" padded={false} className="py-2 pb-12">
       <Link
         href="/portfolio"
         className="inline-flex items-center gap-1.5 text-[12.5px] font-bold text-[#6F675E] hover:text-[#14110F] mb-4"
@@ -45,6 +46,6 @@ export default function PortfolioEmptyPage() {
           </Link>
         </div>
       </section>
-    </main>
+    </PageContainer>
   );
 }

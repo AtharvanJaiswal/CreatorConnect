@@ -184,7 +184,7 @@ export function ReviewSubmissionDialog({
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#14110F]/60 backdrop-blur-sm animate-in fade-in duration-200"
     >
       <div
-        className="w-full max-w-lg bg-white rounded-3xl border border-[#E7E0D5] shadow-2xl p-6 md:p-8 space-y-6 relative max-h-[90vh] overflow-y-auto"
+        className="w-[calc(100vw-2rem)] max-w-lg bg-white rounded-3xl border border-[#E7E0D5] shadow-2xl p-5 sm:p-6 md:p-8 space-y-6 relative max-h-[85dvh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

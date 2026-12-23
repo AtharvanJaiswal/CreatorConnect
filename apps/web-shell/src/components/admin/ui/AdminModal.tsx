@@ -87,7 +87,7 @@ export function AdminModal({
         }
         pressedOutsideRef.current = false;
       }}
-      className={`m-auto w-[calc(100%-2rem)] ${maxWidthStyles[maxWidth]} p-0 bg-white rounded-3xl border border-[#E7E0D5] shadow-[0_24px_64px_rgba(20,17,15,0.16)] flex flex-col max-h-[90vh] overflow-hidden text-left`}
+      className={`m-auto w-[calc(100vw-2rem)] ${maxWidthStyles[maxWidth]} p-0 bg-white rounded-3xl border border-[#E7E0D5] shadow-[0_24px_64px_rgba(20,17,15,0.16)] flex flex-col max-h-[85dvh] overflow-hidden text-left`}
     >
       {/* Header */}
       <div className="flex items-start justify-between p-6 pb-4 border-b border-[#EFE9DF] bg-[#FAF6EF]">

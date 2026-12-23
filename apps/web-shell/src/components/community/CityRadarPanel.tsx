@@ -85,7 +85,7 @@ export function CityRadarPanel({ profiles, city, onSayHi }: CityRadarPanelProps)
             ? `City-level creator radar showing ${nodes.length} active collaborators in ${city}`
             : `City-level creator radar showing ${nodes.length} collaborators`
         }
-        className="max-w-full h-auto"
+        className="w-full max-w-[260px] h-auto aspect-square"
       >
         <defs>
           <radialGradient id="cc-radar-grad" cx="50%" cy="50%" r="50%">

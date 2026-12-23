@@ -666,8 +666,8 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
     : false;
 
   return (
-    <div className="bg-[#FAF6EF] border border-[#DDD4C6] rounded-[24px] shadow-[0_18px_50px_rgba(20,17,15,0.08)] overflow-hidden">
-      <div className="grid grid-cols-1 lg:grid-cols-[336px_1fr] min-h-[580px]">
+    <div className="bg-[#FAF6EF] border border-[#DDD4C6] rounded-[24px] shadow-[0_18px_50px_rgba(20,17,15,0.08)] overflow-hidden min-w-0">
+      <div className="grid grid-cols-1 lg:grid-cols-[336px_1fr] min-h-[calc(100dvh-132px)]">
         {/* Left Sidebar: visible on desktop always, or on mobile when not viewing detail */}
         <div className={isDetailRoute ? 'hidden lg:flex lg:flex-col' : 'flex flex-col'}>
           {loadingSidebar && primaryThreads.length === 0 && unifiedRequests.length === 0 ? (
@@ -783,7 +783,7 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
                   <Link
                     href={isPendingRequestThread ? '/messages/requests' : '/messages'}
                     aria-label="Back to conversations"
-                    className="lg:hidden w-8 h-8 rounded-full border border-[#E7E0D5] grid place-items-center text-[#14110F] shrink-0"
+                    className="lg:hidden w-9 h-9 rounded-full border border-[#E7E0D5] grid place-items-center text-[#14110F] shrink-0"
                   >
                     <ArrowLeft className="w-4 h-4" aria-hidden="true" />
                   </Link>

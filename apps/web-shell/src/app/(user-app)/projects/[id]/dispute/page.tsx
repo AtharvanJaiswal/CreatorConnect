@@ -15,6 +15,7 @@ import { assignmentsWorkflowService } from '../../../../../lib/assignments-workf
 import { StandardStateView } from '../../../../../components/common/StandardStateView';
 import { ConfirmActionDialog } from '../../../../../components/common/ConfirmActionDialog';
 import { AuthButton } from '../../../../../components/auth/AuthButton';
+import { PageContainer } from '../../../../../components/layout/PageContainer';
 
 const DISPUTE_REASONS: Array<{ value: DisputeReason; label: string }> = [
   { value: 'DELIVERABLE_POOR_QUALITY', label: 'Deliverable does not match brief quality' },
@@ -131,7 +132,7 @@ export default function ProjectDisputePage() {
   };
 
   return (
-    <div className="max-w-[820px] mx-auto px-4 sm:px-7 py-6 pb-16 space-y-5">
+    <PageContainer variant="narrow" padded={false} className="pb-12 space-y-5">
       <Link
         href={`/projects/${encodeURIComponent(projectId)}`}
         className="inline-flex items-center gap-1.5 text-[12.5px] font-bold text-[#6F675E] hover:text-[#14110F]"
@@ -310,6 +311,6 @@ export default function ProjectDisputePage() {
         onClose={() => setConfirmOpen(false)}
         onConfirm={handleOpenDisputeConfirm}
       />
-    </div>
+    </PageContainer>
   );
 }

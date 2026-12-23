@@ -10,6 +10,7 @@ import { PORTFOLIO_TYPE_FILTERS, type PortfolioFilterId } from '../../../../lib/
 import { classifyPortfolioItemBucket, filterPortfolioItems } from '../../../../lib/portfolio-utils';
 import { PortfolioItemCard } from '../../../../components/portfolio/PortfolioItemCard';
 import { AuthButton } from '../../../../components/auth/AuthButton';
+import { PageContainer } from '../../../../components/layout/PageContainer';
 
 export default function PublicPortfolioShowcasePage() {
   const params = useParams<{ slug: string }>();
@@ -70,7 +71,7 @@ export default function PublicPortfolioShowcasePage() {
   };
 
   return (
-    <main className="max-w-[1120px] mx-auto px-4 sm:px-7 py-6 pb-16">
+    <PageContainer padded={false} className="pb-12">
       <section className="bg-[#FAF6EF] border border-[#DDD4C6] rounded-[24px] overflow-hidden shadow-[0_18px_50px_rgba(20,17,15,0.08)]">
         {/* Banner Strip */}
         <div
@@ -188,6 +189,6 @@ export default function PublicPortfolioShowcasePage() {
           )}
         </div>
       </section>
-    </main>
+    </PageContainer>
   );
 }

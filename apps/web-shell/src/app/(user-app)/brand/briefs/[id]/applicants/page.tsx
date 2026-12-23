@@ -20,6 +20,7 @@ import {
 import { ApplicantQueueCard } from '../../../../../../components/assignments/ApplicantQueueCard';
 import { ApplicantDeepDivePane } from '../../../../../../components/assignments/ApplicantDeepDivePane';
 import { EscrowHireConfirmModal } from '../../../../../../components/assignments/EscrowHireConfirmModal';
+import { PageContainer } from '../../../../../../components/layout/PageContainer';
 
 type QueueFilter = 'ALL' | 'SHORTLISTED' | 'REVIEW' | 'ACCEPTED' | 'REJECTED';
 type SortMode = 'match' | 'rate_asc' | 'rate_desc';
@@ -208,7 +209,7 @@ export default function BrandBriefApplicantsPage() {
   };
 
   return (
-    <div className="max-w-[1260px] mx-auto px-4 sm:px-7 py-6 pb-16">
+    <PageContainer padded={false} className="pb-12">
       <Link
         href="/brand/briefs"
         className="inline-flex items-center gap-1.5 text-[12.5px] font-bold text-[#6F675E] hover:text-[#14110F] mb-4"
@@ -339,7 +340,7 @@ export default function BrandBriefApplicantsPage() {
         onClose={() => setHireTarget(null)}
         onConfirmHire={handleConfirmHire}
       />
-    </div>
+    </PageContainer>
   );
 }
 

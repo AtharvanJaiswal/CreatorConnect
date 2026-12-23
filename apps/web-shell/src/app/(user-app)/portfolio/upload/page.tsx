@@ -18,6 +18,7 @@ import { UploadQueueRow } from '../../../../components/portfolio/UploadQueueRow'
 import { PortfolioQuotaModal } from '../../../../components/portfolio/PortfolioQuotaModal';
 import { PortfolioWorkerGuard } from '../../../../components/portfolio/PortfolioWorkerGuard';
 import { AuthButton } from '../../../../components/auth/AuthButton';
+import { PageContainer } from '../../../../components/layout/PageContainer';
 
 interface QueueEntry {
   item: UploadQueueItem;
@@ -180,7 +181,7 @@ export default function PortfolioMediaUploadPage() {
 
   return (
     <PortfolioWorkerGuard>
-      <main className="max-w-[1040px] mx-auto px-4 sm:px-7 py-6 pb-16">
+      <PageContainer padded={false} className="pb-12">
         <Link
           href="/portfolio"
           className="inline-flex items-center gap-1.5 text-[12.5px] font-bold text-[#6F675E] hover:text-[#14110F] mb-4"
@@ -387,7 +388,7 @@ export default function PortfolioMediaUploadPage() {
           limit={null}
           onClose={() => setQuotaModalOpen(false)}
         />
-      </main>
+      </PageContainer>
     </PortfolioWorkerGuard>
   );
 }

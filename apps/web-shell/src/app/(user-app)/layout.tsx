@@ -8,6 +8,7 @@ import { useAuth } from '../../providers/auth-provider';
 import { SessionExpiredDialog } from '../../components/auth/SessionExpiredDialog';
 import { CreatorUserNavbar } from '../../components/profile/CreatorUserNavbar';
 import { OfflineBanner } from '../../components/common/OfflineBanner';
+import { PageContainer } from '../../components/layout/PageContainer';
 import { readBlockedAccountInfo } from '../../lib/onboarding-session';
 
 export default function UserAppLayout({ children }: { children: React.ReactNode }) {
@@ -38,7 +39,7 @@ export default function UserAppLayout({ children }: { children: React.ReactNode 
       <OfflineBanner />
       <CreatorUserNavbar />
 
-      <main className="max-w-[1020px] mx-auto px-4 sm:px-7 py-7">
+      <PageContainer as="main" variant={pathname?.startsWith('/messages') ? 'fluid' : 'default'}>
         {isLoading ? (
           <div aria-busy="true" aria-label="Loading workspace" className="space-y-4">
             <div className="h-28 rounded-[24px] bg-[#EFE9DF] animate-pulse" />
@@ -51,7 +52,7 @@ export default function UserAppLayout({ children }: { children: React.ReactNode 
         ) : user ? (
           children
         ) : null}
-      </main>
+      </PageContainer>
 
       <SessionExpiredDialog isOpen={sessionExpired} onLogin={handleSessionExpiredLogin} />
     </div>

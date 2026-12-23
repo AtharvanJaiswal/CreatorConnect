@@ -21,6 +21,8 @@ import { ConnectionRequestModal } from '../../../components/discovery/Connection
 import { ConnectionLimitModal } from '../../../components/discovery/ConnectionLimitModal';
 import { useConnectionOutreach } from '../../../components/discovery/useConnectionOutreach';
 import { AuthButton } from '../../../components/auth/AuthButton';
+import { ResponsiveActionBar } from '../../../components/layout/ResponsiveActionBar';
+import { getResponsiveGridCols } from '../../../lib/responsive-utils';
 
 function DiscoverContent() {
   const router = useRouter();
@@ -117,56 +119,51 @@ function DiscoverContent() {
   const currentQueryString = serializeDiscoveryFilters(urlFilters);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 min-w-0">
       {/* Header Row */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-[28px] sm:text-[32px] font-black tracking-[-0.03em] text-[#14110F] leading-tight">
-            Discover Creators &amp; Brands
-          </h1>
-          <p className="text-[13.5px] text-[#6F675E] mt-1">
-            Search people, brands, skills, or cities with live filters — zero feed noise.
-          </p>
-        </div>
+      <ResponsiveActionBar
+        title="Discover Creators & Brands"
+        subtitle="Search people, brands, skills, or cities with live filters — zero feed noise."
+        actions={
+          <>
+            <Link
+              href={
+                currentQueryString ? `/discover/filters?${currentQueryString}` : '/discover/filters'
+              }
+              className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-full bg-white border border-[#E7E0D5] hover:border-[#14110F] text-[12px] font-extrabold text-[#14110F]"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
+            </Link>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href={
-              currentQueryString ? `/discover/filters?${currentQueryString}` : '/discover/filters'
-            }
-            className="inline-flex items-center gap-1.5 min-h-[36px] px-4 rounded-full bg-white border border-[#E7E0D5] hover:border-[#14110F] text-[12px] font-extrabold text-[#14110F]"
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
-          </Link>
+            <Link
+              href="/discover/recommendations"
+              className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-full bg-[#FFD64A] hover:bg-[#F0C52F] text-[12px] font-extrabold text-[#14110F]"
+            >
+              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Recommended</span>
+            </Link>
 
-          <Link
-            href="/discover/recommendations"
-            className="inline-flex items-center gap-1.5 min-h-[36px] px-4 rounded-full bg-[#FFD64A] hover:bg-[#F0C52F] text-[12px] font-extrabold text-[#14110F]"
-          >
-            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Recommended</span>
-          </Link>
-
-          <select
-            aria-label="Sort discovery results"
-            value={urlFilters.sort || 'relevance'}
-            onChange={(e) =>
-              applyFiltersToUrl({
-                ...urlFilters,
-                sort: e.target.value as DiscoverySortOption,
-              })
-            }
-            className="h-9 px-3 rounded-full bg-white border border-[#E7E0D5] text-[12px] font-extrabold text-[#14110F]"
-          >
-            {DISCOVERY_SORT_OPTIONS.map((opt) => (
-              <option key={opt.id} value={opt.id}>
-                Sort: {opt.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
+            <select
+              aria-label="Sort discovery results"
+              value={urlFilters.sort || 'relevance'}
+              onChange={(e) =>
+                applyFiltersToUrl({
+                  ...urlFilters,
+                  sort: e.target.value as DiscoverySortOption,
+                })
+              }
+              className="min-h-[38px] max-w-full px-3 rounded-full bg-white border border-[#E7E0D5] text-[12px] font-extrabold text-[#14110F]"
+            >
+              {DISCOVERY_SORT_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  Sort: {opt.label}
+                </option>
+              ))}
+            </select>
+          </>
+        }
+      />
 
       {/* Live Autocomplete Search Input */}
       <SearchAutocompleteBar
@@ -280,23 +277,25 @@ function DiscoverContent() {
           </div>
         </div>
       ) : (
-        <div className="space-y-3">
-          {items.map((profile, idx) => (
-            <PersonDiscoveryCard
-              key={profile.id}
-              profile={profile}
-              highlighted={idx === 0}
-              actionLabel="Connect"
-              actionVariant={idx === 0 ? 'primary' : 'outline'}
-              onAction={(target) =>
-                outreach.sendConnection({
-                  userId: target.userId || target.id,
-                  name: target.name,
-                  handle: target.handle,
-                })
-              }
-            />
-          ))}
+        <div className="space-y-4">
+          <div className={`grid ${getResponsiveGridCols('cards')} gap-3.5`}>
+            {items.map((profile, idx) => (
+              <PersonDiscoveryCard
+                key={profile.id}
+                profile={profile}
+                highlighted={idx === 0}
+                actionLabel="Connect"
+                actionVariant={idx === 0 ? 'primary' : 'outline'}
+                onAction={(target) =>
+                  outreach.sendConnection({
+                    userId: target.userId || target.id,
+                    name: target.name,
+                    handle: target.handle,
+                  })
+                }
+              />
+            ))}
+          </div>
 
           {hasMore && nextCursor ? (
             <div className="pt-2 text-center">

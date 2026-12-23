@@ -142,7 +142,7 @@ export default function AdminCommunityModeratorQueuePage() {
           }}
           className="flex flex-wrap items-center gap-3"
         >
-          <div className="relative flex-1 min-w-[240px]">
+          <div className="relative flex-1 min-w-0 w-full sm:w-auto sm:min-w-[240px]">
             <Search
               className="w-4 h-4 text-[#A39A8F] absolute left-3.5 top-1/2 -translate-y-1/2"
               aria-hidden="true"
@@ -198,7 +198,7 @@ export default function AdminCommunityModeratorQueuePage() {
                 key={report.id}
                 className="rounded-[16px] border border-[#F3C3BF] border-l-4 border-l-[#D8483C] bg-[#FFF6F5] p-4 flex flex-wrap items-center justify-between gap-4"
               >
-                <div className="space-y-1 flex-1 min-w-[240px]">
+                <div className="space-y-1 flex-1 min-w-0 sm:min-w-[240px]">
                   <div className="flex flex-wrap items-center gap-2">
                     <AdminBadge variant="danger">{report.category}</AdminBadge>
                     <AdminBadge variant="neutral">{report.targetType}</AdminBadge>

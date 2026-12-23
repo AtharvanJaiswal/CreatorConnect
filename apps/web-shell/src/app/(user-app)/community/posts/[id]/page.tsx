@@ -161,7 +161,7 @@ export default function CommunityPostDetailPage() {
   const isOwner = Boolean(user?.id && post && user.id === post.authorId);
 
   return (
-    <div className="space-y-5 max-w-[820px] mx-auto">
+    <div className="space-y-5 max-w-[960px] mx-auto min-w-0">
       <div className="flex items-center justify-between gap-2">
         <Link
           href="/community"

@@ -12,6 +12,8 @@ import { ConnectionRequestModal } from '../../../../components/discovery/Connect
 import { ConnectionLimitModal } from '../../../../components/discovery/ConnectionLimitModal';
 import { useConnectionOutreach } from '../../../../components/discovery/useConnectionOutreach';
 import { GateDialog } from '../../../../components/common/GateDialog';
+import { ResponsiveActionBar } from '../../../../components/layout/ResponsiveActionBar';
+import { getResponsiveGridCols } from '../../../../lib/responsive-utils';
 
 export default function BrandHomePage() {
   const { user, accessToken } = useAuth();
@@ -83,35 +85,32 @@ export default function BrandHomePage() {
   const featured = bundle?.dashboard?.featuredCreators || bundle?.dashboard?.recommendations || [];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <div className="text-[12px] font-bold text-[#6F675E] mb-1">Brand Dashboard</div>
-          <h1 className="text-[28px] sm:text-[32px] font-black tracking-[-0.03em] text-[#14110F] leading-tight">
-            Campaign Overview
-          </h1>
-          <p className="text-[13.5px] text-[#6F675E] mt-1">
-            {bundle?.dashboard?.greeting ||
-              'Manage live briefs, applicants, and rule-based creator discovery.'}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setL2GateOpen(true)}
-            className="inline-flex items-center justify-center min-h-[40px] px-4 rounded-full bg-white border border-[#E7E0D5] hover:border-[#14110F] text-[12.5px] font-extrabold text-[#14110F]"
-          >
-            Verification Status
-          </button>
-          <Link
-            href="/profile/company-details"
-            className="inline-flex items-center justify-center min-h-[40px] px-5 rounded-full bg-[#FFD64A] hover:bg-[#F0C52F] text-[13px] font-extrabold text-[#14110F]"
-          >
-            Brand Profile &amp; Briefs
-          </Link>
-        </div>
-      </div>
+    <div className="space-y-6 min-w-0">
+      <ResponsiveActionBar
+        eyebrow={<div className="text-[12px] font-bold text-[#6F675E]">Brand Dashboard</div>}
+        title="Campaign Overview"
+        subtitle={
+          bundle?.dashboard?.greeting ||
+          'Manage live briefs, applicants, and rule-based creator discovery.'
+        }
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => setL2GateOpen(true)}
+              className="inline-flex items-center justify-center min-h-[40px] px-4 rounded-full bg-white border border-[#E7E0D5] hover:border-[#14110F] text-[12.5px] font-extrabold text-[#14110F]"
+            >
+              Verification Status
+            </button>
+            <Link
+              href="/profile/company-details"
+              className="inline-flex items-center justify-center min-h-[40px] px-5 rounded-full bg-[#FFD64A] hover:bg-[#F0C52F] text-[13px] font-extrabold text-[#14110F]"
+            >
+              Brand Profile &amp; Briefs
+            </Link>
+          </>
+        }
+      />
 
       {errorMsg ? (
         <div
@@ -137,7 +136,7 @@ export default function BrandHomePage() {
                 background: 'linear-gradient(135deg, #FFFDF7 0%, #F4EEFD 62%, #E8DDFC 100%)',
               }}
             >
-              <div className="flex-1 min-w-[220px]">
+              <div className="flex-1 min-w-0">
                 <div className="inline-flex items-center gap-1 text-[10.5px] font-extrabold tracking-[0.08em] text-[#4A377D] mb-1 uppercase">
                   <Sparkles className="w-3 h-3" aria-hidden="true" />
                   <span>Smart Creator Finder</span>
@@ -157,7 +156,7 @@ export default function BrandHomePage() {
               </Link>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className={`grid ${getResponsiveGridCols('stats-3')} gap-2.5`}>
               <div className="bg-white border border-[#E7E0D5] rounded-[20px] p-4 flex flex-col items-center justify-center text-center">
                 <div className="text-[22px] font-black text-[#14110F]">{totalApplicants}</div>
                 <div className="text-[10.5px] font-bold text-[#A39A8F] mt-0.5 uppercase">

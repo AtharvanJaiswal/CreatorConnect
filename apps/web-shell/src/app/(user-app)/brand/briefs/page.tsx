@@ -109,7 +109,7 @@ export default function BrandBriefsCockpitPage() {
       </div>
 
       {/* 3-Up Cockpit Metrics */}
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="bg-white border border-[#E7E0D5] rounded-[20px] p-5 text-center">
           <div className="text-[26px] font-black text-[#14110F]">{activeBriefsCount}</div>
           <div className="text-[11px] font-extrabold text-[#A39A8F] uppercase mt-1">

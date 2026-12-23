@@ -78,7 +78,7 @@ export function EscrowReleaseDialog({
       aria-modal="true"
       aria-labelledby="escrow-release-dialog-title"
     >
-      <div className="relative w-full max-w-[500px] rounded-[28px] bg-white border border-[#E7E0D5] p-6 sm:p-8 shadow-2xl flex flex-col">
+      <div className="relative w-[calc(100vw-2rem)] max-w-[500px] max-h-[85dvh] overflow-y-auto rounded-[28px] bg-white border border-[#E7E0D5] p-5 sm:p-8 shadow-2xl flex flex-col">
         <button
           onClick={onClose}
           aria-label="Close dialog"

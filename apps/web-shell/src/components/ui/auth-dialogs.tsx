@@ -32,7 +32,7 @@ export function AccountExistsDialog({
       aria-modal="true"
       aria-labelledby="dlg-01-title"
     >
-      <div className="relative w-full max-w-[420px] rounded-[28px] bg-white border border-[#E7E0D5] p-6 sm:p-7 shadow-2xl flex flex-col justify-between">
+      <div className="relative w-[calc(100vw-2rem)] max-w-[420px] max-h-[85dvh] overflow-y-auto rounded-[28px] bg-white border border-[#E7E0D5] p-6 sm:p-7 shadow-2xl flex flex-col justify-between">
         <button
           onClick={onClose}
           aria-label="Close dialog"
@@ -125,7 +125,7 @@ export function OtpLimitReachedDialog({
       aria-modal="true"
       aria-labelledby="dlg-02-title"
     >
-      <div className="relative w-full max-w-[420px] rounded-[28px] bg-white border border-[#E7E0D5] p-6 sm:p-7 shadow-2xl flex flex-col justify-between">
+      <div className="relative w-[calc(100vw-2rem)] max-w-[420px] max-h-[85dvh] overflow-y-auto rounded-[28px] bg-white border border-[#E7E0D5] p-6 sm:p-7 shadow-2xl flex flex-col justify-between">
         <button
           onClick={onClose}
           aria-label="Close dialog"
@@ -217,7 +217,7 @@ export function GoogleHandoffDialog({
       aria-modal="true"
       aria-labelledby="dlg-03-title"
     >
-      <div className="relative w-full max-w-[420px] rounded-[28px] bg-white border border-[#E7E0D5] p-6 sm:p-7 shadow-2xl flex flex-col justify-between">
+      <div className="relative w-[calc(100vw-2rem)] max-w-[420px] max-h-[85dvh] overflow-y-auto rounded-[28px] bg-white border border-[#E7E0D5] p-6 sm:p-7 shadow-2xl flex flex-col justify-between">
         <button
           onClick={onClose}
           aria-label="Close dialog"
@@ -289,7 +289,7 @@ export function ReactivateAccountDialog({
       aria-modal="true"
       aria-labelledby="dlg-04-title"
     >
-      <div className="relative w-full max-w-[420px] rounded-[28px] bg-white border border-[#E7E0D5] p-6 sm:p-7 shadow-2xl flex flex-col justify-between">
+      <div className="relative w-[calc(100vw-2rem)] max-w-[420px] max-h-[85dvh] overflow-y-auto rounded-[28px] bg-white border border-[#E7E0D5] p-6 sm:p-7 shadow-2xl flex flex-col justify-between">
         <button
           onClick={onClose}
           aria-label="Close dialog"
@@ -363,7 +363,7 @@ export function AccountBlockedSheet({
       aria-modal="true"
       aria-labelledby="dlg-05-title"
     >
-      <div className="relative w-full max-w-[460px] rounded-[32px] bg-white border border-[#E7E0D5] p-7 sm:p-8 shadow-2xl flex flex-col justify-between">
+      <div className="relative w-[calc(100vw-2rem)] max-w-[460px] max-h-[85dvh] overflow-y-auto rounded-[32px] bg-white border border-[#E7E0D5] p-6 sm:p-8 shadow-2xl flex flex-col justify-between">
         <div>
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFDAD6] text-[#93000A] text-[10px] font-bold uppercase tracking-wider mb-4">
             <span className="w-1.5 h-1.5 rounded-full bg-[#BA1A1A]" />

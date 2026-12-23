@@ -178,7 +178,7 @@ export const MessageBubble = memo(function MessageBubble({
                       key={att.id}
                       type="button"
                       onClick={() => onPreviewAttachment?.(att)}
-                      className="w-full min-w-[230px] flex items-center gap-3 rounded-[12px] bg-black/5 px-3 py-2 text-left hover:bg-black/10 transition-colors"
+                      className="w-full min-w-0 sm:min-w-[230px] flex items-center gap-3 rounded-[12px] bg-black/5 px-3 py-2 text-left hover:bg-black/10 transition-colors"
                     >
                       <span className="w-8 h-8 rounded-full bg-[#14110F] text-white grid place-items-center shrink-0">
                         <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />

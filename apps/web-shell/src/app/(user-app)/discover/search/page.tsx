@@ -9,6 +9,8 @@ import { useAuth } from '../../../../providers/auth-provider';
 import { discoveryService } from '../../../../lib/discovery-service';
 import { CREATOR_HUB_CITIES } from '../../../../lib/profile-config';
 import { SearchAutocompleteBar } from '../../../../components/discovery/SearchAutocompleteBar';
+import { PageContainer } from '../../../../components/layout/PageContainer';
+import { ResponsiveActionBar } from '../../../../components/layout/ResponsiveActionBar';
 import { ConfirmActionDialog } from '../../../../components/common/ConfirmActionDialog';
 
 const RECENT_SEARCHES_KEY = 'cc_recent_searches';
@@ -62,40 +64,36 @@ export default function DiscoverSearchPage() {
   }, [accessToken]);
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+    <PageContainer variant="narrow" padded={false} className="space-y-6">
+      <ResponsiveActionBar
+        eyebrow={
           <Link
             href="/discover"
-            className="inline-flex items-center gap-1.5 text-[12px] font-bold text-[#6F675E] hover:text-[#14110F] mb-2"
+            className="inline-flex items-center gap-1.5 text-[12px] font-bold text-[#6F675E] hover:text-[#14110F]"
           >
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Back to Discovery</span>
           </Link>
-          <h1 className="text-[28px] font-black tracking-[-0.03em] text-[#14110F]">
-            Search CreatorConnect
-          </h1>
-          <p className="text-[13.5px] text-[#6F675E] mt-1">
-            Type at least 2 characters for live niches, deliverable skills, cities, and verified
-            profiles.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <Link
-            href="/discover/saved"
-            className="inline-flex items-center justify-center min-h-[36px] px-4 rounded-full bg-white border border-[#E7E0D5] hover:border-[#14110F] text-[12px] font-extrabold text-[#14110F]"
-          >
-            Saved Profiles
-          </Link>
-          <Link
-            href="/discover/filters"
-            className="inline-flex items-center justify-center min-h-[36px] px-4 rounded-full bg-white border border-[#E7E0D5] hover:border-[#14110F] text-[12px] font-extrabold text-[#14110F]"
-          >
-            Advanced Filters
-          </Link>
-        </div>
-      </div>
+        }
+        title="Search CreatorConnect"
+        subtitle="Type at least 2 characters for live niches, deliverable skills, cities, and verified profiles."
+        actions={
+          <>
+            <Link
+              href="/discover/saved"
+              className="inline-flex items-center justify-center min-h-[38px] px-4 rounded-full bg-white border border-[#E7E0D5] hover:border-[#14110F] text-[12px] font-extrabold text-[#14110F]"
+            >
+              Saved Profiles
+            </Link>
+            <Link
+              href="/discover/filters"
+              className="inline-flex items-center justify-center min-h-[38px] px-4 rounded-full bg-white border border-[#E7E0D5] hover:border-[#14110F] text-[12px] font-extrabold text-[#14110F]"
+            >
+              Advanced Filters
+            </Link>
+          </>
+        }
+      />
 
       <SearchAutocompleteBar
         autoFocus
@@ -211,6 +209,6 @@ export default function DiscoverSearchPage() {
           }
         }}
       />
-    </div>
+    </PageContainer>
   );
 }

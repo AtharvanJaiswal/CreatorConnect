@@ -12,6 +12,7 @@ import {
   formatInrExact,
 } from '../../../lib/discovery-utils';
 import { HeroStatCard } from '../../../components/discovery/HeroStatCard';
+import { ResponsiveActionBar } from '../../../components/layout/ResponsiveActionBar';
 import { BriefSummaryCard } from '../../../components/discovery/BriefSummaryCard';
 import { PersonDiscoveryCard } from '../../../components/discovery/PersonDiscoveryCard';
 import { ConnectionRequestModal } from '../../../components/discovery/ConnectionRequestModal';
@@ -79,48 +80,44 @@ export default function CreatorHomePage() {
     : [];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 min-w-0">
       {/* Header Row */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-2 text-[12px] font-bold text-[#2E9E6B] mb-1.5">
+      <ResponsiveActionBar
+        eyebrow={
+          <div className="inline-flex items-center gap-2 text-[12px] font-bold text-[#2E9E6B]">
             <span className="relative flex h-2.5 w-2.5">
               <span className="cc-live-dot absolute inline-flex h-full w-full rounded-full bg-[#2E9E6B] opacity-75" />
               <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#2E9E6B]" />
             </span>
             <span>Open for Collaborations</span>
           </div>
-
-          <h1 className="text-[28px] sm:text-[32px] font-black tracking-[-0.03em] text-[#14110F] leading-tight">
-            {dashboard?.greeting || 'Creator Studio'}
-          </h1>
-          <p className="text-[13.5px] text-[#6F675E] mt-1">
-            Track live deliverables, curated brand briefs, and verified reputation metrics.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/profile/creator-details"
-            className="inline-flex items-center justify-center min-h-[36px] px-4 rounded-full bg-white border border-[#E7E0D5] hover:border-[#14110F] text-[12px] font-extrabold text-[#14110F]"
-          >
-            Rate Card
-          </Link>
-          <Link
-            href="/profile/setup"
-            className="inline-flex items-center justify-center min-h-[36px] px-4 rounded-full bg-white border border-[#E7E0D5] hover:border-[#14110F] text-[12px] font-extrabold text-[#14110F]"
-          >
-            Profile Setup
-          </Link>
-          <Link
-            href="/notifications"
-            className="inline-flex items-center gap-1.5 justify-center min-h-[36px] px-4 rounded-full bg-[#FFD64A] hover:bg-[#F0C52F] text-[12px] font-extrabold text-[#14110F]"
-          >
-            <Bell className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Notifications</span>
-          </Link>
-        </div>
-      </div>
+        }
+        title={dashboard?.greeting || 'Creator Studio'}
+        subtitle="Track live deliverables, curated brand briefs, and verified reputation metrics."
+        actions={
+          <>
+            <Link
+              href="/profile/creator-details"
+              className="inline-flex items-center justify-center min-h-[38px] px-4 rounded-full bg-white border border-[#E7E0D5] hover:border-[#14110F] text-[12px] font-extrabold text-[#14110F]"
+            >
+              Rate Card
+            </Link>
+            <Link
+              href="/profile/setup"
+              className="inline-flex items-center justify-center min-h-[38px] px-4 rounded-full bg-white border border-[#E7E0D5] hover:border-[#14110F] text-[12px] font-extrabold text-[#14110F]"
+            >
+              Profile Setup
+            </Link>
+            <Link
+              href="/notifications"
+              className="inline-flex items-center gap-1.5 justify-center min-h-[38px] px-4 rounded-full bg-[#FFD64A] hover:bg-[#F0C52F] text-[12px] font-extrabold text-[#14110F]"
+            >
+              <Bell className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Notifications</span>
+            </Link>
+          </>
+        }
+      />
 
       {errorMsg ? (
         <div

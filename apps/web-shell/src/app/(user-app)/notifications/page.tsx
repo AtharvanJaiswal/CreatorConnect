@@ -113,12 +113,10 @@ export default function NotificationsInboxPage() {
   }, [items, activeTab]);
 
   return (
-    <div className="bg-white border border-[#E7E0D5] rounded-[24px] p-6 shadow-[0_3px_12px_rgba(20,17,15,0.04)] space-y-5 max-w-3xl mx-auto">
+    <div className="bg-white border border-[#E7E0D5] rounded-[24px] p-5 sm:p-6 shadow-[0_3px_12px_rgba(20,17,15,0.04)] space-y-5 max-w-[960px] mx-auto min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-[24px] font-black tracking-[-0.025em] text-[#14110F]">
-            Notifications
-          </h1>
+          <h1 className="cc-h1 font-black tracking-[-0.025em] text-[#14110F]">Notifications</h1>
           <p className="text-[12.5px] font-semibold text-[#6F675E]">
             {unreadCount} unread {unreadCount === 1 ? 'notification' : 'notifications'}
           </p>

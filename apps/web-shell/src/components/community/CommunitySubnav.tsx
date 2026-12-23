@@ -37,16 +37,16 @@ export function CommunitySubnav({
             : 'ALL');
 
   const chipClass = (isActive: boolean) =>
-    `px-3.5 py-1.5 rounded-full text-[12px] font-extrabold border-[1.5px] transition-colors whitespace-nowrap ${
+    `inline-flex items-center min-h-[38px] px-3.5 py-1.5 rounded-full text-[12px] font-extrabold border-[1.5px] transition-colors whitespace-nowrap shrink-0 ${
       isActive
         ? 'bg-[#14110F] border-[#14110F] text-white'
         : 'bg-white border-[#E7E0D5] text-[#6F675E] hover:text-[#14110F] hover:border-[#14110F]/40'
     }`;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2.5">
+    <div className="flex flex-wrap items-center justify-between gap-2.5 min-w-0">
       <div
-        className="flex flex-wrap items-center gap-2"
+        className="flex items-center gap-2 overflow-x-auto no-scrollbar max-w-full pb-1"
         role="navigation"
         aria-label="Community sections"
       >

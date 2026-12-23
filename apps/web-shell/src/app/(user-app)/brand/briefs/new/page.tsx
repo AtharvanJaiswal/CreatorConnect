@@ -20,6 +20,7 @@ import {
 import { formatInrExact } from '../../../../../lib/discovery-utils';
 import { BriefWizardStepper } from '../../../../../components/assignments/BriefWizardStepper';
 import { AuthButton } from '../../../../../components/auth/AuthButton';
+import { PageContainer } from '../../../../../components/layout/PageContainer';
 
 export default function NewBrandBriefPage() {
   const router = useRouter();
@@ -223,7 +224,7 @@ export default function NewBrandBriefPage() {
   const isBrandAccount = Boolean(user?.roles?.includes('BRAND'));
 
   return (
-    <div className="max-w-[900px] mx-auto px-4 sm:px-7 py-6 pb-16">
+    <PageContainer variant="narrow" padded={false} className="pb-12">
       <Link
         href="/brand/briefs"
         className="inline-flex items-center gap-1.5 text-[12.5px] font-bold text-[#6F675E] hover:text-[#14110F] mb-4"
@@ -742,6 +743,6 @@ export default function NewBrandBriefPage() {
           )}
         </div>
       </div>
-    </div>
+    </PageContainer>
   );
 }

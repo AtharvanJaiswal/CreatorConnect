@@ -48,7 +48,7 @@ export default function CommunityEventDetailPage() {
   const savedPref = eventItem ? readEventRsvpPref(eventItem.id) : null;
 
   return (
-    <div className="max-w-[820px] mx-auto space-y-5">
+    <div className="max-w-[960px] mx-auto space-y-5 min-w-0">
       <div className="flex items-center justify-between gap-2">
         <Link
           href="/community/events"

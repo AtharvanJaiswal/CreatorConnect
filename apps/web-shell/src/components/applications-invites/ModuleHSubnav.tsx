@@ -35,7 +35,7 @@ export function ModuleHSubnav() {
   return (
     <nav
       aria-label="Applications and direct invites navigation"
-      className="flex flex-wrap items-center gap-2 pb-1"
+      className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-1 px-1"
     >
       {items.map((item) => {
         const isExactInvites =
@@ -50,7 +50,7 @@ export function ModuleHSubnav() {
           <Link
             key={item.href}
             href={item.href}
-            className={`inline-flex items-center px-3.5 py-1.5 rounded-full text-[12px] font-extrabold transition-colors ${
+            className={`inline-flex items-center min-h-[38px] px-3.5 py-1.5 rounded-full text-[12px] font-extrabold transition-colors whitespace-nowrap shrink-0 ${
               isExactInvites
                 ? 'bg-[#14110F] text-white'
                 : 'bg-white border border-[#E7E0D5] text-[#6F675E] hover:border-[#14110F] hover:text-[#14110F]'

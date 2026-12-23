@@ -14,6 +14,8 @@ import {
 } from '../../../../lib/discovery-utils';
 import { DiscoveryFilterPanel } from '../../../../components/discovery/DiscoveryFilterPanel';
 import { AuthButton } from '../../../../components/auth/AuthButton';
+import { PageContainer } from '../../../../components/layout/PageContainer';
+import { ResponsiveActionBar } from '../../../../components/layout/ResponsiveActionBar';
 
 function DiscoverFiltersContent() {
   const router = useRouter();
@@ -75,7 +77,7 @@ function DiscoverFiltersContent() {
   };
 
   return (
-    <div className="max-w-3xl mx-auto space-y-5">
+    <PageContainer variant="narrow" padded={false} className="space-y-5">
       <div>
         <Link
           href="/discover"
@@ -84,12 +86,10 @@ function DiscoverFiltersContent() {
           <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
           <span>Back to Discovery</span>
         </Link>
-        <h1 className="text-[28px] font-black tracking-[-0.03em] text-[#14110F]">
-          Filter &amp; Sort Directory
-        </h1>
-        <p className="text-[13.5px] text-[#6F675E] mt-1">
-          Combine role, hub location, category, rate tier, and verification status.
-        </p>
+        <ResponsiveActionBar
+          title="Filter & Sort Directory"
+          subtitle="Combine role, hub location, category, rate tier, and verification status."
+        />
       </div>
 
       <DiscoveryFilterPanel
@@ -109,7 +109,7 @@ function DiscoverFiltersContent() {
           {counting ? 'Applying Filters…' : `Show ${previewCount ?? 0} Results →`}
         </AuthButton>
       </div>
-    </div>
+    </PageContainer>
   );
 }
 

@@ -153,7 +153,7 @@ function NewCommunityPostContent() {
   };
 
   return (
-    <div className="max-w-[760px] mx-auto space-y-5">
+    <div className="max-w-[920px] mx-auto space-y-5 min-w-0">
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"

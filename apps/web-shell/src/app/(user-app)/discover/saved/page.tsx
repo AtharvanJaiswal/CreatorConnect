@@ -8,6 +8,7 @@ import { useAuth } from '../../../../providers/auth-provider';
 import { apiClient } from '../../../../lib/api-client';
 import { StandardStateView } from '../../../../components/common/StandardStateView';
 import { AuthButton } from '../../../../components/auth/AuthButton';
+import { ResponsiveActionBar } from '../../../../components/layout/ResponsiveActionBar';
 
 /**
  * E12: Saved Profiles (GET / POST / DELETE /api/v1/saved-creators) + DLG-28 Undo Toast.
@@ -75,29 +76,28 @@ export default function SavedProfilesPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+    <div className="space-y-6 min-w-0">
+      <ResponsiveActionBar
+        eyebrow={
           <Link
             href="/discover"
-            className="inline-flex items-center gap-1.5 text-[12px] font-bold text-[#6F675E] hover:text-[#14110F] mb-1.5"
+            className="inline-flex items-center gap-1.5 text-[12px] font-bold text-[#6F675E] hover:text-[#14110F]"
           >
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Back to Discovery</span>
           </Link>
-          <h1 className="text-[26px] font-black tracking-tight text-[#14110F]">Saved Profiles</h1>
-          <p className="text-[13px] text-[#6F675E]">
-            Your bookmarked collaborators across CreatorConnect.
-          </p>
-        </div>
-
-        <Link
-          href="/discover"
-          className="inline-flex items-center justify-center min-h-[36px] px-4 rounded-full bg-[#FFD64A] text-[12px] font-extrabold text-[#14110F]"
-        >
-          Browse Creators
-        </Link>
-      </div>
+        }
+        title="Saved Profiles"
+        subtitle="Your bookmarked collaborators across CreatorConnect."
+        actions={
+          <Link
+            href="/discover"
+            className="inline-flex items-center justify-center min-h-[38px] px-4 rounded-full bg-[#FFD64A] text-[12px] font-extrabold text-[#14110F]"
+          >
+            Browse Creators
+          </Link>
+        }
+      />
 
       {undoTarget ? (
         <div

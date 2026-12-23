@@ -52,7 +52,7 @@ export function PortfolioQuotaBar({
         })}
       </div>
 
-      <div className="min-w-[220px] flex-1 max-w-[280px]">
+      <div className="min-w-0 w-full sm:min-w-[200px] sm:flex-1 sm:max-w-[280px]">
         <div className="flex items-center justify-between text-[11.5px] font-bold mb-1.5">
           <span className="text-[#A39A8F]">Portfolio Count</span>
           <span className="text-[#14110F]">
