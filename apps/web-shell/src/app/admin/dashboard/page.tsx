@@ -1,544 +1,675 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
-  Users,
-  CreditCard,
-  Briefcase,
   AlertTriangle,
-  Scale,
-  TrendingUp,
   ArrowUpRight,
-  ShieldAlert,
+  Briefcase,
   RefreshCw,
+  ShieldCheck,
+  TrendingUp,
+  Users,
 } from 'lucide-react';
-import { AdminCard, AdminCardHeader } from '../../../components/admin/ui/AdminCard';
-import { AdminButton } from '../../../components/admin/ui/AdminButton';
+import { AdminCard } from '../../../components/admin/ui/AdminCard';
 import { AdminErrorBanner } from '../../../components/admin/ui/AdminErrorBanner';
 import { PermissionGate } from '../../../components/admin/ui/PermissionGate';
+import {
+  GmvRevenueChart,
+  KpiSparkline,
+  UserGrowthChart,
+  UserRoleDonutChart,
+} from '../../../components/admin/dashboard/DashboardCharts';
+import {
+  buildGmvRevenueSeries,
+  buildProjectCreationSparkline,
+  buildRoleSplitBreakdown,
+  buildTrustSafetySparkline,
+  buildUserGrowthSeries,
+  formatCompactInrFromMinor,
+  getPeriodDateRange,
+  type DashboardPeriod,
+} from '../../../lib/admin-dashboard-analytics';
 import { apiClient } from '../../../lib/api-client';
 import { parseAdminApiError, type AdminErrorState } from '../../../lib/admin-error';
 import { useAuth } from '../../../providers/auth-provider';
 import { hasAnyAdminPermission, type AdminUserLike } from '../../../lib/admin-permissions';
 import type {
-  AdminClientListResponse,
-  AdminCreatorListResponse,
+  AdminPaymentListItem,
+  AdminPaymentListResponse,
+  AdminProjectListItem,
+  AdminProjectListResponse,
+  AdminReportListItem,
+  AdminReportListResponse,
+  AdminUserListItem,
+  AdminUserListResponse,
+  AdminVerificationQueueResponse,
   DashboardOverviewResponse,
 } from '@creatorconnect/contracts';
 
 type DashboardMetrics = DashboardOverviewResponse['metrics'];
+
+const PERIOD_OPTIONS: Array<{ value: DashboardPeriod; label: string }> = [
+  { value: '7d', label: '7D' },
+  { value: '30d', label: '30D' },
+  { value: '90d', label: '90D' },
+];
+
+const MAX_SERIES_PAGES = 5;
+const SERIES_PAGE_LIMIT = 100;
+
+async function fetchPaginatedItems<TItem, TResponse extends { items: TItem[]; totalPages: number }>(
+  path: string,
+  params: Record<string, string | number | boolean | undefined>,
+): Promise<TItem[]> {
+  const firstPage = await apiClient.get<TResponse>(path, {
+    params: { ...params, page: 1, limit: SERIES_PAGE_LIMIT },
+  });
+  const collected = [...(firstPage?.items ?? [])];
+  const pagesToFetch = Math.min(firstPage?.totalPages ?? 1, MAX_SERIES_PAGES);
+  if (pagesToFetch <= 1) return collected;
+
+  const restPages = await Promise.all(
+    Array.from({ length: pagesToFetch - 1 }, (_, i) =>
+      apiClient.get<TResponse>(path, {
+        params: { ...params, page: i + 2, limit: SERIES_PAGE_LIMIT },
+      }),
+    ),
+  );
+  for (const res of restPages) {
+    if (res?.items?.length) collected.push(...res.items);
+  }
+  return collected;
+}
 
 export default function AdminDashboardPage() {
   const { user } = useAuth();
   const adminUser = user as AdminUserLike | null | undefined;
   const canReadAnalytics = hasAnyAdminPermission(adminUser, ['analytics.read']);
   const canReadUsers = hasAnyAdminPermission(adminUser, ['users.read']);
+  const canReadPayments = hasAnyAdminPermission(adminUser, ['payments.read']);
+  const canReadProjects = hasAnyAdminPermission(adminUser, ['projects.read']);
+  const canReadReports = hasAnyAdminPermission(adminUser, ['reports.review']);
 
+  const [period, setPeriod] = useState<DashboardPeriod>('30d');
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
-  const [pendingVerifications, setPendingVerifications] = useState<{
-    creators: number;
-    clients: number;
-  } | null>(null);
-  const [verificationCountStatus, setVerificationCountStatus] = useState<
-    'idle' | 'loading' | 'loaded' | 'error' | 'forbidden'
-  >('idle');
-  const [period, setPeriod] = useState<string>('30d');
+  const [payments, setPayments] = useState<AdminPaymentListItem[]>([]);
+  const [usersList, setUsersList] = useState<AdminUserListItem[]>([]);
+  const [projectsList, setProjectsList] = useState<AdminProjectListItem[]>([]);
+  const [reportsList, setReportsList] = useState<AdminReportListItem[]>([]);
+  const [adminCount, setAdminCount] = useState<number | null>(null);
+  const [verifiedCount, setVerifiedCount] = useState<number | null>(null);
+  const [pendingL2Count, setPendingL2Count] = useState<number | null>(null);
+
   const [isLoading, setIsLoading] = useState(true);
   const [fetchError, setFetchError] = useState<AdminErrorState | null>(null);
   const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
 
-  const fetchOverview = useCallback(async () => {
+  const fetchDashboardData = useCallback(async () => {
     if (!canReadAnalytics) {
       setIsLoading(false);
       return;
     }
+
     setIsLoading(true);
     setFetchError(null);
+    const { startDate, endDate } = getPeriodDateRange(period);
+
     try {
-      const overviewPromise = apiClient.get<DashboardOverviewResponse>(
-        '/api/v1/admin/dashboard/overview',
-        { params: { period } },
-      );
-
-      if (canReadUsers) {
-        setVerificationCountStatus('loading');
-      } else {
-        setPendingVerifications(null);
-        setVerificationCountStatus('forbidden');
-      }
-
-      const [overviewResult, creatorsResult, clientsResult] = await Promise.allSettled([
-        overviewPromise,
+      const [
+        overviewResult,
+        paymentsResult,
+        usersResult,
+        adminsResult,
+        verificationsResult,
+        projectsResult,
+        reportsResult,
+      ] = await Promise.allSettled([
+        apiClient.get<DashboardOverviewResponse>('/api/v1/admin/dashboard/overview', {
+          params: { period },
+        }),
+        canReadPayments
+          ? fetchPaginatedItems<AdminPaymentListItem, AdminPaymentListResponse>(
+              '/api/v1/admin/payments',
+              { startDate, endDate },
+            )
+          : Promise.resolve<AdminPaymentListItem[]>([]),
         canReadUsers
-          ? apiClient.get<AdminCreatorListResponse>('/api/v1/admin/creators', {
-              params: { isVerified: false, limit: 1 },
+          ? fetchPaginatedItems<AdminUserListItem, AdminUserListResponse>('/api/v1/admin/users', {
+              sortBy: 'createdAt',
+              sortOrder: 'desc',
+            })
+          : Promise.resolve<AdminUserListItem[]>([]),
+        canReadUsers
+          ? apiClient.get<AdminUserListResponse>('/api/v1/admin/users', {
+              params: { role: 'ADMIN', limit: 1, page: 1 },
             })
           : Promise.resolve(null),
         canReadUsers
-          ? apiClient.get<AdminClientListResponse>('/api/v1/admin/clients', {
-              params: { isVerified: false, limit: 1 },
+          ? apiClient.get<AdminVerificationQueueResponse>('/api/v1/admin/verifications', {
+              params: { status: 'PENDING_REVIEW', limit: 1, page: 1 },
             })
           : Promise.resolve(null),
+        canReadProjects
+          ? fetchPaginatedItems<AdminProjectListItem, AdminProjectListResponse>(
+              '/api/v1/admin/projects',
+              {},
+            )
+          : Promise.resolve<AdminProjectListItem[]>([]),
+        canReadReports
+          ? fetchPaginatedItems<AdminReportListItem, AdminReportListResponse>(
+              '/api/v1/admin/reports',
+              {},
+            )
+          : Promise.resolve<AdminReportListItem[]>([]),
       ]);
 
       if (overviewResult.status === 'rejected') {
         throw overviewResult.reason;
       }
 
-      const data = overviewResult.value;
-      if (data?.metrics) {
-        setMetrics(data.metrics);
-        if (data.period) setPeriod(data.period);
+      const overviewData = overviewResult.value;
+      setMetrics(overviewData?.metrics ?? null);
+
+      setPayments(paymentsResult.status === 'fulfilled' ? paymentsResult.value : []);
+
+      if (usersResult.status === 'fulfilled') {
+        setUsersList(usersResult.value);
       } else {
-        setMetrics(null);
+        setUsersList([]);
       }
 
-      if (canReadUsers) {
-        if (
-          creatorsResult.status === 'fulfilled' &&
-          creatorsResult.value &&
-          clientsResult.status === 'fulfilled' &&
-          clientsResult.value
-        ) {
-          setPendingVerifications({
-            creators: creatorsResult.value.total ?? 0,
-            clients: clientsResult.value.total ?? 0,
-          });
-          setVerificationCountStatus('loaded');
-        } else {
-          setPendingVerifications(null);
-          setVerificationCountStatus('error');
+      if (adminsResult.status === 'fulfilled' && adminsResult.value) {
+        setAdminCount(adminsResult.value.total);
+        if (adminsResult.value.facets?.verifiedCount !== undefined) {
+          setVerifiedCount(adminsResult.value.facets.verifiedCount);
+        } else if (usersResult.status === 'fulfilled') {
+          setVerifiedCount(usersResult.value.filter((u) => u.isVerified).length);
         }
+      } else {
+        setAdminCount(null);
+        setVerifiedCount(null);
       }
 
+      if (verificationsResult.status === 'fulfilled' && verificationsResult.value) {
+        setPendingL2Count(verificationsResult.value.counts?.pendingReview ?? 0);
+      } else {
+        setPendingL2Count(null);
+      }
+
+      setProjectsList(projectsResult.status === 'fulfilled' ? projectsResult.value : []);
+      setReportsList(reportsResult.status === 'fulfilled' ? reportsResult.value : []);
       setLastRefreshed(new Date());
     } catch (err) {
       setMetrics(null);
-      setPendingVerifications(null);
-      setFetchError(
-        parseAdminApiError(err, 'Failed to load executive overview telemetry from backend API.'),
-      );
+      setPayments([]);
+      setUsersList([]);
+      setProjectsList([]);
+      setReportsList([]);
+      setFetchError(parseAdminApiError(err, 'Failed to load dashboard overview.'));
     } finally {
       setIsLoading(false);
     }
-  }, [period, canReadAnalytics, canReadUsers]);
+  }, [canReadAnalytics, canReadPayments, canReadProjects, canReadReports, canReadUsers, period]);
 
   useEffect(() => {
-    fetchOverview();
-  }, [fetchOverview]);
+    void fetchDashboardData();
+  }, [fetchDashboardData]);
 
-  const formatMinorToInr = (minorStr?: string) => {
-    if (!minorStr) return '₹0.00';
-    const minor = parseInt(minorStr, 10);
-    if (isNaN(minor)) return '₹0.00';
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR',
-      maximumFractionDigits: 0,
-    }).format(minor / 100);
-  };
+  const gmvSeries = useMemo(() => buildGmvRevenueSeries(payments, period), [payments, period]);
+
+  const userGrowthSeries = useMemo(
+    () =>
+      buildUserGrowthSeries(usersList, metrics?.totalUsers ?? 0, metrics?.activeUsers ?? 0, period),
+    [metrics?.activeUsers, metrics?.totalUsers, period, usersList],
+  );
+
+  const projectSparkline = useMemo(
+    () => buildProjectCreationSparkline(projectsList, period),
+    [period, projectsList],
+  );
+
+  const trustSafetySparkline = useMemo(
+    () => buildTrustSafetySparkline(reportsList, period),
+    [period, reportsList],
+  );
+
+  const gmvSparkline = useMemo(
+    () => gmvSeries.map((b) => ({ key: b.key, label: b.label, value: b.gmvInr })),
+    [gmvSeries],
+  );
+
+  const userSparkline = useMemo(
+    () =>
+      userGrowthSeries.map((b) => ({
+        key: b.key,
+        label: b.label,
+        value: b.totalUsers,
+      })),
+    [userGrowthSeries],
+  );
+
+  const roleSplit = useMemo(
+    () =>
+      metrics
+        ? buildRoleSplitBreakdown({
+            overview: metrics,
+            adminCount,
+            verifiedCount,
+          })
+        : {
+            totalUsers: 0,
+            creators: 0,
+            brands: 0,
+            admins: 0,
+            other: 0,
+            verifiedCount: null,
+            verifiedPercent: null,
+          },
+    [adminCount, metrics, verifiedCount],
+  );
+
+  const effectiveFeeRateLabel = useMemo(() => {
+    if (!metrics) return '0%';
+    const gmv = Number(metrics.totalTransactionVolumeMinor);
+    const fee = Number(metrics.platformRevenueMinor);
+    if (!Number.isFinite(gmv) || gmv <= 0 || !Number.isFinite(fee)) return '0%';
+    return `${Math.round((fee / gmv) * 100)}%`;
+  }, [metrics]);
+
+  const activeRatioPercent = useMemo(() => {
+    if (!metrics || metrics.totalUsers <= 0) return '0.0';
+    return ((metrics.activeUsers / metrics.totalUsers) * 100).toFixed(1);
+  }, [metrics]);
+
+  const trustAndSafetyTotal = metrics
+    ? metrics.pendingModerationReports + metrics.projectsDisputed
+    : 0;
 
   return (
     <PermissionGate permission="analytics.read" showLockedPlaceholder lockedRole="alert">
-      <div className="space-y-8 font-sans-body">
-        {/* Top Welcome & Period Control */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="space-y-5">
+        {/* Executive Header & Time Period Toolbar */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#14110F] tracking-tight">
-              Executive Operations Dashboard
+            <h1 className="text-[28px] leading-tight font-bold text-[#14110F] tracking-tight">
+              Executive{' '}
+              <span className="font-serif-title italic font-normal text-[#14110F]">Operations</span>{' '}
+              Dashboard
             </h1>
-            <p className="text-xs sm:text-sm text-[#6F675E] mt-1">
-              Real-time multi-sided platform health, liquidity, and trust metrics.
-              {lastRefreshed ? ` Last updated at ${lastRefreshed.toLocaleTimeString()}.` : ''}
+            <p className="text-sm text-[#7A746B] mt-1">
+              Real-time platform health, liquidity, and trust metrics.{' '}
+              {lastRefreshed
+                ? `Last updated at ${lastRefreshed.toLocaleTimeString()}.`
+                : 'Synchronizing live ledger telemetry...'}
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
-            <div className="inline-flex rounded-full border border-[#E7E0D5] bg-white p-1 text-xs font-semibold">
-              {(['7d', '30d', '90d'] as const).map((p) => (
-                <button
-                  key={p}
-                  onClick={() => setPeriod(p)}
-                  className={`px-3 py-1 rounded-full transition-colors ${
-                    period === p
-                      ? 'bg-[#FFD64A] text-[#14110F] font-bold shadow-2xs'
-                      : 'text-[#6F675E] hover:text-[#14110F]'
-                  }`}
-                >
-                  {p.toUpperCase()}
-                </button>
-              ))}
+          <div className="flex items-center gap-2.5 self-start md:self-auto">
+            <div
+              className="inline-flex items-center rounded-[12px] border border-[#E6E0D4] bg-[#FBF9F4] p-1"
+              role="group"
+              aria-label="Analytics timeframe"
+            >
+              {PERIOD_OPTIONS.map((opt) => {
+                const isSelected = period === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setPeriod(opt.value)}
+                    disabled={isLoading && period === opt.value}
+                    className={`px-3 py-1.5 text-xs font-semibold rounded-[9px] transition-colors ${
+                      isSelected
+                        ? 'bg-[#FFD64A] text-[#14110F] shadow-xs'
+                        : 'text-[#6E6A63] hover:text-[#14110F]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
             </div>
 
-            <AdminButton
-              variant="outline"
-              size="sm"
-              onClick={fetchOverview}
-              loading={isLoading}
-              icon={<RefreshCw className="w-3.5 h-3.5" />}
+            <button
+              type="button"
+              onClick={() => void fetchDashboardData()}
+              disabled={isLoading}
+              className="inline-flex items-center gap-1.5 rounded-[12px] border border-[#E6E0D4] bg-[#FBF9F4] px-3.5 py-2 text-xs font-semibold text-[#14110F] hover:bg-[#F3EFE6] disabled:opacity-60 transition-colors"
             >
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
               Refresh
-            </AdminButton>
+            </button>
           </div>
         </div>
 
-        {fetchError && <AdminErrorBanner error={fetchError} onRetry={fetchOverview} />}
+        {fetchError && (
+          <AdminErrorBanner error={fetchError} onRetry={() => void fetchDashboardData()} />
+        )}
 
-        {/* KPI Cards Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          {/* Total Users */}
-          <AdminCard padding="md" className="flex flex-col justify-between">
+        {/* 4 Top KPI Cards with Real Sparklines */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          {/* Card 1: User Directory */}
+          <AdminCard className="p-4.5 flex flex-col justify-between gap-3">
             <div>
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-bold text-[#6F675E] uppercase tracking-wider">
-                  User Directory
-                </span>
-                <div className="w-8 h-8 rounded-full bg-[#FAF6EF] flex items-center justify-center text-[#14110F]">
-                  <Users className="w-4 h-4" />
-                </div>
+              <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#7A746B]">
+                <Users className="w-3.5 h-3.5 text-[#7A746B]" />
+                <span>User Directory</span>
               </div>
-              <div className="text-3xl font-black text-[#14110F] font-mono-code mb-1">
-                {metrics ? metrics.totalUsers.toLocaleString() : '—'}
-              </div>
-              <div className="flex items-center gap-1.5 text-xs text-[#2E9E6B] font-semibold">
-                <TrendingUp className="w-3.5 h-3.5" />
-                <span>
-                  {metrics
-                    ? `+${metrics.registrationGrowthPercent}% this period`
-                    : 'Awaiting metrics'}
+              <div className="mt-2 flex items-baseline gap-2.5 flex-wrap">
+                <span className="text-[28px] font-bold text-[#14110F] tabular-nums leading-none">
+                  {metrics ? metrics.totalUsers.toLocaleString('en-IN') : isLoading ? '—' : '0'}
                 </span>
+                {metrics && (
+                  <span
+                    className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
+                      metrics.registrationGrowthPercent >= 0
+                        ? 'bg-[#E5F6EE] text-[#1D7A52]'
+                        : 'bg-[#FCECE9] text-[#B93829]'
+                    }`}
+                  >
+                    {metrics.registrationGrowthPercent >= 0 ? '+' : ''}
+                    {metrics.registrationGrowthPercent}% this period
+                  </span>
+                )}
               </div>
             </div>
-            <div className="mt-4 pt-3 border-t border-[#EFE9DF] flex items-center justify-between text-xs text-[#6F675E]">
-              <span>Active: {metrics?.activeUsers || 0}</span>
+
+            <KpiSparkline
+              points={userSparkline}
+              tone="charcoal"
+              ariaLabel="User directory growth sparkline"
+              loading={isLoading}
+              unavailable={!canReadUsers}
+            />
+
+            <div className="pt-2 border-t border-[#F0EBE1] flex items-center justify-between text-xs text-[#7A746B]">
+              <span className="tabular-nums">
+                Active: {metrics ? metrics.activeUsers.toLocaleString('en-IN') : '—'}
+              </span>
               <Link
                 href="/admin/users"
-                className="font-bold text-[#14110F] hover:underline flex items-center gap-0.5"
+                className="inline-flex items-center gap-0.5 font-medium text-[#544F47] hover:text-[#14110F]"
               >
-                <span>View</span>
-                <ArrowUpRight className="w-3 h-3" />
+                View <ArrowUpRight className="w-3 h-3" />
               </Link>
             </div>
           </AdminCard>
 
-          {/* GMV Volume */}
-          <AdminCard padding="md" className="flex flex-col justify-between">
+          {/* Card 2: Gross Volume (GMV) */}
+          <AdminCard className="p-4.5 flex flex-col justify-between gap-3">
             <div>
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-bold text-[#6F675E] uppercase tracking-wider">
-                  Gross Volume (GMV)
-                </span>
-                <div className="w-8 h-8 rounded-full bg-[#E6F4EC] flex items-center justify-center text-[#2E9E6B]">
-                  <CreditCard className="w-4 h-4" />
-                </div>
+              <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#7A746B]">
+                <TrendingUp className="w-3.5 h-3.5 text-[#7A746B]" />
+                <span>Gross Volume (GMV)</span>
               </div>
-              <div className="text-3xl font-black text-[#14110F] font-mono-code mb-1">
-                {formatMinorToInr(metrics?.totalTransactionVolumeMinor)}
-              </div>
-              <div className="text-xs text-[#6F675E]">
-                Platform Fee Revenue:{' '}
-                <strong className="text-[#14110F]">
-                  {formatMinorToInr(metrics?.platformRevenueMinor)}
-                </strong>
+              <div className="mt-2">
+                <p className="text-[28px] font-bold text-[#14110F] tabular-nums leading-none">
+                  {metrics
+                    ? formatCompactInrFromMinor(metrics.totalTransactionVolumeMinor)
+                    : isLoading
+                      ? '—'
+                      : '₹0'}
+                </p>
+                <p className="mt-1.5 text-xs text-[#7A746B] tabular-nums">
+                  Fee Revenue:{' '}
+                  {metrics
+                    ? `${formatCompactInrFromMinor(metrics.platformRevenueMinor)} (${effectiveFeeRateLabel})`
+                    : '—'}
+                </p>
               </div>
             </div>
-            <div className="mt-4 pt-3 border-t border-[#EFE9DF] flex items-center justify-between text-xs text-[#6F675E]">
-              <span>Success Rate: {metrics?.paymentSuccessRate || 0}%</span>
+
+            <KpiSparkline
+              points={gmvSparkline}
+              tone="emerald"
+              ariaLabel="Gross volume trend sparkline"
+              loading={isLoading}
+              unavailable={!canReadPayments}
+            />
+
+            <div className="pt-2 border-t border-[#F0EBE1] flex items-center justify-between text-xs text-[#7A746B]">
+              <span className="tabular-nums">
+                Success Rate: {metrics ? `${metrics.paymentSuccessRate}%` : '—'}
+              </span>
               <Link
                 href="/admin/payments"
-                className="font-bold text-[#14110F] hover:underline flex items-center gap-0.5"
+                className="inline-flex items-center gap-0.5 font-medium text-[#544F47] hover:text-[#14110F]"
               >
-                <span>Ledger</span>
-                <ArrowUpRight className="w-3 h-3" />
+                Ledger <ArrowUpRight className="w-3 h-3" />
               </Link>
             </div>
           </AdminCard>
 
-          {/* Active Projects */}
-          <AdminCard padding="md" className="flex flex-col justify-between">
+          {/* Card 3: Marketplace Projects */}
+          <AdminCard className="p-4.5 flex flex-col justify-between gap-3">
             <div>
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-bold text-[#6F675E] uppercase tracking-wider">
-                  Marketplace Projects
-                </span>
-                <div className="w-8 h-8 rounded-full bg-[#EBF3FD] flex items-center justify-center text-[#2B73C2]">
-                  <Briefcase className="w-4 h-4" />
-                </div>
+              <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#7A746B]">
+                <Briefcase className="w-3.5 h-3.5 text-[#7A746B]" />
+                <span>Marketplace Projects</span>
               </div>
-              <div className="text-3xl font-black text-[#14110F] font-mono-code mb-1">
-                {metrics ? metrics.projectsCreated.toLocaleString() : '—'}
-              </div>
-              <div className="text-xs text-[#6F675E]">
-                In Escrow / Active:{' '}
-                <strong className="text-[#14110F]">{metrics?.projectsInProgress || 0}</strong>
+              <div className="mt-2">
+                <p className="text-[28px] font-bold text-[#14110F] tabular-nums leading-none">
+                  {metrics
+                    ? metrics.projectsCreated.toLocaleString('en-IN')
+                    : isLoading
+                      ? '—'
+                      : '0'}
+                </p>
+                <p className="mt-1.5 text-xs text-[#7A746B] tabular-nums">
+                  In Escrow / Active:{' '}
+                  {metrics ? metrics.projectsInProgress.toLocaleString('en-IN') : '—'}
+                </p>
               </div>
             </div>
-            <div className="mt-4 pt-3 border-t border-[#EFE9DF] flex items-center justify-between text-xs text-[#6F675E]">
-              <span>Completed: {metrics?.projectsCompleted || 0}</span>
+
+            <KpiSparkline
+              points={projectSparkline}
+              tone="blue"
+              ariaLabel="Marketplace projects creation sparkline"
+              loading={isLoading}
+              unavailable={!canReadProjects}
+            />
+
+            <div className="pt-2 border-t border-[#F0EBE1] flex items-center justify-between text-xs text-[#7A746B]">
+              <span className="tabular-nums">
+                Completed: {metrics ? metrics.projectsCompleted.toLocaleString('en-IN') : '—'}
+              </span>
               <Link
                 href="/admin/assignments"
-                className="font-bold text-[#14110F] hover:underline flex items-center gap-0.5"
+                className="inline-flex items-center gap-0.5 font-medium text-[#544F47] hover:text-[#14110F]"
               >
-                <span>Inspect</span>
-                <ArrowUpRight className="w-3 h-3" />
+                Inspect <ArrowUpRight className="w-3 h-3" />
               </Link>
             </div>
           </AdminCard>
 
-          {/* Trust & Safety Queue */}
-          <AdminCard padding="md" className="flex flex-col justify-between">
+          {/* Card 4: Trust & Safety */}
+          <AdminCard className="p-4.5 flex flex-col justify-between gap-3">
             <div>
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-bold text-[#6F675E] uppercase tracking-wider">
-                  Trust & Safety
-                </span>
-                <div className="w-8 h-8 rounded-full bg-[#FBE9E7] flex items-center justify-center text-[#D8483C]">
-                  <AlertTriangle className="w-4 h-4" />
-                </div>
+              <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#7A746B]">
+                <AlertTriangle className="w-3.5 h-3.5 text-[#7A746B]" />
+                <span>Trust &amp; Safety</span>
               </div>
-              <div className="text-3xl font-black text-[#D8483C] font-mono-code mb-1">
-                {(metrics?.pendingModerationReports || 0) + (metrics?.projectsDisputed || 0)}
-              </div>
-              <div className="text-xs text-[#6F675E]">
-                Pending Reports: <strong>{metrics?.pendingModerationReports || 0}</strong> •
-                Disputes: <strong>{metrics?.projectsDisputed || 0}</strong>
+              <div className="mt-2">
+                <p className="text-[28px] font-bold text-[#14110F] tabular-nums leading-none">
+                  {metrics ? trustAndSafetyTotal.toLocaleString('en-IN') : isLoading ? '—' : '0'}
+                </p>
+                <p className="mt-1.5 text-xs text-[#7A746B] tabular-nums">
+                  Reports: {metrics ? metrics.pendingModerationReports : '—'} · Disputes:{' '}
+                  {metrics ? metrics.projectsDisputed : '—'}
+                </p>
               </div>
             </div>
-            <div className="mt-4 pt-3 border-t border-[#EFE9DF] flex items-center justify-between text-xs text-[#6F675E]">
-              <span>Support: {metrics?.openSupportTickets || 0} open</span>
+
+            <KpiSparkline
+              points={trustSafetySparkline}
+              tone="coral"
+              ariaLabel="Trust and safety incident sparkline"
+              loading={isLoading}
+              unavailable={!canReadReports}
+            />
+
+            <div className="pt-2 border-t border-[#F0EBE1] flex items-center justify-between text-xs text-[#7A746B]">
+              <span className="tabular-nums">
+                Support: {metrics ? `${metrics.openSupportTickets} open` : '—'}
+              </span>
               <Link
                 href="/admin/moderation"
-                className="font-bold text-[#D8483C] hover:underline flex items-center gap-0.5"
+                className="inline-flex items-center gap-0.5 font-medium text-[#544F47] hover:text-[#14110F]"
               >
-                <span>Triage Queue</span>
-                <ArrowUpRight className="w-3 h-3" />
+                Triage Queue <ArrowUpRight className="w-3 h-3" />
               </Link>
             </div>
           </AdminCard>
         </div>
 
-        {/* Actionable Operation Hubs */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Quick Review Queues */}
-          <div className="lg:col-span-2 space-y-6">
-            <AdminCard padding="none">
-              <div className="p-5 border-b border-[#E7E0D5]">
-                <h3 className="text-base font-bold text-[#14110F]">
-                  High-Priority Operational Actions
-                </h3>
-                <p className="text-xs text-[#6F675E] mt-0.5">
-                  Critical queues requiring manual administrative approval
-                </p>
-              </div>
-              <div className="divide-y divide-[#EFE9DF]">
-                <div className="p-4 flex items-center justify-between hover:bg-[#FAF6EF]/50 transition-colors">
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-[#FBF1DC] text-[#C98A16] flex items-center justify-center shrink-0">
-                      <CreditCard className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-bold text-[#14110F]">
-                        Pending Dual-Approval Refunds
-                      </h4>
-                      <p className="text-xs text-[#6F675E]">
-                        {metrics
-                          ? `${metrics.pendingRefundsCount} refund request(s) awaiting review`
-                          : 'Inspect dual-approval refund queue'}
-                      </p>
-                    </div>
-                  </div>
-                  <Link
-                    href="/admin/refunds"
-                    className="btn-pill btn-pill-secondary text-xs px-4 py-1.5 font-bold"
-                  >
-                    Review Approvals
-                  </Link>
-                </div>
+        {/* 2 Main Analytics Charts */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {/* Left Chart: GMV Liquidity & Platform Fee Revenue */}
+          <AdminCard className="p-5 flex flex-col justify-between gap-4">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <h2 className="text-[15px] font-bold text-[#14110F]">
+                GMV Liquidity &amp; Platform Fee Revenue
+              </h2>
+              <span className="inline-flex items-center rounded-full border border-[#E6E0D4] bg-[#FAF6EF] px-2.5 py-1 text-[11px] font-semibold text-[#544F47] tabular-nums">
+                {period.toUpperCase()} ·{' '}
+                {metrics
+                  ? `${formatCompactInrFromMinor(metrics.totalTransactionVolumeMinor)} Total`
+                  : 'Loading'}
+              </span>
+            </div>
 
-                <div className="p-4 flex items-center justify-between hover:bg-[#FAF6EF]/50 transition-colors">
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-[#FFF8D6] text-[#7A5B00] flex items-center justify-center shrink-0">
-                      <ShieldAlert className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-bold text-[#14110F]">
-                        Creator Verification Submissions
-                      </h4>
-                      {/*
-                    Static copy replaced by live counts from GET /api/v1/admin/creators & /clients:
-                    <p className="text-xs text-[#6F675E]">
-                      New showreels and profile badge applications
-                    </p>
-                    */}
-                      <p className="text-xs text-[#6F675E]">
-                        {verificationCountStatus === 'loaded' && pendingVerifications
-                          ? `${pendingVerifications.creators} unverified creator(s) and ${pendingVerifications.clients} brand(s) in queue`
-                          : verificationCountStatus === 'forbidden'
-                            ? 'Requires users.read permission to view live queue count'
-                            : verificationCountStatus === 'error'
-                              ? 'Live verification queue count unavailable'
-                              : 'Loading verification queue counts...'}
-                      </p>
-                    </div>
-                  </div>
-                  <Link
-                    href="/admin/verification"
-                    className="btn-pill btn-pill-secondary text-xs px-4 py-1.5 font-bold"
-                  >
-                    Verify Creators
-                  </Link>
-                </div>
+            <GmvRevenueChart buckets={gmvSeries} loading={isLoading} permitted={canReadPayments} />
 
-                <div className="p-4 flex items-center justify-between hover:bg-[#FAF6EF]/50 transition-colors">
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-[#FBE9E7] text-[#D8483C] flex items-center justify-center shrink-0">
-                      <Scale className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-bold text-[#14110F]">Open Contract Disputes</h4>
-                      {/*
-                    Static copy replaced by live metrics.projectsDisputed from GET /api/v1/admin/dashboard/overview:
-                    <p className="text-xs text-[#6F675E]">
-                      Active escrow freezes pending arbitration adjudication
-                    </p>
-                    */}
-                      <p className="text-xs text-[#6F675E]">
-                        {metrics
-                          ? `${metrics.projectsDisputed} disputed contract(s) pending arbitration`
-                          : 'Loading open contract disputes...'}
-                      </p>
-                    </div>
-                  </div>
-                  <Link
-                    href="/admin/disputes"
-                    className="btn-pill btn-pill-secondary text-xs px-4 py-1.5 font-bold"
-                  >
-                    Adjudicate
-                  </Link>
-                </div>
-              </div>
-            </AdminCard>
+            <div className="flex items-center justify-center gap-5 text-xs text-[#544F47]">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#14110F]" />
+                GMV
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#C98A16]" />
+                {effectiveFeeRateLabel} Platform fee revenue
+              </span>
+            </div>
+          </AdminCard>
 
-            {/* Platform Performance & System Health */}
-            <AdminCard padding="md">
-              <AdminCardHeader
-                title="Infrastructure & Workers Status"
-                subtitle="BullMQ Redis queue backlogs and background processing"
-                action={
-                  <Link
-                    href="/admin/jobs"
-                    className="text-xs font-bold text-[#14110F] hover:underline flex items-center gap-1"
-                  >
-                    <span>Queues Monitor</span>
-                    <ArrowUpRight className="w-3.5 h-3.5" />
-                  </Link>
-                }
-              />
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-2">
-                <div className="p-3.5 rounded-xl bg-[#FAF6EF] border border-[#E7E0D5]">
-                  <span className="text-[10px] font-bold text-[#6F675E] uppercase tracking-wider block">
-                    Realtime Gateway
-                  </span>
-                  {/*
-                COMMENTED OUT HARDCODED STATUS — apps/api does not yet expose a Realtime Gateway telemetry proxy endpoint:
-                <span className="text-sm font-bold text-[#14110F] flex items-center gap-1.5 mt-1">
-                  <span>Socket.IO Active</span>
-                </span>
-                */}
-                  <span className="text-xs font-semibold text-[#6F675E] flex items-center gap-1.5 mt-1">
-                    <span>Telemetry endpoint N/A</span>
-                  </span>
-                </div>
-                <div className="p-3.5 rounded-xl bg-[#FAF6EF] border border-[#E7E0D5]">
-                  <span className="text-[10px] font-bold text-[#6F675E] uppercase tracking-wider block">
-                    BullMQ Worker
-                  </span>
-                  <Link
-                    href="/admin/jobs"
-                    className="text-sm font-bold text-[#2B73C2] hover:underline flex items-center gap-1.5 mt-1"
-                  >
-                    <span>Inspect Queues</span>
-                  </Link>
-                </div>
-                <div className="p-3.5 rounded-xl bg-[#FAF6EF] border border-[#E7E0D5]">
-                  <span className="text-[10px] font-bold text-[#6F675E] uppercase tracking-wider block">
-                    Ledger Reconciliation
-                  </span>
-                  <Link
-                    href="/admin/reconciliation"
-                    className="text-sm font-bold text-[#2B73C2] hover:underline flex items-center gap-1.5 mt-1"
-                  >
-                    <span>Run Balance Audit</span>
-                  </Link>
-                </div>
-                <div className="p-3.5 rounded-xl bg-[#FAF6EF] border border-[#E7E0D5]">
-                  <span className="text-[10px] font-bold text-[#6F675E] uppercase tracking-wider block">
-                    Privacy &amp; Lifecycle
-                  </span>
-                  <Link
-                    href="/admin/lifecycle"
-                    className="text-sm font-bold text-[#2B73C2] hover:underline flex items-center gap-1.5 mt-1"
-                  >
-                    <span>Legal Holds</span>
-                  </Link>
-                </div>
-              </div>
-            </AdminCard>
-          </div>
+          {/* Right Chart: User Growth & Active Ratio */}
+          <AdminCard className="p-5 flex flex-col justify-between gap-4">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <h2 className="text-[15px] font-bold text-[#14110F]">
+                User Growth &amp; Active Ratio
+              </h2>
+              <span className="inline-flex items-center rounded-full border border-[#E6E0D4] bg-[#FAF6EF] px-2.5 py-1 text-[11px] font-semibold text-[#544F47] tabular-nums">
+                {metrics ? `${activeRatioPercent}% Active` : 'Loading'}
+              </span>
+            </div>
 
-          {/* Security & System Notice Sidecard */}
-          <div className="space-y-6">
-            <AdminCard padding="md" className="bg-[#14110F] text-white border-[#2A2420]">
-              <div className="flex items-center gap-2 mb-3">
-                <span className="text-xs font-bold text-[#FFD64A] uppercase tracking-wider">
-                  Security Architecture
-                </span>
+            <UserGrowthChart
+              buckets={userGrowthSeries}
+              loading={isLoading}
+              permitted={canReadUsers}
+            />
+
+            <div className="flex items-center justify-center gap-5 text-xs text-[#544F47]">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#2E9E6B]" />
+                Total Users
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#2B73C2]" />
+                Active Users
+              </span>
+            </div>
+          </AdminCard>
+        </div>
+
+        {/* 3 Bottom Row Cards */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          {/* Card 1: User Role & Verification Split */}
+          <AdminCard className="p-5 flex flex-col justify-between gap-4">
+            <h2 className="text-[15px] font-bold text-[#14110F]">
+              User Role &amp; Verification Split
+            </h2>
+            <UserRoleDonutChart split={roleSplit} loading={isLoading} />
+          </AdminCard>
+
+          {/* Card 2: High-Priority Operational Actions */}
+          <AdminCard className="p-5 flex flex-col justify-between gap-4">
+            <h2 className="text-[15px] font-bold text-[#14110F]">
+              High-Priority Operational Actions
+            </h2>
+
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="text-xs sm:text-[13px] text-[#544F47]">
+                  Creator Verification Submissions (
+                  {canReadUsers
+                    ? pendingL2Count !== null
+                      ? `${pendingL2Count} in queue`
+                      : isLoading
+                        ? 'checking...'
+                        : '0 in queue'
+                    : 'restricted'}
+                  )
+                </div>
+                <Link
+                  href="/admin/verification"
+                  className="shrink-0 inline-flex items-center justify-center rounded-[10px] bg-[#FFD64A] hover:bg-[#F5CA38] px-3 py-1.5 text-xs font-semibold text-[#14110F] transition-colors"
+                >
+                  Verify Creators
+                </Link>
               </div>
-              <h4 className="text-lg font-bold mb-2">Dual-Approval Protocol Active</h4>
-              <p className="text-xs text-[#A39A8F] leading-relaxed mb-4">
-                Financial disbursements, user suspensions, and setting rollbacks enforce
-                cryptographic audit logs and strict segregation of duties.
+
+              <div className="flex items-center justify-between gap-3 pt-2 border-t border-[#F2EDE4]">
+                <div className="text-xs sm:text-[13px] text-[#544F47] tabular-nums">
+                  Pending Dual-Approval Refunds ({metrics?.pendingRefundsCount ?? 0})
+                </div>
+                <Link
+                  href="/admin/refunds"
+                  className="shrink-0 inline-flex items-center justify-center rounded-[10px] border border-[#E6E0D4] bg-[#FAF6EF] hover:bg-[#F0ECE3] px-3 py-1.5 text-xs font-semibold text-[#14110F] transition-colors"
+                >
+                  Dual-Approval Refunds
+                </Link>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 pt-2 border-t border-[#F2EDE4]">
+                <div className="text-xs sm:text-[13px] text-[#544F47] tabular-nums">
+                  Open Contract Disputes ({metrics?.projectsDisputed ?? 0})
+                </div>
+                <Link
+                  href="/admin/disputes"
+                  className="shrink-0 inline-flex items-center justify-center rounded-[10px] border border-[#E6E0D4] bg-[#FAF6EF] hover:bg-[#F0ECE3] px-3 py-1.5 text-xs font-semibold text-[#544F47] hover:text-[#14110F] transition-colors"
+                >
+                  Inspect Disputes
+                </Link>
+              </div>
+            </div>
+          </AdminCard>
+
+          {/* Card 3: Security Architecture */}
+          <AdminCard className="p-5 flex flex-col justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#9E7823]">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#9E7823]" />
+                <span>Security Architecture</span>
+              </div>
+              <p className="mt-1.5 text-xs text-[#6E6A63] leading-relaxed">
+                Cryptographic audit logs and strict segregation of duties.
               </p>
-              <div className="p-3 rounded-xl bg-[#2A2420] border border-[#3A322C] text-[11px] text-[#FAF6EF] space-y-1">
-                <div className="flex justify-between">
-                  <span className="text-[#A39A8F]">JWKS Asymmetric Auth:</span>
-                  <strong className="text-[#FFD64A]">Active</strong>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[#A39A8F]">Anti-Self-Approval:</span>
-                  <strong className="text-[#2E9E6B]">Enforced</strong>
-                </div>
-              </div>
-            </AdminCard>
+            </div>
 
-            <AdminCard padding="md">
-              <h4 className="text-sm font-bold text-[#14110F] mb-3">Admin Navigation Shortcuts</h4>
-              <div className="space-y-2 text-xs font-semibold">
-                <Link
-                  href="/admin/users"
-                  className="flex items-center justify-between p-2.5 rounded-xl hover:bg-[#FAF6EF] transition-colors text-[#14110F]"
-                >
-                  <span>Users & Roles Directory</span>
-                  <ArrowUpRight className="w-3.5 h-3.5 text-[#6F675E]" />
-                </Link>
-                <Link
-                  href="/admin/config"
-                  className="flex items-center justify-between p-2.5 rounded-xl hover:bg-[#FAF6EF] transition-colors text-[#14110F]"
-                >
-                  <span>Platform Settings & Feature Flags</span>
-                  <ArrowUpRight className="w-3.5 h-3.5 text-[#6F675E]" />
-                </Link>
-                <Link
-                  href="/admin/audit"
-                  className="flex items-center justify-between p-2.5 rounded-xl hover:bg-[#FAF6EF] transition-colors text-[#14110F]"
-                >
-                  <span>Global Audit Logs</span>
-                  <ArrowUpRight className="w-3.5 h-3.5 text-[#6F675E]" />
-                </Link>
+            <div className="rounded-[12px] bg-[#14110F] px-4 py-3.5 font-mono-code text-xs space-y-1.5 shadow-inner">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#C7BFA9]">JWKS Asymmetric Auth:</span>
+                <span className="font-semibold text-[#FFD64A]">Active</span>
               </div>
-            </AdminCard>
-          </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#C7BFA9]">Anti-Self-Approval:</span>
+                <span className="font-semibold text-[#41C98A]">Enforced</span>
+              </div>
+            </div>
+          </AdminCard>
         </div>
       </div>
     </PermissionGate>
