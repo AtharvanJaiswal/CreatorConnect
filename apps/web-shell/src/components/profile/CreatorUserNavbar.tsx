@@ -110,6 +110,7 @@ export function CreatorUserNavbar() {
   const isDiscoverActive =
     pathname?.startsWith('/discover') && !pathname?.startsWith('/discover/collabs');
   const isCommunityActive = pathname?.startsWith('/community');
+  const isMembershipActive = pathname?.startsWith('/membership');
   const isMessagesActive = pathname?.startsWith('/messages');
   const isNotificationsActive = pathname === '/notifications';
   const isProfileActive =
@@ -191,6 +192,17 @@ export function CreatorUserNavbar() {
             }`}
           >
             Profile
+          </Link>
+
+          <Link
+            href="/membership"
+            className={`transition-colors ${
+              isMembershipActive
+                ? 'text-[#14110F] border-b-2 border-[#FFD64A] pb-0.5'
+                : 'text-[#6F675E] hover:text-[#14110F]'
+            }`}
+          >
+            Plans
           </Link>
         </nav>
 
@@ -343,6 +355,11 @@ export function CreatorUserNavbar() {
                 active: pathname?.startsWith('/portfolio'),
               },
               { href: '/profile/setup', label: 'Profile', active: isProfileActive },
+              {
+                href: '/membership',
+                label: isBrand ? 'Plans & Billing' : 'Membership & Payouts',
+                active: isMembershipActive,
+              },
               { href: '/messages', label: 'Messages', active: isMessagesActive },
               { href: '/notifications', label: 'Notifications', active: isNotificationsActive },
             ].map((item) => (
