@@ -192,6 +192,20 @@ describe('messaging-utils', () => {
   it('validates 25 MB / MIME chat attachments, 3/day request quota, audio duration, and day grouping', () => {
     expect(
       validateChatAttachment({
+        name: 'photo.jpg',
+        type: 'image/jpeg',
+        size: 1024 * 1024,
+      }).valid,
+    ).toBe(true);
+    expect(
+      validateChatAttachment({
+        name: 'brief.pdf',
+        type: 'application/pdf',
+        size: 2 * 1024 * 1024,
+      }).valid,
+    ).toBe(true);
+    expect(
+      validateChatAttachment({
         name: 'voice.webm',
         type: 'audio/webm',
         size: 1024 * 1024,
@@ -199,8 +213,22 @@ describe('messaging-utils', () => {
     ).toBe(true);
     expect(
       validateChatAttachment({
-        name: 'oversized.mp4',
+        name: 'clip.mp4',
         type: 'video/mp4',
+        size: 1024,
+      }),
+    ).toMatchObject({ valid: false, reason: 'MIME' });
+    expect(
+      validateChatAttachment({
+        name: 'clip.webm',
+        type: 'video/webm',
+        size: 1024,
+      }),
+    ).toMatchObject({ valid: false, reason: 'MIME' });
+    expect(
+      validateChatAttachment({
+        name: 'oversized.pdf',
+        type: 'application/pdf',
         size: CHAT_ATTACHMENT_MAX_BYTES + 1,
       }),
     ).toMatchObject({ valid: false, reason: 'SIZE' });

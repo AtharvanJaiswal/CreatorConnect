@@ -155,13 +155,7 @@ export default function PortfolioItemViewerPage() {
               </span>
             ) : null}
 
-            {primaryMedia?.mediaType === 'VIDEO' && primaryMedia.url ? (
-              <video
-                src={primaryMedia.url}
-                controls
-                className="w-full max-h-[380px] rounded-[14px]"
-              />
-            ) : primaryMedia?.mediaType === 'AUDIO' && primaryMedia.url ? (
+            {primaryMedia?.mediaType === 'AUDIO' && primaryMedia.url ? (
               <audio src={primaryMedia.url} controls className="w-full max-w-[420px]" />
             ) : mediaUrl ? (
               <img

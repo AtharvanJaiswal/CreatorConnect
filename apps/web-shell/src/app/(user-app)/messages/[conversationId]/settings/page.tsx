@@ -312,7 +312,7 @@ export default function ConversationSettingsPage() {
               </div>
             </section>
 
-            {/* Shared R2 Media Preview Card */}
+            {/* Shared S3 Media Preview Card */}
             <section className="bg-white border-[1.5px] border-[#E7E0D5] rounded-[20px] p-6 shadow-[0_2px_10px_rgba(20,17,15,0.035)] flex flex-col">
               <div className="flex items-center justify-between gap-2 mb-3">
                 <h2 className="text-[15px] font-black text-[#14110F]">Shared Media &amp; Files</h2>
@@ -330,8 +330,7 @@ export default function ConversationSettingsPage() {
                   {attachments.slice(0, 5).map((att, idx) => {
                     const cat = categorizeMediaType(att.mimeType, att.fileName);
                     const isAudio = (att.mimeType || '').toLowerCase().startsWith('audio/');
-                    const badge =
-                      cat === 'pdf' ? 'PDF' : isAudio ? 'AUD' : cat === 'video' ? 'MP4' : 'IMG';
+                    const badge = cat === 'pdf' ? 'PDF' : isAudio ? 'AUD' : 'IMG';
                     return (
                       <Link
                         key={att.id}

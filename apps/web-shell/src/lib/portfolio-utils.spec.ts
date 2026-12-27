@@ -105,11 +105,11 @@ describe('portfolio-utils', () => {
   describe('transitionUploadQueueItem', () => {
     const baseItem: UploadQueueItem = {
       id: 'q1',
-      fileName: 'reel.mp4',
+      fileName: 'photo.webp',
       byteSize: 1000,
-      mimeType: 'video/mp4',
-      mediaType: 'VIDEO',
-      title: 'Reel Cut',
+      mimeType: 'image/webp',
+      mediaType: 'IMAGE',
+      title: 'Studio Lookbook',
       visibility: 'PUBLIC',
       stage: 'QUEUED',
       percent: 0,

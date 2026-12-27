@@ -30,7 +30,7 @@ export interface MediaJobData {
   userId: string;
   storageKey: string;
   mimeType: string;
-  mediaType: 'IMAGE' | 'VIDEO' | 'AUDIO' | 'DOCUMENT';
+  mediaType: 'IMAGE' | 'AUDIO' | 'DOCUMENT';
   byteSize: number;
   purpose?: MediaUploadPurpose | undefined;
   originalName?: string | undefined;
@@ -71,7 +71,6 @@ export class MediaProcessor {
         options.bucket ||
         process.env.S3_BUCKET ||
         process.env.AWS_S3_BUCKET ||
-        process.env.R2_BUCKET_NAME ||
         'creatorconnect-media-test';
     } else {
       const configured = createWorkerS3Client();
@@ -100,6 +99,22 @@ export class MediaProcessor {
   async process(job: Job<MediaJobData>): Promise<{ success: boolean; status: string }> {
     const { assetId, userId, storageKey, mimeType, mediaType, purpose } = job.data;
     this.logger.info({ assetId, mediaType, purpose }, 'Processing media asset');
+
+    if ((mediaType as string) === 'VIDEO' || mimeType.trim().toLowerCase().startsWith('video/')) {
+      this.logger.warn(
+        { assetId, mimeType, mediaType },
+        'Rejected unsupported video asset in worker',
+      );
+      await this.markRejected(
+        assetId,
+        purpose,
+        'Video uploads are not supported. Only images and documents are allowed.',
+      );
+      await this.s3
+        .send(new DeleteObjectCommand({ Bucket: this.bucket, Key: storageKey }))
+        .catch(() => {});
+      return { success: false, status: 'REJECTED_INVALID' };
+    }
 
     // Idempotency guard when real Prisma repository is available
     if (typeof (this.prisma.mediaAsset as any)?.findUnique === 'function') {
@@ -291,40 +306,6 @@ export class MediaProcessor {
           );
           uploadedProcessedImage = true;
         }
-      } else if (mediaType === 'VIDEO') {
-        if (destination.thumbKey && destination.previewKey) {
-          thumbnailKey = destination.thumbKey;
-          previewKey = destination.previewKey;
-          const placeholder = await sharp({
-            create: {
-              width: 640,
-              height: 360,
-              channels: 4,
-              background: { r: 18, g: 24, b: 38, alpha: 1 },
-            },
-          })
-            .webp()
-            .toBuffer();
-
-          await Promise.all([
-            this.s3.send(
-              new PutObjectCommand({
-                Bucket: this.bucket,
-                Key: thumbnailKey,
-                Body: placeholder,
-                ContentType: 'image/webp',
-              }),
-            ),
-            this.s3.send(
-              new PutObjectCommand({
-                Bucket: this.bucket,
-                Key: previewKey,
-                Body: placeholder,
-                ContentType: 'image/webp',
-              }),
-            ),
-          ]);
-        }
       } else if (mediaType === 'DOCUMENT') {
         const pdf = await PDFDocument.load(buffer, { ignoreEncryption: true });
         const pageCount = pdf.getPageCount();
@@ -333,7 +314,7 @@ export class MediaProcessor {
         }
       }
 
-      // 5. Idempotent copy promotion for non-reencoded assets (e.g. PDFs, videos, audio, uncompressed general)
+      // 5. Idempotent copy promotion for non-reencoded assets (e.g. PDFs, audio, uncompressed general)
       if (!uploadedProcessedImage) {
         let destinationExists = false;
         try {

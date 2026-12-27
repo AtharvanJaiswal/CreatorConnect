@@ -81,7 +81,7 @@ export function ConversationContextDrawer({
 
       <div>
         <div className="flex items-center justify-between text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#A39A8F]">
-          <span>Shared R2 Media</span>
+          <span>Shared S3 Media</span>
           <span className="text-[#14110F]">{attachments.length} items</span>
         </div>
 
@@ -94,14 +94,7 @@ export function ConversationContextDrawer({
             <>
               {previewAttachments.map((att, idx) => {
                 const kind = categorizeMediaType(att.mimeType, att.fileName);
-                const label =
-                  kind === 'video'
-                    ? 'MP4'
-                    : kind === 'pdf'
-                      ? 'PDF'
-                      : kind === 'image'
-                        ? 'IMG'
-                        : 'FILE';
+                const label = kind === 'pdf' ? 'PDF' : kind === 'image' ? 'IMG' : 'FILE';
                 return (
                   <Link
                     key={att.id}

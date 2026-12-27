@@ -633,6 +633,35 @@ describe('Messaging / Chat 5-Core Upgrades Integration Suite', () => {
     });
     expect(outsiderMediaRes.statusCode).toBe(403);
 
+    // Reject video attachment assets on message creation
+    const videoAsset = await prisma.mediaAsset.create({
+      data: {
+        id: generateUuidV7(),
+        userId: userA.id,
+        storageKey: `chat/${userA.id}/video-rejected.mp4`,
+        originalName: 'clip.mp4',
+        mimeType: 'video/mp4',
+        byteSize: 4096,
+        mediaType: 'VIDEO',
+        purpose: 'CHAT_ATTACHMENT',
+        status: 'ACTIVE',
+        processingStage: 'READY',
+      },
+    });
+    createdMediaAssetIds.push(videoAsset.id);
+
+    const videoMsgRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/conversations/${conv.id}/messages`,
+      headers: { authorization: `Bearer ${tokenA}` },
+      payload: {
+        clientMessageId: generateUuidV7(),
+        content: 'Video test',
+        attachmentIds: [videoAsset.id],
+      },
+    });
+    expect(videoMsgRes.statusCode).toBe(400);
+
     // Reject > 5 attachments
     const sixIds = Array.from({ length: 6 }, () => generateUuidV7());
     const capRes = await app.inject({

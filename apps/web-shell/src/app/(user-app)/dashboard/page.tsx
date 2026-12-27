@@ -15,6 +15,11 @@ export default function UserDashboardPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
+    if (user) {
+      setProfile(user);
+      setErrorMsg(null);
+      return;
+    }
     let active = true;
     if (!accessToken) return;
 
@@ -35,7 +40,7 @@ export default function UserDashboardPage() {
     return () => {
       active = false;
     };
-  }, [accessToken]);
+  }, [accessToken, user]);
 
   const activeUser = profile || user;
   const displayName =

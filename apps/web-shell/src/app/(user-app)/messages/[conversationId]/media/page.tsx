@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { ArrowLeft, Download, FileText, Film, Image as ImageIcon, Mic } from 'lucide-react';
+import { ArrowLeft, Download, FileText, Image as ImageIcon, Mic } from 'lucide-react';
 import type {
   DirectConversationResponse,
   MessageAttachmentResponse,
@@ -87,7 +87,7 @@ export default function ConversationMediaArchivePage() {
       if (filterKind === 'audio') return mime.startsWith('audio/');
       const cat = categorizeMediaType(att.mimeType, att.fileName);
       if (filterKind === 'pdf') return cat === 'pdf';
-      return cat === 'image' || cat === 'video';
+      return cat === 'image';
     });
   }, [attachments, filterKind]);
 
@@ -138,7 +138,7 @@ export default function ConversationMediaArchivePage() {
               {(
                 [
                   { id: 'all', label: 'All' },
-                  { id: 'image', label: 'Photos & Video' },
+                  { id: 'image', label: 'Photos & Images' },
                   { id: 'pdf', label: 'PDFs' },
                   { id: 'audio', label: 'Voice Notes' },
                 ] as const
@@ -164,7 +164,7 @@ export default function ConversationMediaArchivePage() {
             error={errorMsg}
             isEmpty={filteredAttachments.length === 0}
             emptyTitle="No attachments shared yet"
-            emptyDescription="Photos, video drafts, PDF briefs, and voice notes shared in this conversation will appear here."
+            emptyDescription="Photos, images, PDF briefs, and voice notes shared in this conversation will appear here."
             emptyAction={
               <Link
                 href={`/messages/${encodeURIComponent(conversationId)}`}
@@ -181,13 +181,7 @@ export default function ConversationMediaArchivePage() {
                 const isAudio = (att.mimeType || '').toLowerCase().startsWith('audio/');
                 const cat = categorizeMediaType(att.mimeType, att.fileName);
                 const iconBg =
-                  cat === 'pdf'
-                    ? 'bg-[#FFC9A3]'
-                    : isAudio
-                      ? 'bg-[#FFD64A]'
-                      : cat === 'video'
-                        ? 'bg-[#FFB6C8]'
-                        : 'bg-[#B6E09B]';
+                  cat === 'pdf' ? 'bg-[#FFC9A3]' : isAudio ? 'bg-[#FFD64A]' : 'bg-[#B6E09B]';
 
                 return (
                   <div
@@ -202,8 +196,6 @@ export default function ConversationMediaArchivePage() {
                           <FileText className="w-5 h-5 text-[#14110F]" aria-hidden="true" />
                         ) : isAudio ? (
                           <Mic className="w-5 h-5 text-[#14110F]" aria-hidden="true" />
-                        ) : cat === 'video' ? (
-                          <Film className="w-5 h-5 text-[#14110F]" aria-hidden="true" />
                         ) : (
                           <ImageIcon className="w-5 h-5 text-[#14110F]" aria-hidden="true" />
                         )}

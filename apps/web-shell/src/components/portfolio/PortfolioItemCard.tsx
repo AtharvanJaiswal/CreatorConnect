@@ -40,19 +40,19 @@ export function PortfolioItemCard({
     ? `📁 ${cloudInfo.providerConfig.shortLabel}`
     : bucket === 'DRIVE'
       ? '🔗 External Link'
-      : firstMedia?.mediaType === 'VIDEO'
-        ? '🎞 Reel'
-        : firstMedia?.mediaType === 'AUDIO'
-          ? '🎙 Audio'
+      : firstMedia?.mediaType === 'AUDIO'
+        ? '🎙 Audio'
+        : firstMedia?.mediaType === 'DOCUMENT'
+          ? '📄 PDF'
           : '📸 Photo';
 
   const thumbBgClass =
     bucket === 'DRIVE'
       ? 'bg-[#FFC9A3]'
-      : firstMedia?.mediaType === 'VIDEO'
-        ? 'bg-[#A6CCF7]'
-        : firstMedia?.mediaType === 'AUDIO'
-          ? 'bg-[#C9B6F7]'
+      : firstMedia?.mediaType === 'AUDIO'
+        ? 'bg-[#C9B6F7]'
+        : firstMedia?.mediaType === 'DOCUMENT'
+          ? 'bg-[#A6CCF7]'
           : 'bg-[#B6E09B]';
 
   return (

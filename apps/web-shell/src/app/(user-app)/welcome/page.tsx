@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Loader2, Lock } from 'lucide-react';
 import type { SocialVerificationListResponse, UserResponse } from '@creatorconnect/contracts';
@@ -13,17 +13,23 @@ import {
 
 export default function WelcomeOnboardingHomePage() {
   const { user, accessToken } = useAuth();
+  const userRef = useRef(user);
+  userRef.current = user;
   const [meUser, setMeUser] = useState<UserResponse | null>(null);
   const [profiles, setProfiles] = useState<AggregatedProfilesResponse | null>(null);
   const [socialVerifications, setSocialVerifications] =
     useState<SocialVerificationListResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const userId = user?.id;
 
   useEffect(() => {
+    if (!accessToken) return;
     let active = true;
     setLoading(true);
     Promise.all([
-      profileService.getMeUser(accessToken).catch(() => null),
+      userRef.current
+        ? Promise.resolve(userRef.current)
+        : profileService.getMeUser(accessToken).catch(() => null),
       profileService.getMeProfiles(accessToken).catch(() => null),
       profileService.listSocialVerifications(accessToken).catch(() => null),
     ])
@@ -40,7 +46,7 @@ export default function WelcomeOnboardingHomePage() {
     return () => {
       active = false;
     };
-  }, [accessToken]);
+  }, [accessToken, userId]);
 
   const completion =
     meUser || profiles || socialVerifications

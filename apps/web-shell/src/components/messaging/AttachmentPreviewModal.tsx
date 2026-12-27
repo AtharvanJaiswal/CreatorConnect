@@ -149,8 +149,6 @@ export function AttachmentPreviewModal({
               alt={attachment.fileName || 'Attachment preview'}
               className="max-h-[65vh] max-w-full rounded-[14px] object-contain"
             />
-          ) : mediaCategory === 'video' && downloadUrl ? (
-            <video controls src={downloadUrl} className="max-h-[65vh] max-w-full rounded-[14px]" />
           ) : mediaCategory === 'pdf' && downloadUrl ? (
             <iframe
               src={downloadUrl}

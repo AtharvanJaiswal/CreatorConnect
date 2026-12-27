@@ -567,10 +567,10 @@ describe('MessagingWorkflowService (Module I / Milestone 1)', () => {
       expect(categorizeMediaType('image/svg+xml', 'vector.svg')).toBe('unsupported');
     });
 
-    it('categorizes video mime types correctly', () => {
-      expect(categorizeMediaType('video/mp4', 'reel.mp4')).toBe('video');
-      expect(categorizeMediaType('video/webm', 'reel.webm')).toBe('video');
-      expect(categorizeMediaType('video/quicktime', 'reel.mov')).toBe('video');
+    it('treats video mime types as unsupported', () => {
+      expect(categorizeMediaType('video/mp4', 'reel.mp4')).toBe('unsupported');
+      expect(categorizeMediaType('video/webm', 'reel.webm')).toBe('unsupported');
+      expect(categorizeMediaType('video/quicktime', 'reel.mov')).toBe('unsupported');
     });
 
     it('categorizes PDF mime type correctly', () => {

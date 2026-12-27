@@ -231,6 +231,60 @@ describe('S3 Media Upload, Privacy, Authorization & Security Suite', () => {
       });
       expect(videoAsAvatar.statusCode).toBe(400);
 
+      const videoMp4Chat = await app.inject({
+        method: 'POST',
+        url: '/api/v1/media/uploads/initiate',
+        headers: { authorization: `Bearer ${creatorAToken}` },
+        payload: {
+          originalName: 'clip.mp4',
+          mimeType: 'video/mp4',
+          byteSize: 1024,
+          purpose: 'CHAT_ATTACHMENT',
+        },
+      });
+      expect(videoMp4Chat.statusCode).toBe(400);
+      expect(videoMp4Chat.json().detail).toContain('Video uploads are not supported');
+
+      const videoWebmChat = await app.inject({
+        method: 'POST',
+        url: '/api/v1/media/uploads/initiate',
+        headers: { authorization: `Bearer ${creatorAToken}` },
+        payload: {
+          originalName: 'clip.webm',
+          mimeType: 'video/webm',
+          byteSize: 1024,
+          purpose: 'CHAT_ATTACHMENT',
+        },
+      });
+      expect(videoWebmChat.statusCode).toBe(400);
+      expect(videoWebmChat.json().detail).toContain('Video uploads are not supported');
+
+      const chatGifOk = await app.inject({
+        method: 'POST',
+        url: '/api/v1/media/uploads/initiate',
+        headers: { authorization: `Bearer ${creatorAToken}` },
+        payload: {
+          originalName: 'reaction.gif',
+          mimeType: 'image/gif',
+          byteSize: 2048,
+          purpose: 'CHAT_ATTACHMENT',
+        },
+      });
+      expect(chatGifOk.statusCode).toBe(200);
+
+      const chatPdfOk = await app.inject({
+        method: 'POST',
+        url: '/api/v1/media/uploads/initiate',
+        headers: { authorization: `Bearer ${creatorAToken}` },
+        payload: {
+          originalName: 'brief.pdf',
+          mimeType: 'application/pdf',
+          byteSize: 4096,
+          purpose: 'CHAT_ATTACHMENT',
+        },
+      });
+      expect(chatPdfOk.statusCode).toBe(200);
+
       const okOversizedAvatar = await app.inject({
         method: 'POST',
         url: '/api/v1/media/uploads/initiate',

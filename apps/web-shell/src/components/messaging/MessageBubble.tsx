@@ -82,7 +82,7 @@ export const MessageBubble = memo(function MessageBubble({
   const mediaThumbs = attachments.filter((att) => {
     if ((att.mimeType || '').toLowerCase().startsWith('audio/')) return false;
     const kind = categorizeMediaType(att.mimeType, att.fileName);
-    return kind === 'image' || kind === 'video';
+    return kind === 'image';
   });
   const docAttachments = attachments.filter((att) => {
     if ((att.mimeType || '').toLowerCase().startsWith('audio/')) return false;
@@ -162,7 +162,7 @@ export const MessageBubble = memo(function MessageBubble({
                         ) : null}
 
                         <span className="relative z-10 self-end px-2 py-0.5 rounded-full bg-white/90 text-[10.5px] font-extrabold text-[#14110F]">
-                          {kind === 'video' ? '▶ Video' : 'Image'}
+                          Image
                         </span>
 
                         <span className="relative z-10 self-start px-2 py-0.5 rounded-full bg-[#14110F] text-white text-[10.5px] font-mono truncate max-w-full">

@@ -107,6 +107,13 @@ export class MediaValidationService {
     const safeFilename = this.sanitizeOriginalFilename(input.originalName);
     const normalizedMime = input.mimeType.trim().toLowerCase();
     const purpose: MediaUploadPurpose = input.purpose;
+    const declaredMediaType = input.mediaType as string | undefined;
+    if (normalizedMime.startsWith('video/') || declaredMediaType === 'VIDEO') {
+      throw new BadRequestError(
+        'Video uploads are not supported. Only images and documents are allowed.',
+      );
+    }
+
     const mimePolicy = resolveMimePolicy(normalizedMime);
     if (!mimePolicy) {
       throw new BadRequestError(`Unsupported MIME type: ${input.mimeType}`);

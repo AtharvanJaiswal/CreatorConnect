@@ -118,13 +118,13 @@ export function MessagingActionModal({
     },
     'DLG-62': {
       title: 'Share with Collaborator',
-      description: 'Maximum 25 MB per file · Pre-signed direct Cloudflare R2 upload.',
+      description: 'Maximum 25 MB per file · S3 Direct Upload.',
     },
     'DLG-63': {
       title: 'File Not Allowed',
       description:
         fileErrorDetail ||
-        'Unsupported file type or exceeds the 25 MB limit. Upload JPG, PNG, WebP, MP4, WebM, PDF, or audio.',
+        'Unsupported file type or exceeds the 25 MB limit. Upload JPG, PNG, WebP, GIF, PDF, or audio.',
     },
     'DLG-64': {
       title: 'Mute Notifications',
@@ -378,7 +378,7 @@ export function MessagingActionModal({
               {[
                 {
                   key: 'MEDIA' as const,
-                  label: 'Photos & Video',
+                  label: 'Photos & Images',
                   bg: 'bg-[#FFB6C8]',
                   Icon: ImageIcon,
                 },

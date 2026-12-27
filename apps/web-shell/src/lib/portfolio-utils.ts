@@ -201,7 +201,7 @@ export interface UploadQueueItem {
   fileName: string;
   byteSize: number;
   mimeType: string;
-  mediaType: 'IMAGE' | 'VIDEO' | 'AUDIO' | 'DOCUMENT';
+  mediaType: 'IMAGE' | 'AUDIO' | 'DOCUMENT';
   title: string;
   visibility: 'PUBLIC' | 'UNLISTED' | 'PRIVATE';
   stage: UploadQueueStage;
@@ -294,7 +294,7 @@ export function classifyPortfolioItemBucket(
     return 'DRIVE';
   }
   const primaryType = item.media?.[0]?.mediaAsset?.mediaType;
-  if (primaryType === 'VIDEO' || primaryType === 'AUDIO') {
+  if (primaryType === 'AUDIO') {
     return 'VIDEO';
   }
   return 'IMAGE';

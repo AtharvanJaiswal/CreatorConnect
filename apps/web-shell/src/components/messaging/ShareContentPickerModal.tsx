@@ -75,7 +75,7 @@ export function ShareContentPickerModal({
       isOpen={isOpen}
       onClose={onClose}
       title="Share Content"
-      description="Attach encrypted S3/R2 media, PDFs, or insert a campaign brief reference."
+      description="Attach encrypted S3 images, PDFs, or insert a campaign brief reference."
     >
       <div className="space-y-4">
         <input
@@ -96,7 +96,7 @@ export function ShareContentPickerModal({
         <input
           ref={photoInputRef}
           type="file"
-          accept="image/*,video/mp4,video/webm,video/quicktime"
+          accept="image/jpeg,image/png,image/webp,image/gif"
           className="hidden"
           onChange={(e) => {
             const file = e.target.files?.[0];

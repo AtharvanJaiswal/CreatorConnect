@@ -21,10 +21,14 @@ describe('media-policy shared strategy & formulas', () => {
     expect(MEDIA_TYPE_MAX_BYTES.IMAGE).toBe(25 * 1024 * 1024);
 
     const portfolioPolicy = resolveMediaPurposePolicy('PORTFOLIO_IMAGE');
-    expect(portfolioPolicy.allowedMediaTypes).toEqual(['IMAGE', 'VIDEO', 'AUDIO', 'DOCUMENT']);
+    expect(portfolioPolicy.allowedMediaTypes).toEqual(['IMAGE', 'AUDIO', 'DOCUMENT']);
     expect(portfolioPolicy.processingMode).toBe('ASYNC_WORKER');
     expect(MEDIA_TYPE_MAX_BYTES.DOCUMENT).toBe(25 * 1024 * 1024);
     expect(resolveMimePolicy('application/pdf')?.mediaType).toBe('DOCUMENT');
+    expect(resolveMimePolicy('image/gif')?.mediaType).toBe('IMAGE');
+    expect(resolveMimePolicy('video/mp4')).toBeUndefined();
+    expect(resolveMimePolicy('video/webm')).toBeUndefined();
+    expect(resolveMimePolicy('video/quicktime')).toBeUndefined();
   });
 
   it('defines declarative compression budgets per purpose and appends .webp on compressed avatars/portfolios', () => {

@@ -423,4 +423,37 @@ describe('ApiClient', () => {
     await apiClient.get('/api/v1/discovery/categories');
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
+
+  it('shares the exact same in-flight promise for /api/v1/users/me even when AuthProvider passes maxRetries: 0 and timeoutMs', async () => {
+    let resolveMe: ((res: Response) => void) | null = null;
+    const fetchMock = vi.fn().mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveMe = resolve;
+        }),
+    );
+    globalThis.fetch = fetchMock;
+
+    const authProviderCall = apiClient.get<{ id: string }>('/api/v1/users/me', {
+      token: 'tok-shared',
+      timeoutMs: 12_000,
+      maxRetries: 0,
+    });
+    const childPageCall = apiClient.get<{ id: string }>('/api/v1/users/me', {
+      token: 'tok-shared',
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    resolveMe!({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: () => Promise.resolve({ id: 'u-shared' }),
+    } as Response);
+
+    const [a, b] = await Promise.all([authProviderCall, childPageCall]);
+    expect(a).toEqual({ id: 'u-shared' });
+    expect(b).toEqual({ id: 'u-shared' });
+  });
 });
