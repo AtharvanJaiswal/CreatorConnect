@@ -17,6 +17,7 @@ import {
 import type { CommunityPost } from '../../types/community';
 import {
   formatRelativeTimeShort,
+  getAuthorBadgeMeta,
   getPostCardAccentClass,
   getPostTypeBadgeMeta,
 } from '../../lib/community-utils';
@@ -47,6 +48,7 @@ export const CommunityPostCard = React.memo(function CommunityPostCard({
   const badgeMeta = getPostTypeBadgeMeta(post.uiType);
   const isOwner = Boolean(currentUserId && currentUserId === post.authorId);
   const isBrandAuthor = post.author?.role?.toUpperCase() === 'BRAND';
+  const authorBadgeMeta = getAuthorBadgeMeta(post.authorBadge);
 
   const applyHref = post.linkedAssignmentId
     ? `/assignments/${post.linkedAssignmentId}/apply`
@@ -104,6 +106,14 @@ export const CommunityPostCard = React.memo(function CommunityPostCard({
               {post.author?.isVerified ? (
                 <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[#FFD64A] border border-[#14110F] text-[9.5px] font-black text-[#14110F]">
                   {isBrandAuthor ? 'BRAND ✓' : 'VERIFIED ✓'}
+                </span>
+              ) : null}
+              {authorBadgeMeta ? (
+                <span
+                  data-testid="post-author-role-badge"
+                  className={`inline-flex items-center px-2 py-0.5 rounded-full text-[9.5px] font-black ${authorBadgeMeta.className}`}
+                >
+                  {authorBadgeMeta.label}
                 </span>
               ) : null}
             </div>

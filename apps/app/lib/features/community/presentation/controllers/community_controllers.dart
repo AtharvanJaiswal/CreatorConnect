@@ -391,6 +391,10 @@ class CommunitiesDirectoryNotifier
         _ref.read(currentHubCityProvider.notifier).state = saved.city!.trim();
       }
     }
+    match ??= items.cast<ManagedCommunity?>().firstWhere(
+      (c) => c != null && (c.isNational || c.slug == 'pan-india'),
+      orElse: () => null,
+    );
     if (match != null) {
       _ref.read(selectedCommunityProvider.notifier).state = match;
       _ref.read(currentHubCityProvider.notifier).state = match.city;
@@ -625,15 +629,22 @@ final hubSearchDirectoryProvider =
     });
 
 /// Resolves the active Managed Community for J01/J02/J03/J04/J09:
-/// prefers the explicitly selected community, otherwise matches the city's official CITY hub.
+/// prefers the explicitly selected community, otherwise defaults to PAN India (All-India)
+/// before falling back to matching the user's active city hub.
 final activeCommunityProvider = Provider<ManagedCommunity?>((ref) {
   final explicit = ref.watch(selectedCommunityProvider);
   if (explicit != null) return explicit;
 
-  final city = ref.watch(currentHubCityProvider).trim().toLowerCase();
   final dir = ref.watch(communitiesDirectoryProvider).valueOrNull;
   if (dir == null || dir.items.isEmpty) return null;
 
+  for (final c in dir.items) {
+    if (c.isNational || c.slug == 'pan-india') {
+      return c;
+    }
+  }
+
+  final city = ref.watch(currentHubCityProvider).trim().toLowerCase();
   for (final c in dir.items) {
     if (c.communityType == CommunityType.city &&
         c.city.trim().toLowerCase() == city) {

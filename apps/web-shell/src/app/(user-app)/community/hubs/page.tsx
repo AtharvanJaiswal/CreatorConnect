@@ -5,12 +5,14 @@ import Link from 'next/link';
 import { Info, MapPin, Search, Users } from 'lucide-react';
 import { useAuth } from '../../../../providers/auth-provider';
 import { apiClient } from '../../../../lib/api-client';
+import { hasAnyAdminPermission, type AdminUserLike } from '../../../../lib/admin-permissions';
 import { communityService } from '../../../../lib/community-service';
 import {
   buildCityHubs,
   computeHubQuota,
   extractUserPrimaryCity,
   MAX_FOLLOWED_HUBS,
+  resolveCommunityScope,
 } from '../../../../lib/community-utils';
 import type { ManagedCommunity } from '../../../../types/community';
 import { ModuleStateView } from '../../../../components/applications-invites/ModuleStateView';
@@ -19,7 +21,12 @@ import { HubQuotaCard } from '../../../../components/community/HubQuotaCard';
 import { CommunityActionModal } from '../../../../components/community/CommunityActionModal';
 
 export default function CommunityHubsPage() {
-  const { accessToken } = useAuth();
+  const { user, accessToken } = useAuth();
+  const canManageCommunities = hasAnyAdminPermission(user as AdminUserLike | null | undefined, [
+    'settings.manage',
+    'projects.moderate',
+    'reports.resolve',
+  ]);
 
   const [followedCities, setFollowedCities] = useState<string[]>([]);
   const [primaryCity, setPrimaryCity] = useState<string | null>(null);
@@ -69,11 +76,11 @@ export default function CommunityHubsPage() {
   }, [loadHubs]);
 
   const hubs = useMemo(() => {
-    const all = buildCityHubs(followedCities, primaryCity);
+    const all = buildCityHubs(followedCities, primaryCity, managedCommunities);
     const q = searchQuery.trim().toLowerCase();
     if (!q) return all;
     return all.filter((h) => h.city.toLowerCase().includes(q) || h.name.toLowerCase().includes(q));
-  }, [followedCities, primaryCity, searchQuery]);
+  }, [followedCities, managedCommunities, primaryCity, searchQuery]);
 
   const handleFollow = async (city: string) => {
     if (!accessToken) return;
@@ -185,54 +192,95 @@ export default function CommunityHubsPage() {
               </span>
             </div>
 
+            {primaryCity &&
+            !managedCommunities.some(
+              (c) =>
+                resolveCommunityScope(c) === 'LOCAL' &&
+                c.city.trim().toLowerCase() === primaryCity.trim().toLowerCase(),
+            ) ? (
+              <div className="rounded-[14px] border border-[#EED096] bg-[#FFF5DD] p-3.5 text-[12px] text-[#6E5118]">
+                No local community has been created for <strong>{primaryCity}</strong> yet. You can
+                join <strong>PAN India</strong> below once published.
+              </div>
+            ) : null}
+
             {managedCommunities.length === 0 ? (
-              <div className="rounded-[14px] border border-[#EED096] bg-[#FFF5DD] p-3.5 text-[12px] text-[#6E5118] flex items-start gap-2">
-                <Info className="w-4 h-4 shrink-0 mt-0.5 text-[#C98A16]" aria-hidden="true" />
-                <span>
-                  City topic subscriptions operate via city strings cleanly. Managed hub directory
-                  cards appear here when provisioned by operations admins.
-                </span>
+              <div className="rounded-[14px] border border-[#EED096] bg-[#FFF5DD] p-3.5 text-[12px] text-[#6E5118] flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-start gap-2 flex-1 min-w-[200px]">
+                  <Info className="w-4 h-4 shrink-0 mt-0.5 text-[#C98A16]" aria-hidden="true" />
+                  <span>No active communities yet — check back soon.</span>
+                </div>
+                {canManageCommunities ? (
+                  <Link
+                    href="/admin/community"
+                    className="px-3 py-1.5 rounded-full bg-[#14110F] text-[#FFD64A] text-[11px] font-extrabold shrink-0"
+                  >
+                    Create Community in Admin →
+                  </Link>
+                ) : null}
               </div>
             ) : (
               <div className="space-y-3">
-                {managedCommunities.map((comm) => (
-                  <div
-                    key={comm.id}
-                    className="rounded-[16px] border-[1.5px] border-[#E7E0D5] bg-[#FAF6EF] p-4 flex flex-wrap items-center justify-between gap-3"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-[14px] font-black text-[#14110F] truncate">
-                          {comm.name}
-                        </h3>
-                        {comm.isOfficial ? (
-                          <span className="px-2 py-0.5 rounded-full bg-[#FFD64A] border border-[#14110F] text-[9.5px] font-black">
-                            OFFICIAL
-                          </span>
-                        ) : null}
-                      </div>
-                      <p className="text-[12px] text-[#6F675E] mt-0.5 line-clamp-2">
-                        {comm.description}
-                      </p>
-                      <div className="mt-1.5 flex items-center gap-3 text-[11px] font-bold text-[#A39A8F]">
-                        <span className="inline-flex items-center gap-1">
-                          <MapPin className="w-3 h-3" aria-hidden="true" />
-                          <span>{comm.city}</span>
-                        </span>
-                        <span className="inline-flex items-center gap-1">
-                          <Users className="w-3 h-3" aria-hidden="true" />
-                          <span>{comm.membersCount} members</span>
-                        </span>
-                      </div>
-                    </div>
-                    <Link
-                      href={`/community/${comm.city.toLowerCase()}`}
-                      className="px-3.5 py-1.5 rounded-full bg-[#14110F] text-white text-[11.5px] font-extrabold shrink-0"
+                {managedCommunities.map((comm) => {
+                  const scope = resolveCommunityScope(comm);
+                  return (
+                    <div
+                      key={comm.id}
+                      className="rounded-[16px] border-[1.5px] border-[#E7E0D5] bg-[#FAF6EF] p-4 flex flex-wrap items-center justify-between gap-3"
                     >
-                      Open Feed →
-                    </Link>
-                  </div>
-                ))}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3 className="text-[14px] font-black text-[#14110F] truncate">
+                            {comm.name}
+                          </h3>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[9.5px] font-black ${
+                              scope === 'NATIONAL'
+                                ? 'bg-[#FFD64A] border border-[#14110F] text-[#14110F]'
+                                : 'bg-white border border-[#E7E0D5] text-[#6F675E]'
+                            }`}
+                          >
+                            {scope === 'NATIONAL' ? 'All-India' : 'Local City'}
+                          </span>
+                          {comm.isOfficial ? (
+                            <span className="px-2 py-0.5 rounded-full bg-[#FFD64A] border border-[#14110F] text-[9.5px] font-black">
+                              OFFICIAL
+                            </span>
+                          ) : null}
+                        </div>
+                        <p className="text-[12px] text-[#6F675E] mt-0.5 line-clamp-2">
+                          {comm.description}
+                        </p>
+                        {comm.owner ? (
+                          <div className="text-[11px] font-bold text-[#14110F] mt-1">
+                            Owner: {comm.owner.name}
+                          </div>
+                        ) : null}
+                        {comm.eligibleToJoin === false && comm.ineligibilityReason ? (
+                          <div className="text-[11px] font-bold text-[#D8483C] mt-1">
+                            {comm.ineligibilityReason}
+                          </div>
+                        ) : null}
+                        <div className="mt-1.5 flex items-center gap-3 text-[11px] font-bold text-[#A39A8F]">
+                          <span className="inline-flex items-center gap-1">
+                            <MapPin className="w-3 h-3" aria-hidden="true" />
+                            <span>{comm.city}</span>
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <Users className="w-3 h-3" aria-hidden="true" />
+                            <span>{comm.membersCount} members</span>
+                          </span>
+                        </div>
+                      </div>
+                      <Link
+                        href={`/community/${comm.city.toLowerCase()}`}
+                        className="px-3.5 py-1.5 rounded-full bg-[#14110F] text-white text-[11.5px] font-extrabold shrink-0"
+                      >
+                        Open Feed →
+                      </Link>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </section>

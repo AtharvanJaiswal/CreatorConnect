@@ -359,14 +359,20 @@ export function DiscoverCollabsWorkspace({ mode = 'collabs' }: DiscoverCollabsWo
                       >
                         Profile
                       </Link>
-                      <button
-                        type="button"
-                        onClick={() => setSayHiTarget(profile)}
-                        className="flex-[1.2] inline-flex items-center justify-center gap-1 h-8 rounded-full bg-[#FFD64A] border-[1.5px] border-[#14110F] text-[#14110F] text-[11.5px] font-extrabold hover:bg-[#F0C52F]"
-                      >
-                        <MessageSquarePlus className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Say Hi →</span>
-                      </button>
+                      {String(profile.role).toUpperCase() === 'ADMIN' ? (
+                        <span className="flex-[1.2] inline-flex items-center justify-center h-8 px-2 rounded-full bg-[#FAF6EF] border border-[#E7E0D5] text-[#6F675E] text-[10.5px] font-bold">
+                          Admin • DMs disabled
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setSayHiTarget(profile)}
+                          className="flex-[1.2] inline-flex items-center justify-center gap-1 h-8 rounded-full bg-[#FFD64A] border-[1.5px] border-[#14110F] text-[#14110F] text-[11.5px] font-extrabold hover:bg-[#F0C52F]"
+                        >
+                          <MessageSquarePlus className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Say Hi →</span>
+                        </button>
+                      )}
                     </div>
                   </article>
                 );

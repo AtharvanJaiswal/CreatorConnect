@@ -12,6 +12,7 @@ import {
   computeHubQuota,
   enrichCommunityPost,
   extractUserPrimaryCity,
+  findPanIndiaCommunity,
   formatCityDisplayName,
   markRulesAccepted,
   MAX_FOLLOWED_HUBS,
@@ -19,6 +20,7 @@ import {
   readEventRsvpPref,
   readRulesAccepted,
   saveEventRsvpPref,
+  shouldPromptPanIndiaJoin,
   slugifyCity,
 } from '../../lib/community-utils';
 import type {
@@ -26,6 +28,7 @@ import type {
   CommunityEvent,
   CommunityPost,
   EventRsvpGuestChoice,
+  ManagedCommunity,
 } from '../../types/community';
 import { ModuleStateView } from '../applications-invites/ModuleStateView';
 import { ReportAbuseDialog } from '../messaging/report-abuse-dialog';
@@ -33,6 +36,7 @@ import { CommunitySubnav, type CommunityFeedTabKey } from './CommunitySubnav';
 import { CommunityPostCard } from './CommunityPostCard';
 import { HubQuotaCard } from './HubQuotaCard';
 import { CommunityActionModal } from './CommunityActionModal';
+import { PanIndiaJoinDialog } from './PanIndiaJoinDialog';
 import { AuthButton } from '../auth/AuthButton';
 
 export interface CityCommunityWorkspaceProps {
@@ -51,6 +55,7 @@ export function CityCommunityWorkspace({ routeCity }: CityCommunityWorkspaceProp
   const [posts, setPosts] = useState<CommunityPost[]>([]);
   const [events, setEvents] = useState<CommunityEvent[]>([]);
   const [followedCities, setFollowedCities] = useState<string[]>([]);
+  const [managedCommunities, setManagedCommunities] = useState<ManagedCommunity[]>([]);
   const [primaryCity, setPrimaryCity] = useState<string | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -67,11 +72,19 @@ export function CityCommunityWorkspace({ routeCity }: CityCommunityWorkspaceProp
   const [targetEvent, setTargetEvent] = useState<CommunityEvent | null>(null);
   const [pendingHubCity, setPendingHubCity] = useState<string>('Delhi');
   const [reportTargetPost, setReportTargetPost] = useState<CommunityPost | null>(null);
+  const [panIndiaDismissed, setPanIndiaDismissed] = useState(false);
+  const [joiningPanIndia, setJoiningPanIndia] = useState(false);
+  const [panIndiaJoinError, setPanIndiaJoinError] = useState<string | null>(null);
+
+  const panIndiaCommunity = useMemo(
+    () => findPanIndiaCommunity(managedCommunities),
+    [managedCommunities],
+  );
 
   const activeCity = useMemo(() => {
     if (routeCity) return formatCityDisplayName(routeCity);
-    return primaryCity;
-  }, [routeCity, primaryCity]);
+    return primaryCity || panIndiaCommunity?.city || null;
+  }, [panIndiaCommunity?.city, primaryCity, routeCity]);
 
   const loadWorkspace = useCallback(async () => {
     if (!accessToken) {
@@ -84,25 +97,50 @@ export function CityCommunityWorkspace({ routeCity }: CityCommunityWorkspaceProp
     try {
       const explicitCityFilter = routeCity ? formatCityDisplayName(routeCity) : undefined;
 
-      const [profileRes, followedRes] = await Promise.all([
+      const [profileRes, followedRes, managedRes] = await Promise.all([
         apiClient
           .get<ProfileMeShape>('/api/v1/profiles/me', { token: accessToken })
           .catch(() => ({ locationCity: null })),
         communityService.getFollowedHubs(accessToken).catch(() => ({ cities: [] as string[] })),
+        communityService.listCommunities({ limit: 50 }, accessToken).catch(() => ({
+          items: [] as ManagedCommunity[],
+          nextCursor: null,
+          hasMore: false,
+          total: 0,
+        })),
       ]);
 
       const resolvedFollowed = Array.isArray(followedRes?.cities) ? followedRes.cities : [];
       const resolvedPrimary = extractUserPrimaryCity(profileRes?.locationCity, resolvedFollowed);
+      const liveCommunities = managedRes.items || [];
+      const resolvedPanIndia = findPanIndiaCommunity(liveCommunities);
 
       setFollowedCities(resolvedFollowed);
+      setManagedCommunities(liveCommunities);
       setPrimaryCity(resolvedPrimary);
+
+      const activeCommForFeed = explicitCityFilter
+        ? liveCommunities.find(
+            (c) =>
+              c.city.toLowerCase() === explicitCityFilter.toLowerCase() ||
+              c.slug.toLowerCase() === explicitCityFilter.toLowerCase(),
+          ) || null
+        : resolvedPanIndia ||
+          (resolvedPrimary
+            ? liveCommunities.find((c) => c.city.toLowerCase() === resolvedPrimary.toLowerCase()) ||
+              null
+            : null);
 
       const feedCity = explicitCityFilter || resolvedPrimary || undefined;
 
       const [postsRes, eventsRes] = await Promise.all([
         communityService.listPosts(
           {
-            ...(feedCity ? { city: feedCity } : {}),
+            ...(activeCommForFeed
+              ? { communityId: activeCommForFeed.id }
+              : feedCity
+                ? { city: feedCity }
+                : {}),
             ...(tab !== 'ALL' ? { type: tab } : {}),
             limit: 18,
           },
@@ -111,7 +149,11 @@ export function CityCommunityWorkspace({ routeCity }: CityCommunityWorkspaceProp
         communityService
           .listEvents(
             {
-              ...(feedCity ? { city: feedCity } : {}),
+              ...(activeCommForFeed
+                ? { communityId: activeCommForFeed.id }
+                : feedCity
+                  ? { city: feedCity }
+                  : {}),
               limit: 4,
             },
             accessToken,
@@ -234,14 +276,65 @@ export function CityCommunityWorkspace({ routeCity }: CityCommunityWorkspaceProp
   };
 
   const hubs = useMemo(
-    () => buildCityHubs(followedCities, primaryCity),
-    [followedCities, primaryCity],
+    () => buildCityHubs(followedCities, primaryCity, managedCommunities),
+    [followedCities, primaryCity, managedCommunities],
   );
 
   const rsvpPref = targetEvent ? readEventRsvpPref(targetEvent.id) : null;
   const activeHubMeta = activeCity
     ? hubs.find((h) => h.city.toLowerCase() === activeCity.toLowerCase())
     : null;
+  const activeManagedCommunity = routeCity
+    ? managedCommunities.find(
+        (c) =>
+          c.city.toLowerCase() === routeCity.toLowerCase() ||
+          c.slug.toLowerCase() === routeCity.toLowerCase(),
+      ) || null
+    : panIndiaCommunity ||
+      (primaryCity
+        ? managedCommunities.find((c) => c.city.toLowerCase() === primaryCity.toLowerCase()) || null
+        : managedCommunities[0] || null);
+
+  const showPanIndiaJoinDialog =
+    !loading && shouldPromptPanIndiaJoin(panIndiaCommunity, panIndiaDismissed);
+
+  const handleJoinPanIndia = async (note?: string) => {
+    if (!panIndiaCommunity || !accessToken) return;
+    setJoiningPanIndia(true);
+    setPanIndiaJoinError(null);
+    try {
+      const joined = await communityService.joinCommunity(
+        panIndiaCommunity.slug || panIndiaCommunity.id,
+        note,
+        accessToken,
+      );
+      setManagedCommunities((prev) =>
+        prev.map((c) =>
+          c.id === panIndiaCommunity.id
+            ? {
+                ...c,
+                membersCount: joined.membersCount,
+                viewerMembershipStatus: joined.membership.status,
+                viewerRole: joined.membership.role,
+              }
+            : c,
+        ),
+      );
+      setPanIndiaDismissed(true);
+      setNoticeMsg(
+        joined.membership.status === 'PENDING'
+          ? 'Join request submitted for PAN India. Waiting for admin approval.'
+          : `Welcome! You joined ${panIndiaCommunity.name}.`,
+      );
+      void loadWorkspace();
+    } catch (err: unknown) {
+      setPanIndiaJoinError(
+        err instanceof Error ? err.message : 'Unable to join PAN India community right now.',
+      );
+    } finally {
+      setJoiningPanIndia(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -278,6 +371,39 @@ export function CityCommunityWorkspace({ routeCity }: CityCommunityWorkspaceProp
           <span>Hub Rules &amp; Moderators</span>
         </Link>
       </div>
+
+      {activeManagedCommunity &&
+      (activeManagedCommunity.owner || (activeManagedCommunity.admins?.length ?? 0) > 0) ? (
+        <div className="rounded-[16px] border border-[#E7E0D5] bg-[#FFFDF4] px-4 py-2.5 flex flex-wrap items-center gap-2.5 text-[12px]">
+          {activeManagedCommunity.owner ? (
+            <span className="inline-flex items-center gap-1.5">
+              <span className="px-2 py-0.5 rounded-full bg-[#FFD64A] border border-[#14110F] text-[9.5px] font-black text-[#14110F]">
+                Owner
+              </span>
+              <strong className="text-[#14110F]">{activeManagedCommunity.owner.name}</strong>
+            </span>
+          ) : null}
+          {activeManagedCommunity.admins?.map((adm) => (
+            <span key={adm.id} className="inline-flex items-center gap-1.5">
+              <span className="px-2 py-0.5 rounded-full bg-[#14110F] text-[9.5px] font-black text-[#FFD64A]">
+                Admin
+              </span>
+              <span className="font-semibold text-[#6F675E]">{adm.name}</span>
+            </span>
+          ))}
+        </div>
+      ) : null}
+
+      {activeManagedCommunity?.viewerMembershipStatus === 'PENDING' ? (
+        <div
+          role="status"
+          data-testid="pending-approval-banner"
+          className="rounded-[16px] border border-[#EED096] bg-[#FFF5DD] px-4 py-3 text-[12.5px] font-bold text-[#6E5118]"
+        >
+          Request Pending Approval — An administrator is reviewing your request to join{' '}
+          <strong>{activeManagedCommunity.name}</strong>.
+        </div>
+      ) : null}
 
       {/* Explicit missing-city prompt (Contract Honesty guardrail: never silently default to Mumbai) */}
       {!loading && !activeCity ? (
@@ -590,6 +716,15 @@ export function CityCommunityWorkspace({ routeCity }: CityCommunityWorkspaceProp
           }}
         />
       ) : null}
+
+      <PanIndiaJoinDialog
+        isOpen={showPanIndiaJoinDialog}
+        community={panIndiaCommunity}
+        joining={joiningPanIndia}
+        errorMessage={panIndiaJoinError}
+        onJoin={handleJoinPanIndia}
+        onDismiss={() => setPanIndiaDismissed(true)}
+      />
     </div>
   );
 }

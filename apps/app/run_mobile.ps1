@@ -1,5 +1,6 @@
 param(
   [string]$Device = '',
+  [string]$HostIp = '',
   [switch]$All,
   [switch]$Release,
   [switch]$Local
@@ -16,6 +17,22 @@ function Read-EnvValue([string]$filePath, [string]$key) {
   $line = Get-Content $filePath | Where-Object { $_ -match "^$key=" } | Select-Object -First 1
   if (-not $line) { return '' }
   return ($line -replace "^$key=", '').Trim().Trim('"').Trim("'")
+}
+
+function Get-LocalLanIp {
+  $ips = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+    Where-Object {
+      $_.IPAddress -notlike '127.*' -and
+      $_.IPAddress -notlike '169.254.*' -and
+      $_.InterfaceAlias -notmatch 'vEthernet|WSL|Loopback|Docker|VirtualBox|VMware'
+    }
+  $wifi = $ips | Where-Object { $_.InterfaceAlias -match 'Wi-Fi|WLAN|Wireless' } | Select-Object -First 1
+  if ($wifi) { return $wifi.IPAddress }
+  $hotspot = $ips | Where-Object { $_.IPAddress -like '192.168.137.*' } | Select-Object -First 1
+  if ($hotspot) { return $hotspot.IPAddress }
+  $first = $ips | Select-Object -First 1
+  if ($first) { return $first.IPAddress }
+  return '127.0.0.1'
 }
 
 if (-not (Test-Path $stagingEnvFile)) {
@@ -54,8 +71,13 @@ if ($Local) {
   $supabaseUrl = Read-EnvValue $stagingEnvFile 'SUPABASE_URL'
   if (-not $supabaseUrl) { $supabaseUrl = 'https://jlmbsosbmhyafjlqvbgl.supabase.co' }
   $anonKey = Read-EnvValue $stagingEnvFile 'SUPABASE_ANON_KEY'
+  $resolvedHost = if ($HostIp) { $HostIp.Trim() } else { Get-LocalLanIp }
+  Write-Host "Using local Docker backend at http://${resolvedHost}:3000 (Realtime: http://${resolvedHost}:3001)"
   $flutterArgs = @(
     '--dart-define=APP_ENV=local',
+    "--dart-define=API_HOST=$resolvedHost",
+    "--dart-define=API_BASE_URL=http://${resolvedHost}:3000/api/v1",
+    "--dart-define=REALTIME_URL=http://${resolvedHost}:3001",
     "--dart-define=SUPABASE_URL=$supabaseUrl",
     "--dart-define=SUPABASE_ANON_KEY=$anonKey",
     '--dart-define=YOUTUBE_OAUTH_LOOPBACK_PORT=43821'

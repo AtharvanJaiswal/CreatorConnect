@@ -58,6 +58,89 @@ class CommunityAuthorSummary {
   }
 }
 
+/// Managed Community scope (National All-India vs Local City)
+enum CommunityScope {
+  national,
+  local;
+
+  String toApiString() => this == CommunityScope.national ? 'NATIONAL' : 'LOCAL';
+
+  static CommunityScope fromString(String? val, {String? slug}) {
+    final normalized = (val ?? '').trim().toUpperCase();
+    if (normalized == 'NATIONAL') return CommunityScope.national;
+    if (normalized == 'LOCAL') return CommunityScope.local;
+    final cleanSlug = (slug ?? '').trim().toLowerCase();
+    if (cleanSlug == 'pan-india' || cleanSlug == 'creatorconnect-india') {
+      return CommunityScope.national;
+    }
+    return CommunityScope.local;
+  }
+}
+
+/// Authoritative WhatsApp-style badge label supplied by backend
+enum CommunityAuthorBadge {
+  owner,
+  admin,
+  moderator;
+
+  String get displayLabel {
+    switch (this) {
+      case CommunityAuthorBadge.owner:
+        return 'Owner';
+      case CommunityAuthorBadge.admin:
+        return 'Admin';
+      case CommunityAuthorBadge.moderator:
+        return 'Mod';
+    }
+  }
+
+  static CommunityAuthorBadge? fromNullableString(String? val) {
+    switch ((val ?? '').trim().toUpperCase()) {
+      case 'OWNER':
+        return CommunityAuthorBadge.owner;
+      case 'ADMIN':
+        return CommunityAuthorBadge.admin;
+      case 'MODERATOR':
+        return CommunityAuthorBadge.moderator;
+      default:
+        return null;
+    }
+  }
+}
+
+/// Summary of community Owner or Admin displayed in headers/rosters
+@immutable
+class CommunityLeaderSummary {
+  final String id;
+  final String name;
+  final String? avatarUrl;
+  final String roleLabel;
+
+  const CommunityLeaderSummary({
+    required this.id,
+    required this.name,
+    this.avatarUrl,
+    required this.roleLabel,
+  });
+
+  factory CommunityLeaderSummary.fromJson(
+    Map<String, dynamic> json, {
+    String fallbackRole = 'ADMIN',
+  }) {
+    final rawName = (json['name'] as String?)?.trim();
+    return CommunityLeaderSummary(
+      id: json['id'] as String? ?? '',
+      name: (rawName != null && rawName.isNotEmpty)
+          ? rawName
+          : 'Community Admin',
+      avatarUrl: json['avatarUrl'] as String?,
+      roleLabel: (json['badgeLabel'] as String?) ??
+          (json['role'] as String?) ??
+          fallbackRole,
+    );
+  }
+}
+
 /// Community visibility enum
 enum CommunityVisibility {
   public,
@@ -324,6 +407,7 @@ class ManagedCommunity {
   final String description;
   final String? rules;
   final CommunityType communityType;
+  final CommunityScope scope;
   final String? category;
   final String city;
   final String? state;
@@ -336,6 +420,10 @@ class ManagedCommunity {
   final String? coverUrl;
   final int membersCount;
   final int postsCount;
+  final CommunityLeaderSummary? owner;
+  final List<CommunityLeaderSummary> admins;
+  final bool? eligibleToJoin;
+  final String? ineligibilityReason;
   final CommunityMemberStatus viewerMembershipStatus;
   final CommunityMemberRole? viewerRole;
   final DateTime? publishedAt;
@@ -350,6 +438,7 @@ class ManagedCommunity {
     required this.description,
     this.rules,
     this.communityType = CommunityType.city,
+    this.scope = CommunityScope.local,
     this.category,
     required this.city,
     this.state,
@@ -362,6 +451,10 @@ class ManagedCommunity {
     this.coverUrl,
     this.membersCount = 0,
     this.postsCount = 0,
+    this.owner,
+    this.admins = const [],
+    this.eligibleToJoin,
+    this.ineligibilityReason,
     this.viewerMembershipStatus = CommunityMemberStatus.none,
     this.viewerRole,
     this.publishedAt,
@@ -369,6 +462,19 @@ class ManagedCommunity {
     required this.createdAt,
     required this.updatedAt,
   });
+
+  bool get isNational => scope == CommunityScope.national;
+  bool isUserOwnerOrAdmin(
+    String userId, {
+    CommunityMemberRole? memberRole,
+    String? userRole,
+  }) {
+    if (owner?.id == userId) return true;
+    if (admins.any((a) => a.id == userId)) return true;
+    if (memberRole == CommunityMemberRole.communityAdmin) return true;
+    if ((userRole ?? '').trim().toUpperCase() == 'ADMIN') return true;
+    return false;
+  }
 
   bool get isActiveMember =>
       viewerMembershipStatus == CommunityMemberStatus.active;
@@ -397,6 +503,7 @@ class ManagedCommunity {
       description: description,
       rules: rules,
       communityType: communityType,
+      scope: scope,
       category: category,
       city: city,
       state: state,
@@ -409,6 +516,10 @@ class ManagedCommunity {
       coverUrl: coverUrl,
       membersCount: membersCount ?? this.membersCount,
       postsCount: postsCount ?? this.postsCount,
+      owner: owner,
+      admins: admins,
+      eligibleToJoin: eligibleToJoin,
+      ineligibilityReason: ineligibilityReason,
       viewerMembershipStatus:
           viewerMembershipStatus ?? this.viewerMembershipStatus,
       viewerRole: clearViewerRole ? null : (viewerRole ?? this.viewerRole),
@@ -420,13 +531,18 @@ class ManagedCommunity {
   }
 
   factory ManagedCommunity.fromJson(Map<String, dynamic> json) {
+    final slug = json['slug'] as String? ?? '';
+    final ownerJson = json['owner'] as Map<String, dynamic>?;
+    final adminsRaw = json['admins'] as List<dynamic>? ?? const [];
+
     return ManagedCommunity(
       id: json['id'] as String? ?? '',
-      slug: json['slug'] as String? ?? '',
+      slug: slug,
       name: json['name'] as String? ?? '',
       description: json['description'] as String? ?? '',
       rules: json['rules'] as String?,
       communityType: CommunityType.fromString(json['communityType'] as String?),
+      scope: CommunityScope.fromString(json['scope'] as String?, slug: slug),
       category: json['category'] as String?,
       city: json['city'] as String? ?? '',
       state: json['state'] as String?,
@@ -439,6 +555,15 @@ class ManagedCommunity {
       coverUrl: json['coverUrl'] as String?,
       membersCount: json['membersCount'] as int? ?? 0,
       postsCount: json['postsCount'] as int? ?? 0,
+      owner: ownerJson != null
+          ? CommunityLeaderSummary.fromJson(ownerJson, fallbackRole: 'OWNER')
+          : null,
+      admins: adminsRaw
+          .whereType<Map<String, dynamic>>()
+          .map((e) => CommunityLeaderSummary.fromJson(e))
+          .toList(),
+      eligibleToJoin: json['eligibleToJoin'] as bool?,
+      ineligibilityReason: json['ineligibilityReason'] as String?,
       viewerMembershipStatus: CommunityMemberStatus.fromString(
         json['viewerMembershipStatus'] as String?,
       ),
@@ -647,6 +772,7 @@ class CommunityPostItem {
   final String? communitySlug;
   final String authorId;
   final CommunityAuthorSummary author;
+  final CommunityAuthorBadge? authorBadge;
   final CommunityPostType type;
   final String title;
   final String body;
@@ -672,6 +798,7 @@ class CommunityPostItem {
     this.communitySlug,
     required this.authorId,
     required this.author,
+    this.authorBadge,
     required this.type,
     required this.title,
     required this.body,
@@ -718,6 +845,7 @@ class CommunityPostItem {
       communitySlug: communitySlug,
       authorId: authorId,
       author: author,
+      authorBadge: authorBadge,
       type: type,
       title: title ?? this.title,
       body: body ?? this.body,
@@ -751,6 +879,9 @@ class CommunityPostItem {
       communitySlug: json['communitySlug'] as String?,
       authorId: json['authorId'] as String? ?? '',
       author: CommunityAuthorSummary.fromJson(authorJson),
+      authorBadge: CommunityAuthorBadge.fromNullableString(
+        json['authorBadge'] as String?,
+      ),
       type: CommunityPostType.fromString(
         json['type'] as String? ?? 'DISCUSSION',
       ),
@@ -793,6 +924,7 @@ class CommunityCommentItem {
   final String? parentCommentId;
   final String authorId;
   final CommunityAuthorSummary author;
+  final CommunityAuthorBadge? authorBadge;
   final String content;
   final String status;
   final int applaudsCount;
@@ -807,6 +939,7 @@ class CommunityCommentItem {
     this.parentCommentId,
     required this.authorId,
     required this.author,
+    this.authorBadge,
     required this.content,
     this.status = 'ACTIVE',
     this.applaudsCount = 0,
@@ -833,6 +966,7 @@ class CommunityCommentItem {
       parentCommentId: parentCommentId,
       authorId: authorId,
       author: author,
+      authorBadge: authorBadge,
       content: content ?? this.content,
       status: status ?? this.status,
       applaudsCount: applaudsCount ?? this.applaudsCount,
@@ -851,6 +985,9 @@ class CommunityCommentItem {
       parentCommentId: json['parentCommentId'] as String?,
       authorId: json['authorId'] as String? ?? '',
       author: CommunityAuthorSummary.fromJson(authorJson),
+      authorBadge: CommunityAuthorBadge.fromNullableString(
+        json['authorBadge'] as String?,
+      ),
       content: json['content'] as String? ?? '',
       status: (json['status'] as String? ?? 'ACTIVE').toUpperCase(),
       applaudsCount: json['applaudsCount'] as int? ?? 0,

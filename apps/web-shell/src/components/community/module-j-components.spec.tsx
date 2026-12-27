@@ -5,8 +5,18 @@ import { CommunityPostCard } from './CommunityPostCard';
 import { HubQuotaCard } from './HubQuotaCard';
 import { CityRadarPanel } from './CityRadarPanel';
 import { CommunityActionModal } from './CommunityActionModal';
-import { buildCityHubs } from '../../lib/community-utils';
-import type { CollabProfileCard, CommunityDialogId, CommunityPost } from '../../types/community';
+import { PanIndiaJoinDialog } from './PanIndiaJoinDialog';
+import {
+  buildCityHubs,
+  findPanIndiaCommunity,
+  shouldPromptPanIndiaJoin,
+} from '../../lib/community-utils';
+import type {
+  CollabProfileCard,
+  CommunityDialogId,
+  CommunityPost,
+  ManagedCommunity,
+} from '../../types/community';
 
 vi.mock('next/link', () => ({
   default: ({
@@ -87,20 +97,86 @@ const sampleProfiles: CollabProfileCard[] = [
   },
 ];
 
+const sampleManagedHubs: ManagedCommunity[] = [
+  {
+    id: 'comm-noida',
+    slug: 'noida',
+    name: 'Noida Hub',
+    description: 'Noida creators collective',
+    rules: null,
+    communityType: 'CITY',
+    category: null,
+    city: 'Noida',
+    state: null,
+    country: 'IN',
+    visibility: 'PUBLIC',
+    joinPolicy: 'OPEN',
+    status: 'ACTIVE',
+    isDiscoverable: true,
+    isOfficial: true,
+    coverMediaId: null,
+    coverUrl: null,
+    membersCount: 12,
+    postsCount: 3,
+    viewerMembershipStatus: 'ACTIVE',
+    viewerRole: 'MEMBER',
+    publishedAt: new Date().toISOString(),
+    archivedAt: null,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  },
+  {
+    id: 'comm-mumbai',
+    slug: 'mumbai',
+    name: 'Mumbai Hub',
+    description: 'Mumbai creators collective',
+    rules: null,
+    communityType: 'CITY',
+    category: null,
+    city: 'Mumbai',
+    state: null,
+    country: 'IN',
+    visibility: 'PUBLIC',
+    joinPolicy: 'OPEN',
+    status: 'ACTIVE',
+    isDiscoverable: true,
+    isOfficial: true,
+    coverMediaId: null,
+    coverUrl: null,
+    membersCount: 8,
+    postsCount: 1,
+    viewerMembershipStatus: 'NONE',
+    viewerRole: null,
+    publishedAt: new Date().toISOString(),
+    archivedAt: null,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  },
+];
+
 describe('Module J React Components', () => {
-  it('renders CommunityPostCard with verified brief badge, budget and links', () => {
+  it('renders CommunityPostCard with verified brief badge, authorBadge, budget and links', () => {
     const html = renderToStaticMarkup(
-      <CommunityPostCard post={samplePost} currentUserId="viewer-2" />,
+      <CommunityPostCard post={{ ...samplePost, authorBadge: 'OWNER' }} currentUserId="viewer-2" />,
     );
     expect(html).toContain('Reels Creator — Diwali Food Campaign');
     expect(html).toContain('₹22,000 Fixed');
     expect(html).toContain('Apply Now');
     expect(html).toContain('/assignments/asg-1/apply');
     expect(html).toContain('Verified Brief');
+    expect(html).toContain('Owner');
+  });
+
+  it('renders HubQuotaCard empty state without fake static hubs', () => {
+    const html = renderToStaticMarkup(<HubQuotaCard hubs={[]} followedCities={[]} />);
+    expect(html).toContain('0 / 5');
+    expect(html).toContain('No active communities yet');
+    expect(html).not.toContain('2,140');
+    expect(html).not.toContain('4,890');
   });
 
   it('renders HubQuotaCard with 5-city quota meter and locked PRIMARY badge', () => {
-    const hubs = buildCityHubs(['Noida', 'Mumbai'], 'Noida');
+    const hubs = buildCityHubs(['Noida', 'Mumbai'], 'Noida', sampleManagedHubs);
     const html = renderToStaticMarkup(
       <HubQuotaCard hubs={hubs} followedCities={['Noida', 'Mumbai']} />,
     );
@@ -136,10 +212,62 @@ describe('Module J React Components', () => {
         isOpen={true}
         dialogId={dialogId}
         followedCitiesCount={5}
-        availableHubs={buildCityHubs(['Noida'], 'Noida')}
+        availableHubs={buildCityHubs(['Noida'], 'Noida', sampleManagedHubs)}
         onClose={vi.fn()}
       />,
     );
     expect(html).toContain(`data-dialog-id="${dialogId}"`);
+  });
+
+  it('renders centered PAN India Join Dialog only when status is NONE/LEFT/REJECTED and hides when ACTIVE/PENDING/BANNED', () => {
+    const panIndia: ManagedCommunity = {
+      ...sampleManagedHubs[0]!,
+      id: 'comm-pan-india',
+      slug: 'pan-india',
+      name: 'PAN India',
+      description: 'Official PAN India community for creators and brands nationwide.',
+      scope: 'NATIONAL',
+      city: 'All India',
+      membersCount: 42,
+      viewerMembershipStatus: 'NONE',
+      owner: { id: 'admin-1', name: 'Anjana Ops', badgeLabel: 'OWNER' },
+    };
+
+    expect(findPanIndiaCommunity([sampleManagedHubs[0]!, panIndia])?.slug).toBe('pan-india');
+    expect(shouldPromptPanIndiaJoin(panIndia, false)).toBe(true);
+    expect(shouldPromptPanIndiaJoin({ ...panIndia, viewerMembershipStatus: 'ACTIVE' }, false)).toBe(
+      false,
+    );
+    expect(
+      shouldPromptPanIndiaJoin({ ...panIndia, viewerMembershipStatus: 'PENDING' }, false),
+    ).toBe(false);
+    expect(shouldPromptPanIndiaJoin({ ...panIndia, viewerMembershipStatus: 'BANNED' }, false)).toBe(
+      false,
+    );
+
+    const html = renderToStaticMarkup(
+      <PanIndiaJoinDialog
+        isOpen={true}
+        community={panIndia}
+        onJoin={vi.fn()}
+        onDismiss={vi.fn()}
+      />,
+    );
+    expect(html).toContain('data-testid="pan-india-join-dialog"');
+    expect(html).toContain('Join PAN India Community');
+    expect(html).toContain('Anjana Ops');
+    expect(html).toContain('42 members');
+    expect(html).toContain('Join PAN India');
+    expect(html).toContain('Maybe later');
+
+    const hiddenAfterActive = renderToStaticMarkup(
+      <PanIndiaJoinDialog
+        isOpen={shouldPromptPanIndiaJoin({ viewerMembershipStatus: 'ACTIVE' }, false)}
+        community={panIndia}
+        onJoin={vi.fn()}
+        onDismiss={vi.fn()}
+      />,
+    );
+    expect(hiddenAfterActive).toBe('');
   });
 });

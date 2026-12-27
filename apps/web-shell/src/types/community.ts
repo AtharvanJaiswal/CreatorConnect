@@ -65,16 +65,37 @@ export interface RadarNode {
   isCityApproximate: boolean;
 }
 
+export type CommunityScope = 'NATIONAL' | 'LOCAL';
+
+export type CommunityAuthorBadge = 'OWNER' | 'ADMIN' | 'MODERATOR';
+
+export interface CommunityLeaderSummary {
+  id: string;
+  name: string;
+  avatarUrl?: string | null | undefined;
+  badgeLabel?: string | undefined;
+  role?: string | undefined;
+}
+
 export type CommunityPost = CommunityPostItem & {
   uiType: UiCommunityPostType;
   ruleBroken?: string | undefined;
+  authorBadge?: CommunityAuthorBadge | null | undefined;
 };
 
-export type CommunityReply = CommunityCommentItem;
+export type CommunityReply = CommunityCommentItem & {
+  authorBadge?: CommunityAuthorBadge | null | undefined;
+};
 
 export type CommunityEvent = CommunityEventItem;
 
-export type ManagedCommunity = CommunityItem;
+export type ManagedCommunity = CommunityItem & {
+  scope?: CommunityScope | undefined;
+  owner?: CommunityLeaderSummary | null | undefined;
+  admins?: CommunityLeaderSummary[] | undefined;
+  eligibleToJoin?: boolean | undefined;
+  ineligibilityReason?: string | null | undefined;
+};
 
 export type CollabProfileCard = ModuleDProfileCard & {
   distanceKm?: number | undefined;

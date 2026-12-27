@@ -6,6 +6,7 @@ import '../../../../core/widgets/safe_image.dart';
 import '../../../discovery/presentation/dialogs/dlg_56_say_hi_dialog.dart';
 import '../../domain/entities/community_entities.dart';
 import '../controllers/community_controllers.dart';
+import '../widgets/community_feed_cards.dart';
 
 /// J04: Managed Community Member Directory (SCR-041)
 /// Consumes GET /api/v1/communities/:idOrSlug/members and
@@ -286,6 +287,51 @@ class _J04MemberDirectoryScreenState
           ),
           const Divider(height: 1),
 
+          if (community.owner != null || community.admins.isNotEmpty)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFFDF5),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.primary),
+              ),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (community.owner != null) ...[
+                    const CommunityAuthorRoleBadge(
+                      badge: CommunityAuthorBadge.owner,
+                    ),
+                    Text(
+                      community.owner!.name,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ],
+                  for (final admin in community.admins) ...[
+                    const CommunityAuthorRoleBadge(
+                      badge: CommunityAuthorBadge.admin,
+                    ),
+                    Text(
+                      admin.name,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+
           Expanded(
             child: membersAsync.when(
               data: (pageState) {
@@ -445,6 +491,19 @@ class _J04MemberDirectoryScreenState
     final currentUserId = ref.watch(currentCommunityUserIdProvider);
     final isSelf = currentUserId != null && currentUserId == member.userId;
     final isBrand = (member.user.role ?? '').trim().toUpperCase() == 'BRAND';
+    final isOwner = community.owner?.id == member.userId;
+    final isAdminOrOwner = community.isUserOwnerOrAdmin(
+      member.userId,
+      memberRole: member.role,
+      userRole: member.user.role,
+    );
+    final CommunityAuthorBadge? rowBadge = isOwner
+        ? CommunityAuthorBadge.owner
+        : isAdminOrOwner
+        ? CommunityAuthorBadge.admin
+        : member.role == CommunityMemberRole.moderator
+        ? CommunityAuthorBadge.moderator
+        : null;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -507,6 +566,10 @@ class _J04MemberDirectoryScreenState
                             color: AppColors.success,
                           ),
                         ],
+                        if (rowBadge != null) ...[
+                          const SizedBox(width: 6),
+                          CommunityAuthorRoleBadge(badge: rowBadge),
+                        ],
                       ],
                     ),
                     const SizedBox(height: 2),
@@ -537,33 +600,65 @@ class _J04MemberDirectoryScreenState
                 },
               ),
               if (!isSelf && member.status == CommunityMemberStatus.active)
-                ElevatedButton(
-                  onPressed: () {
-                    Dlg56SayHiDialog.show(
-                      context,
-                      recipientId: member.userId,
-                      recipientName: member.user.name,
-                      avatarUrl: member.user.avatarUrl,
-                      role: member.user.role,
-                      city: community.city,
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: AppColors.textPrimary,
+                if (isAdminOrOwner)
+                  Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 8,
+                      horizontal: 10,
+                      vertical: 7,
                     ),
-                    shape: const StadiumBorder(),
-                    elevation: 0,
-                    minimumSize: const Size(0, 34),
+                    decoration: BoxDecoration(
+                      color: AppColors.backgroundPrimary,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.lock_outline_rounded,
+                          size: 12,
+                          color: AppColors.textMuted,
+                        ),
+                        SizedBox(width: 4),
+                        Text(
+                          'Admin • DMs disabled',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  ElevatedButton(
+                    onPressed: () {
+                      Dlg56SayHiDialog.show(
+                        context,
+                        recipientId: member.userId,
+                        recipientName: member.user.name,
+                        avatarUrl: member.user.avatarUrl,
+                        role: member.user.role,
+                        city: community.city,
+                      );
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: AppColors.textPrimary,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      shape: const StadiumBorder(),
+                      elevation: 0,
+                      minimumSize: const Size(0, 34),
+                    ),
+                    child: const Text(
+                      '👋 Say Hi',
+                      style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11),
+                    ),
                   ),
-                  child: const Text(
-                    '👋 Say Hi',
-                    style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11),
-                  ),
-                ),
             ],
           ),
           if (member.requestNote != null && member.requestNote!.isNotEmpty) ...[

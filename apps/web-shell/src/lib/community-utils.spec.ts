@@ -14,7 +14,39 @@ import {
   toApiPostType,
   validateCommunityPostInput,
 } from './community-utils';
-import type { CollabProfileCard } from '../types/community';
+import type { CollabProfileCard, ManagedCommunity } from '../types/community';
+
+function makeCommunity(city: string, membersCount: number, slug?: string): ManagedCommunity {
+  const normalizedSlug = slug || city.toLowerCase();
+  const now = new Date().toISOString();
+  return {
+    id: `comm-${normalizedSlug}`,
+    slug: normalizedSlug,
+    name: `${city} Hub`,
+    description: `${city} creators community`,
+    rules: null,
+    communityType: 'CITY',
+    category: null,
+    city,
+    state: null,
+    country: 'IN',
+    visibility: 'PUBLIC',
+    joinPolicy: 'OPEN',
+    status: 'ACTIVE',
+    isDiscoverable: true,
+    isOfficial: true,
+    coverMediaId: null,
+    coverUrl: null,
+    membersCount,
+    postsCount: 0,
+    viewerMembershipStatus: 'NONE',
+    viewerRole: null,
+    publishedAt: now,
+    archivedAt: null,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
 
 describe('Module J community-utils', () => {
   describe('computeHubQuota (5-city follow limit)', () => {
@@ -35,14 +67,22 @@ describe('Module J community-utils', () => {
       expect(full).toEqual({ used: 5, max: 5, remaining: 0, isFull: true, percent: 100 });
     });
 
-    it('locks primary city hub against unfollow in buildCityHubs', () => {
-      const hubs = buildCityHubs(['Noida', 'Mumbai'], 'Noida');
+    it('locks primary city hub against unfollow in buildCityHubs using live communities', () => {
+      const managed = [makeCommunity('Noida', 42), makeCommunity('Mumbai', 18)];
+      const hubs = buildCityHubs(['Noida', 'Mumbai'], 'Noida', managed);
       const noida = hubs.find((h) => h.city === 'Noida');
       const mumbai = hubs.find((h) => h.city === 'Mumbai');
       expect(noida?.isPrimary).toBe(true);
       expect(noida?.isFollowing).toBe(true);
+      expect(noida?.membersCount).toBe(42);
       expect(mumbai?.isPrimary).toBe(false);
       expect(mumbai?.isFollowing).toBe(true);
+      expect(mumbai?.membersCount).toBe(18);
+    });
+
+    it('returns empty hubs when no communities exist and no cities are followed (zero fake data)', () => {
+      const empty = buildCityHubs([], null, []);
+      expect(empty).toEqual([]);
     });
   });
 

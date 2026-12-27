@@ -1,30 +1,48 @@
 import type {
+  AdminCommunityListQuery,
   AdminReportListResponse,
   AssignmentResponse,
+  CancelCommunityEventInput,
   CommunityCommentItem,
   CommunityCommentListResponse,
   CommunityEventItem,
   CommunityEventListResponse,
   CommunityItem,
   CommunityListResponse,
+  CommunityMemberListQuery,
+  CommunityMemberListResponse,
   CommunityPostItem,
   CommunityPostListResponse,
   CommunityPostType,
   CreateAssignmentInput,
   CreateCommunityEventInput,
+  CreateCommunityInput,
   CreateReportInput,
   DiscoverResponse,
   EventRsvpResponse,
   HubFollowResponse,
+  JoinCommunityResponse,
   MessageRequestResponse,
   ModerateCommunityPostInput,
+  ModerateMembershipDecisionInput,
+  PinCommunityPostInput,
   ReportResponse,
   SupportTicketResponse,
+  UpdateCommunityEventInput,
+  UpdateCommunityInput,
   UserFollowedHubsResponse,
 } from '@creatorconnect/contracts';
 import { apiClient } from './api-client';
+import { parseAdminApiError, type AdminErrorState } from './admin-error';
 import { toApiPostType } from './community-utils';
 import type { UiCommunityPostType } from '../types/community';
+
+export function formatCommunityAdminError(
+  err: unknown,
+  fallback = 'Community operation failed.',
+): AdminErrorState {
+  return parseAdminApiError(err, fallback);
+}
 
 export type ListPostsParams = {
   city?: string | undefined;
@@ -59,6 +77,31 @@ export const communityService = {
   async getCommunity(idOrSlug: string, token?: string | null): Promise<CommunityItem> {
     return await apiClient.get<CommunityItem>(
       `/api/v1/communities/${encodeURIComponent(idOrSlug)}`,
+      { token },
+    );
+  },
+
+  async joinCommunity(
+    idOrSlug: string,
+    note?: string,
+    token?: string | null,
+  ): Promise<JoinCommunityResponse> {
+    return await apiClient.post<JoinCommunityResponse>(
+      `/api/v1/communities/${encodeURIComponent(idOrSlug)}/join`,
+      note && note.trim().length > 0 ? { note: note.trim() } : {},
+      { token },
+    );
+  },
+
+  async decideCommunityMembership(
+    idOrSlug: string,
+    userId: string,
+    input: ModerateMembershipDecisionInput,
+    token?: string | null,
+  ): Promise<JoinCommunityResponse> {
+    return await apiClient.post<JoinCommunityResponse>(
+      `/api/v1/communities/${encodeURIComponent(idOrSlug)}/memberships/${encodeURIComponent(userId)}/decision`,
+      input,
       { token },
     );
   },
@@ -390,6 +433,174 @@ export const communityService = {
     return await apiClient.post(
       `/api/v1/admin/reports/${encodeURIComponent(reportId)}/dismiss`,
       { reason },
+      { token },
+    );
+  },
+
+  // ============================================================================
+  // Admin Communities Governance Console (/admin/community)
+  // ============================================================================
+
+  async adminListCommunities(
+    params: AdminCommunityListQuery = {},
+    token?: string | null,
+  ): Promise<CommunityListResponse> {
+    return await apiClient.get<CommunityListResponse>('/api/v1/admin/communities', {
+      token,
+      params: {
+        ...(params.status ? { status: params.status } : {}),
+        ...(params.visibility ? { visibility: params.visibility } : {}),
+        ...(params.city ? { city: params.city } : {}),
+        ...(params.search ? { search: params.search } : {}),
+        ...(params.cursor ? { cursor: params.cursor } : {}),
+        ...(params.limit !== undefined ? { limit: params.limit } : {}),
+        ...(params.includeTotal !== undefined ? { includeTotal: params.includeTotal } : {}),
+      },
+    });
+  },
+
+  async adminCreateCommunity(
+    input: CreateCommunityInput,
+    token?: string | null,
+  ): Promise<CommunityItem> {
+    return await apiClient.post<CommunityItem>('/api/v1/admin/communities', input, { token });
+  },
+
+  async adminUpdateCommunity(
+    id: string,
+    input: UpdateCommunityInput,
+    token?: string | null,
+  ): Promise<CommunityItem> {
+    return await apiClient.patch<CommunityItem>(
+      `/api/v1/admin/communities/${encodeURIComponent(id)}`,
+      input,
+      { token },
+    );
+  },
+
+  async adminListCommunityMembers(
+    idOrSlug: string,
+    params: CommunityMemberListQuery = {},
+    token?: string | null,
+  ): Promise<CommunityMemberListResponse> {
+    return await apiClient.get<CommunityMemberListResponse>(
+      `/api/v1/admin/communities/${encodeURIComponent(idOrSlug)}/memberships`,
+      {
+        token,
+        params: {
+          ...(params.role ? { role: params.role } : {}),
+          ...(params.status ? { status: params.status } : {}),
+          ...(params.cursor ? { cursor: params.cursor } : {}),
+          ...(params.limit !== undefined ? { limit: params.limit } : {}),
+          ...(params.includeTotal !== undefined ? { includeTotal: params.includeTotal } : {}),
+        },
+      },
+    );
+  },
+
+  async adminDecideMembership(
+    idOrSlug: string,
+    userId: string,
+    input: ModerateMembershipDecisionInput,
+    token?: string | null,
+  ): Promise<JoinCommunityResponse> {
+    return await apiClient.post<JoinCommunityResponse>(
+      `/api/v1/admin/communities/${encodeURIComponent(idOrSlug)}/memberships/${encodeURIComponent(userId)}/decision`,
+      input,
+      { token },
+    );
+  },
+
+  async adminListCommunityPosts(
+    idOrSlug: string,
+    params: {
+      type?: CommunityPostType;
+      cursor?: string;
+      limit?: number;
+      includeTotal?: boolean;
+    } = {},
+    token?: string | null,
+  ): Promise<CommunityPostListResponse> {
+    return await apiClient.get<CommunityPostListResponse>(
+      `/api/v1/communities/${encodeURIComponent(idOrSlug)}/posts`,
+      { token, params },
+    );
+  },
+
+  async adminPinPost(
+    communityId: string,
+    postId: string,
+    isPinned: boolean,
+    reason: string,
+    token?: string | null,
+  ): Promise<CommunityPostItem> {
+    return await apiClient.patch<CommunityPostItem>(
+      `/api/v1/admin/communities/${encodeURIComponent(communityId)}/posts/${encodeURIComponent(postId)}/pin`,
+      { isPinned, reason } satisfies PinCommunityPostInput,
+      { token },
+    );
+  },
+
+  async adminCreateAnnouncement(
+    communityIdOrSlug: string,
+    input: { title: string; body: string; tags?: string[] | undefined },
+    token?: string | null,
+  ): Promise<CommunityPostItem> {
+    return await apiClient.post<CommunityPostItem>(
+      `/api/v1/communities/${encodeURIComponent(communityIdOrSlug)}/posts`,
+      {
+        title: input.title,
+        body: input.body,
+        type: 'ANNOUNCEMENT',
+        ...(input.tags && input.tags.length > 0 ? { tags: input.tags } : {}),
+      },
+      { token },
+    );
+  },
+
+  async adminListCommunityEvents(
+    idOrSlug: string,
+    params: { cursor?: string; limit?: number; includeTotal?: boolean } = {},
+    token?: string | null,
+  ): Promise<CommunityEventListResponse> {
+    return await apiClient.get<CommunityEventListResponse>(
+      `/api/v1/communities/${encodeURIComponent(idOrSlug)}/events`,
+      { token, params },
+    );
+  },
+
+  async adminCreateCommunityEvent(
+    idOrSlug: string,
+    input: CreateCommunityEventInput,
+    token?: string | null,
+  ): Promise<CommunityEventItem> {
+    return await apiClient.post<CommunityEventItem>(
+      `/api/v1/communities/${encodeURIComponent(idOrSlug)}/events`,
+      { ...input, isOfficial: input.isOfficial ?? true },
+      { token },
+    );
+  },
+
+  async adminUpdateEvent(
+    eventId: string,
+    input: UpdateCommunityEventInput,
+    token?: string | null,
+  ): Promise<CommunityEventItem> {
+    return await apiClient.patch<CommunityEventItem>(
+      `/api/v1/community/events/${encodeURIComponent(eventId)}`,
+      input,
+      { token },
+    );
+  },
+
+  async adminCancelEvent(
+    eventId: string,
+    reason: string,
+    token?: string | null,
+  ): Promise<CommunityEventItem> {
+    return await apiClient.post<CommunityEventItem>(
+      `/api/v1/community/events/${encodeURIComponent(eventId)}/cancel`,
+      { reason } satisfies CancelCommunityEventInput,
       { token },
     );
   },

@@ -29,6 +29,9 @@ class J01CommunityHomeScreen extends ConsumerStatefulWidget {
 class _J01CommunityHomeScreenState extends ConsumerState<J01CommunityHomeScreen>
     with WidgetsBindingObserver {
   final ScrollController _scrollController = ScrollController();
+  bool _panIndiaDialogDismissed = false;
+  bool _panIndiaDialogOpen = false;
+  String? _promptedPanIndiaId;
   final Map<CommunityPostType?, GlobalKey> _filterChipKeys = {
     null: GlobalKey(),
     CommunityPostType.discussion: GlobalKey(),
@@ -599,6 +602,241 @@ class _J01CommunityHomeScreenState extends ConsumerState<J01CommunityHomeScreen>
     );
   }
 
+  void _maybeShowPanIndiaJoinDialog(ManagedCommunity? panIndia) {
+    if (!mounted ||
+        panIndia == null ||
+        _panIndiaDialogDismissed ||
+        _panIndiaDialogOpen ||
+        _promptedPanIndiaId == panIndia.id) {
+      return;
+    }
+    final status = panIndia.viewerMembershipStatus;
+    final canPrompt =
+        status == CommunityMemberStatus.none ||
+        status == CommunityMemberStatus.left ||
+        status == CommunityMemberStatus.rejected;
+    if (!canPrompt) return;
+
+    _promptedPanIndiaId = panIndia.id;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _panIndiaDialogDismissed || _panIndiaDialogOpen) return;
+      _showCenteredPanIndiaJoinDialog(panIndia);
+    });
+  }
+
+  Future<void> _showCenteredPanIndiaJoinDialog(
+    ManagedCommunity community,
+  ) async {
+    _panIndiaDialogOpen = true;
+    final noteController = TextEditingController();
+    final requiresApproval =
+        community.joinPolicy == CommunityJoinPolicy.approvalRequired;
+    final leaderName =
+        community.owner?.name ??
+        (community.admins.isNotEmpty ? community.admins.first.name : null);
+    bool isSubmitting = false;
+    String? inlineError;
+
+    try {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: true,
+        builder: (dialogCtx) => StatefulBuilder(
+          builder: (ctx, setDialogState) => AlertDialog(
+            backgroundColor: AppColors.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(24),
+              side: const BorderSide(color: AppColors.textPrimary, width: 1.5),
+            ),
+            title: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: AppColors.textPrimary,
+                      width: 1.5,
+                    ),
+                  ),
+                  child: const Icon(
+                    Icons.public_rounded,
+                    color: AppColors.textPrimary,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Join ${community.name} Community',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w900,
+                      fontSize: 16.5,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    community.description,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: AppColors.textSecondary,
+                      height: 1.45,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.backgroundPrimary,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${community.membersCount} members · ${requiresApproval ? 'Approval Required' : 'Open Community'}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        if (leaderName != null && leaderName.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            'Admin / Owner: $leaderName',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (requiresApproval) ...[
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: noteController,
+                      maxLines: 2,
+                      maxLength: 300,
+                      decoration: InputDecoration(
+                        hintText: 'Optional intro note for admin approval...',
+                        hintStyle: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textMuted,
+                        ),
+                        filled: true,
+                        fillColor: AppColors.backgroundPrimary,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: AppColors.border),
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (inlineError != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      inlineError!,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.error,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: isSubmitting
+                    ? null
+                    : () {
+                        _panIndiaDialogDismissed = true;
+                        Navigator.pop(dialogCtx);
+                      },
+                child: const Text('Maybe later'),
+              ),
+              ElevatedButton(
+                onPressed: isSubmitting
+                    ? null
+                    : () async {
+                        setDialogState(() {
+                          isSubmitting = true;
+                          inlineError = null;
+                        });
+                        final note = noteController.text.trim();
+                        final res = await ref
+                            .read(communitiesDirectoryProvider.notifier)
+                            .joinCommunity(
+                              community.id,
+                              note: (requiresApproval && note.isNotEmpty)
+                                  ? note
+                                  : null,
+                            );
+                        if (!mounted) return;
+                        if (res.ok) {
+                          _panIndiaDialogDismissed = true;
+                          if (dialogCtx.mounted) Navigator.pop(dialogCtx);
+                          selectCommunityHub(ref, community);
+                          ref.read(communityFeedProvider.notifier).fetchFeed();
+                          _showFeedback(
+                            res.status == CommunityMemberStatus.pending
+                                ? 'Request Pending Approval for ${community.name}.'
+                                : 'Joined ${community.name}!',
+                            isError: false,
+                          );
+                        } else {
+                          setDialogState(() {
+                            isSubmitting = false;
+                            inlineError =
+                                res.error ?? 'Could not join ${community.name}.';
+                          });
+                        }
+                      },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: AppColors.textPrimary,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                child: Text(
+                  isSubmitting
+                      ? 'Joining...'
+                      : (requiresApproval
+                            ? 'Request Join'
+                            : 'Join PAN India'),
+                  style: const TextStyle(fontWeight: FontWeight.w900),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      _panIndiaDialogDismissed = true;
+      _panIndiaDialogOpen = false;
+      noteController.dispose();
+    }
+  }
+
   void _showFeedback(String message, {required bool isError}) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -613,6 +851,18 @@ class _J01CommunityHomeScreenState extends ConsumerState<J01CommunityHomeScreen>
   Widget build(BuildContext context) {
     ref.watch(communityRealtimeCoordinatorProvider);
     final activeCommunity = ref.watch(activeCommunityProvider);
+    final communitiesDir = ref.watch(communitiesDirectoryProvider).valueOrNull;
+    final panIndiaCommunity = communitiesDir?.items
+        .cast<ManagedCommunity?>()
+        .firstWhere(
+          (c) =>
+              c != null &&
+              c.status == CommunityStatus.active &&
+              (c.isNational || c.slug == 'pan-india'),
+          orElse: () => null,
+        );
+    _maybeShowPanIndiaJoinDialog(panIndiaCommunity);
+
     final selectedCity = ref.watch(currentHubCityProvider);
     final currentCity = activeCommunity?.city ?? selectedCity;
     final activeFilter = ref.watch(communityFeedFilterProvider);
@@ -709,6 +959,93 @@ class _J01CommunityHomeScreenState extends ConsumerState<J01CommunityHomeScreen>
                   ),
                 ),
               ),
+
+              if (activeCommunity != null &&
+                  (activeCommunity.owner != null ||
+                      activeCommunity.admins.isNotEmpty))
+                SliverToBoxAdapter(
+                  child: Container(
+                    margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFFDF5),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (activeCommunity.owner != null) ...[
+                          const CommunityAuthorRoleBadge(
+                            badge: CommunityAuthorBadge.owner,
+                          ),
+                          Text(
+                            activeCommunity.owner!.name,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ],
+                        for (final admin in activeCommunity.admins) ...[
+                          const CommunityAuthorRoleBadge(
+                            badge: CommunityAuthorBadge.admin,
+                          ),
+                          Text(
+                            admin.name,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+
+              if (activeCommunity != null && activeCommunity.isPending)
+                SliverToBoxAdapter(
+                  child: Container(
+                    margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF5CC),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.primary),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.hourglass_top_rounded,
+                          size: 16,
+                          color: Color(0xFF7A5900),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Request Pending Approval — An administrator is reviewing your join request for ${activeCommunity.name}.',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF7A5900),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
 
               // 3. Non-blocking refresh error banner (preserves already-loaded posts)
               if (feedAsync.valueOrNull?.refreshError != null)

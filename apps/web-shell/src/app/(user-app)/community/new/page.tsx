@@ -12,14 +12,17 @@ import {
   COMMUNITY_BODY_MAX,
   computeBrandPromoQuota,
   countAuthorPostsLast7Days,
-  DEFAULT_HUB_CITIES,
   extractUserPrimaryCity,
   markRulesAccepted,
   readRulesAccepted,
   slugifyCity,
   validateCommunityPostInput,
 } from '../../../../lib/community-utils';
-import type { CommunityDialogId, UiCommunityPostType } from '../../../../types/community';
+import type {
+  CommunityDialogId,
+  ManagedCommunity,
+  UiCommunityPostType,
+} from '../../../../types/community';
 import { CommunityActionModal } from '../../../../components/community/CommunityActionModal';
 import { AuthButton } from '../../../../components/auth/AuthButton';
 
@@ -44,6 +47,8 @@ function NewCommunityPostContent() {
     COMPOSER_TYPES.some((t) => t.key === initialType) ? initialType : 'DISCUSSION',
   );
   const [city, setCity] = useState(initialCity);
+  const [selectedCommunityId, setSelectedCommunityId] = useState('');
+  const [managedCommunities, setManagedCommunities] = useState<ManagedCommunity[]>([]);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [tagsRaw, setTagsRaw] = useState('');
@@ -64,15 +69,24 @@ function NewCommunityPostContent() {
   const loadComposerContext = useCallback(async () => {
     if (!accessToken) return;
     try {
-      const [profileRes, followedRes, recentPostsRes] = await Promise.all([
+      const [profileRes, followedRes, managedRes, recentPostsRes] = await Promise.all([
         apiClient
           .get<{ locationCity?: string | null }>('/api/v1/profiles/me', { token: accessToken })
           .catch(() => ({ locationCity: null })),
         communityService.getFollowedHubs(accessToken).catch(() => ({ cities: [] as string[] })),
+        communityService.listCommunities({ limit: 50 }, accessToken).catch(() => ({
+          items: [] as ManagedCommunity[],
+          nextCursor: null,
+          hasMore: false,
+          total: 0,
+        })),
         isBrandUser
           ? communityService.listPosts({ limit: 30 }, accessToken).catch(() => ({ items: [] }))
           : Promise.resolve({ items: [] }),
       ]);
+
+      const activeCommunities = (managedRes.items || []).filter((c) => c.status === 'ACTIVE');
+      setManagedCommunities(activeCommunities);
 
       if (!initialCity) {
         const resolved = extractUserPrimaryCity(
@@ -139,6 +153,7 @@ function NewCommunityPostContent() {
           title: title.trim(),
           body: body.trim(),
           type: postType,
+          ...(selectedCommunityId ? { communityId: selectedCommunityId } : {}),
           ...(city.trim() ? { city: city.trim() } : {}),
           tags: validation.sanitizedTags,
         },
@@ -225,27 +240,46 @@ function NewCommunityPostContent() {
           </div>
         </div>
 
-        {/* City Hub Selection (Explicit; no silent Mumbai fallback) */}
+        {/* Community / City Hub Selection (Populated dynamically from live API) */}
         <div>
           <label
             htmlFor="composer-city"
             className="block text-[11px] font-extrabold uppercase tracking-wider text-[#6F675E] mb-1.5"
           >
-            City Hub
+            Community / City Hub
           </label>
           <select
             id="composer-city"
-            value={city}
-            onChange={(e) => setCity(e.target.value)}
+            value={selectedCommunityId || city}
+            onChange={(e) => {
+              const val = e.target.value;
+              const match = managedCommunities.find((c) => c.id === val);
+              if (match) {
+                setSelectedCommunityId(match.id);
+                setCity(match.city);
+              } else {
+                setSelectedCommunityId('');
+                setCity(val);
+              }
+            }}
             className="w-full rounded-[13px] border-[1.5px] border-[#E7E0D5] bg-[#FAF6EF] px-3.5 py-2.5 text-[13px] font-semibold text-[#14110F]"
           >
             <option value="">Use my profile primary city</option>
-            {DEFAULT_HUB_CITIES.map((h) => (
-              <option key={h.slug} value={h.city}>
-                {h.name}
+            {managedCommunities.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name} ({c.city})
               </option>
             ))}
+            {city &&
+            !managedCommunities.some((c) => c.city.toLowerCase() === city.toLowerCase()) ? (
+              <option value={city}>{city} Hub</option>
+            ) : null}
           </select>
+          {managedCommunities.length === 0 ? (
+            <p className="text-[11px] text-[#6F675E] mt-1">
+              No active communities yet — posts will route to your city feed if set.
+            </p>
+          ) : null}
         </div>
 
         {/* Title */}

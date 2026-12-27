@@ -724,6 +724,12 @@ class _J05PostDetailScreenState extends ConsumerState<J05PostDetailScreen> {
                                           color: AppColors.success,
                                         ),
                                       ],
+                                      if (post.authorBadge != null) ...[
+                                        const SizedBox(width: 6),
+                                        CommunityAuthorRoleBadge(
+                                          badge: post.authorBadge!,
+                                        ),
+                                      ],
                                     ],
                                   ),
                                   const SizedBox(height: 2),
@@ -1367,6 +1373,10 @@ class _J05PostDetailScreenState extends ConsumerState<J05PostDetailScreen> {
                                 ),
                               ),
                             ),
+                            if (comment.authorBadge != null)
+                              CommunityAuthorRoleBadge(
+                                badge: comment.authorBadge!,
+                              ),
                             if (isPostAuthor)
                               Container(
                                 padding: const EdgeInsets.symmetric(

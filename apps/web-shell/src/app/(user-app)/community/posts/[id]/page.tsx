@@ -18,6 +18,7 @@ import { communityService } from '../../../../../lib/community-service';
 import {
   enrichCommunityPost,
   formatRelativeTimeShort,
+  getAuthorBadgeMeta,
   getPostCardAccentClass,
   getPostTypeBadgeMeta,
 } from '../../../../../lib/community-utils';
@@ -241,11 +242,20 @@ export default function CommunityPostDetailPage() {
                     </div>
                   )}
                   <div>
-                    <div className="text-[14px] font-black text-[#14110F] flex items-center gap-1.5">
+                    <div className="text-[14px] font-black text-[#14110F] flex items-center gap-1.5 flex-wrap">
                       <span>{post.author?.name}</span>
                       {post.author?.isVerified ? (
                         <span className="px-2 py-0.5 rounded-full bg-[#FFD64A] border border-[#14110F] text-[10px] font-black">
                           PRO ✓
+                        </span>
+                      ) : null}
+                      {getAuthorBadgeMeta(post.authorBadge) ? (
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                            getAuthorBadgeMeta(post.authorBadge)!.className
+                          }`}
+                        >
+                          {getAuthorBadgeMeta(post.authorBadge)!.label}
                         </span>
                       ) : null}
                     </div>

@@ -22,6 +22,7 @@ import {
   Headphones,
   FileText,
   Image as ImageIcon,
+  Globe,
   X,
 } from 'lucide-react';
 import { CcLogoSquare } from '../ui/cc-brand';
@@ -88,6 +89,19 @@ export const NAV_SECTIONS: NavSection[] = [
         icon: AlertTriangle,
         badgeVariant: 'danger',
         permission: 'reports.review',
+      },
+      {
+        name: 'Communities',
+        href: '/admin/community',
+        icon: Globe,
+        permissions: [
+          'users.read',
+          'settings.read',
+          'reports.review',
+          'reports.resolve',
+          'reviews.moderate',
+          'projects.moderate',
+        ],
       },
       {
         name: 'Community Queue',
@@ -283,8 +297,12 @@ function SidebarNavContent({
               {section.items.map((item) => {
                 const Icon = item.icon;
                 const isActive =
-                  pathname === item.href ||
-                  (item.href !== '/admin/dashboard' && pathname.startsWith(item.href));
+                  item.href === '/admin/community'
+                    ? pathname === '/admin/community' ||
+                      (pathname.startsWith('/admin/community/') &&
+                        !pathname.startsWith('/admin/community/queue'))
+                    : pathname === item.href ||
+                      (item.href !== '/admin/dashboard' && pathname.startsWith(item.href));
 
                 return (
                   <Link

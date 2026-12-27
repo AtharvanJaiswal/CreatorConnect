@@ -321,7 +321,7 @@ Map<String, dynamic> _eventJson({
   'city': 'Noida',
   'venue': 'Sector 18 Studio Loft',
   'timezone': 'Asia/Kolkata',
-  'eventDate': '2026-12-25T12:00:00.000Z',
+  'eventDate': DateTime.now().toUtc().add(const Duration(days: 7)).toIso8601String(),
   'endDate': null,
   'isOfficial': true,
   'capacity': 30,
@@ -2570,6 +2570,205 @@ void main() {
               tester.takeException(),
               isNull,
               reason: 'Overflow on ${screen.runtimeType} at width=$width',
+            );
+          }
+        }
+      },
+    );
+
+    test(
+      'CommunityScope.fromString resolves pan-india and creatorconnect-india as national and parses owner/badge metadata',
+      () {
+        expect(
+          CommunityScope.fromString(null, slug: 'pan-india'),
+          CommunityScope.national,
+        );
+        expect(
+          CommunityScope.fromString(null, slug: 'creatorconnect-india'),
+          CommunityScope.national,
+        );
+        expect(
+          CommunityScope.fromString('NATIONAL'),
+          CommunityScope.national,
+        );
+        expect(CommunityScope.fromString('LOCAL'), CommunityScope.local);
+
+        expect(
+          CommunityAuthorBadge.fromNullableString('OWNER'),
+          CommunityAuthorBadge.owner,
+        );
+        expect(
+          CommunityAuthorBadge.fromNullableString('ADMIN'),
+          CommunityAuthorBadge.admin,
+        );
+        expect(
+          CommunityAuthorBadge.fromNullableString('MODERATOR'),
+          CommunityAuthorBadge.moderator,
+        );
+        expect(CommunityAuthorBadge.fromNullableString(null), isNull);
+
+        final json = {
+          ..._communityJson(
+            id: 'comm-pan-india',
+            slug: 'pan-india',
+            name: 'PAN India',
+            city: 'All India',
+            membersCount: 42,
+            viewerMembershipStatus: 'NONE',
+          ),
+          'scope': 'NATIONAL',
+          'owner': {
+            'id': 'admin-1',
+            'name': 'Anjana Ops',
+            'badgeLabel': 'OWNER',
+          },
+        };
+        final panIndia = ManagedCommunity.fromJson(json);
+        expect(panIndia.isNational, isTrue);
+        expect(panIndia.owner?.name, 'Anjana Ops');
+        expect(panIndia.membersCount, 42);
+      },
+    );
+
+    testWidgets(
+      'J01 shows centered PAN India Join Dialog when viewerMembershipStatus is NONE and closes after join',
+      (tester) async {
+        var joinCalls = 0;
+        final panIndiaJson = {
+          ..._communityJson(
+            id: 'comm-pan-india',
+            slug: 'pan-india',
+            name: 'PAN India',
+            city: 'All India',
+            membersCount: 42,
+            viewerMembershipStatus: 'NONE',
+          ),
+          'scope': 'NATIONAL',
+          'owner': {
+            'id': 'admin-1',
+            'name': 'Anjana Ops',
+            'badgeLabel': 'OWNER',
+          },
+        };
+
+        final adapter = FakeDioAdapter((options) {
+          if (options.path == '/api/v1/communities') {
+            return FakeDioAdapter.jsonResponse({
+              'items': [panIndiaJson, _communityJson()],
+              'nextCursor': null,
+              'hasMore': false,
+              'total': 2,
+            });
+          }
+          if (options.path == '/api/v1/communities/comm-pan-india/join' &&
+              options.method == 'POST') {
+            joinCalls += 1;
+            return FakeDioAdapter.jsonResponse({
+              'communityId': 'comm-pan-india',
+              'membership': {
+                'id': 'mem-1',
+                'communityId': 'comm-pan-india',
+                'userId': 'u-viewer',
+                'role': 'MEMBER',
+                'status': 'ACTIVE',
+                'joinedAt': '2026-12-27T00:00:00.000Z',
+              },
+              'membersCount': 43,
+            });
+          }
+          if (options.path.endsWith('/posts')) {
+            return FakeDioAdapter.jsonResponse({
+              'items': [_postJson()],
+              'nextCursor': null,
+              'hasMore': false,
+              'total': 1,
+            });
+          }
+          return FakeDioAdapter.jsonResponse({});
+        });
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              communityRemoteDataSourceProvider.overrideWithValue(
+                CommunityRemoteDataSource(dio: createFakeDio(adapter)),
+              ),
+            ],
+            child: const MaterialApp(home: J01CommunityHomeScreen()),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Join PAN India Community'), findsOneWidget);
+        expect(find.text('Admin / Owner: Anjana Ops'), findsOneWidget);
+        expect(find.text('Join PAN India'), findsOneWidget);
+        expect(find.text('Maybe later'), findsOneWidget);
+
+        await tester.tap(find.text('Join PAN India'));
+        await tester.pumpAndSettle();
+
+        expect(joinCalls, 1);
+        expect(find.text('Join PAN India Community'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'J01 hides centered Join Dialog when PAN India status is PENDING or BANNED and shows Pending banner when PENDING',
+      (tester) async {
+        for (final status in const ['PENDING', 'BANNED']) {
+          final panIndiaJson = {
+            ..._communityJson(
+              id: 'comm-pan-india',
+              slug: 'pan-india',
+              name: 'PAN India',
+              city: 'All India',
+              membersCount: 42,
+              viewerMembershipStatus: status,
+            ),
+            'scope': 'NATIONAL',
+          };
+
+          final adapter = FakeDioAdapter((options) {
+            if (options.path == '/api/v1/communities') {
+              return FakeDioAdapter.jsonResponse({
+                'items': [panIndiaJson],
+                'nextCursor': null,
+                'hasMore': false,
+                'total': 1,
+              });
+            }
+            if (options.path.endsWith('/posts')) {
+              return FakeDioAdapter.jsonResponse({
+                'items': [_postJson()],
+                'nextCursor': null,
+                'hasMore': false,
+                'total': 1,
+              });
+            }
+            return FakeDioAdapter.jsonResponse({});
+          });
+
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                communityRemoteDataSourceProvider.overrideWithValue(
+                  CommunityRemoteDataSource(dio: createFakeDio(adapter)),
+                ),
+              ],
+              child: const MaterialApp(home: J01CommunityHomeScreen()),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(
+            find.text('Join PAN India Community'),
+            findsNothing,
+            reason: 'Should not prompt dialog when status=$status',
+          );
+          if (status == 'PENDING') {
+            expect(
+              find.textContaining('Request Pending Approval'),
+              findsOneWidget,
             );
           }
         }

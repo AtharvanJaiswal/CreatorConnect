@@ -250,6 +250,55 @@ class CommunityBadgePill extends StatelessWidget {
   }
 }
 
+/// WhatsApp-style authoritative badge rendered exclusively from backend-supplied `authorBadge`.
+class CommunityAuthorRoleBadge extends StatelessWidget {
+  final CommunityAuthorBadge badge;
+
+  const CommunityAuthorRoleBadge({super.key, required this.badge});
+
+  @override
+  Widget build(BuildContext context) {
+    final Color bg;
+    final Color fg;
+    final Color border;
+    switch (badge) {
+      case CommunityAuthorBadge.owner:
+        bg = AppColors.primary;
+        fg = AppColors.textPrimary;
+        border = AppColors.textPrimary;
+        break;
+      case CommunityAuthorBadge.admin:
+        bg = AppColors.textPrimary;
+        fg = AppColors.primary;
+        border = AppColors.textPrimary;
+        break;
+      case CommunityAuthorBadge.moderator:
+        bg = const Color(0xFFE6F4EC);
+        fg = const Color(0xFF1B5E20);
+        border = const Color(0xFF9CD4B5);
+        break;
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: border, width: 1),
+      ),
+      child: Text(
+        badge.displayLabel,
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w900,
+          color: fg,
+          letterSpacing: 0.2,
+        ),
+      ),
+    );
+  }
+}
+
 /// Primary feed card dispatcher with distinct visual treatments for
 /// Announcements, Discussions/Questions, Opportunities, and Events.
 class CommunityPostFeedCard extends StatelessWidget {
@@ -451,6 +500,12 @@ class _PostAuthorHeader extends StatelessWidget {
                                     Icons.verified_rounded,
                                     size: 15,
                                     color: AppColors.success,
+                                  ),
+                                ],
+                                if (post.authorBadge != null) ...[
+                                  const SizedBox(width: 6),
+                                  CommunityAuthorRoleBadge(
+                                    badge: post.authorBadge!,
                                   ),
                                 ],
                               ],

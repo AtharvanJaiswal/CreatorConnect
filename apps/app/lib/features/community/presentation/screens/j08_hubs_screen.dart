@@ -462,6 +462,31 @@ class _J08HubsScreenState extends ConsumerState<J08HubsScreen> {
 
                   return Column(
                     children: [
+                      if (activeCity.trim().isNotEmpty &&
+                          !pageState.items.any(
+                            (c) =>
+                                !c.isNational &&
+                                c.city.trim().toLowerCase() ==
+                                    activeCity.trim().toLowerCase(),
+                          ))
+                        Container(
+                          width: double.infinity,
+                          margin: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFFDF5),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: AppColors.primary),
+                          ),
+                          child: Text(
+                            'No local community has been created for $activeCity yet. You can still join PAN India (All-India) when active.',
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ),
                       ...pageState.items.map(
                         (comm) => _buildCommunityCard(
                           comm,
@@ -869,12 +894,18 @@ class _J08HubsScreenState extends ConsumerState<J08HubsScreen> {
     ManagedCommunity comm, {
     required bool isSelected,
   }) {
+    final blockedByServer =
+        comm.eligibleToJoin == false &&
+        !comm.isActiveMember &&
+        !comm.isPending;
     final actionLabel = comm.isBanned
         ? 'Restricted'
         : comm.isActiveMember
         ? 'Leave'
         : comm.isPending
         ? 'Pending'
+        : blockedByServer
+        ? 'Not Eligible'
         : (comm.joinPolicy == CommunityJoinPolicy.approvalRequired
               ? 'Request Join'
               : 'Join Community');
@@ -968,6 +999,55 @@ class _J08HubsScreenState extends ConsumerState<J08HubsScreen> {
               height: 1.4,
             ),
           ),
+          if (comm.owner != null || comm.admins.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (comm.owner != null) ...[
+                  const CommunityAuthorRoleBadge(
+                    badge: CommunityAuthorBadge.owner,
+                  ),
+                  Text(
+                    comm.owner!.name,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ],
+                for (final admin in comm.admins.take(2)) ...[
+                  const CommunityAuthorRoleBadge(
+                    badge: CommunityAuthorBadge.admin,
+                  ),
+                  Text(
+                    admin.name,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: AppColors.textSecondary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ],
+          if (blockedByServer &&
+              comm.ineligibilityReason != null &&
+              comm.ineligibilityReason!.trim().isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              comm.ineligibilityReason!,
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.error,
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
@@ -977,16 +1057,36 @@ class _J08HubsScreenState extends ConsumerState<J08HubsScreen> {
               spacing: 8,
               runSpacing: 8,
               children: [
-                CommunityBadgePill(
-                  label: comm.joinPolicy == CommunityJoinPolicy.approvalRequired
-                      ? 'Approval Required'
-                      : 'Open Join',
-                  backgroundColor: AppColors.backgroundPrimary,
-                  textColor: AppColors.textSecondary,
-                  borderColor: AppColors.border,
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    CommunityBadgePill(
+                      label: comm.isNational ? 'All-India' : 'Local City',
+                      backgroundColor: comm.isNational
+                          ? const Color(0xFFFFF5CC)
+                          : AppColors.backgroundPrimary,
+                      textColor: comm.isNational
+                          ? const Color(0xFF7A5900)
+                          : AppColors.textPrimary,
+                      borderColor: comm.isNational
+                          ? AppColors.primary
+                          : AppColors.border,
+                    ),
+                    CommunityBadgePill(
+                      label:
+                          comm.joinPolicy ==
+                              CommunityJoinPolicy.approvalRequired
+                          ? 'Approval Required'
+                          : 'Open Join',
+                      backgroundColor: AppColors.backgroundPrimary,
+                      textColor: AppColors.textSecondary,
+                      borderColor: AppColors.border,
+                    ),
+                  ],
                 ),
                 ElevatedButton(
-                  onPressed: comm.isBanned
+                  onPressed: (comm.isBanned || blockedByServer)
                       ? null
                       : () => _handleCommunityMembership(comm),
                   style: ElevatedButton.styleFrom(

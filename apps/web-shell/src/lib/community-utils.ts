@@ -3,13 +3,72 @@ import type {
   BrandPromoQuotaSummary,
   CityHub,
   CollabProfileCard,
+  CommunityAuthorBadge,
   CommunityPost,
+  CommunityScope,
   EventRsvpGuestChoice,
   HubQuotaSummary,
+  ManagedCommunity,
   RadarNode,
   UiCommunityPostType,
 } from '../types/community';
 import type { CommunityPostItem } from '@creatorconnect/contracts';
+
+export function resolveCommunityScope(
+  community: Pick<ManagedCommunity, 'slug' | 'scope'>,
+): CommunityScope {
+  if (community.scope === 'NATIONAL' || community.scope === 'LOCAL') {
+    return community.scope;
+  }
+  const normalizedSlug = community.slug.trim().toLowerCase();
+  return normalizedSlug === 'pan-india' || normalizedSlug === 'creatorconnect-india'
+    ? 'NATIONAL'
+    : 'LOCAL';
+}
+
+export function findPanIndiaCommunity<
+  T extends Pick<ManagedCommunity, 'slug' | 'scope' | 'status'>,
+>(communities: readonly T[]): T | null {
+  return (
+    communities.find((c) => c.status === 'ACTIVE' && resolveCommunityScope(c) === 'NATIONAL') ||
+    communities.find((c) => c.slug.trim().toLowerCase() === 'pan-india') ||
+    null
+  );
+}
+
+export function shouldPromptPanIndiaJoin(
+  community: Pick<ManagedCommunity, 'viewerMembershipStatus'> | null | undefined,
+  dismissed: boolean,
+): boolean {
+  if (!community || dismissed) return false;
+  const status = community.viewerMembershipStatus;
+  return status === 'NONE' || status === 'LEFT' || status === 'REJECTED';
+}
+
+export function getAuthorBadgeMeta(badge?: CommunityAuthorBadge | string | null): {
+  label: string;
+  className: string;
+} | null {
+  switch ((badge ?? '').toString().trim().toUpperCase()) {
+    case 'OWNER':
+      return {
+        label: 'Owner',
+        className: 'bg-[#FFD64A] border border-[#14110F] text-[#14110F]',
+      };
+    case 'ADMIN':
+      return {
+        label: 'Admin',
+        className: 'bg-[#14110F] border border-[#14110F] text-[#FFD64A]',
+      };
+    case 'MODERATOR':
+      return {
+        label: 'Mod',
+        className: 'bg-[#E7F6EE] border border-[#9CD4B5] text-[#1B5E20]',
+      };
+    default:
+      return null;
+  }
+}
 
 export const MAX_FOLLOWED_HUBS = 5;
 export const BRAND_WEEKLY_PROMO_LIMIT = 2;
@@ -25,63 +84,18 @@ export const EVENT_RSVP_PREFS_STORE = 'cc_event_rsvp_prefs';
 
 export const MODERATOR_ALLOWED_ROLES = ['HUB_CURATOR', 'CITY_MODERATOR', 'SUPER_ADMIN'] as const;
 
-export const DEFAULT_HUB_CITIES: Array<{
-  city: string;
-  slug: string;
-  name: string;
-  membersCount: number;
-  description: string;
-}> = [
-  {
-    city: 'Noida',
-    slug: 'noida',
-    name: 'Noida Hub',
-    membersCount: 2140,
-    description: 'Film studios, podcast rooms, and digital creators across Sector 18–63.',
-  },
-  {
-    city: 'Mumbai',
-    slug: 'mumbai',
-    name: 'Mumbai Hub',
-    membersCount: 4890,
-    description: 'Commercial directors, fashion photographers, and brand production teams.',
-  },
-  {
-    city: 'Delhi',
-    slug: 'delhi',
-    name: 'Delhi Hub',
-    membersCount: 3620,
-    description: 'Documentary filmmakers, editors, and cultural storytellers in NCR.',
-  },
-  {
-    city: 'Bengaluru',
-    slug: 'bengaluru',
-    name: 'Bengaluru Hub',
-    membersCount: 3110,
-    description: 'Tech-forward creators, podcasters, motion designers, and indie agencies.',
-  },
-  {
-    city: 'Hyderabad',
-    slug: 'hyderabad',
-    name: 'Hyderabad Hub',
-    membersCount: 1940,
-    description: 'Sound designers, colorists, and OTT short-form production crews.',
-  },
-  {
-    city: 'Pune',
-    slug: 'pune',
-    name: 'Pune Hub',
-    membersCount: 1480,
-    description: 'Independent photographers, illustrators, and podcast storytellers.',
-  },
-  {
-    city: 'Jaipur',
-    slug: 'jaipur',
-    name: 'Jaipur Hub',
-    membersCount: 1120,
-    description: 'Heritage lookbook shoots, travel videographers, and craft collaborations.',
-  },
-];
+export const RESERVED_COMMUNITY_SLUGS = new Set([
+  'admin',
+  'api',
+  'create',
+  'new',
+  'me',
+  'hubs',
+  'explore',
+  'discover',
+  'moderation',
+  'reports',
+]);
 
 const RADAR_PASTEL_PALETTE = [
   '#FFB6C8', // Blush
@@ -366,31 +380,43 @@ export function mergePostsById<T extends Pick<CommunityPostItem, 'id' | 'isPinne
 }
 
 /**
- * Builds hub directory list combining followed cities and baseline city hubs,
- * keeping primary home hub locked against accidental unfollow.
+ * Builds hub directory list exclusively from real backend managed communities
+ * and the user's persisted followed cities (zero static/hardcoded hub arrays or fake counts).
  */
 export function buildCityHubs(
   followedCities: readonly string[],
   primaryCity?: string | null,
+  managedCommunities: readonly ManagedCommunity[] = [],
 ): CityHub[] {
   const followedLookup = new Set(followedCities.map((c) => c.trim().toLowerCase()).filter(Boolean));
   const primaryLower = primaryCity?.trim().toLowerCase() || '';
 
   const cityMap = new Map<string, CityHub>();
 
-  for (const preset of DEFAULT_HUB_CITIES) {
-    const lower = preset.city.toLowerCase();
-    const isPrimary = Boolean(primaryLower && lower === primaryLower);
-    cityMap.set(lower, {
-      city: preset.city,
-      slug: preset.slug,
-      name: preset.name,
-      membersCount: preset.membersCount,
-      isPrimary,
-      isFollowing: isPrimary || followedLookup.has(lower),
-      isVerifiedOfficial: true,
-      description: preset.description,
-    });
+  for (const community of managedCommunities) {
+    if (community.status !== 'ACTIVE') continue;
+    const cityDisplay = formatCityDisplayName(community.city);
+    const key = cityDisplay.toLowerCase();
+    if (!key) continue;
+
+    const existing = cityMap.get(key);
+    const isPrimary = Boolean(primaryLower && key === primaryLower);
+    const isMemberOrFollowing =
+      community.viewerMembershipStatus === 'ACTIVE' || isPrimary || followedLookup.has(key);
+
+    if (!existing || community.membersCount > existing.membersCount) {
+      cityMap.set(key, {
+        id: community.id,
+        city: cityDisplay,
+        slug: community.slug,
+        name: community.name,
+        membersCount: community.membersCount,
+        isPrimary,
+        isFollowing: isMemberOrFollowing,
+        isVerifiedOfficial: community.isOfficial,
+        description: community.description,
+      });
+    }
   }
 
   for (const city of followedCities) {
@@ -402,7 +428,7 @@ export function buildCityHubs(
       city: display,
       slug: slugifyCity(display),
       name: `${display} Hub`,
-      membersCount: 1,
+      membersCount: 0,
       isPrimary,
       isFollowing: true,
       description: `Regional creative community hub for ${display}.`,
