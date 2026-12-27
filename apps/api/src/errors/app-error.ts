@@ -820,3 +820,87 @@ export class CollabInvalidTransitionError extends AppError {
     super(409, 'COLLAB_INVALID_TRANSITION', 'Invalid State Transition', detail);
   }
 }
+
+// ==============================================================================
+// Monetization, Entitlements, Subscriptions & Payouts Domain Errors
+// ==============================================================================
+
+export class EntitlementBlockedError extends AppError {
+  public readonly extra: Record<string, unknown>;
+
+  constructor(params: {
+    featureKey: string;
+    currentUsage?: number;
+    limit?: number | boolean | string;
+    upgradePrompt?: string;
+    detail?: string;
+  }) {
+    super(
+      403,
+      'ENTITLEMENT_REQUIRED',
+      'Upgrade Required',
+      params.detail ||
+        params.upgradePrompt ||
+        `Feature '${params.featureKey}' requires an upgraded plan or higher quota.`,
+    );
+    this.extra = {
+      featureKey: params.featureKey,
+      ...(params.currentUsage !== undefined ? { currentUsage: params.currentUsage } : {}),
+      ...(params.limit !== undefined ? { limit: params.limit } : {}),
+      upgradePrompt:
+        params.upgradePrompt ||
+        'Upgrade your CreatorConnect plan to unlock higher limits and pro tools.',
+    };
+  }
+}
+
+export class CouponInvalidError extends AppError {
+  constructor(detail = 'Promo code is invalid, expired, or not applicable to this plan.') {
+    super(400, 'COUPON_INVALID', 'Invalid Promo Code', detail);
+  }
+}
+
+export class CouponExhaustedError extends AppError {
+  constructor(detail = 'Promo code redemption limit has been reached.') {
+    super(409, 'COUPON_EXHAUSTED', 'Promo Code Exhausted', detail);
+  }
+}
+
+export class PayoutInsufficientBalanceError extends AppError {
+  constructor(detail = 'Requested payout amount exceeds withdrawable creator balance.') {
+    super(400, 'PAYOUT_INSUFFICIENT_BALANCE', 'Insufficient Withdrawable Balance', detail);
+  }
+}
+
+export class PayoutDualApprovalConflictError extends AppError {
+  constructor(
+    detail = 'Dual approval violation: Stage 2 approver must be a different administrator from Stage 1 approver.',
+  ) {
+    super(403, 'PAYOUT_DUAL_APPROVAL_CONFLICT', 'Dual Approval Violation', detail);
+  }
+}
+
+export class PayoutModeLimitExceededError extends AppError {
+  constructor(
+    detail = 'Requested payout amount violates the limits for the selected transfer mode.',
+  ) {
+    super(400, 'PAYOUT_MODE_LIMIT_EXCEEDED', 'Payout Mode Limit Exceeded', detail);
+  }
+}
+
+export class CommunityLimitReachedError extends AppError {
+  constructor(maxHubs = 2) {
+    super(
+      409,
+      'COMMUNITY_MEMBERSHIP_LIMIT_REACHED',
+      'Community Membership Limit Reached',
+      `You can hold active memberships in at most ${maxHubs} communities at a time. Leave a community first to join another.`,
+    );
+  }
+}
+
+export class CommunityDmBlockedError extends AppError {
+  constructor(detail = 'Direct messaging is restricted for this community member.') {
+    super(403, 'COMMUNITY_DM_BLOCKED', 'Direct Messaging Blocked', detail);
+  }
+}

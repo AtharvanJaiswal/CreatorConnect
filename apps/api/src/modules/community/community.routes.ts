@@ -1390,4 +1390,36 @@ export const communityRoutes: FastifyPluginAsync<CommunityRoutesOptions> = async
       return reply.code(200).send(result);
     },
   );
+
+  // PATCH /api/v1/admin/communities/:id/members/:userId/dm-block
+  fastify.patch<{ Params: { id: string; userId: string }; Body: { isDmBlocked: boolean } }>(
+    '/api/v1/admin/communities/:id/members/:userId/dm-block',
+    {
+      preHandler: [
+        fastify.authenticate,
+        fastify.requireAdminPermission(COMMUNITY_MEMBER_DECIDE_PERMISSIONS),
+      ],
+      schema: {
+        description: 'Sets or clears DM initiation block flag for a community member',
+        tags: ['Admin', 'Communities'],
+        security: [{ bearerAuth: [] }],
+        params: Type.Object({
+          id: UuidSchema,
+          userId: UuidSchema,
+        }),
+        body: Type.Object({
+          isDmBlocked: Type.Boolean(),
+        }),
+      },
+    },
+    async (request, reply) => {
+      const updated = await service.setMemberDmBlocked(
+        request.params.id,
+        request.params.userId,
+        request.user.id,
+        request.body.isDmBlocked,
+      );
+      return reply.code(200).send(updated);
+    },
+  );
 };

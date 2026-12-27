@@ -17,11 +17,16 @@ import {
   AssignmentDeadlineExpiredError,
 } from '../../errors/app-error.js';
 import { assertValidApplicationTransition } from './application-state-machine.js';
+import {
+  entitlementService,
+  type EntitlementService,
+} from '../entitlements/entitlements.service.js';
 
 export class ApplicationsService {
   constructor(
     private repo: ApplicationsRepository = applicationsRepository,
     private prisma = getPrismaClient(),
+    private entitlements: EntitlementService = entitlementService,
   ) {}
 
   async apply(
@@ -63,7 +68,17 @@ export class ApplicationsService {
           throw new ForbiddenError('You cannot apply to your own assignment.');
         }
 
-        // 5. Create Application (Database unique constraint @@unique([assignmentId, applicantId]) prevents duplicate races)
+        // 5. Enforce dynamic daily application pitch limit via EntitlementService (rolls back on throw)
+        await this.entitlements.assertAndTrackFeature({
+          userId: applicantUserId,
+          featureKey: 'creator.daily_pitch_limit',
+          period: 'DAILY',
+          increment: 1,
+          upgradePrompt: 'Daily application limit reached. Upgrade your plan for more pitches.',
+          tx,
+        });
+
+        // 6. Create Application (Database unique constraint @@unique([assignmentId, applicantId]) prevents duplicate races)
         const id = generateUuidV7();
         const createdApp = await tx.application.create({
           data: {

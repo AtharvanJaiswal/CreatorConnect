@@ -1,3 +1,4 @@
+import { getPrismaClient, type PrismaClient } from '@creatorconnect/database';
 import {
   generateUuidV7,
   isValidExternalHttpUrl,
@@ -15,6 +16,10 @@ import type {
 import { portfolioRepository, PortfolioRepository } from './portfolio.repository.js';
 import { mediaRepository, MediaRepository } from '../media/media.repository.js';
 import { mediaService, MediaService } from '../media/media.service.js';
+import {
+  entitlementService,
+  type EntitlementService,
+} from '../entitlements/entitlements.service.js';
 import {
   BadRequestError,
   NotFoundError,
@@ -39,6 +44,8 @@ export class PortfolioService {
     private repo: PortfolioRepository = portfolioRepository,
     private mediaRepo: MediaRepository = mediaRepository,
     private mediaSvc: MediaService = mediaService,
+    private prisma: PrismaClient = getPrismaClient(),
+    private entitlements: EntitlementService = entitlementService,
   ) {}
 
   async createItem(
@@ -54,6 +61,16 @@ export class PortfolioService {
 
     const externalUrl =
       input.externalUrl !== undefined ? assertValidPortfolioExternalUrl(input.externalUrl) : null;
+
+    const existingCount = await this.prisma.portfolioItem.count({
+      where: { userId, deletedAt: null },
+    });
+    await this.entitlements.assertAndTrackFeature({
+      userId,
+      featureKey: 'creator.portfolio_max_items',
+      currentActiveCount: existingCount,
+      upgradePrompt: 'Portfolio item limit reached. Upgrade your plan to showcase more work.',
+    });
 
     const id = generateUuidV7();
     const item = await this.repo.createItem({

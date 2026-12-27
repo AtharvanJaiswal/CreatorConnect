@@ -347,6 +347,21 @@ model User {
   authoredCollabRequests        CreatorCollaborationRequest[]  @relation("AuthoredCollabRequests")
   respondedCollabInterests      CreatorCollaborationInterest[] @relation("RespondedCollabInterests")
 
+  // Monetization, Subscriptions, Entitlements & Payouts Relations
+  subscriptions                 UserSubscription[]             @relation("UserSubscriptions")
+  subscriptionPayments          SubscriptionPayment[]          @relation("UserSubscriptionPayments")
+  couponRedemptions             CouponRedemption[]             @relation("UserCouponRedemptions")
+  entitlementOverrides          UserEntitlementOverride[]      @relation("UserEntitlementOverrides")
+  entitlementOverridesGranted   UserEntitlementOverride[]      @relation("AdminEntitlementOverrides")
+  featureUsageCounters          FeatureUsageCounter[]          @relation("UserFeatureUsageCounters")
+  payoutAccounts                PayoutAccount[]                @relation("UserPayoutAccounts")
+  payoutAccountsVerified        PayoutAccount[]                @relation("AdminPayoutAccountsVerified")
+  payoutRequests                PayoutRequest[]                @relation("UserPayoutRequests")
+  payoutApprovals1              PayoutRequest[]                @relation("AdminPayoutApprover1")
+  payoutApprovals2              PayoutRequest[]                @relation("AdminPayoutApprover2")
+  payoutRejections              PayoutRequest[]                @relation("AdminPayoutRejector")
+  monetizationAuditLogs         MonetizationAuditLog[]         @relation("MonetizationAuditActor")
+
   @@index([email])
   @@index([supabaseAuthId])
   @@map("users")
@@ -1117,14 +1132,24 @@ enum WebhookProcessingStatus {
 }
 
 model PaymentIntent {
-  id                String          @id @db.Uuid
-  projectId         String          @map("project_id") @db.Uuid
-  deliverableId     String?         @map("deliverable_id") @db.Uuid
-  clientId          String          @map("client_id") @db.Uuid
-  amount            Int
-  currency          String          @default("INR") @db.VarChar(3)
-  platformFee       Int             @default(0) @map("platform_fee")
-  status            PaymentStatus   @default(REQUIRES_PAYMENT_METHOD)
+  id                          String               @id @db.Uuid
+  projectId                   String               @map("project_id") @db.Uuid
+  deliverableId               String?              @map("deliverable_id") @db.Uuid
+  clientId                    String               @map("client_id") @db.Uuid
+  amount                      Int
+  currency                    String               @default("INR") @db.VarChar(3)
+  platformFee                 Int                  @default(0) @map("platform_fee")
+  commissionBpsSnapshot       Int?                 @map("commission_bps_snapshot")
+  commissionPayerModeSnapshot CommissionPayerMode? @map("commission_payer_mode_snapshot")
+  gstOnCommissionBpsSnapshot  Int?                 @map("gst_on_commission_bps_snapshot")
+  projectAmountPaise          Int?                 @map("project_amount_paise")
+  platformFeePaise            Int?                 @map("platform_fee_paise")
+  gstOnFeePaise               Int?                 @map("gst_on_fee_paise")
+  brandTotalPayablePaise      Int?                 @map("brand_total_payable_paise")
+  creatorNetReceivablePaise   Int?                 @map("creator_net_receivable_paise")
+  escrowReleasedAt            DateTime?            @map("escrow_released_at")
+  withdrawableAfter           DateTime?            @map("withdrawable_after")
+  status                      PaymentStatus        @default(REQUIRES_PAYMENT_METHOD)
   provider          PaymentProvider @default(SANDBOX_MOCK)
   providerOrderId   String?         @map("provider_order_id") @db.VarChar(128)
   providerPaymentId String?         @map("provider_payment_id") @db.VarChar(128)
@@ -1660,6 +1685,7 @@ enum CommunityType {
   CITY
   INTEREST
   HYBRID
+  NATIONAL
 }
 
 enum CommunityMemberRole {
@@ -1755,6 +1781,7 @@ model CommunityMembership {
   requestNote      String?               @map("request_note") @db.VarChar(500)
   moderationReason String?               @map("moderation_reason") @db.VarChar(500)
   decidedById      String?               @map("decided_by_id") @db.Uuid
+  isDmBlocked      Boolean               @default(false) @map("is_dm_blocked")
   requestedAt      DateTime              @default(now()) @map("requested_at")
   joinedAt         DateTime?             @map("joined_at")
   approvedAt       DateTime?             @map("approved_at")
@@ -2425,6 +2452,475 @@ model CreatorCollaborationInterest {
   @@index([responderUserId, status, createdAt(sort: Desc)], map: "cci_responder_status_created_idx")
   @@index([roleRequirementId, status], map: "cci_role_status_idx")
   @@map("creator_collaboration_interests")
+}
+
+// ==============================================================================
+// Monetization, Subscriptions, Entitlements, Commission & Payouts (Module K/M)
+// ==============================================================================
+
+enum TargetRole {
+  CREATOR
+  BRAND
+  BOTH
+}
+
+enum PlanStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+enum BillingCycle {
+  MONTHLY
+  QUARTERLY
+  YEARLY
+  LIFETIME
+  CUSTOM
+}
+
+enum BillingMode {
+  PREPAID_ORDER
+  RECURRING_MANDATE
+  HYBRID
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  GRACE_PERIOD
+  PAUSED
+  CANCELLED
+  EXPIRED
+}
+
+enum SubscriptionProvider {
+  RAZORPAY
+  MANUAL_ADMIN
+  FREE_TRIAL
+  COUPON_100
+  MOCK
+}
+
+enum SubPaymentStatus {
+  CREATED
+  AUTHORIZED
+  CAPTURED
+  FAILED
+  REFUNDED
+}
+
+enum DiscountType {
+  PERCENT
+  FLAT_PAISA
+  FREE_TRIAL_DAYS
+}
+
+enum CouponRedemptionStatus {
+  RESERVED
+  COMMITTED
+  RELEASED
+}
+
+enum EntitlementScope {
+  FREE_DEFAULT
+  PLAN_OVERRIDE
+}
+
+enum FeatureValueType {
+  BOOLEAN
+  INTEGER_LIMIT
+  STRING_ENUM
+}
+
+enum UsagePeriod {
+  DAILY
+  MONTHLY
+  LIFETIME
+}
+
+enum CommissionPayerMode {
+  CREATOR_DEDUCTED
+  BRAND_ADDED
+  SPLIT
+}
+
+enum PayoutAccountType {
+  BANK_ACCOUNT
+  UPI
+}
+
+enum PayoutVerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum PayoutMode {
+  UPI
+  IMPS
+  RTGS
+  NEFT
+}
+
+enum PayoutStatus {
+  PENDING_REVIEW
+  APPROVED_STAGE_1
+  APPROVED_STAGE_2
+  QUEUED
+  PROCESSING
+  PROCESSED
+  FAILED
+  REVERSED
+  CANCELLED
+}
+
+enum WebhookStatus {
+  RECEIVED
+  PROCESSING
+  PROCESSED
+  FAILED
+  DEAD_LETTER
+}
+
+model SubscriptionPlan {
+  id           String     @id @db.Uuid
+  code         String     @unique @db.VarChar(64)
+  name         String     @db.VarChar(120)
+  description  String?    @db.Text
+  targetRole   TargetRole @map("target_role")
+  status       PlanStatus @default(DRAFT)
+  displayOrder Int        @default(0) @map("display_order")
+  badgeText    String?    @map("badge_text") @db.VarChar(48)
+  isPopular    Boolean    @default(false) @map("is_popular")
+  metadataJson Json?      @map("metadata_json")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+
+  versions SubscriptionPlanVersion[]
+
+  @@index([targetRole, status, displayOrder])
+  @@map("subscription_plans")
+}
+
+model SubscriptionPlanVersion {
+  id                   String       @id @db.Uuid
+  planId               String       @map("plan_id") @db.Uuid
+  version              Int
+  billingCycle         BillingCycle @map("billing_cycle")
+  durationDays         Int          @map("duration_days")
+  pricePaise           Int          @map("price_paise")
+  currency             String       @default("INR") @db.VarChar(3)
+  billingMode          BillingMode  @default(PREPAID_ORDER) @map("billing_mode")
+  trialDays            Int          @default(0) @map("trial_days")
+  gracePeriodDays      Int          @default(3) @map("grace_period_days")
+  razorpayPlanId       String?      @map("razorpay_plan_id") @db.VarChar(128)
+  gstInclusive         Boolean      @default(true) @map("gst_inclusive")
+  isActiveForNewSignups Boolean     @default(true) @map("is_active_for_new_signups")
+  effectiveFrom        DateTime     @default(now()) @map("effective_from")
+  effectiveTo          DateTime?    @map("effective_to")
+  createdAt            DateTime     @default(now()) @map("created_at")
+
+  plan              SubscriptionPlan   @relation(fields: [planId], references: [id], onDelete: Cascade)
+  userSubscriptions UserSubscription[]
+  entitlements      PlanEntitlement[]
+
+  @@unique([planId, version])
+  @@index([planId, isActiveForNewSignups])
+  @@map("subscription_plan_versions")
+}
+
+model UserSubscription {
+  id                     String               @id @db.Uuid
+  userId                 String               @map("user_id") @db.Uuid
+  planVersionId          String               @map("plan_version_id") @db.Uuid
+  status                 SubscriptionStatus   @default(ACTIVE)
+  provider               SubscriptionProvider
+  providerSubscriptionId String?              @unique @map("provider_subscription_id") @db.VarChar(128)
+  providerCustomerId     String?              @map("provider_customer_id") @db.VarChar(128)
+  trialStartsAt          DateTime?            @map("trial_starts_at")
+  trialEndsAt            DateTime?            @map("trial_ends_at")
+  currentPeriodStart     DateTime             @map("current_period_start")
+  currentPeriodEnd       DateTime             @map("current_period_end")
+  graceEndsAt            DateTime?            @map("grace_ends_at")
+  cancelAtPeriodEnd      Boolean              @default(false) @map("cancel_at_period_end")
+  cancelledAt            DateTime?            @map("cancelled_at")
+  cancelReason           String?              @map("cancel_reason") @db.VarChar(500)
+  appliedCouponId        String?              @map("applied_coupon_id") @db.Uuid
+  autoRenew              Boolean              @default(false) @map("auto_renew")
+  metadataJson           Json?                @map("metadata_json")
+  createdAt              DateTime             @default(now()) @map("created_at")
+  updatedAt              DateTime             @updatedAt @map("updated_at")
+
+  user          User                    @relation("UserSubscriptions", fields: [userId], references: [id], onDelete: Cascade)
+  planVersion   SubscriptionPlanVersion @relation(fields: [planVersionId], references: [id], onDelete: Restrict)
+  appliedCoupon Coupon?                 @relation(fields: [appliedCouponId], references: [id], onDelete: SetNull)
+  payments      SubscriptionPayment[]
+
+  @@index([userId, status])
+  @@index([status, currentPeriodEnd])
+  @@index([status, graceEndsAt])
+  @@map("user_subscriptions")
+}
+
+model SubscriptionPayment {
+  id                String           @id @db.Uuid
+  subscriptionId    String           @map("subscription_id") @db.Uuid
+  userId            String           @map("user_id") @db.Uuid
+  grossAmountPaise  Int              @map("gross_amount_paise")
+  discountPaise     Int              @default(0) @map("discount_paise")
+  taxPaise          Int              @default(0) @map("tax_paise")
+  netPaidPaise      Int              @map("net_paid_paise")
+  currency          String           @default("INR") @db.VarChar(3)
+  razorpayOrderId   String?          @unique @map("razorpay_order_id") @db.VarChar(128)
+  razorpayPaymentId String?          @unique @map("razorpay_payment_id") @db.VarChar(128)
+  status            SubPaymentStatus @default(CREATED)
+  failureReason     String?          @map("failure_reason") @db.Text
+  paidAt            DateTime?        @map("paid_at")
+  invoiceNumber     String?          @unique @map("invoice_number") @db.VarChar(64)
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
+
+  subscription UserSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  user         User             @relation("UserSubscriptionPayments", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([subscriptionId, createdAt(sort: Desc)])
+  @@index([userId, status])
+  @@map("subscription_payments")
+}
+
+model Coupon {
+  id                     String       @id @db.Uuid
+  code                   String       @unique @db.VarChar(64)
+  title                  String       @db.VarChar(120)
+  description            String?      @db.Text
+  discountType           DiscountType @map("discount_type")
+  discountValue          Int          @map("discount_value")
+  maxDiscountPaise       Int?         @map("max_discount_paise")
+  minOrderPaise          Int?         @map("min_order_paise")
+  applicableTargetRole   TargetRole?  @map("applicable_target_role")
+  applicablePlanIds      String[]     @default([]) @map("applicable_plan_ids") @db.Uuid
+  firstTimeUsersOnly     Boolean      @default(false) @map("first_time_users_only")
+  maxTotalRedemptions    Int?         @map("max_total_redemptions")
+  maxPerUser             Int          @default(1) @map("max_per_user")
+  currentRedemptions     Int          @default(0) @map("current_redemptions")
+  validFrom              DateTime     @default(now()) @map("valid_from")
+  validUntil             DateTime?    @map("valid_until")
+  razorpayOfferId        String?      @map("razorpay_offer_id") @db.VarChar(128)
+  isActive               Boolean      @default(true) @map("is_active")
+  createdAt              DateTime     @default(now()) @map("created_at")
+  updatedAt              DateTime     @updatedAt @map("updated_at")
+
+  redemptions   CouponRedemption[]
+  subscriptions UserSubscription[]
+
+  @@index([isActive, validFrom, validUntil])
+  @@map("coupons")
+}
+
+model CouponRedemption {
+  id             String                 @id @db.Uuid
+  couponId       String                 @map("coupon_id") @db.Uuid
+  userId         String                 @map("user_id") @db.Uuid
+  subscriptionId String?                @map("subscription_id") @db.Uuid
+  orderId        String?                @map("order_id") @db.VarChar(128)
+  discountPaise  Int                    @default(0) @map("discount_paise")
+  status         CouponRedemptionStatus @default(RESERVED)
+  redeemedAt     DateTime               @default(now()) @map("redeemed_at")
+  updatedAt      DateTime               @updatedAt @map("updated_at")
+
+  coupon Coupon @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  user   User   @relation("UserCouponRedemptions", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([couponId, userId, status])
+  @@index([orderId])
+  @@map("coupon_redemptions")
+}
+
+model FeatureDefinition {
+  key           String           @id @db.VarChar(64)
+  name          String           @db.VarChar(120)
+  description   String?          @db.Text
+  module        String           @db.VarChar(48)
+  valueType     FeatureValueType @map("value_type")
+  defaultValue  String           @map("default_value") @db.VarChar(128)
+  isActive      Boolean          @default(true) @map("is_active")
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+
+  planEntitlements PlanEntitlement[]
+  userOverrides    UserEntitlementOverride[]
+  usageCounters    FeatureUsageCounter[]
+
+  @@index([module, isActive])
+  @@map("feature_definitions")
+}
+
+model PlanEntitlement {
+  id            String           @id @db.Uuid
+  scope         EntitlementScope @default(PLAN_OVERRIDE)
+  planVersionId String?          @map("plan_version_id") @db.Uuid
+  featureKey    String           @map("feature_key") @db.VarChar(64)
+  targetRole    TargetRole       @default(BOTH) @map("target_role")
+  value         String           @db.VarChar(128)
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+
+  planVersion SubscriptionPlanVersion? @relation(fields: [planVersionId], references: [id], onDelete: Cascade)
+  feature     FeatureDefinition        @relation(fields: [featureKey], references: [key], onDelete: Cascade)
+
+  @@index([scope, planVersionId, featureKey])
+  @@map("plan_entitlements")
+}
+
+model UserEntitlementOverride {
+  id         String    @id @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  featureKey String    @map("feature_key") @db.VarChar(64)
+  value      String    @db.VarChar(128)
+  reason     String    @db.VarChar(500)
+  grantedBy  String    @map("granted_by") @db.Uuid
+  expiresAt  DateTime? @map("expires_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  user      User              @relation("UserEntitlementOverrides", fields: [userId], references: [id], onDelete: Cascade)
+  grantor   User              @relation("AdminEntitlementOverrides", fields: [grantedBy], references: [id], onDelete: Restrict)
+  feature   FeatureDefinition @relation(fields: [featureKey], references: [key], onDelete: Cascade)
+
+  @@unique([userId, featureKey])
+  @@index([userId, expiresAt])
+  @@map("user_entitlement_overrides")
+}
+
+model FeatureUsageCounter {
+  id          String      @id @db.Uuid
+  userId      String      @map("user_id") @db.Uuid
+  featureKey  String      @map("feature_key") @db.VarChar(64)
+  period      UsagePeriod
+  periodStart DateTime    @map("period_start") @db.Timestamptz(3)
+  usedCount   Int         @default(0) @map("used_count")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+
+  user    User              @relation("UserFeatureUsageCounters", fields: [userId], references: [id], onDelete: Cascade)
+  feature FeatureDefinition @relation(fields: [featureKey], references: [key], onDelete: Cascade)
+
+  @@unique([userId, featureKey, period, periodStart])
+  @@index([userId, featureKey])
+  @@map("feature_usage_counters")
+}
+
+model PayoutAccount {
+  id                       String                   @id @db.Uuid
+  userId                   String                   @map("user_id") @db.Uuid
+  accountType              PayoutAccountType        @map("account_type")
+  accountHolderName        String                   @map("account_holder_name") @db.VarChar(120)
+  encryptedAccountNumber   String?                  @map("encrypted_account_number") @db.Text
+  maskedAccountNumber      String?                  @map("masked_account_number") @db.VarChar(32)
+  encryptedIfscCode        String?                  @map("encrypted_ifsc_code") @db.Text
+  bankName                 String?                  @map("bank_name") @db.VarChar(120)
+  encryptedVpa             String?                  @map("encrypted_vpa") @db.Text
+  maskedVpa                String?                  @map("masked_vpa") @db.VarChar(120)
+  encryptedPanNumber       String?                  @map("encrypted_pan_number") @db.Text
+  maskedPanNumber          String?                  @map("masked_pan_number") @db.VarChar(16)
+  razorpayContactId        String?                  @map("razorpay_contact_id") @db.VarChar(128)
+  razorpayFundAccountId    String?                  @map("razorpay_fund_account_id") @db.VarChar(128)
+  verificationStatus       PayoutVerificationStatus @default(PENDING) @map("verification_status")
+  verifiedByAdminId        String?                  @map("verified_by_admin_id") @db.Uuid
+  verifiedAt               DateTime?                @map("verified_at")
+  rejectionReason          String?                  @map("rejection_reason") @db.VarChar(500)
+  isPrimary                Boolean                  @default(false) @map("is_primary")
+  isActive                 Boolean                  @default(true) @map("is_active")
+  createdAt                DateTime                 @default(now()) @map("created_at")
+  updatedAt                DateTime                 @updatedAt @map("updated_at")
+
+  user            User            @relation("UserPayoutAccounts", fields: [userId], references: [id], onDelete: Cascade)
+  verifiedByAdmin User?           @relation("AdminPayoutAccountsVerified", fields: [verifiedByAdminId], references: [id], onDelete: SetNull)
+  payoutRequests  PayoutRequest[]
+
+  @@index([userId, isActive, isPrimary])
+  @@index([verificationStatus, createdAt])
+  @@map("payout_accounts")
+}
+
+model PayoutRequest {
+  id                String       @id @db.Uuid
+  userId            String       @map("user_id") @db.Uuid
+  payoutAccountId   String       @map("payout_account_id") @db.Uuid
+  mode              PayoutMode
+  grossAmountPaise  Int          @map("gross_amount_paise")
+  payoutFeePaise    Int          @default(0) @map("payout_fee_paise")
+  tdsPaise          Int          @default(0) @map("tds_paise")
+  netAmountPaise    Int          @map("net_amount_paise")
+  currency          String       @default("INR") @db.VarChar(3)
+  status            PayoutStatus @default(PENDING_REVIEW)
+  requestedAt       DateTime     @default(now()) @map("requested_at")
+  approver1AdminId  String?      @map("approver_1_admin_id") @db.Uuid
+  approved1At       DateTime?    @map("approved_1_at")
+  approver2AdminId  String?      @map("approver_2_admin_id") @db.Uuid
+  approved2At       DateTime?    @map("approved_2_at")
+  rejectedByAdminId String?      @map("rejected_by_admin_id") @db.Uuid
+  rejectedAt        DateTime?    @map("rejected_at")
+  rejectionReason   String?      @map("rejection_reason") @db.VarChar(500)
+  idempotencyKey    String       @unique @map("idempotency_key") @db.VarChar(128)
+  razorpayPayoutId  String?      @unique @map("razorpay_payout_id") @db.VarChar(128)
+  utr               String?      @db.VarChar(128)
+  failureReason     String?      @map("failure_reason") @db.Text
+  processedAt       DateTime?    @map("processed_at")
+  reversedAt        DateTime?    @map("reversed_at")
+  createdAt         DateTime     @default(now()) @map("created_at")
+  updatedAt         DateTime     @updatedAt @map("updated_at")
+
+  user            User          @relation("UserPayoutRequests", fields: [userId], references: [id], onDelete: Restrict)
+  payoutAccount   PayoutAccount @relation(fields: [payoutAccountId], references: [id], onDelete: Restrict)
+  approver1Admin  User?         @relation("AdminPayoutApprover1", fields: [approver1AdminId], references: [id], onDelete: SetNull)
+  approver2Admin  User?         @relation("AdminPayoutApprover2", fields: [approver2AdminId], references: [id], onDelete: SetNull)
+  rejectedByAdmin User?         @relation("AdminPayoutRejector", fields: [rejectedByAdminId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status, requestedAt(sort: Desc)])
+  @@index([status, requestedAt(sort: Asc)])
+  @@map("payout_requests")
+}
+
+model WebhookEventLog {
+  id             String        @id @db.Uuid
+  provider       String        @db.VarChar(48)
+  eventId        String        @unique @map("event_id") @db.VarChar(128)
+  eventType      String        @map("event_type") @db.VarChar(128)
+  signatureValid Boolean       @map("signature_valid")
+  payloadHash    String        @map("payload_hash") @db.VarChar(64)
+  rawPayload     Json          @map("raw_payload")
+  status         WebhookStatus @default(RECEIVED)
+  attemptCount   Int           @default(0) @map("attempt_count")
+  lastError      String?       @map("last_error") @db.Text
+  processedAt    DateTime?     @map("processed_at")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+
+  @@index([provider, status, createdAt])
+  @@index([eventType, createdAt(sort: Desc)])
+  @@map("webhook_event_logs")
+}
+
+model MonetizationAuditLog {
+  id          String   @id @db.Uuid
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  actorRole   String?  @map("actor_role") @db.VarChar(64)
+  action      String   @db.VarChar(128)
+  entityType  String   @map("entity_type") @db.VarChar(64)
+  entityId    String   @map("entity_id") @db.VarChar(128)
+  beforeJson  Json?    @map("before_json")
+  afterJson   Json?    @map("after_json")
+  reason      String?  @db.VarChar(500)
+  ipAddress   String?  @map("ip_address") @db.VarChar(64)
+  userAgent   String?  @map("user_agent") @db.VarChar(512)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  actorUser User? @relation("MonetizationAuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId, createdAt(sort: Desc)])
+  @@index([actorUserId, createdAt(sort: Desc)])
+  @@map("monetization_audit_logs")
 }
 
 

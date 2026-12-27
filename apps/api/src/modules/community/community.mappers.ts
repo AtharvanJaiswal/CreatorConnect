@@ -61,6 +61,7 @@ export function mapMembershipRecord(row: any): CommunityMembershipRecord {
     status: row.status as CommunityMemberStatus,
     requestNote: row.requestNote ?? null,
     moderationReason: row.moderationReason ?? null,
+    isDmBlocked: Boolean(row.isDmBlocked),
     requestedAt: new Date(row.requestedAt).toISOString(),
     joinedAt: row.joinedAt ? new Date(row.joinedAt).toISOString() : null,
     approvedAt: row.approvedAt ? new Date(row.approvedAt).toISOString() : null,
@@ -74,6 +75,11 @@ export function mapCommunityItem(
   viewerMembership?: { status: CommunityMemberStatus; role: CommunityMemberRole } | null,
   coverUrl: string | null = null,
 ): CommunityItem {
+  const ownerName = row.createdBy
+    ? [row.createdBy.firstName, row.createdBy.lastName].filter(Boolean).join(' ') || null
+    : null;
+  const viewerRole = viewerMembership?.role ?? null;
+
   return {
     id: row.id,
     slug: row.slug,
@@ -95,7 +101,10 @@ export function mapCommunityItem(
     membersCount: row.membersCount ?? 0,
     postsCount: row.postsCount ?? 0,
     viewerMembershipStatus: viewerMembership?.status ?? 'NONE',
-    viewerRole: viewerMembership?.role ?? null,
+    viewerRole,
+    memberRole: viewerRole,
+    ownerName,
+    isJoined: viewerMembership?.status === 'ACTIVE',
     publishedAt: row.publishedAt ? new Date(row.publishedAt).toISOString() : null,
     archivedAt: row.archivedAt ? new Date(row.archivedAt).toISOString() : null,
     createdAt: new Date(row.createdAt).toISOString(),
@@ -112,6 +121,7 @@ export function mapCommunityMemberItem(row: any): CommunityMemberItem {
     status: row.status,
     requestNote: row.requestNote ?? null,
     moderationReason: row.moderationReason ?? null,
+    isDmBlocked: Boolean(row.isDmBlocked),
     joinedAt: row.joinedAt ? new Date(row.joinedAt).toISOString() : null,
     requestedAt: new Date(row.requestedAt).toISOString(),
   };

@@ -57,6 +57,36 @@ export const ConfirmPaymentIntentInputSchema = Type.Object({
 });
 export type ConfirmPaymentIntentInput = Static<typeof ConfirmPaymentIntentInputSchema>;
 
+export const CommissionPayerModeSchema = Type.Union([
+  Type.Literal('CREATOR_DEDUCTED'),
+  Type.Literal('BRAND_ADDED'),
+  Type.Literal('SPLIT'),
+]);
+export type CommissionPayerMode = Static<typeof CommissionPayerModeSchema>;
+
+export const PaymentQuoteQuerySchema = Type.Object({
+  amountPaise: Type.Integer({ minimum: 100 }),
+  customCommissionBps: Type.Optional(Type.Integer({ minimum: 0, maximum: 5000 })),
+});
+export type PaymentQuoteQuery = Static<typeof PaymentQuoteQuerySchema>;
+
+export const PaymentQuoteResponseSchema = Type.Object({
+  projectAmountPaise: Type.Integer(),
+  currency: CurrencyCodeSchema,
+  commissionBps: Type.Integer(),
+  commissionPayerMode: CommissionPayerModeSchema,
+  gstOnCommissionBps: Type.Integer(),
+  platformFeePaise: Type.Integer(),
+  gstOnFeePaise: Type.Integer(),
+  totalFeeWithGstPaise: Type.Integer(),
+  creatorCommissionSharePaise: Type.Integer(),
+  brandCommissionSharePaise: Type.Integer(),
+  brandTotalPayablePaise: Type.Integer(),
+  creatorNetReceivablePaise: Type.Integer(),
+  appliedDiscountBps: Type.Optional(Type.Integer()),
+});
+export type PaymentQuoteResponse = Static<typeof PaymentQuoteResponseSchema>;
+
 export const PaymentIntentResponseSchema = Type.Object({
   id: UuidSchema,
   projectId: UuidSchema,
@@ -65,6 +95,16 @@ export const PaymentIntentResponseSchema = Type.Object({
   amount: MinorUnitsSchema,
   currency: CurrencyCodeSchema,
   platformFee: MinorUnitsSchema,
+  commissionBpsSnapshot: Type.Optional(Type.Union([Type.Integer(), Type.Null()])),
+  commissionPayerModeSnapshot: Type.Optional(Type.Union([CommissionPayerModeSchema, Type.Null()])),
+  gstOnCommissionBpsSnapshot: Type.Optional(Type.Union([Type.Integer(), Type.Null()])),
+  projectAmountPaise: Type.Optional(Type.Union([Type.Integer(), Type.Null()])),
+  platformFeePaise: Type.Optional(Type.Union([Type.Integer(), Type.Null()])),
+  gstOnFeePaise: Type.Optional(Type.Union([Type.Integer(), Type.Null()])),
+  brandTotalPayablePaise: Type.Optional(Type.Union([Type.Integer(), Type.Null()])),
+  creatorNetReceivablePaise: Type.Optional(Type.Union([Type.Integer(), Type.Null()])),
+  escrowReleasedAt: Type.Optional(Type.Union([IsoDateTimeSchema, Type.Null()])),
+  withdrawableAfter: Type.Optional(Type.Union([IsoDateTimeSchema, Type.Null()])),
   status: PaymentStatusSchema,
   provider: PaymentProviderSchema,
   providerOrderId: Type.Union([Type.String(), Type.Null()]),

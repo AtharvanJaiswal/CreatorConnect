@@ -36,6 +36,17 @@ export const AdminPermissionSchema = Type.Union([
   Type.Literal('payments.refund.approve'),
   Type.Literal('payments.reconcile'),
 
+  // Monetization, Subscriptions, Entitlements, Coupons & Payouts
+  Type.Literal('subscriptions.read'),
+  Type.Literal('subscriptions.manage'),
+  Type.Literal('entitlements.manage'),
+  Type.Literal('coupons.manage'),
+  Type.Literal('payouts.read'),
+  Type.Literal('payouts.verify'),
+  Type.Literal('payouts.approve'),
+  Type.Literal('referrals.read'),
+  Type.Literal('referrals.manage'),
+
   // Trust, Safety & Moderation
   Type.Literal('reports.review'),
   Type.Literal('reports.resolve'),
