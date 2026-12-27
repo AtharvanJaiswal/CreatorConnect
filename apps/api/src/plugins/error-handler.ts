@@ -32,7 +32,15 @@ export function errorHandler(
       reply.header('Retry-After', (error as any).retryAfterSeconds);
     }
 
-    return reply.status(error.statusCode).type('application/problem+json').send(problem);
+    const extra =
+      'extra' in error && typeof (error as any).extra === 'object' && (error as any).extra !== null
+        ? (error as any).extra
+        : undefined;
+
+    return reply
+      .status(error.statusCode)
+      .type('application/problem+json')
+      .send(extra ? { ...problem, ...extra } : problem);
   }
 
   const statusCode = error.statusCode && error.statusCode >= 400 ? error.statusCode : 500;

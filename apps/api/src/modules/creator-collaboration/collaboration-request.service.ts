@@ -56,6 +56,10 @@ import {
   type ICollaborationRequestRepository,
   type UpdateRequestPersistPatch,
 } from './collaboration-request.repository.js';
+import {
+  entitlementService,
+  type EntitlementService,
+} from '../entitlements/entitlements.service.js';
 
 export class IdempotencyConflictError extends AppError {
   constructor(detail = 'Idempotency key already used with a different request payload.') {
@@ -203,6 +207,7 @@ export class CollaborationRequestService {
     private readonly authService: IConversationAuthorizationService = conversationAuthorizationService,
     taxonomyVerifier?: ITaxonomyVerifier,
     mediaVerifier?: IMediaVerifier,
+    private readonly entitlements: EntitlementService = entitlementService,
   ) {
     this.taxonomyVerifier = taxonomyVerifier || new PrismaTaxonomyVerifier(this.prisma);
     this.mediaVerifier = mediaVerifier || new PrismaMediaVerifier(this.prisma);
@@ -586,6 +591,20 @@ export class CollaborationRequestService {
   }
 
   async publishRequest(requestId: string, authorUserId: string, version: number) {
+    const activeCount = await this.prisma.creatorCollaborationRequest.count({
+      where: {
+        authorUserId,
+        status: 'PUBLISHED',
+        deletedAt: null,
+      },
+    });
+    await this.entitlements.assertAndTrackFeature({
+      userId: authorUserId,
+      featureKey: 'creator.collab_active_posts_limit',
+      currentActiveCount: activeCount,
+      upgradePrompt: 'Active collaboration request limit reached. Upgrade your plan to post more.',
+    });
+
     const updated = await this.repo.transitionStatusWithCas({
       id: requestId,
       authorUserId,

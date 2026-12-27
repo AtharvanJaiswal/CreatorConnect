@@ -7,10 +7,13 @@ import {
   PaymentProviderSchema,
   RefundResponseSchema,
   CreateRefundInputSchema,
+  PaymentQuoteQuerySchema,
+  PaymentQuoteResponseSchema,
   type CreatePaymentIntentInput,
   type ConfirmPaymentIntentInput,
   type CreateRefundInput,
   type PaymentProvider,
+  type PaymentQuoteQuery,
 } from '@creatorconnect/contracts';
 import { Type, type Static } from '@sinclair/typebox';
 import {
@@ -21,10 +24,15 @@ import {
 } from '@creatorconnect/validation';
 import { paymentsService, PaymentsService } from './payments.service.js';
 import { ledgerService, LedgerService } from './ledger/ledger.service.js';
+import {
+  commissionCalculatorService,
+  CommissionCalculatorService,
+} from './commission-calculator.service.js';
 
 export interface PaymentsRoutesOptions {
   paymentsSvc?: PaymentsService;
   ledgerSvc?: LedgerService;
+  commissionSvc?: CommissionCalculatorService;
 }
 
 const WebhookParamsSchema = Type.Object({
@@ -49,6 +57,45 @@ export const paymentsRoutes: FastifyPluginAsync<PaymentsRoutesOptions> = async (
 ) => {
   const service = options.paymentsSvc || paymentsService;
   const ledger = options.ledgerSvc || ledgerService;
+  const commissionSvc = options.commissionSvc || commissionCalculatorService;
+
+  // GET /api/v1/payments/quote
+  fastify.get<{ Querystring: PaymentQuoteQuery }>(
+    '/api/v1/payments/quote',
+    {
+      preHandler: [fastify.authenticate],
+      schema: {
+        description:
+          'Previews dynamic platform commission, GST, brand payable, and creator net payout in paise',
+        tags: ['Payments'],
+        security: [{ bearerAuth: [] }],
+        querystring: PaymentQuoteQuerySchema,
+        response: {
+          200: PaymentQuoteResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const roles = request.user.roles || [];
+      const discounts = await commissionSvc.resolveActiveCommissionDiscounts({
+        ...(roles.includes('CREATOR') || roles.includes('PROFESSIONAL')
+          ? { creatorUserId: request.user.id }
+          : {}),
+        ...(roles.includes('BRAND') ? { brandUserId: request.user.id } : {}),
+      });
+      const quote = await commissionSvc.calculateQuote({
+        projectAmountPaise: request.query.amountPaise,
+        creatorDiscountBps: discounts.creatorDiscountBps,
+        brandDiscountBps: discounts.brandDiscountBps,
+        ...(request.query.customCommissionBps !== undefined
+          ? { customCommissionBps: request.query.customCommissionBps }
+          : {}),
+      });
+      return reply.status(200).send(quote);
+    },
+  );
 
   // POST /api/v1/payments/intents
   fastify.post<{ Body: CreatePaymentIntentInput }>(

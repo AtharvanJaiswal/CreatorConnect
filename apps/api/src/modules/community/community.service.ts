@@ -236,6 +236,24 @@ export class CommunityService {
     };
   }
 
+  public async setMemberDmBlocked(
+    communityIdOrSlug: string,
+    targetUserId: string,
+    actorId: string,
+    isDmBlocked: boolean,
+  ) {
+    const community = await this.repo.core.findCommunityByIdOrSlug(communityIdOrSlug);
+    if (!community) {
+      throw new CommunityNotFoundError();
+    }
+    return await this.repo.core.setMemberDmBlocked({
+      communityId: community.id,
+      targetUserId,
+      actorId,
+      isDmBlocked,
+    });
+  }
+
   public async listCommunityMembers(
     communityIdOrSlug: string,
     query: CommunityMemberListQuery,

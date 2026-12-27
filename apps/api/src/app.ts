@@ -48,6 +48,9 @@ import {
   socialVerificationRoutes,
   adminVerificationRoutes,
 } from './modules/social-verifications/index.js';
+import { entitlementsPlugin, entitlementsRoutes } from './modules/entitlements/index.js';
+import { subscriptionsRoutes } from './modules/subscriptions/index.js';
+import { payoutsRoutes } from './modules/payouts/index.js';
 
 export async function buildApp(opts: FastifyServerOptions = {}): Promise<FastifyInstance> {
   const defaultTrustProxy = process.env.TRUST_PROXY
@@ -226,6 +229,9 @@ export async function buildApp(opts: FastifyServerOptions = {}): Promise<Fastify
   // Register Rate Limiting Plugin
   await app.register(rateLimiterPlugin);
 
+  // Register Entitlements Fastify Guard Decorator
+  await app.register(entitlementsPlugin);
+
   app.setErrorHandler(errorHandler);
 
   app.setNotFoundHandler((request, reply) => {
@@ -278,6 +284,9 @@ export async function buildApp(opts: FastifyServerOptions = {}): Promise<Fastify
   await app.register(adminAuditRoutes);
   await app.register(socialVerificationRoutes);
   await app.register(adminVerificationRoutes);
+  await app.register(entitlementsRoutes);
+  await app.register(subscriptionsRoutes);
+  await app.register(payoutsRoutes);
 
   return app;
 }

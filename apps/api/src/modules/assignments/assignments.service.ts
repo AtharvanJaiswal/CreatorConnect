@@ -1,3 +1,4 @@
+import { getPrismaClient, type PrismaClient } from '@creatorconnect/database';
 import { generateUuidV7 } from '@creatorconnect/utils';
 import type {
   CreateAssignmentInput,
@@ -14,11 +15,17 @@ import {
   AuthInsufficientRoleError,
   InactiveTaxonomyError,
 } from '../../errors/app-error.js';
+import {
+  entitlementService,
+  type EntitlementService,
+} from '../entitlements/entitlements.service.js';
 
 export class AssignmentsService {
   constructor(
     private repo: AssignmentsRepository = assignmentsRepository,
     private profilesRepo: ProfilesRepository = profilesRepository,
+    private prisma: PrismaClient = getPrismaClient(),
+    private entitlements: EntitlementService = entitlementService,
   ) {}
 
   async createAssignment(
@@ -50,6 +57,21 @@ export class AssignmentsService {
         throw new InactiveTaxonomyError('The selected assignment category is inactive or invalid.');
       }
     }
+
+    const activeBriefsCount = await this.prisma.assignment.count({
+      where: {
+        brandId: brandProfile.id,
+        status: 'PUBLISHED',
+        deletedAt: null,
+      },
+    });
+    await this.entitlements.assertAndTrackFeature({
+      userId,
+      featureKey: 'brand.active_briefs_limit',
+      currentActiveCount: activeBriefsCount,
+      upgradePrompt:
+        'Active brief limit reached. Upgrade your Brand plan to publish more concurrent briefs.',
+    });
 
     const id = generateUuidV7();
     const requirements = (input.requirements || []).map((r) => ({

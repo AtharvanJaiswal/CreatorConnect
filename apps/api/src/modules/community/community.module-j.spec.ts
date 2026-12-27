@@ -433,6 +433,12 @@ describe('Module J: Managed Communities, Concurrency, Security & Outbox Integrat
     createdCommunityIds.push(cid);
 
     for (const tok of [creatorAToken, creatorBToken]) {
+      // Ensure each user remains within the communities.max_per_user (2) cap across earlier test hubs
+      await app.inject({
+        method: 'POST',
+        url: '/api/v1/communities/noida-creators/leave',
+        headers: { authorization: `Bearer ${tok}` },
+      });
       await app.inject({
         method: 'POST',
         url: `/api/v1/communities/${cid}/join`,
@@ -627,6 +633,16 @@ describe('Module J: Managed Communities, Concurrency, Security & Outbox Integrat
     createdCommunityIds.push(cid);
 
     for (const tok of [creatorAToken, creatorBToken, outsiderToken, modUserToken]) {
+      if (tok === creatorAToken || tok === creatorBToken) {
+        const previousCid = createdCommunityIds[createdCommunityIds.length - 2];
+        if (previousCid) {
+          await app.inject({
+            method: 'POST',
+            url: `/api/v1/communities/${previousCid}/leave`,
+            headers: { authorization: `Bearer ${tok}` },
+          });
+        }
+      }
       await app.inject({
         method: 'POST',
         url: `/api/v1/communities/${cid}/join`,

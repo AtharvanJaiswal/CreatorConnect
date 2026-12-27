@@ -23,6 +23,7 @@ import { generateUuidV7 } from '@creatorconnect/utils';
 import {
   BadRequestError,
   CommunityInvalidTransitionError,
+  CommunityLimitReachedError,
   CommunityNotFoundError,
   CommunitySlugConflictError,
   InvalidCommunityCursorError,
@@ -72,6 +73,9 @@ export class CommunityCoreRepository {
       include: {
         coverMedia: {
           select: { id: true, storageKey: true, status: true, deletedAt: true },
+        },
+        createdBy: {
+          select: { id: true, firstName: true, lastName: true },
         },
       },
     });
@@ -196,6 +200,9 @@ export class CommunityCoreRepository {
       include: {
         coverMedia: {
           select: { id: true, storageKey: true, status: true, deletedAt: true },
+        },
+        createdBy: {
+          select: { id: true, firstName: true, lastName: true },
         },
         ...(viewerUserId
           ? {
@@ -425,6 +432,20 @@ export class CommunityCoreRepository {
         joinPolicy: community.join_policy,
       });
 
+      if (!transition.idempotent && action === 'JOIN' && transition.nextStatus === 'ACTIVE') {
+        const setting = await tx.platformSetting.findUnique({
+          where: { key: 'communities.max_per_user' },
+          select: { value: true },
+        });
+        const maxHubs = Math.max(1, Number(setting?.value ?? 2) || 2);
+        const currentActiveCount = await tx.communityMembership.count({
+          where: { userId, status: CommunityMemberStatus.ACTIVE },
+        });
+        if (currentActiveCount >= maxHubs) {
+          throw new CommunityLimitReachedError(maxHubs);
+        }
+      }
+
       const now = new Date();
       let membership = existing;
 
@@ -584,6 +605,24 @@ export class CommunityCoreRepository {
         joinPolicy: community.join_policy,
       });
 
+      if (
+        !transition.idempotent &&
+        input.action === 'APPROVE' &&
+        transition.nextStatus === 'ACTIVE'
+      ) {
+        const setting = await tx.platformSetting.findUnique({
+          where: { key: 'communities.max_per_user' },
+          select: { value: true },
+        });
+        const maxHubs = Math.max(1, Number(setting?.value ?? 2) || 2);
+        const targetActiveCount = await tx.communityMembership.count({
+          where: { userId: targetUserId, status: CommunityMemberStatus.ACTIVE },
+        });
+        if (targetActiveCount >= maxHubs) {
+          throw new CommunityLimitReachedError(maxHubs);
+        }
+      }
+
       if (transition.requiresReason && (!input.reason || input.reason.trim().length < 3)) {
         throw new BadRequestError(
           `A moderation reason (>= 3 chars) is required for ${input.action}.`,
@@ -686,6 +725,30 @@ export class CommunityCoreRepository {
         membersCount,
       };
     });
+  }
+
+  public async setMemberDmBlocked(params: {
+    communityId: string;
+    targetUserId: string;
+    actorId: string;
+    isDmBlocked: boolean;
+  }) {
+    const existing = await this.prisma.communityMembership.findUnique({
+      where: {
+        communityId_userId: { communityId: params.communityId, userId: params.targetUserId },
+      },
+    });
+    if (!existing) {
+      throw new CommunityNotFoundError('Community membership not found.');
+    }
+    const updated = await this.prisma.communityMembership.update({
+      where: { id: existing.id },
+      data: {
+        isDmBlocked: params.isDmBlocked,
+        decidedById: params.actorId,
+      },
+    });
+    return mapMembershipRecord(updated);
   }
 
   public async listMemberships(communityId: string, query: CommunityMemberListQuery) {

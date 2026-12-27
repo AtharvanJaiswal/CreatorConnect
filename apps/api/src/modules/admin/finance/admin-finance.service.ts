@@ -8,8 +8,9 @@ import {
   type PaymentProvider,
   Prisma,
 } from '@creatorconnect/database';
-import { generateUuidV7, calculateCumulativeFeeReversal } from '@creatorconnect/utils';
+import { generateUuidV7 } from '@creatorconnect/utils';
 import { ledgerService, type LedgerService } from '../../payments/ledger/ledger.service.js';
+import { CommissionCalculatorService } from '../../payments/commission-calculator.service.js';
 import { idempotencyService, type IdempotencyService } from '../../payments/idempotency.service.js';
 import type {
   AdminPaymentQuery,
@@ -73,6 +74,8 @@ export class AdminFinanceService {
       platformFee: number;
       currency: string;
       provider: string;
+      platformFeePaise?: number | null;
+      gstOnFeePaise?: number | null;
     },
     refundId: string,
     refundAmount: number,
@@ -86,29 +89,16 @@ export class AdminFinanceService {
       select: { amount: true },
     });
 
-    const priorFeeReversed = priorRefunds.reduce((acc, r) => {
-      return (
-        acc +
-        (payment.amount > 0
-          ? calculateCumulativeFeeReversal(r.amount, payment.platformFee, payment.amount)
-          : 0)
-      );
-    }, 0);
-
-    const totalRefundedSoFar = priorRefunds.reduce((acc, r) => acc + r.amount, 0) + refundAmount;
-    const isFinalRefund = totalRefundedSoFar >= payment.amount;
-    const feeReversal = isFinalRefund
-      ? Math.max(0, payment.platformFee - priorFeeReversed)
-      : payment.amount > 0
-        ? calculateCumulativeFeeReversal(totalRefundedSoFar, payment.platformFee, payment.amount) -
-          priorFeeReversed
-        : 0;
-    const escrowReversal = refundAmount - feeReversal;
+    const reversal = CommissionCalculatorService.buildRefundLedgerEntries({
+      payment,
+      priorRefunds,
+      refundAmount,
+    });
 
     const currentEscrow = await this.ledger.getProjectEscrowBalance(payment.projectId, tx);
-    if (currentEscrow < escrowReversal) {
+    if (currentEscrow < reversal.escrowReversal) {
       throw new BadRequestError(
-        `Cannot process refund: Insufficient escrow balance (${currentEscrow}) to absorb escrow reversal (${escrowReversal}). Milestone funds may have already been released.`,
+        `Cannot process refund: Insufficient escrow balance (${currentEscrow}) to absorb escrow reversal (${reversal.escrowReversal}). Milestone funds may have already been released.`,
       );
     }
 
@@ -117,35 +107,12 @@ export class AdminFinanceService {
         paymentIntentId: payment.id,
         type: 'PAYMENT_REFUND_ADMIN',
         description: `Admin processed refund for payment ${payment.id}`,
-        entries: [
-          {
-            accountCode: `LIABILITIES:ESCROW_HOLDING:${payment.projectId}`,
-            accountType: 'LIABILITY',
-            direction: 'DEBIT',
-            amount: escrowReversal,
-            currency: payment.currency,
-            projectId: payment.projectId,
-          },
-          {
-            accountCode: 'REVENUE:PLATFORM_FEE',
-            accountType: 'REVENUE',
-            direction: 'DEBIT',
-            amount: feeReversal,
-            currency: payment.currency,
-          },
-          {
-            accountCode: `ASSETS:PROCESSOR_CLEARING:${payment.provider}`,
-            accountType: 'ASSET',
-            direction: 'CREDIT',
-            amount: refundAmount,
-            currency: payment.currency,
-          },
-        ],
+        entries: reversal.entries,
       },
       tx,
     );
 
-    const isFullyRefunded = totalRefundedSoFar >= payment.amount;
+    const isFullyRefunded = reversal.isFullyRefunded;
 
     await tx.paymentIntent.update({
       where: { id: payment.id },

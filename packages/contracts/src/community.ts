@@ -31,6 +31,7 @@ export const CommunityTypeSchema = Type.Union([
   Type.Literal('CITY'),
   Type.Literal('INTEREST'),
   Type.Literal('HYBRID'),
+  Type.Literal('NATIONAL'),
 ]);
 export type CommunityType = Static<typeof CommunityTypeSchema>;
 
@@ -247,6 +248,7 @@ export const CommunityMembershipRecordSchema = Type.Object({
   status: CommunityMemberStatusSchema,
   requestNote: Type.Union([Type.String(), Type.Null()]),
   moderationReason: Type.Union([Type.String(), Type.Null()]),
+  isDmBlocked: Type.Optional(Type.Boolean()),
   requestedAt: IsoDateTimeSchema,
   joinedAt: Type.Union([IsoDateTimeSchema, Type.Null()]),
   approvedAt: Type.Union([IsoDateTimeSchema, Type.Null()]),
@@ -277,6 +279,9 @@ export const CommunityItemSchema = Type.Object({
   postsCount: Type.Integer(),
   viewerMembershipStatus: Type.Union([CommunityMemberStatusSchema, Type.Literal('NONE')]),
   viewerRole: Type.Union([CommunityMemberRoleSchema, Type.Null()]),
+  memberRole: Type.Optional(Type.Union([CommunityMemberRoleSchema, Type.Null()])),
+  ownerName: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  isJoined: Type.Optional(Type.Boolean()),
   publishedAt: Type.Union([IsoDateTimeSchema, Type.Null()]),
   archivedAt: Type.Union([IsoDateTimeSchema, Type.Null()]),
   createdAt: IsoDateTimeSchema,
@@ -338,6 +343,7 @@ export const CommunityMemberItemSchema = Type.Object({
   status: CommunityMemberStatusSchema,
   requestNote: Type.Union([Type.String(), Type.Null()]),
   moderationReason: Type.Union([Type.String(), Type.Null()]),
+  isDmBlocked: Type.Optional(Type.Boolean()),
   joinedAt: Type.Union([IsoDateTimeSchema, Type.Null()]),
   requestedAt: IsoDateTimeSchema,
 });

@@ -175,6 +175,32 @@ export class ConversationAuthorizationService implements IConversationAuthorizat
     if (blocked) {
       throw new UserBlockedError();
     }
+
+    // Community DM protection: if users share an active community where either has isDmBlocked = true, deny DM initiation (403)
+    const communityDmRestricted = await this.prisma.communityMembership.findFirst({
+      where: {
+        status: 'ACTIVE',
+        isDmBlocked: true,
+        OR: [
+          {
+            userId: initiatorUserId,
+            community: {
+              memberships: { some: { userId: recipientUserId, status: 'ACTIVE' } },
+            },
+          },
+          {
+            userId: recipientUserId,
+            community: {
+              memberships: { some: { userId: initiatorUserId, status: 'ACTIVE' } },
+            },
+          },
+        ],
+      },
+      select: { id: true },
+    });
+    if (communityDmRestricted) {
+      throw new UserBlockedError('Direct messaging is blocked for this community member.');
+    }
   }
 
   private async hasEstablishedRelationshipOrConsent(

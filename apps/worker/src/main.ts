@@ -4,6 +4,9 @@ import { loadWorkerConfig, type WorkerConfig } from './config.js';
 import { WorkerSupervisor } from './supervisor.js';
 import { MediaProcessor } from './processors/media-processor.js';
 import { CleanupScheduler } from './schedulers/cleanup-scheduler.js';
+import { SubscriptionExpiryWorker } from './schedulers/subscription-expiry.worker.js';
+import { PayoutReconciliationWorker } from './schedulers/payout-reconciliation.worker.js';
+import { WebhookRetryWorker } from './schedulers/webhook-retry.worker.js';
 import { OutboxProcessor } from './outbox/outbox-processor.js';
 import { NotificationEventHandler } from './notifications/notification-event-handler.js';
 import {
@@ -63,6 +66,19 @@ export async function createWorkerRuntime(
 
   const mediaProcessor = new MediaProcessor(logger);
   const cleanupScheduler = new CleanupScheduler(logger, prisma);
+  const subscriptionExpiryWorker = new SubscriptionExpiryWorker({
+    prisma,
+    logger,
+    redisUrl: config.redisUrl,
+  });
+  const payoutReconciliationWorker = new PayoutReconciliationWorker({
+    prisma,
+    logger,
+  });
+  const webhookRetryWorker = new WebhookRetryWorker({
+    prisma,
+    logger,
+  });
 
   const notificationHandler = new NotificationEventHandler({
     prisma,
@@ -101,6 +117,7 @@ export async function createWorkerRuntime(
   });
 
   let cleanupInterval: NodeJS.Timeout | null = null;
+  let subscriptionExpiryInterval: NodeJS.Timeout | null = null;
 
   async function start(): Promise<void> {
     logger.info('Initializing Realtime Bridge and Outbox Processor');
@@ -111,10 +128,19 @@ export async function createWorkerRuntime(
     // 2. Start Transactional Outbox polling loop
     await outboxProcessor.start();
 
-    // 3. Start BullMQ background media processing (both configured default queue and canonical media-processing queue)
+    // 3. Start BullMQ background processors
     const jobHandler = async (job: any) => {
       if (job.name === 'media-scan-and-process') {
         return mediaProcessor.process(job);
+      }
+      if (job.name === 'subscription-expiry-scanner') {
+        return subscriptionExpiryWorker.runScan();
+      }
+      if (job.name === 'payout-reconciliation-scanner') {
+        return payoutReconciliationWorker.runScan();
+      }
+      if (job.name === 'razorpay-webhook-retry') {
+        return webhookRetryWorker.runScan();
       }
       return { success: true };
     };
@@ -123,18 +149,30 @@ export async function createWorkerRuntime(
       await mediaSupervisor.start(jobHandler);
     }
 
-    // 4. Initial hygiene pass and periodic cleanup interval
+    // 4. Initial hygiene & financial reconciliation passes + periodic scanners
     await cleanupScheduler.cleanupExpiredQuarantine().catch(() => {});
     await cleanupScheduler.closeExpiredAssignments().catch(() => {});
     await cleanupScheduler.sweepExpiredMessageRequests().catch(() => {});
+    await subscriptionExpiryWorker.runScan().catch(() => {});
+    await payoutReconciliationWorker.runScan().catch(() => {});
+    await webhookRetryWorker.runScan().catch(() => {});
 
     cleanupInterval = setInterval(
       async () => {
         await cleanupScheduler.cleanupExpiredQuarantine().catch(() => {});
         await cleanupScheduler.closeExpiredAssignments().catch(() => {});
         await cleanupScheduler.sweepExpiredMessageRequests().catch(() => {});
+        await payoutReconciliationWorker.runScan().catch(() => {});
+        await webhookRetryWorker.runScan().catch(() => {});
       },
       10 * 60 * 1000,
+    );
+
+    subscriptionExpiryInterval = setInterval(
+      async () => {
+        await subscriptionExpiryWorker.runScan().catch(() => {});
+      },
+      15 * 60 * 1000,
     );
 
     logger.info('CreatorConnect Worker runtime started successfully');
@@ -145,6 +183,10 @@ export async function createWorkerRuntime(
     if (cleanupInterval) {
       clearInterval(cleanupInterval);
       cleanupInterval = null;
+    }
+    if (subscriptionExpiryInterval) {
+      clearInterval(subscriptionExpiryInterval);
+      subscriptionExpiryInterval = null;
     }
 
     try {

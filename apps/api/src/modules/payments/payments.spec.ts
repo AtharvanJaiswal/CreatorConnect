@@ -309,7 +309,12 @@ describe('Phase 6 Increment 2: Payments, Ledger & Escrow Integration Tests', () 
     expect(body.id).toBeDefined();
     expect(body.projectId).toBe(projectId);
     expect(body.amount).toBe(80000);
-    expect(body.platformFee).toBe(8000); // 10%
+    expect(body.projectAmountPaise).toBe(80000);
+    expect(body.platformFeePaise).toBe(8000); // 10% dynamic default_bps
+    expect(body.gstOnFeePaise).toBe(1440); // 18% GST on 8000 fee
+    expect(body.platformFee).toBe(9440); // platformFeePaise + gstOnFeePaise
+    expect(body.commissionBpsSnapshot).toBe(1000);
+    expect(body.commissionPayerModeSnapshot).toBe('CREATOR_DEDUCTED');
     expect(body.status).toBe('REQUIRES_PAYMENT_METHOD');
     expect(body.providerOrderId).toBeDefined();
     expect(body.clientSecret).toBeDefined();
@@ -407,14 +412,14 @@ describe('Phase 6 Increment 2: Payments, Ledger & Escrow Integration Tests', () 
     expect(body.status).toBe('SUCCEEDED');
     expect(body.providerPaymentId).toBe('pay_mock_confirmed_123');
 
-    // Verify ledger escrow holding account has 72000 (80000 - 8000 fee)
+    // Verify ledger escrow holding account has 70560 (80000 - 8000 fee - 1440 GST)
     const escrowRes = await app.inject({
       method: 'GET',
       url: `/api/v1/payments/projects/${projectId}/escrow`,
       headers: { authorization: `Bearer ${clientToken}` },
     });
     expect(escrowRes.statusCode).toBe(200);
-    expect(escrowRes.json().balance).toBe(72000);
+    expect(escrowRes.json().balance).toBe(70560);
 
     // Verify platform fee account has 8000
     const feeAcc = await ledgerService.getAccount('REVENUE:PLATFORM_FEE');

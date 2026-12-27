@@ -2,7 +2,6 @@ import crypto from 'node:crypto';
 import { getPrismaClient } from '@creatorconnect/database';
 import {
   generateUuidV7,
-  calculateCumulativeFeeReversal,
   calculateIncrementalFeeReversal,
   canonicalJsonStringify,
 } from '@creatorconnect/utils';
@@ -30,6 +29,14 @@ import { paymentsRepository, PaymentsRepository } from './payments.repository.js
 import { ledgerService, LedgerService } from './ledger/ledger.service.js';
 import { idempotencyService, IdempotencyService } from './idempotency.service.js';
 import { getPaymentProvider } from './providers/index.js';
+import {
+  commissionCalculatorService,
+  CommissionCalculatorService,
+} from './commission-calculator.service.js';
+import {
+  monetizationSettingsService,
+  MonetizationSettingsService,
+} from '../monetization/monetization-settings.service.js';
 
 export class PaymentsService {
   constructor(
@@ -37,6 +44,8 @@ export class PaymentsService {
     private repo: PaymentsRepository = paymentsRepository,
     private ledger: LedgerService = ledgerService,
     private idempotency: IdempotencyService = idempotencyService,
+    private commissionCalc: CommissionCalculatorService = commissionCalculatorService,
+    private settingsSvc: MonetizationSettingsService = monetizationSettingsService,
   ) {}
 
   async createPaymentIntent(
@@ -90,12 +99,21 @@ export class PaymentsService {
     const intentId = generateUuidV7();
     const currency = input.currency || 'INR';
 
-    // 10% platform fee calculation in integer minor units
-    const platformFee = Math.floor(input.amount * 0.1);
+    const discounts = await this.commissionCalc.resolveActiveCommissionDiscounts({
+      creatorUserId: project.talentId,
+      brandUserId: project.clientId,
+    });
+    const quote = await this.commissionCalc.calculateQuote({
+      projectAmountPaise: input.amount,
+      currency,
+      creatorDiscountBps: discounts.creatorDiscountBps,
+      brandDiscountBps: discounts.brandDiscountBps,
+    });
+    const platformFee = quote.totalFeeWithGstPaise;
 
-    // 3. Provider Order Creation OUTSIDE database transaction
+    // 3. Provider Order Creation OUTSIDE database transaction (for exact brandTotalPayablePaise)
     const orderResult = await provider.createOrder({
-      amount: input.amount,
+      amount: quote.brandTotalPayablePaise,
       currency,
       receipt: intentId,
       notes: {
@@ -112,9 +130,17 @@ export class PaymentsService {
           projectId: input.projectId,
           deliverableId: input.deliverableId ?? null,
           clientId: callerUserId,
-          amount: input.amount,
+          amount: quote.brandTotalPayablePaise,
           currency,
           platformFee,
+          commissionBpsSnapshot: quote.commissionBps,
+          commissionPayerModeSnapshot: quote.commissionPayerMode,
+          gstOnCommissionBpsSnapshot: quote.gstOnCommissionBps,
+          projectAmountPaise: quote.projectAmountPaise,
+          platformFeePaise: quote.platformFeePaise,
+          gstOnFeePaise: quote.gstOnFeePaise,
+          brandTotalPayablePaise: quote.brandTotalPayablePaise,
+          creatorNetReceivablePaise: quote.creatorNetReceivablePaise,
           status: 'REQUIRES_PAYMENT_METHOD',
           provider: providerType,
           providerOrderId: orderResult.providerOrderId,
@@ -226,42 +252,12 @@ export class PaymentsService {
       });
 
       // Post Balanced Double-Entry Ledger Transaction
-      // Debit: Asset (Processor Clearing)
-      // Credit: Liability (Project Escrow Holding)
-      // Credit: Revenue (Platform Fee)
-      const escrowAmount = intent.amount - intent.platformFee;
       await this.ledger.postTransaction(
         {
           paymentIntentId: intentId,
           type: 'PAYMENT_CAPTURED',
           description: `Captured payment intent for project ${intent.projectId}`,
-          entries: [
-            {
-              accountCode: `ASSETS:PROCESSOR_CLEARING:${intent.provider}`,
-              accountName: `${intent.provider} Settlement Clearing`,
-              accountType: 'ASSET',
-              direction: 'DEBIT',
-              amount: intent.amount,
-              currency: intent.currency,
-            },
-            {
-              accountCode: `LIABILITIES:ESCROW_HOLDING:${intent.projectId}`,
-              accountName: `Project Escrow Holding for ${intent.projectId}`,
-              accountType: 'LIABILITY',
-              direction: 'CREDIT',
-              amount: escrowAmount,
-              currency: intent.currency,
-              projectId: intent.projectId,
-            },
-            {
-              accountCode: 'REVENUE:PLATFORM_FEE',
-              accountName: 'CreatorConnect Platform Take Rate',
-              accountType: 'REVENUE',
-              direction: 'CREDIT',
-              amount: intent.platformFee,
-              currency: intent.currency,
-            },
-          ],
+          entries: CommissionCalculatorService.buildCaptureLedgerEntries(intent, intent.provider),
         },
         tx,
       );
@@ -410,39 +406,12 @@ export class PaymentsService {
           });
 
           // Post balanced double-entry ledger entries
-          const escrowAmount = intent.amount - intent.platformFee;
           await this.ledger.postTransaction(
             {
               paymentIntentId: intent.id,
               type: 'PAYMENT_CAPTURED_WEBHOOK',
               description: `Webhook captured payment for order ${event.providerOrderId}`,
-              entries: [
-                {
-                  accountCode: `ASSETS:PROCESSOR_CLEARING:${providerName}`,
-                  accountName: `${providerName} Settlement Clearing`,
-                  accountType: 'ASSET',
-                  direction: 'DEBIT',
-                  amount: intent.amount,
-                  currency: intent.currency,
-                },
-                {
-                  accountCode: `LIABILITIES:ESCROW_HOLDING:${intent.projectId}`,
-                  accountName: `Project Escrow Holding for ${intent.projectId}`,
-                  accountType: 'LIABILITY',
-                  direction: 'CREDIT',
-                  amount: escrowAmount,
-                  currency: intent.currency,
-                  projectId: intent.projectId,
-                },
-                {
-                  accountCode: 'REVENUE:PLATFORM_FEE',
-                  accountName: 'CreatorConnect Platform Take Rate',
-                  accountType: 'REVENUE',
-                  direction: 'CREDIT',
-                  amount: intent.platformFee,
-                  currency: intent.currency,
-                },
-              ],
+              entries: CommissionCalculatorService.buildCaptureLedgerEntries(intent, providerName),
             },
             tx,
           );
@@ -539,7 +508,6 @@ export class PaymentsService {
             },
           });
 
-          // Calculate transaction-specific fee reversal dynamically with cumulative rounding precision
           const priorRefunds = await tx.refund.findMany({
             where: {
               paymentIntentId: intent.id,
@@ -548,71 +516,24 @@ export class PaymentsService {
             },
             select: { amount: true },
           });
-          const priorFeeReversed = priorRefunds.reduce((acc, r) => {
-            return (
-              acc +
-              (intent.amount > 0
-                ? calculateCumulativeFeeReversal(r.amount, intent.platformFee, intent.amount)
-                : 0)
-            );
-          }, 0);
-
-          const totalRefundedSoFar =
-            priorRefunds.reduce((acc, r) => acc + r.amount, 0) + refundAmount;
-          const isFinalRefund = totalRefundedSoFar >= intent.amount;
-          const feeReversal = isFinalRefund
-            ? Math.max(0, intent.platformFee - priorFeeReversed)
-            : intent.amount > 0
-              ? calculateCumulativeFeeReversal(
-                  totalRefundedSoFar,
-                  intent.platformFee,
-                  intent.amount,
-                ) - priorFeeReversed
-              : 0;
-          const escrowReversal = refundAmount - feeReversal;
+          const reversal = CommissionCalculatorService.buildRefundLedgerEntries({
+            payment: intent,
+            priorRefunds,
+            refundAmount,
+            providerName,
+          });
 
           await this.ledger.postTransaction(
             {
               paymentIntentId: intent.id,
               type: 'PAYMENT_REFUNDED_WEBHOOK',
               description: `Webhook processed refund for intent ${intent.id}`,
-              entries: [
-                {
-                  accountCode: `LIABILITIES:ESCROW_HOLDING:${intent.projectId}`,
-                  accountType: 'LIABILITY',
-                  direction: 'DEBIT',
-                  amount: escrowReversal,
-                  currency: intent.currency,
-                  projectId: intent.projectId,
-                },
-                {
-                  accountCode: 'REVENUE:PLATFORM_FEE',
-                  accountType: 'REVENUE',
-                  direction: 'DEBIT',
-                  amount: feeReversal,
-                  currency: intent.currency,
-                },
-                {
-                  accountCode: `ASSETS:PROCESSOR_CLEARING:${providerName}`,
-                  accountType: 'ASSET',
-                  direction: 'CREDIT',
-                  amount: refundAmount,
-                  currency: intent.currency,
-                },
-              ],
+              entries: reversal.entries,
             },
             tx,
           );
 
-          const totalPriorRefunds = await tx.refund.aggregate({
-            where: {
-              paymentIntentId: intent.id,
-              status: 'SUCCEEDED',
-            },
-            _sum: { amount: true },
-          });
-          const totalRefunded = totalPriorRefunds._sum.amount ?? refundAmount;
-          const isFullyRefunded = totalRefunded >= intent.amount;
+          const isFullyRefunded = reversal.isFullyRefunded;
 
           await tx.paymentIntent.update({
             where: { id: intent.id },
@@ -756,6 +677,25 @@ export class PaymentsService {
         tx,
       );
 
+      const holdDays = Math.max(
+        0,
+        await this.settingsSvc.getNumber('platform.payout.escrow_hold_days', 0, tx),
+      );
+      const releasedAt = new Date();
+      const withdrawableAfter = new Date(releasedAt.getTime() + holdDays * 86_400_000);
+
+      await tx.paymentIntent.updateMany({
+        where: {
+          projectId,
+          status: 'SUCCEEDED',
+          escrowReleasedAt: null,
+        },
+        data: {
+          escrowReleasedAt: releasedAt,
+          withdrawableAfter,
+        },
+      });
+
       await tx.outboxEvent.create({
         data: {
           id: generateUuidV7(),
@@ -788,6 +728,16 @@ export class PaymentsService {
       amount: p.amount,
       currency: p.currency,
       platformFee: p.platformFee,
+      commissionBpsSnapshot: p.commissionBpsSnapshot ?? null,
+      commissionPayerModeSnapshot: p.commissionPayerModeSnapshot ?? null,
+      gstOnCommissionBpsSnapshot: p.gstOnCommissionBpsSnapshot ?? null,
+      projectAmountPaise: p.projectAmountPaise ?? null,
+      platformFeePaise: p.platformFeePaise ?? null,
+      gstOnFeePaise: p.gstOnFeePaise ?? null,
+      brandTotalPayablePaise: p.brandTotalPayablePaise ?? null,
+      creatorNetReceivablePaise: p.creatorNetReceivablePaise ?? null,
+      escrowReleasedAt: p.escrowReleasedAt ? p.escrowReleasedAt.toISOString() : null,
+      withdrawableAfter: p.withdrawableAfter ? p.withdrawableAfter.toISOString() : null,
       status: p.status,
       provider: p.provider,
       providerOrderId: p.providerOrderId ?? null,
@@ -935,7 +885,7 @@ export class PaymentsService {
       return { intent, feeReversal, escrowReversal, alreadyRefundedOrReserved };
     });
 
-    const { intent, feeReversal, escrowReversal } = reservation;
+    const { intent } = reservation;
     const provider = getPaymentProvider(intent.provider);
 
     // 3. Provider Refund Execution strictly OUTSIDE database transaction
@@ -1009,39 +959,27 @@ export class PaymentsService {
         });
 
         if (isSucceeded) {
+          const priorForReversal = await tx.refund.findMany({
+            where: {
+              paymentIntentId,
+              status: 'SUCCEEDED',
+              id: { not: refundId },
+            },
+            select: { amount: true },
+          });
+          const reversal = CommissionCalculatorService.buildRefundLedgerEntries({
+            payment: intent,
+            priorRefunds: priorForReversal,
+            refundAmount: input.amount,
+          });
+
           // Compensating balanced double-entry ledger entries
           await this.ledger.postTransaction(
             {
               paymentIntentId,
               type: 'PAYMENT_REFUNDED',
               description: `Compensating refund entry for payment intent ${paymentIntentId}`,
-              entries: [
-                {
-                  accountCode: `LIABILITIES:ESCROW_HOLDING:${intent.projectId}`,
-                  accountName: `Project Escrow Holding for ${intent.projectId}`,
-                  accountType: 'LIABILITY',
-                  direction: 'DEBIT',
-                  amount: escrowReversal,
-                  currency: intent.currency,
-                  projectId: intent.projectId,
-                },
-                {
-                  accountCode: 'REVENUE:PLATFORM_FEE',
-                  accountName: 'CreatorConnect Platform Take Rate',
-                  accountType: 'REVENUE',
-                  direction: 'DEBIT',
-                  amount: feeReversal,
-                  currency: intent.currency,
-                },
-                {
-                  accountCode: `ASSETS:PROCESSOR_CLEARING:${intent.provider}`,
-                  accountName: `${intent.provider} Settlement Clearing`,
-                  accountType: 'ASSET',
-                  direction: 'CREDIT',
-                  amount: input.amount,
-                  currency: intent.currency,
-                },
-              ],
+              entries: reversal.entries,
             },
             tx,
           );
@@ -1217,7 +1155,6 @@ export class PaymentsService {
         },
       });
 
-      // Transaction-specific proportional fee reversal from actual intent records
       const priorRefunds = await tx.refund.findMany({
         where: {
           paymentIntentId: intent.id,
@@ -1226,29 +1163,16 @@ export class PaymentsService {
         },
         select: { amount: true },
       });
-      const priorFeeReversed = priorRefunds.reduce((acc, r) => {
-        return (
-          acc +
-          (intent.amount > 0
-            ? calculateCumulativeFeeReversal(r.amount, intent.platformFee, intent.amount)
-            : 0)
-        );
-      }, 0);
-
-      const totalRefundedSoFar = priorRefunds.reduce((acc, r) => acc + r.amount, 0) + refund.amount;
-      const isFinalRefund = totalRefundedSoFar >= intent.amount;
-      const feeReversal = isFinalRefund
-        ? Math.max(0, intent.platformFee - priorFeeReversed)
-        : intent.amount > 0
-          ? calculateCumulativeFeeReversal(totalRefundedSoFar, intent.platformFee, intent.amount) -
-            priorFeeReversed
-          : 0;
-      const escrowReversal = refund.amount - feeReversal;
+      const reversal = CommissionCalculatorService.buildRefundLedgerEntries({
+        payment: intent,
+        priorRefunds,
+        refundAmount: refund.amount,
+      });
 
       const currentEscrow = await this.ledger.getProjectEscrowBalance(intent.projectId, tx);
-      if (currentEscrow < escrowReversal) {
+      if (currentEscrow < reversal.escrowReversal) {
         throw new BadRequestError(
-          `Cannot reconcile refund: Insufficient escrow balance (${currentEscrow}) to absorb escrow reversal (${escrowReversal}). Milestone funds may have already been released.`,
+          `Cannot reconcile refund: Insufficient escrow balance (${currentEscrow}) to absorb escrow reversal (${reversal.escrowReversal}). Milestone funds may have already been released.`,
         );
       }
 
@@ -1257,35 +1181,12 @@ export class PaymentsService {
           paymentIntentId: intent.id,
           type: 'PAYMENT_REFUND_RECONCILED',
           description: `Reconciliation posted refund entry for intent ${intent.id}`,
-          entries: [
-            {
-              accountCode: `LIABILITIES:ESCROW_HOLDING:${intent.projectId}`,
-              accountType: 'LIABILITY',
-              direction: 'DEBIT',
-              amount: escrowReversal,
-              currency: intent.currency,
-              projectId: intent.projectId,
-            },
-            {
-              accountCode: 'REVENUE:PLATFORM_FEE',
-              accountType: 'REVENUE',
-              direction: 'DEBIT',
-              amount: feeReversal,
-              currency: intent.currency,
-            },
-            {
-              accountCode: `ASSETS:PROCESSOR_CLEARING:${intent.provider}`,
-              accountType: 'ASSET',
-              direction: 'CREDIT',
-              amount: refund.amount,
-              currency: intent.currency,
-            },
-          ],
+          entries: reversal.entries,
         },
         tx,
       );
 
-      const isFullyRefunded = totalRefundedSoFar >= intent.amount;
+      const isFullyRefunded = reversal.isFullyRefunded;
 
       await tx.paymentIntent.update({
         where: { id: intent.id },
