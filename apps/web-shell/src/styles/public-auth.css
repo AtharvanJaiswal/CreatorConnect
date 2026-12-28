@@ -5,6 +5,8 @@
    ============================================================ */
 
 :root {
+  --font-archivo: 'Archivo', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-instrument-serif: 'Instrument Serif', Georgia, 'Times New Roman', serif;
   --cc-auth-bg-primary: #faf6ef;
   --cc-auth-bg-secondary: #f2ece1;
   --cc-auth-surface: #ffffff;
