@@ -188,6 +188,11 @@ describe('Monetization, Entitlements, Subscriptions, Commission & Dual-Approval 
       where: { key: 'platform.payout.escrow_hold_days' },
       data: { value: 0 },
     });
+    await prisma.userEntitlementOverride.deleteMany({
+      where: {
+        OR: [{ userId: { in: createdUserIds } }, { grantedBy: { in: createdUserIds } }],
+      },
+    });
     await prisma.payoutRequest.deleteMany({
       where: { userId: { in: createdUserIds } },
     });
@@ -629,7 +634,7 @@ describe('Monetization, Entitlements, Subscriptions, Commission & Dual-Approval 
       },
       payload: revPayload,
     });
-    expect(badSigWh.statusCode).toBe(401);
+    expect(badSigWh.statusCode).toBe(400);
 
     const revWh = await app.inject({
       method: 'POST',

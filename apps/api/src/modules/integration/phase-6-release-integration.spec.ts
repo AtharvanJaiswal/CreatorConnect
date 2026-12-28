@@ -480,9 +480,9 @@ describe('Phase 6 Increment 5: Final Hardening, Financial Reconciliation & Relea
     expect(confirmPaymentRes.statusCode).toBe(200);
     expect(confirmPaymentRes.json().status).toBe('SUCCEEDED');
 
-    // Escrow balance should now be 90000
+    // Escrow balance should now be 88200 (100,000 - 10% fee - 18% GST on fee)
     const escrowBalance = await ledgerService.getProjectEscrowBalance(lifecycleProjectId);
-    expect(escrowBalance).toBe(90000);
+    expect(escrowBalance).toBe(88200);
 
     // Step 3: Creator submits deliverable
     const submitRes = await app.inject({
@@ -615,10 +615,10 @@ describe('Phase 6 Increment 5: Final Hardening, Financial Reconciliation & Relea
     });
 
     expect(releaseRes.statusCode).toBe(200);
-    expect(releaseRes.json().releasedAmount).toBe(90000);
+    expect(releaseRes.json().releasedAmount).toBe(88200);
 
     const creatorPayable = await ledgerService.getCreatorPayableBalance(talentUserId);
-    expect(creatorPayable).toBe(90000);
+    expect(creatorPayable).toBe(88200);
 
     // Step 11: Review & Reputation Governance Verification
     // a) Non-participant bystander attempting to review is rejected with 403
