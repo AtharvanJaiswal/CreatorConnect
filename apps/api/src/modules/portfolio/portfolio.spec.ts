@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { getPrismaClient } from '@creatorconnect/database';
 import { generateUuidV7 } from '@creatorconnect/utils';
 import { buildApp } from '../../app.js';
+import { entitlementService } from '../entitlements/index.js';
 import { defaultJwtVerifier } from '../../services/jwt-verifier.js';
 import { createTestJwt, createTestKeySet } from '../../../../../tests/fixtures/auth-test-helper.js';
 
@@ -106,6 +107,37 @@ describe('Portfolio Domain Integration Tests', () => {
         status: 'ACTIVE',
       },
     });
+
+    // Grant unlimited portfolio items override to test users when entitlement definitions are seeded
+    const portfolioQuotaFeature = await prisma.featureDefinition.findUnique({
+      where: { key: 'creator.portfolio_max_items' },
+    });
+    if (portfolioQuotaFeature) {
+      for (const uid of [creatorUserId, otherUserId]) {
+        await prisma.userEntitlementOverride.upsert({
+          where: {
+            userId_featureKey: {
+              userId: uid,
+              featureKey: 'creator.portfolio_max_items',
+            },
+          },
+          update: {
+            value: '-1',
+            expiresAt: null,
+            reason: 'Portfolio integration suite unlimited items override',
+          },
+          create: {
+            id: generateUuidV7(),
+            userId: uid,
+            featureKey: 'creator.portfolio_max_items',
+            value: '-1',
+            reason: 'Portfolio integration suite unlimited items override',
+            grantedBy: uid,
+          },
+        });
+        await entitlementService.invalidateUserCache(uid);
+      }
+    }
   });
 
   afterAll(async () => {
@@ -484,5 +516,67 @@ describe('Portfolio Domain Integration Tests', () => {
     const mediaEntry = portfolioList.find((p: any) => p.id === s3PortfolioItem.json().id);
     expect(extEntry?.externalUrl).toBe('http://portfolio.example.com/reel');
     expect(mediaEntry?.media?.[0]?.mediaAsset?.url).toContain('expires=900');
+  });
+
+  it('enforces creator.portfolio_max_items entitlement quota when limit is reached', async () => {
+    const portfolioQuotaFeature = await prisma.featureDefinition.findUnique({
+      where: { key: 'creator.portfolio_max_items' },
+    });
+    if (!portfolioQuotaFeature) return;
+
+    const quotaUserId = generateUuidV7();
+    const quotaToken = await createTestJwt({
+      sub: `sub_q_${generateUuidV7().replace(/-/g, '')}`,
+      email: `q_${generateUuidV7().replace(/-/g, '')}@test.com`,
+    });
+    const decodedQuota: any = await defaultJwtVerifier.verifyToken(quotaToken);
+    await prisma.user.create({
+      data: {
+        id: quotaUserId,
+        supabaseAuthId: decodedQuota.sub,
+        email: decodedQuota.email,
+        status: 'ACTIVE',
+        userRoles: {
+          create: {
+            id: generateUuidV7(),
+            role: {
+              connectOrCreate: {
+                where: { name: 'CREATOR' },
+                create: { id: generateUuidV7(), name: 'CREATOR' },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    await prisma.userEntitlementOverride.create({
+      data: {
+        id: generateUuidV7(),
+        userId: quotaUserId,
+        featureKey: 'creator.portfolio_max_items',
+        value: '1',
+        reason: 'Verify portfolio item quota gate enforcement',
+        grantedBy: quotaUserId,
+      },
+    });
+    await entitlementService.invalidateUserCache(quotaUserId);
+
+    const firstRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/portfolio/items',
+      headers: { authorization: `Bearer ${quotaToken}` },
+      payload: { title: 'Allowed Portfolio Item' },
+    });
+    expect(firstRes.statusCode).toBe(201);
+
+    const blockedRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/portfolio/items',
+      headers: { authorization: `Bearer ${quotaToken}` },
+      payload: { title: 'Over-Quota Portfolio Item' },
+    });
+    expect(blockedRes.statusCode).toBe(403);
+    expect(blockedRes.json().code).toBe('ENTITLEMENT_REQUIRED');
   });
 });

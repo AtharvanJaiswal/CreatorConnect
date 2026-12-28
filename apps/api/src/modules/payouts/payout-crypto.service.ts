@@ -7,7 +7,10 @@ export class PayoutCryptoService {
     const raw = (process.env.PAYOUT_ENCRYPTION_KEY || '').trim();
     if (!raw || raw.startsWith('<')) {
       const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
-      if (isTest) {
+      const isMockNonProd =
+        process.env.NODE_ENV !== 'production' &&
+        (process.env.PAYMENTS_PROVIDER || '').trim().toLowerCase() === 'mock';
+      if (isTest || isMockNonProd) {
         return DEV_TEST_FALLBACK_HEX;
       }
       throw new Error(

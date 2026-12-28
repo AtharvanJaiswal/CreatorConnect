@@ -121,11 +121,16 @@ services:
       LOG_LEVEL: info
       DATABASE_URL: postgresql://postgres:postgres_local_password@postgres:5432/creatorconnect_dev?schema=public
       REDIS_URL: redis://:redis_local_password@redis:6379/0
+      STORAGE_PROVIDER: ${STORAGE_PROVIDER:-s3}
       S3_ENDPOINT: http://minio:9000
       S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-http://localhost:9000}
+      S3_BUCKET: ${S3_BUCKET:-creatorconnect-dev-media}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
       AWS_ACCESS_KEY_ID: minio_local_user
       AWS_SECRET_ACCESS_KEY: minio_local_password
       R2_BUCKET_NAME: creatorconnect-dev-media
+      PAYMENTS_PROVIDER: ${PAYMENTS_PROVIDER:-mock}
+      PAYOUT_ENCRYPTION_KEY: ${PAYOUT_ENCRYPTION_KEY:-0000000000000000000000000000000000000000000000000000000000000000}
       SUPABASE_JWT_ISSUER: ${SUPABASE_JWT_ISSUER:-https://auth.creatorconnect.local/auth/v1}
       SUPABASE_JWKS_URL: ${SUPABASE_JWKS_URL:-http://jwks-stub:8080/.well-known/jwks.json}
       ALLOW_HTTP_JWKS: ${ALLOW_HTTP_JWKS:-true}
@@ -204,8 +209,11 @@ services:
       LOG_LEVEL: info
       DATABASE_URL: postgresql://postgres:postgres_local_password@postgres:5432/creatorconnect_dev?schema=public
       REDIS_URL: redis://:redis_local_password@redis:6379/0
+      STORAGE_PROVIDER: ${STORAGE_PROVIDER:-s3}
       S3_ENDPOINT: http://minio:9000
       S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-http://localhost:9000}
+      S3_BUCKET: ${S3_BUCKET:-creatorconnect-dev-media}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
       AWS_ACCESS_KEY_ID: minio_local_user
       AWS_SECRET_ACCESS_KEY: minio_local_password
       R2_BUCKET_NAME: creatorconnect-dev-media
