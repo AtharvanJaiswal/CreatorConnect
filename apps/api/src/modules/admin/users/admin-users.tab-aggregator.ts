@@ -58,38 +58,55 @@ export type TabLoaderFn = (enriched: EnrichedUserRecord) => Promise<TabLoaderRes
 export class UserTabAggregator {
   private readonly prisma: PrismaClient;
   private readonly mediaSvc: MediaService;
-  private readonly strategies: Map<AdminUserTabKey, TabLoaderFn>;
 
   constructor(prismaClient?: PrismaClient, mediaSvcInstance?: MediaService) {
     this.prisma = prismaClient || getPrismaClient();
     this.mediaSvc = mediaSvcInstance || mediaService;
-
-    this.strategies = new Map<AdminUserTabKey, TabLoaderFn>([
-      ['profile', (e) => this.loadProfileTab(e)],
-      ['roles', (e) => this.loadRolesTab(e)],
-      ['social', (e) => this.loadSocialTab(e)],
-      ['portfolio', (e) => this.loadPortfolioTab(e)],
-      ['assignments', (e) => this.loadAssignmentsTab(e)],
-      ['reviews', (e) => this.loadReviewsTab(e)],
-      ['payments', (e) => this.loadPaymentsTab(e)],
-      ['activity', (e) => this.loadActivityTab(e)],
-      ['reports', (e) => this.loadReportsTab(e)],
-    ]);
   }
 
   public isSupportedTab(tab: string): tab is AdminUserTabKey {
-    return this.strategies.has(tab as AdminUserTabKey);
+    switch (tab) {
+      case 'profile':
+      case 'roles':
+      case 'social':
+      case 'portfolio':
+      case 'assignments':
+      case 'reviews':
+      case 'payments':
+      case 'activity':
+      case 'reports':
+        return true;
+      default:
+        return false;
+    }
   }
 
   public async loadTab(
     tab: AdminUserTabKey,
     enriched: EnrichedUserRecord,
   ): Promise<TabLoaderResult> {
-    const loader = this.strategies.get(tab);
-    if (!loader) {
-      throw new Error(`Unsupported admin user detail tab: ${tab}`);
+    switch (tab) {
+      case 'profile':
+        return await this.loadProfileTab(enriched);
+      case 'roles':
+        return await this.loadRolesTab(enriched);
+      case 'social':
+        return await this.loadSocialTab(enriched);
+      case 'portfolio':
+        return await this.loadPortfolioTab(enriched);
+      case 'assignments':
+        return await this.loadAssignmentsTab(enriched);
+      case 'reviews':
+        return await this.loadReviewsTab(enriched);
+      case 'payments':
+        return await this.loadPaymentsTab(enriched);
+      case 'activity':
+        return await this.loadActivityTab(enriched);
+      case 'reports':
+        return await this.loadReportsTab(enriched);
+      default:
+        throw new Error(`Unsupported admin user detail tab: ${String(tab)}`);
     }
-    return await loader(enriched);
   }
 
   public async loadProfileTab(enriched: EnrichedUserRecord): Promise<AdminUserProfileTabData> {

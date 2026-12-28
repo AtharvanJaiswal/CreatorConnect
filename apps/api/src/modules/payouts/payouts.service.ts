@@ -7,6 +7,7 @@ import {
 } from '@creatorconnect/database';
 import { generateUuidV7 } from '@creatorconnect/utils';
 import type {
+  AdminPayoutSummaryResponse,
   AdminRejectPayoutInput,
   AdminVerifyPayoutAccountInput,
   CreatePayoutAccountInput,
@@ -166,6 +167,9 @@ export class PayoutsService {
   public async adminListPayoutAccounts(status?: string): Promise<PayoutAccountResponse[]> {
     const rows = await this.prisma.payoutAccount.findMany({
       where: status ? { verificationStatus: status as any, isActive: true } : { isActive: true },
+      include: {
+        user: { select: { email: true, firstName: true, lastName: true } },
+      },
       orderBy: [{ createdAt: 'asc' }],
       take: 100,
     });
@@ -431,6 +435,7 @@ export class PayoutsService {
           'platform.payout.fee_neft_paise',
           'platform.payout.fee_rtgs_paise',
           'platform.tax.tds_on_payout_bps',
+          'payments.tds_rate_bps',
         ],
         tx,
       );
@@ -440,7 +445,9 @@ export class PayoutsService {
       const upiMax = this.toInt(settingsMap.get('platform.payout.upi_max_paise'), 10000000);
       const impsMax = this.toInt(settingsMap.get('platform.payout.imps_max_paise'), 50000000);
       const rtgsMin = this.toInt(settingsMap.get('platform.payout.rtgs_min_paise'), 20000000);
-      const tdsBps = Math.max(0, this.toInt(settingsMap.get('platform.tax.tds_on_payout_bps'), 0));
+      const primaryTdsBps = this.toInt(settingsMap.get('platform.tax.tds_on_payout_bps'), 0);
+      const aliasTdsBps = this.toInt(settingsMap.get('payments.tds_rate_bps'), 0);
+      const tdsBps = Math.max(0, primaryTdsBps > 0 ? primaryTdsBps : aliasTdsBps);
 
       const grossAmountPaise = Math.floor(input.amountPaise);
       if (grossAmountPaise < minAmount) {
@@ -538,10 +545,81 @@ export class PayoutsService {
   public async adminListPayoutRequests(status?: string): Promise<PayoutRequestResponse[]> {
     const rows = await this.prisma.payoutRequest.findMany({
       where: status ? { status: status as any } : {},
+      include: {
+        user: { select: { email: true, firstName: true, lastName: true } },
+      },
       orderBy: [{ requestedAt: 'asc' }],
       take: 100,
     });
     return rows.map((r) => this.mapPayoutRequest(r));
+  }
+
+  public async adminGetPayoutSummary(): Promise<AdminPayoutSummaryResponse> {
+    const grouped = await this.prisma.payoutRequest.groupBy({
+      by: ['status'],
+      _count: { _all: true },
+      _sum: { grossAmountPaise: true, netAmountPaise: true },
+    });
+
+    const stats = new Map(
+      grouped.map((g) => [
+        g.status,
+        {
+          count: g._count._all,
+          gross: g._sum.grossAmountPaise ?? 0,
+          net: g._sum.netAmountPaise ?? 0,
+        },
+      ]),
+    );
+
+    const pendingReview = stats.get('PENDING_REVIEW') ?? { count: 0, gross: 0, net: 0 };
+    const stage1 = stats.get('APPROVED_STAGE_1') ?? { count: 0, gross: 0, net: 0 };
+    const stage2 = stats.get('APPROVED_STAGE_2') ?? { count: 0, gross: 0, net: 0 };
+    const queued = stats.get('QUEUED') ?? { count: 0, gross: 0, net: 0 };
+    const processing = stats.get('PROCESSING') ?? { count: 0, gross: 0, net: 0 };
+    const processed = stats.get('PROCESSED') ?? { count: 0, gross: 0, net: 0 };
+    const failed = stats.get('FAILED') ?? { count: 0, gross: 0, net: 0 };
+    const reversed = stats.get('REVERSED') ?? { count: 0, gross: 0, net: 0 };
+
+    const pendingApprovedTotalPaise = stage1.net + stage2.net + queued.net;
+
+    let balanceInfo: {
+      balancePaise: number | null;
+      currency: string;
+      isMock: boolean;
+      accountNumberMasked: string | null;
+    } = {
+      balancePaise: null,
+      currency: 'INR',
+      isMock: this.gateway.isMockMode(),
+      accountNumberMasked: this.gateway.maskAccountNumber(this.gateway.getAccountNumber()),
+    };
+
+    try {
+      balanceInfo = await this.gateway.fetchBusinessBalance();
+    } catch {
+      // Non-fatal: still return operational queue summary even if RazorpayX balance API fails
+    }
+
+    const lowBalanceWarning =
+      balanceInfo.balancePaise !== null && balanceInfo.balancePaise < pendingApprovedTotalPaise;
+
+    return {
+      pendingReviewCount: pendingReview.count,
+      pendingReviewPaise: pendingReview.gross,
+      awaitingStage2Count: stage1.count,
+      awaitingStage2Paise: stage1.gross,
+      inFlightCount: stage2.count + queued.count + processing.count,
+      inFlightPaise: stage2.net + queued.net + processing.net,
+      processedCount: processed.count,
+      processedPaise: processed.net,
+      failedOrReversedCount: failed.count + reversed.count,
+      pendingApprovedTotalPaise,
+      razorpayBalancePaise: balanceInfo.balancePaise,
+      lowBalanceWarning,
+      isMockGateway: balanceInfo.isMock,
+      accountNumberMasked: balanceInfo.accountNumberMasked,
+    };
   }
 
   public async approveStage1(
@@ -602,9 +680,14 @@ export class PayoutsService {
         include: { payoutAccount: true },
       });
 
+      const settings = await this.settingsSvc.getMany(
+        ['platform.payout.dual_approval_threshold_paise', 'payments.auto_approve_max_paise'],
+        tx,
+      );
       const dualThreshold = Math.max(
         0,
-        await this.settingsSvc.getNumber('platform.payout.dual_approval_threshold_paise', 0, tx),
+        this.toInt(settings.get('platform.payout.dual_approval_threshold_paise'), 0),
+        this.toInt(settings.get('payments.auto_approve_max_paise'), 0),
       );
       const requiresDualApproval = existing.grossAmountPaise > dualThreshold;
 
@@ -699,7 +782,13 @@ export class PayoutsService {
 
     // External RazorpayX call OUTSIDE transaction
     try {
-      const accountNumber = (process.env.RAZORPAYX_ACCOUNT_NUMBER || '2323230000000001').trim();
+      const configuredAccount = this.gateway.getAccountNumber();
+      if (!this.gateway.isMockMode() && !configuredAccount) {
+        throw new BadRequestError(
+          'RAZORPAYX_ACCOUNT_NUMBER must be configured when PAYMENTS_PROVIDER=razorpay.',
+        );
+      }
+      const accountNumber = configuredAccount || '2323230000000001';
       const fundAccountId =
         prepared.payoutAccount.razorpayFundAccountId ||
         `fa_mock_${prepared.payoutAccount.id.slice(0, 8)}`;
@@ -809,6 +898,134 @@ export class PayoutsService {
     });
 
     return this.mapPayoutRequest(updated);
+  }
+
+  public async adminRetryPayout(
+    adminUserId: string,
+    payoutRequestId: string,
+  ): Promise<PayoutRequestResponse> {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const existing = await tx.payoutRequest.findUnique({ where: { id: payoutRequestId } });
+      if (!existing) throw new NotFoundError('Payout request not found.');
+
+      if (existing.status !== 'FAILED') {
+        throw new ConflictError(
+          `Only FAILED payouts can be retried (current: '${existing.status}').`,
+        );
+      }
+
+      const next = await tx.payoutRequest.update({
+        where: { id: payoutRequestId },
+        data: {
+          status: 'PENDING_REVIEW',
+          approver1AdminId: null,
+          approved1At: null,
+          approver2AdminId: null,
+          approved2At: null,
+          razorpayPayoutId: null,
+          failureReason: null,
+          idempotencyKey: `retry_${generateUuidV7().replace(/-/g, '')}`,
+        },
+      });
+
+      await this.settingsSvc.recordAudit(
+        {
+          actorUserId: adminUserId,
+          actorRole: 'ADMIN',
+          action: 'PAYOUT_RETRIED',
+          entityType: 'PayoutRequest',
+          entityId: payoutRequestId,
+          beforeJson: existing,
+          afterJson: next,
+        },
+        tx,
+      );
+
+      return next;
+    });
+
+    return this.mapPayoutRequest(updated);
+  }
+
+  public async adminReconcilePayout(
+    adminUserId: string,
+    payoutRequestId: string,
+  ): Promise<PayoutRequestResponse> {
+    const existing = await this.prisma.payoutRequest.findUnique({ where: { id: payoutRequestId } });
+    if (!existing) throw new NotFoundError('Payout request not found.');
+
+    if (!['QUEUED', 'PROCESSING'].includes(existing.status)) {
+      throw new ConflictError(
+        `Only QUEUED or PROCESSING payouts can be reconciled (current: '${existing.status}').`,
+      );
+    }
+    if (!existing.razorpayPayoutId) {
+      throw new BadRequestError('Payout does not have a RazorpayX payout ID yet.');
+    }
+
+    const remote = await this.gateway.fetchPayoutStatus(existing.razorpayPayoutId);
+    const now = new Date();
+
+    if (remote.status === 'processed') {
+      const updated = await this.prisma.$transaction(async (tx) => {
+        const next = await tx.payoutRequest.update({
+          where: { id: payoutRequestId },
+          data: {
+            status: 'PROCESSED',
+            utr: remote.utr || existing.utr,
+            processedAt: now,
+          },
+        });
+        await this.settingsSvc.recordAudit(
+          {
+            actorUserId: adminUserId,
+            actorRole: 'ADMIN',
+            action: 'PAYOUT_RECONCILED_PROCESSED',
+            entityType: 'PayoutRequest',
+            entityId: payoutRequestId,
+            beforeJson: existing,
+            afterJson: next,
+          },
+          tx,
+        );
+        return next;
+      });
+      return this.mapPayoutRequest(updated);
+    }
+
+    if (['reversed', 'rejected', 'failed', 'cancelled'].includes(remote.status)) {
+      const terminalStatus = remote.status === 'reversed' ? 'REVERSED' : 'FAILED';
+      const reason = remote.failureReason || `RazorpayX status: ${remote.status}`;
+
+      const updated = await this.prisma.$transaction(async (tx) => {
+        await this.reversePayoutLedger(tx, existing, reason);
+        const next = await tx.payoutRequest.update({
+          where: { id: payoutRequestId },
+          data: {
+            status: terminalStatus,
+            failureReason: reason,
+            ...(terminalStatus === 'REVERSED' ? { reversedAt: now } : {}),
+          },
+        });
+        await this.settingsSvc.recordAudit(
+          {
+            actorUserId: adminUserId,
+            actorRole: 'ADMIN',
+            action: 'PAYOUT_RECONCILED_REVERSED',
+            entityType: 'PayoutRequest',
+            entityId: payoutRequestId,
+            beforeJson: existing,
+            afterJson: next,
+            reason,
+          },
+          tx,
+        );
+        return next;
+      });
+      return this.mapPayoutRequest(updated);
+    }
+
+    return this.mapPayoutRequest(existing);
   }
 
   public async handleRazorpayPayoutWebhook(
@@ -929,7 +1146,11 @@ export class PayoutsService {
     return Number.isFinite(n) ? Math.floor(n) : fallback;
   }
 
-  private mapPayoutAccount(a: PayoutAccount): PayoutAccountResponse {
+  private mapPayoutAccount(
+    a: PayoutAccount & {
+      user?: { email: string; firstName: string | null; lastName: string | null } | null;
+    },
+  ): PayoutAccountResponse {
     let ifscMasked: string | null = null;
     if (a.encryptedIfscCode) {
       try {
@@ -938,6 +1159,10 @@ export class PayoutsService {
         ifscMasked = '****';
       }
     }
+
+    const creatorName = a.user
+      ? [a.user.firstName, a.user.lastName].filter(Boolean).join(' ') || null
+      : null;
 
     return {
       id: a.id,
@@ -955,12 +1180,21 @@ export class PayoutsService {
       rejectionReason: a.rejectionReason ?? null,
       isPrimary: a.isPrimary,
       isActive: a.isActive,
+      ...(a.user ? { creatorEmail: a.user.email, creatorName } : {}),
       createdAt: a.createdAt.toISOString(),
       updatedAt: a.updatedAt.toISOString(),
     };
   }
 
-  public mapPayoutRequest(r: PayoutRequest): PayoutRequestResponse {
+  public mapPayoutRequest(
+    r: PayoutRequest & {
+      user?: { email: string; firstName: string | null; lastName: string | null } | null;
+    },
+  ): PayoutRequestResponse {
+    const creatorName = r.user
+      ? [r.user.firstName, r.user.lastName].filter(Boolean).join(' ') || null
+      : null;
+
     return {
       id: r.id,
       userId: r.userId,
@@ -986,6 +1220,7 @@ export class PayoutsService {
       failureReason: r.failureReason ?? null,
       processedAt: r.processedAt ? r.processedAt.toISOString() : null,
       reversedAt: r.reversedAt ? r.reversedAt.toISOString() : null,
+      ...(r.user ? { creatorEmail: r.user.email, creatorName } : {}),
       createdAt: r.createdAt.toISOString(),
       updatedAt: r.updatedAt.toISOString(),
     };

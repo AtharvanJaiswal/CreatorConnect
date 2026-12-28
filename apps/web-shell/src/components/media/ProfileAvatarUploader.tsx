@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Upload, X, RefreshCw, Trash2, CheckCircle2, AlertTriangle, Loader2 } from 'lucide-react';
 import type { MediaAssetResponse } from '@creatorconnect/contracts';
 import {
@@ -28,12 +28,13 @@ export function ProfileAvatarUploader({
   onAvatarUpdated,
 }: ProfileAvatarUploaderProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   // Authoritative confirmed avatar URL preserved until replacement reaches READY
   const [confirmedAvatarUrl, setConfirmedAvatarUrl] = useState<string | null>(initialAvatarUrl);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [hasPendingPreview, setHasPendingPreview] = useState(false);
   const [inspection, setInspection] = useState<ClientImageInspection | null>(null);
   const [uploadState, setUploadState] = useState<UploadProgressState>({
     stage: 'IDLE',
@@ -48,11 +49,43 @@ export function ProfileAvatarUploader({
     uploadState.stage === 'PROCESSING';
 
   const clearPreviewUrl = () => {
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-      setPreviewUrl(null);
+    setHasPendingPreview(false);
+    const canvas = previewCanvasRef.current;
+    if (canvas) {
+      const ctx = canvas.getContext('2d');
+      ctx?.clearRect(0, 0, canvas.width, canvas.height);
     }
   };
+
+  useEffect(() => {
+    if (!hasPendingPreview || !isBusy || !selectedFile) return;
+    if (typeof createImageBitmap !== 'function') return;
+
+    let cancelled = false;
+    void createImageBitmap(selectedFile)
+      .then((bitmap) => {
+        if (cancelled) {
+          bitmap.close();
+          return;
+        }
+        const canvas = previewCanvasRef.current;
+        if (canvas) {
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+          }
+        }
+        bitmap.close();
+      })
+      .catch(() => {
+        // Ignore transient decode failures during preview rendering
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [hasPendingPreview, isBusy, selectedFile]);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -75,9 +108,7 @@ export function ProfileAvatarUploader({
       return;
     }
 
-    if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
-      setPreviewUrl(URL.createObjectURL(file));
-    }
+    setHasPendingPreview(true);
 
     await startUpload(file);
   };
@@ -188,11 +219,14 @@ export function ProfileAvatarUploader({
             )}
           </div>
 
-          {previewUrl && isBusy && (
+          {hasPendingPreview && isBusy && (
             <div className="flex flex-col items-center gap-1">
-              <img
-                src={previewUrl}
-                alt="Pending replacement preview"
+              <canvas
+                ref={previewCanvasRef}
+                width={48}
+                height={48}
+                role="img"
+                aria-label="Pending replacement preview"
                 data-testid="pending-avatar-preview"
                 className="w-12 h-12 rounded-full object-cover border border-[#FFD64A] opacity-80"
               />

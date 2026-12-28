@@ -8,6 +8,7 @@ import { AdminButton } from '../../../components/admin/ui/AdminButton';
 import { AdminModal } from '../../../components/admin/ui/AdminModal';
 import { PermissionGate } from '../../../components/admin/ui/PermissionGate';
 import { AdminErrorBanner } from '../../../components/admin/ui/AdminErrorBanner';
+import { CommissionPayoutRulesPanel } from '../../../components/admin/CommissionPayoutRulesPanel';
 import { apiClient } from '../../../lib/api-client';
 import { parseAdminApiError, type AdminErrorState } from '../../../lib/admin-error';
 import type {
@@ -217,6 +218,15 @@ export default function AdminConfigPage() {
           Refresh
         </AdminButton>
       </div>
+
+      {/* Commission & Payout Rules */}
+      {!isLoading && settings.length > 0 && (
+        <CommissionPayoutRulesPanel
+          settings={settings}
+          onSaved={fetchSettings}
+          onInspectHistory={handleOpenHistory}
+        />
+      )}
 
       {/* Table */}
       {fetchError && <AdminErrorBanner error={fetchError} onRetry={fetchSettings} />}

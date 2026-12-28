@@ -9,6 +9,7 @@ import { SessionExpiredDialog } from '../../components/auth/SessionExpiredDialog
 import { CreatorUserNavbar } from '../../components/profile/CreatorUserNavbar';
 import { OfflineBanner } from '../../components/common/OfflineBanner';
 import { PageContainer } from '../../components/layout/PageContainer';
+import { EntitlementGateModal } from '../../components/monetization/EntitlementGateModal';
 import { readBlockedAccountInfo } from '../../lib/onboarding-session';
 
 export default function UserAppLayout({ children }: { children: React.ReactNode }) {
@@ -55,6 +56,7 @@ export default function UserAppLayout({ children }: { children: React.ReactNode 
       </PageContainer>
 
       <SessionExpiredDialog isOpen={sessionExpired} onLogin={handleSessionExpiredLogin} />
+      <EntitlementGateModal />
     </div>
   );
 }

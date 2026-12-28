@@ -108,6 +108,16 @@ export const lifecycleRoutes: FastifyPluginAsync<LifecycleRoutesOptions> = async
   fastify.post<{ Body: UserSelfReactivateRequest }>(
     '/api/v1/users/me/reactivate',
     {
+      config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+      preHandler: [
+        fastify.rateLimit({
+          endpoint: 'user-self-reactivate',
+          max: 10,
+          windowSeconds: 60,
+          onRedisFailure: 'bounded-fallback',
+          fallbackMax: 5,
+        }),
+      ],
       schema: {
         description: 'Self-service account reactivation for deactivated account owner',
         tags: ['Lifecycle'],
@@ -298,6 +308,7 @@ export const lifecycleRoutes: FastifyPluginAsync<LifecycleRoutesOptions> = async
   fastify.post<{ Body: VerifyPrivacyReceiptRequest }>(
     '/api/v1/privacy/verify-receipt',
     {
+      config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
       preHandler: [
         fastify.rateLimit({
           endpoint: 'privacy-verify-receipt',

@@ -1,0 +1,804 @@
+'use client';
+
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  RefreshCw,
+  RotateCcw,
+  ShieldAlert,
+  ShieldCheck,
+  XCircle,
+} from 'lucide-react';
+import { escapeCsvCell } from '@creatorconnect/utils';
+import type {
+  AdminPayoutSummaryResponse,
+  PayoutAccountResponse,
+  PayoutRequestResponse,
+  PayoutStatus,
+} from '@creatorconnect/contracts';
+import { AdminCard, AdminCardHeader } from '../../../components/admin/ui/AdminCard';
+import { AdminTable, type Column } from '../../../components/admin/ui/AdminTable';
+import { AdminBadge, type AdminBadgeVariant } from '../../../components/admin/ui/AdminBadge';
+import { AdminButton } from '../../../components/admin/ui/AdminButton';
+import { AdminModal } from '../../../components/admin/ui/AdminModal';
+import { AdminInput, AdminSelect } from '../../../components/admin/ui/AdminInput';
+import { AdminErrorBanner } from '../../../components/admin/ui/AdminErrorBanner';
+import { PermissionGate } from '../../../components/admin/ui/PermissionGate';
+import { apiClient } from '../../../lib/api-client';
+import { parseAdminApiError, type AdminErrorState } from '../../../lib/admin-error';
+import { useAuth } from '../../../providers/auth-provider';
+import { formatInrFromPaise } from '../../../lib/monetization/money-math';
+
+type PayoutTab = 'queue' | 'kyc' | 'history';
+
+const QUEUE_STATUSES = new Set<PayoutStatus>([
+  'PENDING_REVIEW',
+  'APPROVED_STAGE_1',
+  'APPROVED_STAGE_2',
+  'QUEUED',
+  'PROCESSING',
+  'FAILED',
+]);
+
+const HISTORY_STATUSES = new Set<PayoutStatus>(['PROCESSED', 'REVERSED', 'CANCELLED']);
+
+function getStatusVariant(status: string): AdminBadgeVariant {
+  switch (status) {
+    case 'PROCESSED':
+    case 'VERIFIED':
+      return 'success';
+    case 'APPROVED_STAGE_1':
+    case 'APPROVED_STAGE_2':
+    case 'QUEUED':
+    case 'PROCESSING':
+      return 'info';
+    case 'PENDING_REVIEW':
+    case 'PENDING':
+      return 'warning';
+    case 'FAILED':
+    case 'REVERSED':
+    case 'REJECTED':
+    case 'CANCELLED':
+      return 'danger';
+    default:
+      return 'neutral';
+  }
+}
+
+export default function AdminPayoutsPage() {
+  const { user } = useAuth();
+  const [activeTab, setActiveTab] = useState<PayoutTab>('queue');
+
+  const [summary, setSummary] = useState<AdminPayoutSummaryResponse | null>(null);
+  const [requests, setRequests] = useState<PayoutRequestResponse[]>([]);
+  const [accounts, setAccounts] = useState<PayoutAccountResponse[]>([]);
+  const [kycStatusFilter, setKycStatusFilter] = useState<string>('ALL');
+  const [search, setSearch] = useState('');
+
+  const [isLoading, setIsLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<AdminErrorState | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const [rejectModalTarget, setRejectModalTarget] = useState<{
+    kind: 'payout' | 'account';
+    id: string;
+    label: string;
+  } | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
+
+  const loadAll = useCallback(async () => {
+    setIsLoading(true);
+    setFetchError(null);
+    try {
+      const [summaryRes, reqRes, accRes] = await Promise.all([
+        apiClient.get<AdminPayoutSummaryResponse>('/api/v1/admin/payouts/summary'),
+        apiClient.get<PayoutRequestResponse[]>('/api/v1/admin/payouts'),
+        apiClient.get<PayoutAccountResponse[]>(
+          kycStatusFilter === 'ALL'
+            ? '/api/v1/admin/payouts/accounts'
+            : `/api/v1/admin/payouts/accounts?status=${encodeURIComponent(kycStatusFilter)}`,
+        ),
+      ]);
+      setSummary(summaryRes);
+      setRequests(Array.isArray(reqRes) ? reqRes : []);
+      setAccounts(Array.isArray(accRes) ? accRes : []);
+    } catch (err) {
+      setFetchError(parseAdminApiError(err, 'Failed to load payout queue and KYC accounts.'));
+    } finally {
+      setIsLoading(false);
+    }
+  }, [kycStatusFilter]);
+
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
+
+  const queueRows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return requests
+      .filter((r) => QUEUE_STATUSES.has(r.status))
+      .filter((r) => {
+        if (!q) return true;
+        return (
+          r.id.toLowerCase().includes(q) ||
+          (r.creatorEmail || '').toLowerCase().includes(q) ||
+          (r.creatorName || '').toLowerCase().includes(q) ||
+          (r.razorpayPayoutId || '').toLowerCase().includes(q)
+        );
+      });
+  }, [requests, search]);
+
+  const historyRows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return requests
+      .filter((r) => HISTORY_STATUSES.has(r.status))
+      .filter((r) => {
+        if (!q) return true;
+        return (
+          r.id.toLowerCase().includes(q) ||
+          (r.creatorEmail || '').toLowerCase().includes(q) ||
+          (r.creatorName || '').toLowerCase().includes(q) ||
+          (r.utr || '').toLowerCase().includes(q)
+        );
+      });
+  }, [requests, search]);
+
+  const filteredAccounts = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return accounts;
+    return accounts.filter(
+      (a) =>
+        a.accountHolderName.toLowerCase().includes(q) ||
+        (a.creatorEmail || '').toLowerCase().includes(q) ||
+        (a.maskedAccountNumber || '').toLowerCase().includes(q) ||
+        (a.maskedVpa || '').toLowerCase().includes(q),
+    );
+  }, [accounts, search]);
+
+  const runPayoutAction = async (
+    id: string,
+    endpoint: string,
+    successMessage: string,
+    body?: Record<string, unknown>,
+  ) => {
+    setBusyId(id);
+    setActionError(null);
+    setActionSuccess(null);
+    try {
+      await apiClient.post(endpoint, body);
+      setActionSuccess(successMessage);
+      await loadAll();
+    } catch (err) {
+      setActionError(parseAdminApiError(err, 'Payout action failed.').detail);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleConfirmReject = async () => {
+    if (!rejectModalTarget) return;
+    const reason = rejectReason.trim();
+    if (reason.length < 3) {
+      setActionError('Please enter a rejection reason of at least 3 characters.');
+      return;
+    }
+
+    const target = rejectModalTarget;
+    setRejectModalTarget(null);
+    setRejectReason('');
+
+    if (target.kind === 'payout') {
+      await runPayoutAction(
+        target.id,
+        `/api/v1/admin/payouts/${target.id}/reject`,
+        'Payout request rejected and cancelled.',
+        { reason },
+      );
+    } else {
+      await runPayoutAction(
+        target.id,
+        `/api/v1/admin/payouts/accounts/${target.id}/verify`,
+        'Payout KYC account rejected.',
+        { decision: 'REJECTED', rejectionReason: reason },
+      );
+    }
+  };
+
+  const handleExportHistoryCsv = () => {
+    const headers = [
+      'Payout ID',
+      'Creator Name',
+      'Creator Email',
+      'Mode',
+      'Gross INR',
+      'Fee INR',
+      'TDS INR',
+      'Net INR',
+      'Status',
+      'UTR',
+      'Razorpay Payout ID',
+      'Requested At',
+      'Processed At',
+    ];
+    const lines = [
+      headers.map((h) => escapeCsvCell(h)).join(','),
+      ...historyRows.map((row) =>
+        [
+          row.id,
+          row.creatorName || '',
+          row.creatorEmail || row.userId,
+          row.mode,
+          (row.grossAmountPaise / 100).toFixed(2),
+          (row.payoutFeePaise / 100).toFixed(2),
+          (row.tdsPaise / 100).toFixed(2),
+          (row.netAmountPaise / 100).toFixed(2),
+          row.status,
+          row.utr || '',
+          row.razorpayPayoutId || '',
+          row.requestedAt,
+          row.processedAt || '',
+        ]
+          .map((cell) => escapeCsvCell(String(cell)))
+          .join(','),
+      ),
+    ];
+
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `creatorconnect-payout-history-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const payoutColumns = (isHistory: boolean): Column<PayoutRequestResponse>[] => [
+    {
+      key: 'creator',
+      header: 'Creator & Request',
+      render: (row) => (
+        <div className="flex flex-col min-w-[180px]">
+          <span className="font-bold text-[#14110F] text-xs">
+            {row.creatorName || row.creatorEmail || row.userId}
+          </span>
+          {row.creatorEmail && (
+            <span className="text-[11px] text-[#6F675E]">{row.creatorEmail}</span>
+          )}
+          <span className="font-mono-code text-[10px] text-[#A39A8F] mt-0.5">{row.id}</span>
+        </div>
+      ),
+    },
+    {
+      key: 'amounts',
+      header: 'Amounts & Mode',
+      render: (row) => (
+        <div className="flex flex-col font-mono-code">
+          <span className="font-bold text-[#14110F] text-xs tabular-nums">
+            Net {formatInrFromPaise(row.netAmountPaise)} · {row.mode}
+          </span>
+          <span className="text-[10px] text-[#6F675E] tabular-nums">
+            Gross {formatInrFromPaise(row.grossAmountPaise)} · Fee{' '}
+            {formatInrFromPaise(row.payoutFeePaise)} · TDS {formatInrFromPaise(row.tdsPaise)}
+          </span>
+        </div>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status & Audit',
+      render: (row) => (
+        <div className="flex flex-col items-start gap-1">
+          <AdminBadge variant={getStatusVariant(row.status)} size="sm" dot>
+            {row.status}
+          </AdminBadge>
+          {row.utr && (
+            <span className="font-mono-code text-[10px] text-[#2E9E6B] font-semibold">
+              UTR: {row.utr}
+            </span>
+          )}
+          {row.failureReason && (
+            <span className="text-[10px] text-[#D8483C] max-w-[220px] truncate">
+              {row.failureReason}
+            </span>
+          )}
+          {row.rejectionReason && (
+            <span className="text-[10px] text-[#D8483C] max-w-[220px] truncate">
+              Rejected: {row.rejectionReason}
+            </span>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'timestamp',
+      header: isHistory ? 'Settled / Updated' : 'Requested',
+      render: (row) => (
+        <span className="text-xs text-[#6F675E] whitespace-nowrap">
+          {new Date(row.processedAt || row.requestedAt).toLocaleString()}
+        </span>
+      ),
+    },
+    ...(isHistory
+      ? []
+      : [
+          {
+            key: 'actions',
+            header: 'Dual Control Actions',
+            headerClassName: 'text-right',
+            className: 'text-right',
+            render: (row: PayoutRequestResponse) => {
+              const isSelfApprover = Boolean(
+                row.approver1AdminId && user?.id && row.approver1AdminId === user.id,
+              );
+              const isBusy = busyId === row.id;
+
+              return (
+                <PermissionGate permission="payouts.approve">
+                  <div className="flex items-center justify-end flex-wrap gap-1.5">
+                    {row.status === 'PENDING_REVIEW' && (
+                      <AdminButton
+                        size="sm"
+                        variant="outline"
+                        loading={isBusy}
+                        onClick={() =>
+                          runPayoutAction(
+                            row.id,
+                            `/api/v1/admin/payouts/${row.id}/approve-stage-1`,
+                            'Stage 1 approval recorded. Awaiting second Finance Admin signoff.',
+                          )
+                        }
+                      >
+                        Approve Stage 1
+                      </AdminButton>
+                    )}
+
+                    {(row.status === 'PENDING_REVIEW' || row.status === 'APPROVED_STAGE_1') && (
+                      <span
+                        title={
+                          isSelfApprover
+                            ? 'Dual control: Stage 2 must be approved by a different Finance or Super Admin than Stage 1.'
+                            : 'Approve Stage 2 and dispatch payout to RazorpayX'
+                        }
+                      >
+                        <AdminButton
+                          size="sm"
+                          variant="primary"
+                          disabled={isSelfApprover}
+                          loading={isBusy}
+                          onClick={() =>
+                            runPayoutAction(
+                              row.id,
+                              `/api/v1/admin/payouts/${row.id}/approve-stage-2`,
+                              'Payout Stage 2 approved and dispatched.',
+                            )
+                          }
+                        >
+                          {isSelfApprover ? '2nd Admin Required' : 'Approve & Dispatch'}
+                        </AdminButton>
+                      </span>
+                    )}
+
+                    {(row.status === 'PENDING_REVIEW' || row.status === 'APPROVED_STAGE_1') && (
+                      <AdminButton
+                        size="sm"
+                        variant="danger"
+                        disabled={isBusy}
+                        onClick={() => {
+                          setRejectReason('');
+                          setRejectModalTarget({
+                            kind: 'payout',
+                            id: row.id,
+                            label: `${row.creatorEmail || row.userId} (${formatInrFromPaise(row.grossAmountPaise)})`,
+                          });
+                        }}
+                      >
+                        Reject
+                      </AdminButton>
+                    )}
+
+                    {(row.status === 'QUEUED' || row.status === 'PROCESSING') && (
+                      <AdminButton
+                        size="sm"
+                        variant="dark"
+                        loading={isBusy}
+                        onClick={() =>
+                          runPayoutAction(
+                            row.id,
+                            `/api/v1/admin/payouts/${row.id}/reconcile`,
+                            'Reconciliation poll completed.',
+                          )
+                        }
+                      >
+                        Reconcile
+                      </AdminButton>
+                    )}
+
+                    {row.status === 'FAILED' && (
+                      <AdminButton
+                        size="sm"
+                        variant="outline"
+                        loading={isBusy}
+                        icon={<RotateCcw className="w-3.5 h-3.5" />}
+                        onClick={() =>
+                          runPayoutAction(
+                            row.id,
+                            `/api/v1/admin/payouts/${row.id}/retry`,
+                            'Failed payout reset to Pending Review queue.',
+                          )
+                        }
+                      >
+                        Retry
+                      </AdminButton>
+                    )}
+                  </div>
+                </PermissionGate>
+              );
+            },
+          },
+        ]),
+  ];
+
+  const kycColumns: Column<PayoutAccountResponse>[] = [
+    {
+      key: 'holder',
+      header: 'Holder & Creator',
+      render: (row) => (
+        <div className="flex flex-col">
+          <span className="font-bold text-[#14110F] text-xs">{row.accountHolderName}</span>
+          {row.creatorEmail && (
+            <span className="text-[11px] text-[#6F675E]">{row.creatorEmail}</span>
+          )}
+          <span className="font-mono-code text-[10px] text-[#A39A8F]">{row.accountType}</span>
+        </div>
+      ),
+    },
+    {
+      key: 'masked',
+      header: 'Masked Destination',
+      render: (row) => (
+        <div className="flex flex-col font-mono-code text-xs">
+          {row.accountType === 'BANK_ACCOUNT' ? (
+            <>
+              <span className="font-bold text-[#14110F]">{row.maskedAccountNumber || 'XXXX'}</span>
+              <span className="text-[10px] text-[#6F675E]">
+                IFSC: {row.ifscCode || 'Masked'}
+                {row.maskedPanNumber ? ` · PAN: ${row.maskedPanNumber}` : ''}
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="font-bold text-[#14110F]">{row.maskedVpa || '***'}</span>
+              {row.maskedPanNumber && (
+                <span className="text-[10px] text-[#6F675E]">PAN: {row.maskedPanNumber}</span>
+              )}
+            </>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'razorpay',
+      header: 'RazorpayX Linking',
+      render: (row) => (
+        <div className="flex flex-col font-mono-code text-[10px] text-[#6F675E]">
+          <span>Contact: {row.razorpayContactId || 'Pending'}</span>
+          <span>Fund Acc: {row.razorpayFundAccountId || 'Pending'}</span>
+        </div>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'KYC Status',
+      render: (row) => (
+        <div className="flex flex-col items-start gap-1">
+          <AdminBadge variant={getStatusVariant(row.verificationStatus)} size="sm" dot>
+            {row.verificationStatus}
+          </AdminBadge>
+          {row.rejectionReason && (
+            <span className="text-[10px] text-[#D8483C] max-w-[200px] truncate">
+              {row.rejectionReason}
+            </span>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Verification',
+      headerClassName: 'text-right',
+      className: 'text-right',
+      render: (row) => (
+        <PermissionGate permission="payouts.verify">
+          <div className="flex items-center justify-end gap-1.5">
+            {row.verificationStatus !== 'VERIFIED' && (
+              <AdminButton
+                size="sm"
+                variant="primary"
+                loading={busyId === row.id}
+                icon={<ShieldCheck className="w-3.5 h-3.5" />}
+                onClick={() =>
+                  runPayoutAction(
+                    row.id,
+                    `/api/v1/admin/payouts/accounts/${row.id}/verify`,
+                    'Payout account verified and linked to RazorpayX.',
+                    { decision: 'VERIFIED' },
+                  )
+                }
+              >
+                Verify KYC
+              </AdminButton>
+            )}
+            {row.verificationStatus !== 'REJECTED' && (
+              <AdminButton
+                size="sm"
+                variant="danger"
+                disabled={busyId === row.id}
+                icon={<XCircle className="w-3.5 h-3.5" />}
+                onClick={() => {
+                  setRejectReason('');
+                  setRejectModalTarget({
+                    kind: 'account',
+                    id: row.id,
+                    label: `${row.accountHolderName} (${row.maskedAccountNumber || row.maskedVpa || row.id})`,
+                  });
+                }}
+              >
+                Reject
+              </AdminButton>
+            )}
+          </div>
+        </PermissionGate>
+      ),
+    },
+  ];
+
+  return (
+    <div className="space-y-6 font-sans-body">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#14110F] tracking-tight">
+            Creator Payouts & KYC Desk
+          </h1>
+          <p className="text-xs sm:text-sm text-[#6F675E] mt-1">
+            Dual-approval withdrawal controls, encrypted Bank/UPI KYC verification, and RazorpayX
+            settlements.
+          </p>
+        </div>
+
+        <AdminButton
+          variant="outline"
+          size="sm"
+          onClick={loadAll}
+          loading={isLoading}
+          icon={<RefreshCw className="w-3.5 h-3.5" />}
+        >
+          Refresh Queue
+        </AdminButton>
+      </div>
+
+      {summary?.lowBalanceWarning && (
+        <div
+          role="alert"
+          className="rounded-2xl border border-[#F5DFB3] bg-[#FBF1DC] p-4 flex items-start gap-3 text-xs text-[#7A5B00]"
+        >
+          <ShieldAlert className="w-5 h-5 shrink-0 text-[#C98A16]" />
+          <div>
+            <p className="font-extrabold">RazorpayX Business Balance Below Pending Approvals</p>
+            <p className="mt-0.5">
+              Available RazorpayX balance (
+              {summary.razorpayBalancePaise !== null
+                ? formatInrFromPaise(summary.razorpayBalancePaise)
+                : 'Unknown'}
+              ) is below approved/queued withdrawals (
+              {formatInrFromPaise(summary.pendingApprovedTotalPaise)}). Top up the RazorpayX nodal
+              account before dispatching Stage 2 payouts.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Top KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <AdminCard padding="sm">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#6F675E]">
+            Pending Review
+          </p>
+          <p className="text-2xl font-extrabold text-[#14110F] mt-1 tabular-nums">
+            {summary ? formatInrFromPaise(summary.pendingReviewPaise) : '₹0.00'}
+          </p>
+          <p className="text-xs text-[#6F675E] mt-0.5">
+            {summary?.pendingReviewCount ?? 0} requests
+          </p>
+        </AdminCard>
+
+        <AdminCard padding="sm">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#6F675E]">
+            Stage 1 / In-Flight
+          </p>
+          <p className="text-2xl font-extrabold text-[#14110F] mt-1 tabular-nums">
+            {summary
+              ? formatInrFromPaise(summary.awaitingStage2Paise + summary.inFlightPaise)
+              : '₹0.00'}
+          </p>
+          <p className="text-xs text-[#6F675E] mt-0.5">
+            {(summary?.awaitingStage2Count ?? 0) + (summary?.inFlightCount ?? 0)} active
+          </p>
+        </AdminCard>
+
+        <AdminCard padding="sm">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#6F675E]">
+            Processed Settlements
+          </p>
+          <p className="text-2xl font-extrabold text-[#2E9E6B] mt-1 tabular-nums">
+            {summary ? formatInrFromPaise(summary.processedPaise) : '₹0.00'}
+          </p>
+          <p className="text-xs text-[#6F675E] mt-0.5">
+            {summary?.processedCount ?? 0} paid · {summary?.failedOrReversedCount ?? 0} failed/rev
+          </p>
+        </AdminCard>
+
+        <AdminCard padding="sm">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#6F675E]">
+            RazorpayX Business Balance
+          </p>
+          <p className="text-2xl font-extrabold text-[#14110F] mt-1 tabular-nums">
+            {summary?.razorpayBalancePaise !== null && summary?.razorpayBalancePaise !== undefined
+              ? formatInrFromPaise(summary.razorpayBalancePaise)
+              : summary?.isMockGateway
+                ? 'Sandbox Mock'
+                : 'Not Connected'}
+          </p>
+          <p className="text-xs text-[#6F675E] mt-0.5 font-mono-code">
+            {summary?.accountNumberMasked
+              ? `Acct: ${summary.accountNumberMasked}`
+              : 'Configure RAZORPAYX_ACCOUNT_NUMBER'}
+          </p>
+        </AdminCard>
+      </div>
+
+      {fetchError && <AdminErrorBanner error={fetchError} onRetry={loadAll} />}
+      {actionError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-[#F6C4C0] bg-[#FBE9E7] px-4 py-3 text-xs font-bold text-[#D8483C] flex items-center gap-2"
+        >
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>{actionError}</span>
+        </div>
+      )}
+      {actionSuccess && (
+        <div
+          role="status"
+          className="rounded-xl border border-[#BEE4D0] bg-[#E6F4EC] px-4 py-3 text-xs font-bold text-[#2E9E6B] flex items-center gap-2"
+        >
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{actionSuccess}</span>
+        </div>
+      )}
+
+      {/* Tabs + Filters */}
+      <AdminCard padding="md">
+        <AdminCardHeader
+          title={
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveTab('queue')}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors ${
+                  activeTab === 'queue'
+                    ? 'bg-[#14110F] text-white'
+                    : 'bg-[#FAF6EF] text-[#6F675E] hover:text-[#14110F]'
+                }`}
+              >
+                Payout Queue ({queueRows.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('kyc')}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors ${
+                  activeTab === 'kyc'
+                    ? 'bg-[#14110F] text-white'
+                    : 'bg-[#FAF6EF] text-[#6F675E] hover:text-[#14110F]'
+                }`}
+              >
+                Bank & UPI KYC Accounts ({filteredAccounts.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('history')}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors ${
+                  activeTab === 'history'
+                    ? 'bg-[#14110F] text-white'
+                    : 'bg-[#FAF6EF] text-[#6F675E] hover:text-[#14110F]'
+                }`}
+              >
+                Processed History ({historyRows.length})
+              </button>
+            </div>
+          }
+          action={
+            activeTab === 'history' ? (
+              <AdminButton
+                size="sm"
+                variant="outline"
+                icon={<Download className="w-3.5 h-3.5" />}
+                onClick={handleExportHistoryCsv}
+                disabled={historyRows.length === 0}
+              >
+                Export CSV
+              </AdminButton>
+            ) : undefined
+          }
+        />
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-4">
+          <AdminInput
+            placeholder="Search creator email, name, UTR, or ID..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          {activeTab === 'kyc' && (
+            <AdminSelect
+              value={kycStatusFilter}
+              onChange={(e) => setKycStatusFilter(e.target.value)}
+              options={[
+                { label: 'All KYC Statuses', value: 'ALL' },
+                { label: 'Pending Review', value: 'PENDING' },
+                { label: 'Verified', value: 'VERIFIED' },
+                { label: 'Rejected', value: 'REJECTED' },
+              ]}
+            />
+          )}
+        </div>
+
+        {activeTab === 'queue' && (
+          <AdminTable columns={payoutColumns(false)} data={queueRows} isLoading={isLoading} />
+        )}
+        {activeTab === 'kyc' && (
+          <AdminTable columns={kycColumns} data={filteredAccounts} isLoading={isLoading} />
+        )}
+        {activeTab === 'history' && (
+          <AdminTable columns={payoutColumns(true)} data={historyRows} isLoading={isLoading} />
+        )}
+      </AdminCard>
+
+      <AdminModal
+        isOpen={Boolean(rejectModalTarget)}
+        onClose={() => setRejectModalTarget(null)}
+        title={
+          rejectModalTarget?.kind === 'account'
+            ? 'Reject Payout KYC Account'
+            : 'Reject Payout Request'
+        }
+        subtitle={rejectModalTarget?.label}
+        footer={
+          <>
+            <AdminButton variant="outline" size="sm" onClick={() => setRejectModalTarget(null)}>
+              Cancel
+            </AdminButton>
+            <AdminButton variant="danger" size="sm" onClick={handleConfirmReject}>
+              Confirm Rejection
+            </AdminButton>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <label className="text-xs font-bold text-[#14110F] block">
+            Mandatory Rejection Reason <span className="text-[#D8483C]">*</span>
+          </label>
+          <textarea
+            className="w-full rounded-xl bg-white border border-[#E7E0D5] p-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD64A]"
+            rows={3}
+            value={rejectReason}
+            onChange={(e) => setRejectReason(e.target.value)}
+            placeholder="e.g. Account holder name does not match KYC PAN details..."
+          />
+        </div>
+      </AdminModal>
+    </div>
+  );
+}

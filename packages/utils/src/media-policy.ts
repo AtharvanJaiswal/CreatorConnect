@@ -273,10 +273,22 @@ export function sanitizeDocumentStorageFilename(
   const baseName = raw.split(/[/\\]/).pop() || '';
   const dotIdx = baseName.lastIndexOf('.');
   const rawStem = dotIdx > 0 ? baseName.slice(0, dotIdx) : baseName;
-  const cleanStem = rawStem
-    .replace(/[^a-zA-Z0-9._-]+/g, '_')
-    .replace(/^[._-]+|[._-]+$/g, '')
-    .slice(0, 80);
+  const sanitized = rawStem.replace(/[^a-zA-Z0-9._-]+/g, '_');
+  let start = 0;
+  while (
+    start < sanitized.length &&
+    (sanitized[start] === '.' || sanitized[start] === '_' || sanitized[start] === '-')
+  ) {
+    start++;
+  }
+  let end = sanitized.length;
+  while (
+    end > start &&
+    (sanitized[end - 1] === '.' || sanitized[end - 1] === '_' || sanitized[end - 1] === '-')
+  ) {
+    end--;
+  }
+  const cleanStem = sanitized.slice(start, end).slice(0, 80);
 
   return `${cleanStem || 'document'}.${canonicalExt}`;
 }

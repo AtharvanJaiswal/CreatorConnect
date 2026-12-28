@@ -876,7 +876,7 @@ describe('Phase 6 Increment 3: Dispute Resolution, Cancellations, Refunds & Fina
       const idempotencyKey = `idemp_partial_${generateUuidV7().replace(/-/g, '')}`;
 
       const initialEscrowBalance = await ledgerService.getProjectEscrowBalance(refundProjectId);
-      expect(initialEscrowBalance).toBe(45000); // 50,000 - 10% fee = 45,000 paisa
+      expect(initialEscrowBalance).toBe(44100); // 50,000 - 10% fee (5,000) - 18% GST on fee (900) = 44,100 paisa
 
       const res = await app.inject({
         method: 'POST',
@@ -903,10 +903,10 @@ describe('Phase 6 Increment 3: Dispute Resolution, Cancellations, Refunds & Fina
       expect(intent?.status).toBe('PARTIALLY_REFUNDED');
 
       // Verify balanced ledger entry:
-      // Escrow reversal: 20,000 - 10% = 18,000 paisa
-      // New escrow holding balance: 45,000 - 18,000 = 27,000 paisa
+      // Escrow reversal: 20,000 - 2,360 (10% fee + 18% GST) = 17,640 paisa
+      // New escrow holding balance: 44,100 - 17,640 = 26,460 paisa
       const newEscrowBalance = await ledgerService.getProjectEscrowBalance(refundProjectId);
-      expect(newEscrowBalance).toBe(27000);
+      expect(newEscrowBalance).toBe(26460);
 
       // Verify idempotent replay returns cached response
       const replayRes = await app.inject({

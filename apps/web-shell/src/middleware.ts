@@ -24,6 +24,7 @@ function buildContentSecurityPolicy(nonce: string, isDev: boolean, isHttps: bool
     isDev
       ? "connect-src 'self' https: http://127.0.0.1:* http://localhost:* ws: wss:"
       : "connect-src 'self' https: wss:",
+    "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com",
     "object-src 'none'",
     "frame-ancestors 'none'",
     "base-uri 'self'",
@@ -77,6 +78,10 @@ const PUBLIC_AND_USER_EXACT_ROUTES = new Set([
   '/messages',
   '/assignments',
   '/portfolio',
+  '/membership',
+  '/community',
+  '/invites',
+  '/applications',
 ]);
 
 const PUBLIC_AND_USER_PREFIXES = [
@@ -92,6 +97,10 @@ const PUBLIC_AND_USER_PREFIXES = [
   '/assignments/',
   '/projects/',
   '/portfolio/',
+  '/membership/',
+  '/community/',
+  '/invites/',
+  '/applications/',
 ];
 
 export function isAllowedWebRoute(pathname: string): boolean {

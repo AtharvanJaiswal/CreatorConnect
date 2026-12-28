@@ -17,6 +17,13 @@ export interface RateLimiterPluginOptions {
 }
 
 declare module 'fastify' {
+  interface FastifyContextConfig {
+    rateLimit?: {
+      max: number;
+      timeWindow: string | number;
+    };
+  }
+
   interface FastifyInstance {
     rateLimit: (
       options: RateLimitRouteOptions,

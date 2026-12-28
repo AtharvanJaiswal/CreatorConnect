@@ -11,6 +11,7 @@ import {
   AlertTriangle,
   Star,
   CreditCard,
+  Landmark,
   RotateCcw,
   Scale,
   Bell,
@@ -168,6 +169,12 @@ export const NAV_SECTIONS: NavSection[] = [
         href: '/admin/payments',
         icon: CreditCard,
         permission: 'payments.read',
+      },
+      {
+        name: 'Payouts & Withdrawals',
+        href: '/admin/payouts',
+        icon: Landmark,
+        permissions: ['payouts.read', 'payouts.approve', 'payouts.verify'],
       },
       {
         name: 'Dual-Approval Refunds',

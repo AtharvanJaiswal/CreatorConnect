@@ -55,6 +55,7 @@ export const socialVerificationRoutes: FastifyPluginAsync<SocialVerificationRout
   fastify.post<{ Body: InitiateSocialOAuthInput }>(
     '/api/v1/social-verifications/oauth/initiate',
     {
+      config: { rateLimit: { max: 12, timeWindow: '1 minute' } },
       preHandler: [
         fastify.authenticate,
         fastify.rateLimit({
@@ -88,6 +89,7 @@ export const socialVerificationRoutes: FastifyPluginAsync<SocialVerificationRout
   fastify.post<{ Body: CompleteSocialOAuthInput }>(
     '/api/v1/social-verifications/oauth/callback',
     {
+      config: { rateLimit: { max: 12, timeWindow: '1 minute' } },
       preHandler: [
         fastify.authenticate,
         fastify.rateLimit({
@@ -184,6 +186,7 @@ export const socialVerificationRoutes: FastifyPluginAsync<SocialVerificationRout
   fastify.post<{ Body: VerifyBioChallengeInput }>(
     '/api/v1/social-verifications/verify-bio',
     {
+      config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
       preHandler: [
         fastify.authenticate,
         fastify.rateLimit({

@@ -58,7 +58,15 @@ export function normalizeSocialHandle(
     }
   }
 
-  candidate = candidate.replace(/^@+/, '').replace(/\/+$/, '').trim();
+  let start = 0;
+  while (start < candidate.length && candidate[start] === '@') {
+    start++;
+  }
+  let end = candidate.length;
+  while (end > start && candidate[end - 1] === '/') {
+    end--;
+  }
+  candidate = candidate.slice(start, end).trim();
   // Strip query parameters or fragments if appended to bare handle
   candidate = (candidate.split(/[?#]/)[0] ?? '').trim();
 

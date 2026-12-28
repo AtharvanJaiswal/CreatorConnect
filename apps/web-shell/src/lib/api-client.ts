@@ -103,9 +103,29 @@ function sleepWithAbort(ms: number, signal?: AbortSignal | null): Promise<void> 
   });
 }
 
+const ENTITLEMENT_GATE_CODES = new Set([
+  'ENTITLEMENT_REQUIRED',
+  'FEATURE_LOCKED',
+  'QUOTA_EXCEEDED',
+]);
+
+export interface EntitlementGatePayload {
+  code: 'ENTITLEMENT_REQUIRED' | 'FEATURE_LOCKED' | 'QUOTA_EXCEEDED';
+  featureKey?: string | undefined;
+  usedCount?: number | undefined;
+  limitValue?: number | boolean | string | undefined;
+  resetAt?: string | undefined;
+  upgradePlanCodes?: string[] | undefined;
+  upgradePrompt?: string | undefined;
+  detail?: string | undefined;
+}
+
+export type EntitlementGateListener = (payload: EntitlementGatePayload) => void;
+
 class ApiClient {
   private baseUrl: string;
   private tokenGetter: (() => string | null) | null = null;
+  private entitlementListeners = new Set<EntitlementGateListener>();
   private inflightMeRequests = new Map<string, Promise<unknown>>();
   private meResponseCache = new Map<string, { value: unknown; expiresAt: number }>();
   private meCacheEpoch = 0;
@@ -129,6 +149,52 @@ class ApiClient {
 
   public setTokenGetter(getter: () => string | null): void {
     this.tokenGetter = getter;
+  }
+
+  public onEntitlementBlocked(listener: EntitlementGateListener): () => void {
+    this.entitlementListeners.add(listener);
+    return () => {
+      this.entitlementListeners.delete(listener);
+    };
+  }
+
+  private emitEntitlementBlocked(problem: ProblemDetails | undefined): void {
+    const nestedError =
+      problem && typeof problem === 'object' && 'error' in problem
+        ? (problem as { error?: Record<string, unknown> }).error
+        : undefined;
+    const rawCode = String(nestedError?.code ?? problem?.code ?? '');
+    if (!ENTITLEMENT_GATE_CODES.has(rawCode)) return;
+
+    const payload: EntitlementGatePayload = {
+      code: rawCode as EntitlementGatePayload['code'],
+      featureKey:
+        typeof (nestedError?.featureKey ?? problem?.featureKey) === 'string'
+          ? String(nestedError?.featureKey ?? problem?.featureKey)
+          : undefined,
+      usedCount:
+        typeof (nestedError?.usedCount ?? problem?.usedCount ?? problem?.currentUsage) === 'number'
+          ? Number(nestedError?.usedCount ?? problem?.usedCount ?? problem?.currentUsage)
+          : undefined,
+      limitValue: (nestedError?.limitValue ?? problem?.limitValue ?? problem?.limit) as
+        number | boolean | string | undefined,
+      resetAt:
+        typeof (nestedError?.resetAt ?? problem?.resetAt) === 'string'
+          ? String(nestedError?.resetAt ?? problem?.resetAt)
+          : undefined,
+      upgradePlanCodes: Array.isArray(nestedError?.upgradePlanCodes ?? problem?.upgradePlanCodes)
+        ? ((nestedError?.upgradePlanCodes ?? problem?.upgradePlanCodes) as string[])
+        : undefined,
+      upgradePrompt:
+        typeof (nestedError?.upgradePrompt ?? problem?.upgradePrompt) === 'string'
+          ? String(nestedError?.upgradePrompt ?? problem?.upgradePrompt)
+          : undefined,
+      detail: problem?.detail,
+    };
+
+    for (const listener of this.entitlementListeners) {
+      listener(payload);
+    }
   }
 
   public clearMeCache(): void {
@@ -326,6 +392,10 @@ class ApiClient {
               }
             } catch {
               // Failed to parse response body as JSON
+            }
+
+            if (response.status === 403) {
+              this.emitEntitlementBlocked(problem);
             }
 
             throw new ApiError(errorMessage, response.status, url, method, problem);

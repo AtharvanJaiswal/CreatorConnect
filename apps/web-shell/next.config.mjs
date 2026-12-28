@@ -9,6 +9,20 @@ const nextConfig = {
     '@creatorconnect/ui',
   ],
   poweredByHeader: false,
+  webpack(config, { isServer, webpack }) {
+    if (!isServer) {
+      config.plugins.push(
+        new webpack.NormalModuleReplacementPlugin(/^node:/, (resource) => {
+          resource.request = resource.request.replace(/^node:/, '');
+        }),
+      );
+      config.resolve.fallback = {
+        ...config.resolve.fallback,
+        crypto: false,
+      };
+    }
+    return config;
+  },
   async rewrites() {
     const rawApiUrl = (process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || '').trim();
     const isVercel = process.env.VERCEL === '1' || Boolean(process.env.VERCEL_ENV);
