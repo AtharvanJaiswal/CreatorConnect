@@ -675,7 +675,7 @@ describe('Monetization, Entitlements, Subscriptions, Commission & Dual-Approval 
       method: 'POST',
       url: '/api/v1/payouts/request',
       headers: { authorization: `Bearer ${creator1Token}` },
-      payload: { payoutAccountId: accId, mode: 'IMPS', amountPaise: 50000 },
+      payload: { payoutAccountId: payoutAcc.id, mode: 'IMPS', amountPaise: 50000 },
     });
     expect(req2Res.statusCode).toBe(201);
     const payout2Id = req2Res.json().id;
