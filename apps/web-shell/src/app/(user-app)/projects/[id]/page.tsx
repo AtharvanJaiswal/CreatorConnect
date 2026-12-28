@@ -28,7 +28,12 @@ import {
 import { assignmentsWorkflowService } from '../../../../lib/assignments-workflow-service';
 import { discoveryService } from '../../../../lib/discovery-service';
 import { messagingWorkflowService } from '../../../../lib/messaging-workflow-service';
-import { canSubmitReview, submitProjectReview } from '../../../../lib/reviews-workflow-service';
+import {
+  canSubmitReview,
+  fetchProjectReviews,
+  submitProjectReview,
+} from '../../../../lib/reviews-workflow-service';
+import { PublicReviewsSection } from '../../../../components/reviews/PublicReviewsSection';
 import {
   computeMilestoneProgress,
   generateAssignmentIdempotencyKey,
@@ -64,6 +69,7 @@ export default function ProjectWorkspacePage() {
   const [escrow, setEscrow] = useState<{ balance: number; currency: string } | null>(null);
   const [counterparty, setCounterparty] = useState<PublicProfileResponse | null>(null);
   const [existingReview, setExistingReview] = useState<ReviewResponse | null>(null);
+  const [counterpartyReviews, setCounterpartyReviews] = useState<ReviewResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -118,18 +124,25 @@ export default function ProjectWorkspacePage() {
       }
 
       const peerId = user?.id === proj.clientId ? proj.talentId : proj.clientId;
-      if (peerId) {
-        const peerRes = await discoveryService
-          .getPublicProfileBySlugOrId(peerId, accessToken)
-          .catch(() => null);
-        if (peerRes) {
-          setCounterparty(peerRes.profile);
-          const alreadyReviewed = peerRes.reviews.find(
-            (r) => r.projectId === proj.id && r.reviewerId === user?.id,
-          );
-          if (alreadyReviewed) setExistingReview(alreadyReviewed);
-        }
+      const [peerRes, projectReviews] = await Promise.all([
+        peerId
+          ? discoveryService.getPublicProfileBySlugOrId(peerId, accessToken).catch(() => null)
+          : Promise.resolve(null),
+        fetchProjectReviews(proj.id, accessToken).catch(() => [] as ReviewResponse[]),
+      ]);
+      if (peerRes) {
+        setCounterparty(peerRes.profile);
       }
+      const own = projectReviews.find((r) => r.reviewerId === user?.id);
+      if (own) {
+        setExistingReview(own);
+      } else if (peerRes) {
+        const fallbackOwn = peerRes.reviews.find(
+          (r) => r.projectId === proj.id && r.reviewerId === user?.id,
+        );
+        if (fallbackOwn) setExistingReview(fallbackOwn);
+      }
+      setCounterpartyReviews(projectReviews.filter((r) => r.reviewerId !== user?.id));
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to load project workspace.');
     } finally {
@@ -628,6 +641,16 @@ export default function ProjectWorkspacePage() {
                   </p>
                 )}
               </div>
+
+              {counterpartyReviews.length > 0 ? (
+                <PublicReviewsSection
+                  reviews={counterpartyReviews}
+                  currentUserId={user?.id}
+                  accessToken={accessToken}
+                  title="Review From Counterparty"
+                  reviewerLabel={counterparty?.name || 'Verified Counterparty'}
+                />
+              ) : null}
             </div>
           </div>
         </div>

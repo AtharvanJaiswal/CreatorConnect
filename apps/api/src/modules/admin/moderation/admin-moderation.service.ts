@@ -1,4 +1,5 @@
 import {
+  type Prisma,
   type PrismaClient,
   getPrismaClient,
   type ReportStatus,
@@ -115,7 +116,13 @@ export class AdminModerationService {
     } else if (report.targetType === 'ASSIGNMENT') {
       targetDetails = await this.prisma.assignment.findUnique({
         where: { id: report.targetId },
-        select: { id: true, title: true, status: true, brandId: true },
+        select: {
+          id: true,
+          title: true,
+          status: true,
+          brandId: true,
+          brand: { select: { userId: true, companyName: true } },
+        },
       });
     } else if (report.targetType === 'COMMUNITY_POST') {
       targetDetails = await this.prisma.communityPost.findUnique({
@@ -222,6 +229,61 @@ export class AdminModerationService {
     };
   }
 
+  private async resolveDefaultTargetUserId(
+    tx: Prisma.TransactionClient,
+    targetType: string,
+    targetId: string,
+  ): Promise<string | null> {
+    switch (targetType) {
+      case 'USER':
+        return targetId;
+      case 'MESSAGE': {
+        const msg = await tx.message.findUnique({
+          where: { id: targetId },
+          select: { senderId: true },
+        });
+        return msg?.senderId ?? null;
+      }
+      case 'ASSIGNMENT': {
+        const assignment = await tx.assignment.findUnique({
+          where: { id: targetId },
+          select: { brand: { select: { userId: true } } },
+        });
+        return assignment?.brand?.userId ?? null;
+      }
+      case 'COMMUNITY_POST': {
+        const post = await tx.communityPost.findUnique({
+          where: { id: targetId },
+          select: { authorId: true },
+        });
+        return post?.authorId ?? null;
+      }
+      case 'COMMUNITY_COMMENT': {
+        const comment = await tx.communityComment.findUnique({
+          where: { id: targetId },
+          select: { authorId: true },
+        });
+        return comment?.authorId ?? null;
+      }
+      case 'COMMUNITY_EVENT': {
+        const event = await tx.communityEvent.findUnique({
+          where: { id: targetId },
+          select: { organizerId: true },
+        });
+        return event?.organizerId ?? null;
+      }
+      case 'CREATOR_COLLABORATION_REQUEST': {
+        const collab = await tx.creatorCollaborationRequest.findUnique({
+          where: { id: targetId },
+          select: { authorUserId: true },
+        });
+        return collab?.authorUserId ?? null;
+      }
+      default:
+        return null;
+    }
+  }
+
   public async resolveReport(
     reportId: string,
     input: ResolveReportRequest,
@@ -246,9 +308,10 @@ export class AdminModerationService {
         include: { reporter: { select: { id: true, email: true } } },
       });
 
-      // 2. If moderation action is taken on a user
+      // 2. If moderation action is taken on a user, auto-resolve the offending user when omitted
       const targetUserId =
-        input.targetUserId || (report.targetType === 'USER' ? report.targetId : null);
+        input.targetUserId ??
+        (await this.resolveDefaultTargetUserId(tx, report.targetType, report.targetId));
 
       if (targetUserId && input.action !== 'NO_ACTION') {
         await tx.moderationAction.create({
@@ -302,6 +365,16 @@ export class AdminModerationService {
 
           await redisCache.invalidateUser(updatedTarget.id, updatedTarget.supabaseAuthId);
         }
+      }
+
+      if (input.action === 'CONTENT_REMOVED' && report.targetType === 'ASSIGNMENT') {
+        await tx.assignment.updateMany({
+          where: { id: report.targetId },
+          data: {
+            status: 'CLOSED',
+            deletedAt: new Date(),
+          },
+        });
       }
 
       if (

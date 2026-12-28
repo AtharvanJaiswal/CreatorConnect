@@ -620,4 +620,169 @@ describe('Admin Trust, Safety & Support Administration (Milestone 5)', () => {
       await prisma.conversation.deleteMany({ where: { id: convId } }).catch(() => {});
     }
   });
+
+  it('auto-resolves targetUserId for MESSAGE, ASSIGNMENT (and closes brief on CONTENT_REMOVED), and COMMUNITY_POST reports', async () => {
+    const convId = generateUuidV7();
+    const msgId = generateUuidV7();
+    const msgReportId = generateUuidV7();
+    const assignReportId = generateUuidV7();
+    const postId = generateUuidV7();
+    const postReportId = generateUuidV7();
+    const testAssignmentId = createdAssignmentIds[0]!;
+
+    await prisma.conversation.create({
+      data: {
+        id: convId,
+        type: 'DIRECT',
+        currentSequence: 1n,
+        participants: {
+          create: [
+            { id: generateUuidV7(), userId: reporterUser.id, role: 'MEMBER' },
+            { id: generateUuidV7(), userId: reportedUser.id, role: 'MEMBER' },
+          ],
+        },
+      },
+    });
+
+    await prisma.message.create({
+      data: {
+        id: msgId,
+        conversationId: convId,
+        senderId: reportedUser.id,
+        sequence: 1n,
+        clientMessageId: generateUuidV7(),
+        content: 'Spam message subject to automatic sender resolution.',
+      },
+    });
+
+    await prisma.report.create({
+      data: {
+        id: msgReportId,
+        reporterId: reporterUser.id,
+        targetType: 'MESSAGE',
+        targetId: msgId,
+        conversationId: convId,
+        category: ReportCategory.SPAM,
+        details: 'Message spam details for sender auto-resolution.',
+        status: ReportStatus.PENDING,
+      },
+    });
+
+    await prisma.report.create({
+      data: {
+        id: assignReportId,
+        reporterId: reportedUser.id,
+        targetType: 'ASSIGNMENT',
+        targetId: testAssignmentId,
+        category: ReportCategory.SCAM,
+        details: 'Suspicious assignment brief requiring CONTENT_REMOVED.',
+        status: ReportStatus.PENDING,
+      },
+    });
+
+    await prisma.communityPost.create({
+      data: {
+        id: postId,
+        authorId: reportedUser.id,
+        title: 'Reported community discussion post',
+        body: 'Post body content under moderation review.',
+      },
+    });
+
+    await prisma.report.create({
+      data: {
+        id: postReportId,
+        reporterId: reporterUser.id,
+        targetType: 'COMMUNITY_POST',
+        targetId: postId,
+        category: ReportCategory.HARASSMENT,
+        details: 'Community post harassment details.',
+        status: ReportStatus.PENDING,
+      },
+    });
+
+    try {
+      // 1. MESSAGE report resolved without explicit targetUserId -> resolves senderId
+      const msgRes = await app.inject({
+        method: 'POST',
+        url: `/api/v1/admin/reports/${msgReportId}/resolve`,
+        headers: { authorization: `Bearer ${trustSafetyAdminToken}` },
+        payload: { action: 'WARN', notes: 'Warning issued to spam message sender.' },
+      });
+      expect(msgRes.statusCode).toBe(200);
+      const msgAction = await prisma.moderationAction.findFirst({
+        where: {
+          targetUserId: reportedUser.id,
+          actionType: 'WARN',
+          reason: 'Warning issued to spam message sender.',
+        },
+      });
+      expect(msgAction).not.toBeNull();
+
+      // 2. ASSIGNMENT report resolved with CONTENT_REMOVED & omitted targetUserId -> closes assignment + resolves brand owner
+      const assignRes = await app.inject({
+        method: 'POST',
+        url: `/api/v1/admin/reports/${assignReportId}/resolve`,
+        headers: { authorization: `Bearer ${trustSafetyAdminToken}` },
+        payload: {
+          action: 'CONTENT_REMOVED',
+          notes: 'Removed deceptive brand brief and logged owner action.',
+        },
+      });
+      expect(assignRes.statusCode).toBe(200);
+      const updatedAssignment = await prisma.assignment.findUnique({
+        where: { id: testAssignmentId },
+      });
+      expect(updatedAssignment?.status).toBe('CLOSED');
+      expect(updatedAssignment?.deletedAt).not.toBeNull();
+      const ownerAction = await prisma.moderationAction.findFirst({
+        where: {
+          targetUserId: reporterUser.id,
+          actionType: 'CONTENT_REMOVED',
+          reason: 'Removed deceptive brand brief and logged owner action.',
+        },
+      });
+      expect(ownerAction).not.toBeNull();
+
+      // 3. COMMUNITY_POST report resolved without targetUserId -> resolves authorId
+      const postRes = await app.inject({
+        method: 'POST',
+        url: `/api/v1/admin/reports/${postReportId}/resolve`,
+        headers: { authorization: `Bearer ${trustSafetyAdminToken}` },
+        payload: { action: 'WARN', notes: 'Warned community post author for conduct breach.' },
+      });
+      expect(postRes.statusCode).toBe(200);
+      const postAction = await prisma.moderationAction.findFirst({
+        where: {
+          targetUserId: reportedUser.id,
+          actionType: 'WARN',
+          reason: 'Warned community post author for conduct breach.',
+        },
+      });
+      expect(postAction).not.toBeNull();
+    } finally {
+      await prisma.moderationAction
+        .deleteMany({
+          where: {
+            reason: {
+              in: [
+                'Warning issued to spam message sender.',
+                'Removed deceptive brand brief and logged owner action.',
+                'Warned community post author for conduct breach.',
+              ],
+            },
+          },
+        })
+        .catch(() => {});
+      await prisma.report
+        .deleteMany({ where: { id: { in: [msgReportId, assignReportId, postReportId] } } })
+        .catch(() => {});
+      await prisma.communityPost.deleteMany({ where: { id: postId } }).catch(() => {});
+      await prisma.message.deleteMany({ where: { id: msgId } }).catch(() => {});
+      await prisma.conversationParticipant
+        .deleteMany({ where: { conversationId: convId } })
+        .catch(() => {});
+      await prisma.conversation.deleteMany({ where: { id: convId } }).catch(() => {});
+    }
+  });
 });
