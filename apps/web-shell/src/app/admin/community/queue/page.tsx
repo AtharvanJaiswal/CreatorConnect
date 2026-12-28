@@ -63,9 +63,9 @@ export default function AdminCommunityModeratorQueuePage() {
     let pending = 0;
     let resolved = 0;
     for (const r of reports) {
-      if (r.status === 'OPEN' || r.status === 'ESCALATED') flagged += 1;
-      else if (r.status === 'IN_REVIEW') pending += 1;
-      else resolved += 1;
+      if (r.status === 'PENDING') flagged += 1;
+      else if (r.status === 'INVESTIGATING') pending += 1;
+      else if (r.status === 'RESOLVED' || r.status === 'DISMISSED') resolved += 1;
     }
     return { flagged, pending, resolved };
   }, [reports]);

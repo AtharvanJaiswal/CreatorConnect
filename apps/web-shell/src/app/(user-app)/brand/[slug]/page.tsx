@@ -4,13 +4,18 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { Loader2, MessageSquare, ShieldAlert } from 'lucide-react';
-import type { PublicProfileResponse, ReputationSummaryResponse } from '@creatorconnect/contracts';
+import type {
+  PublicProfileResponse,
+  ReputationSummaryResponse,
+  ReviewResponse,
+} from '@creatorconnect/contracts';
 import { useAuth } from '../../../../providers/auth-provider';
 import { discoveryService } from '../../../../lib/discovery-service';
 import { PublicProfileBanner } from '../../../../components/discovery/PublicProfileBanner';
 import { BriefSummaryCard } from '../../../../components/discovery/BriefSummaryCard';
 import { BlockReportModal } from '../../../../components/discovery/BlockReportModal';
 import { AuthButton } from '../../../../components/auth/AuthButton';
+import { PublicReviewsSection } from '../../../../components/reviews/PublicReviewsSection';
 
 export default function PublicBrandProfilePage() {
   const params = useParams<{ slug: string }>();
@@ -19,6 +24,7 @@ export default function PublicBrandProfilePage() {
 
   const [profile, setProfile] = useState<PublicProfileResponse | null>(null);
   const [reputation, setReputation] = useState<ReputationSummaryResponse | null>(null);
+  const [reviews, setReviews] = useState<ReviewResponse[]>([]);
   const [isFollowing, setIsFollowing] = useState(false);
   const [isBlocked, setIsBlocked] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
@@ -39,6 +45,7 @@ export default function PublicBrandProfilePage() {
         if (!active) return;
         setProfile(data.profile);
         setReputation(data.reputation);
+        setReviews(data.reviews);
         const targetId = data.profile.userId || data.profile.id;
         if (accessToken && targetId !== user?.id) {
           const [followed, blocked] = await Promise.all([
@@ -255,6 +262,15 @@ export default function PublicBrandProfilePage() {
             </div>
           )}
         </div>
+
+        <PublicReviewsSection
+          reviews={reviews}
+          currentUserId={user?.id}
+          accessToken={accessToken}
+          title={reviews.length > 0 ? `Creator Reviews (${reviews.length})` : 'Creator Reviews'}
+          emptyMessage={`No published creator reviews for ${profile.name} yet.`}
+          reviewerLabel="Verified Creator Collaborator"
+        />
       </div>
 
       <BlockReportModal

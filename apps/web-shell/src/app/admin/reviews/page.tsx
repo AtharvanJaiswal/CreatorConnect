@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
-import { Star, Search, RefreshCw } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { Star, Search, RefreshCw, Flag } from 'lucide-react';
 import { AdminCard } from '../../../components/admin/ui/AdminCard';
 import { AdminTable, Column } from '../../../components/admin/ui/AdminTable';
 import { AdminBadge } from '../../../components/admin/ui/AdminBadge';
@@ -14,12 +14,36 @@ import { apiClient } from '../../../lib/api-client';
 import { parseAdminApiError, type AdminErrorState } from '../../../lib/admin-error';
 import type { AdminReviewListItem, AdminReviewListResponse } from '@creatorconnect/contracts';
 
+interface QueueReviewReport {
+  id: string;
+  reason: string;
+  details: string;
+  status: string;
+  createdAt: string;
+  reporter?: {
+    id: string;
+    email: string;
+    firstName?: string | null;
+    lastName?: string | null;
+  } | null;
+}
+
+interface ModerationQueueItem {
+  id: string;
+  reports?: QueueReviewReport[];
+}
+
 export default function AdminReviewsPage() {
   const [reviews, setReviews] = useState<AdminReviewListItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [fetchError, setFetchError] = useState<AdminErrorState | null>(null);
   const [search, setSearch] = useState('');
   const [ratingFilter, setRatingFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [reportsByReviewId, setReportsByReviewId] = useState<Record<string, QueueReviewReport[]>>(
+    {},
+  );
+  const [loadingReportsDetail, setLoadingReportsDetail] = useState(false);
 
   // Moderate Review Modal
   const [selectedReview, setSelectedReview] = useState<AdminReviewListItem | null>(null);
@@ -37,10 +61,29 @@ export default function AdminReviewsPage() {
         params.minRating = parseInt(ratingFilter, 10);
         params.maxRating = parseInt(ratingFilter, 10);
       }
+      if (statusFilter !== 'ALL' && statusFilter !== 'REPORTED_ONLY') {
+        params.status = statusFilter;
+      } else if (statusFilter === 'REPORTED_ONLY') {
+        params.limit = 100;
+      }
 
-      const data = await apiClient.get<AdminReviewListResponse>('/api/v1/admin/reviews', {
-        params,
-      });
+      const [data, queueRes] = await Promise.all([
+        apiClient.get<AdminReviewListResponse>('/api/v1/admin/reviews', { params }),
+        apiClient
+          .get<{ items: ModerationQueueItem[] }>('/api/v1/reviews/moderation-queue', {
+            params: { limit: 50 },
+          })
+          .catch(() => ({ items: [] as ModerationQueueItem[] })),
+      ]);
+
+      const reportMap: Record<string, QueueReviewReport[]> = {};
+      for (const item of queueRes?.items || []) {
+        if (Array.isArray(item.reports) && item.reports.length > 0) {
+          reportMap[item.id] = item.reports;
+        }
+      }
+
+      setReportsByReviewId(reportMap);
       setReviews(data?.items || []);
     } catch (err) {
       setReviews([]);
@@ -48,7 +91,7 @@ export default function AdminReviewsPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [ratingFilter]);
+  }, [ratingFilter, statusFilter]);
 
   useEffect(() => {
     fetchReviews();
@@ -59,6 +102,26 @@ export default function AdminReviewsPage() {
     setModAction(review.status === 'HIDDEN' ? 'RESTORE' : 'HIDE');
     setReason('');
     setError(null);
+
+    if (review.reportsCount > 0 && !reportsByReviewId[review.id]) {
+      setLoadingReportsDetail(true);
+      apiClient
+        .get<{ items: ModerationQueueItem[] }>('/api/v1/reviews/moderation-queue', {
+          params: { status: review.status, limit: 50 },
+        })
+        .then((queueRes) => {
+          const match = (queueRes?.items || []).find((item) => item.id === review.id);
+          if (match?.reports && match.reports.length > 0) {
+            setReportsByReviewId((prev) => ({ ...prev, [review.id]: match.reports! }));
+          }
+        })
+        .catch(() => {
+          // Queue endpoint requires ADMIN role; reportsCount badge still displays count
+        })
+        .finally(() => {
+          setLoadingReportsDetail(false);
+        });
+    }
   };
 
   const handleExecuteModeration = async () => {
@@ -85,17 +148,24 @@ export default function AdminReviewsPage() {
     }
   };
 
-  const filteredReviews = search.trim()
-    ? reviews.filter((r) => {
+  const filteredReviews = useMemo(() => {
+    return reviews.filter((r) => {
+      if (statusFilter === 'REPORTED_ONLY' && r.reportsCount === 0 && r.status !== 'FLAGGED') {
+        return false;
+      }
+      if (search.trim()) {
         const q = search.trim().toLowerCase();
         return (
           r.feedback.toLowerCase().includes(q) ||
           r.projectId.toLowerCase().includes(q) ||
+          (r.projectTitle || '').toLowerCase().includes(q) ||
           r.reviewerEmail.toLowerCase().includes(q) ||
           r.revieweeEmail.toLowerCase().includes(q)
         );
-      })
-    : reviews;
+      }
+      return true;
+    });
+  }, [reviews, statusFilter, search]);
 
   const columns: Column<AdminReviewListItem>[] = [
     {
@@ -118,6 +188,20 @@ export default function AdminReviewsPage() {
             {row.reviewerEmail} → {row.revieweeEmail} · Project: {row.projectId}
           </span>
         </div>
+      ),
+    },
+    {
+      key: 'reportsCount',
+      header: 'Reports',
+      render: (row) => (
+        <AdminBadge variant={row.reportsCount > 0 ? 'danger' : 'neutral'} size="sm">
+          <span className="inline-flex items-center gap-1">
+            <Flag className="w-3 h-3" aria-hidden="true" />
+            <span>
+              {row.reportsCount} {row.reportsCount === 1 ? 'Report' : 'Reports'}
+            </span>
+          </span>
+        </AdminBadge>
       ),
     },
     {
@@ -157,12 +241,12 @@ export default function AdminReviewsPage() {
         <div className="flex items-center justify-end gap-2">
           <PermissionGate permission="reviews.moderate">
             <AdminButton
-              variant="outline"
+              variant={row.reportsCount > 0 || row.status === 'FLAGGED' ? 'primary' : 'outline'}
               size="sm"
               onClick={() => handleOpenModeration(row)}
               className="text-xs"
             >
-              Moderate
+              {row.reportsCount > 0 ? `Review (${row.reportsCount})` : 'Moderate'}
             </AdminButton>
           </PermissionGate>
         </div>
@@ -199,16 +283,31 @@ export default function AdminReviewsPage() {
       {fetchError && <AdminErrorBanner error={fetchError} onRetry={fetchReviews} />}
       <AdminCard padding="sm">
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
-          <div className="sm:col-span-8">
+          <div className="sm:col-span-6">
             <AdminInput
-              placeholder="Search reviews by comment content or project UUID..."
+              placeholder="Search reviews by comment, project title/UUID, or email..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               icon={<Search className="w-4 h-4" />}
             />
           </div>
 
-          <div className="sm:col-span-4">
+          <div className="sm:col-span-3">
+            <AdminSelect
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              options={[
+                { value: 'ALL', label: 'All Review States' },
+                { value: 'REPORTED_ONLY', label: 'Reported / Flagged Only' },
+                { value: 'FLAGGED', label: 'Flagged Status Only' },
+                { value: 'HIDDEN', label: 'Hidden Reviews' },
+                { value: 'PUBLISHED', label: 'Published Reviews' },
+                { value: 'REMOVED', label: 'Removed Reviews' },
+              ]}
+            />
+          </div>
+
+          <div className="sm:col-span-3">
             <AdminSelect
               value={ratingFilter}
               onChange={(e) => setRatingFilter(e.target.value)}
@@ -251,6 +350,52 @@ export default function AdminReviewsPage() {
         }
       >
         <div className="space-y-4">
+          {selectedReview && (
+            <div className="rounded-xl border border-[#E7E0D5] bg-[#FAF6EF] p-3.5 space-y-2 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold text-[#14110F]">
+                  {selectedReview.reviewerEmail} → {selectedReview.revieweeEmail}
+                </span>
+                <span className="font-extrabold text-[#C98A16] font-mono-code">
+                  {selectedReview.rating}.0 ★ · {selectedReview.status}
+                </span>
+              </div>
+              <p className="text-sm text-[#14110F]">&ldquo;{selectedReview.feedback}&rdquo;</p>
+              <div className="text-[11px] text-[#6F675E] font-mono-code">
+                {selectedReview.projectTitle ? `${selectedReview.projectTitle} · ` : ''}
+                Project: {selectedReview.projectId} · Reports: {selectedReview.reportsCount}
+              </div>
+
+              {loadingReportsDetail ? (
+                <div className="pt-2 text-[11px] text-[#6F675E] animate-pulse">
+                  Loading submitted report details...
+                </div>
+              ) : null}
+
+              {reportsByReviewId[selectedReview.id]?.length ? (
+                <div className="pt-2 border-t border-[#E7E0D5] space-y-2">
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#D8483C]">
+                    Submitted Report Reasons ({reportsByReviewId[selectedReview.id]!.length})
+                  </div>
+                  {reportsByReviewId[selectedReview.id]!.map((rep) => (
+                    <div
+                      key={rep.id}
+                      className="rounded-lg border border-[#F3C3BF] bg-white p-2.5 space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2 font-bold text-[#14110F]">
+                        <span>[{rep.reason}]</span>
+                        <span className="text-[11px] text-[#6F675E]">
+                          {rep.reporter?.email || 'User'} · {rep.status}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#6F675E] whitespace-pre-wrap">{rep.details}</p>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          )}
+
           {error && (
             <div className="p-3 bg-[#FBE9E7] text-[#D8483C] text-xs font-bold rounded-xl">
               {error}

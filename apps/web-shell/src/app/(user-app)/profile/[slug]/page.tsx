@@ -3,15 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import {
-  Check,
-  ExternalLink,
-  Loader2,
-  MessageSquare,
-  Share2,
-  ShieldAlert,
-  Star,
-} from 'lucide-react';
+import { Check, ExternalLink, Loader2, MessageSquare, Share2, ShieldAlert } from 'lucide-react';
 import type {
   PublicProfileResponse,
   ReputationSummaryResponse,
@@ -26,6 +18,7 @@ import { ConnectionLimitModal } from '../../../../components/discovery/Connectio
 import { useConnectionOutreach } from '../../../../components/discovery/useConnectionOutreach';
 import { AuthButton } from '../../../../components/auth/AuthButton';
 import { formatReviewThresholdDisplay } from '../../../../lib/catalogue-rules';
+import { PublicReviewsSection } from '../../../../components/reviews/PublicReviewsSection';
 
 export default function PublicCreatorProfilePage() {
   const params = useParams<{ slug: string }>();
@@ -132,7 +125,6 @@ export default function PublicCreatorProfilePage() {
   const reviewCount = reputation?.totalReviews ?? profile.reviewCount;
   const avgRating = reputation?.averageRating ?? (reviewCount > 0 ? profile.rating : null);
   const collabsCount = reputation?.completedProjectCount ?? profile.collabsCompleted;
-  const latestReview = reviews[0] || null;
 
   return (
     <div className="bg-[#FAF6EF] border border-[#DFD7C9] rounded-[28px] overflow-hidden shadow-[0_20px_54px_rgba(20,17,15,0.085)]">
@@ -359,25 +351,14 @@ export default function PublicCreatorProfilePage() {
               )}
             </div>
 
-            <div className="bg-white border border-[#E7E0D5] rounded-[20px] p-5">
-              <h2 className="text-[13px] font-extrabold text-[#14110F] mb-2">Recent Review</h2>
-              {latestReview ? (
-                <div>
-                  <div className="flex items-center justify-between text-[12.5px] font-extrabold mb-1.5">
-                    <span>Verified Brand Collaborator</span>
-                    <span className="inline-flex items-center gap-1 text-[#C98A16]">
-                      <Star className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-                      <span>{latestReview.rating.toFixed(1)}</span>
-                    </span>
-                  </div>
-                  <p className="text-[12.5px] text-[#6F675E] leading-relaxed">
-                    &ldquo;{latestReview.feedback || 'Published verified review.'}&rdquo;
-                  </p>
-                </div>
-              ) : (
-                <p className="text-[12.5px] text-[#6F675E]">No published brand reviews yet.</p>
-              )}
-            </div>
+            <PublicReviewsSection
+              reviews={reviews}
+              currentUserId={user?.id}
+              accessToken={accessToken}
+              title={reviews.length > 1 ? `Verified Reviews (${reviews.length})` : 'Recent Review'}
+              emptyMessage="No published brand reviews yet."
+              reviewerLabel="Verified Brand Collaborator"
+            />
           </div>
         </div>
       </div>
