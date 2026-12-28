@@ -512,6 +512,23 @@ export const PLATFORM_SETTINGS_TO_SEED: Array<{
     description: 'TDS withholding rate on creator payouts in basis points (e.g. 100 = 1%)',
   },
   {
+    key: 'payments.tds_rate_bps',
+    value: 0,
+    description: 'Canonical TDS withholding rate on creator payouts in basis points (0 = 0%)',
+  },
+  {
+    key: 'payments.auto_release_days',
+    value: 7,
+    description:
+      'Number of days after milestone submission before undisputed escrow releases automatically',
+  },
+  {
+    key: 'payments.auto_approve_max_paise',
+    value: 0,
+    description:
+      'Maximum payout amount in paise eligible for single-step approval (0 = always require dual approval)',
+  },
+  {
     key: 'platform.payout.min_amount_paise',
     value: 10000,
     description: 'Minimum creator payout withdrawal amount in paise',

@@ -73,6 +73,8 @@ export const PayoutAccountResponseSchema = Type.Object({
   rejectionReason: Type.Union([Type.String(), Type.Null()]),
   isPrimary: Type.Boolean(),
   isActive: Type.Boolean(),
+  creatorEmail: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  creatorName: Type.Optional(Type.Union([Type.String(), Type.Null()])),
   createdAt: IsoDateTimeSchema,
   updatedAt: IsoDateTimeSchema,
 });
@@ -131,6 +133,8 @@ export const PayoutRequestResponseSchema = Type.Object({
   failureReason: Type.Union([Type.String(), Type.Null()]),
   processedAt: Type.Union([IsoDateTimeSchema, Type.Null()]),
   reversedAt: Type.Union([IsoDateTimeSchema, Type.Null()]),
+  creatorEmail: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  creatorName: Type.Optional(Type.Union([Type.String(), Type.Null()])),
   createdAt: IsoDateTimeSchema,
   updatedAt: IsoDateTimeSchema,
 });
@@ -140,3 +144,21 @@ export const AdminRejectPayoutInputSchema = Type.Object({
   reason: Type.String({ minLength: 3, maxLength: 500 }),
 });
 export type AdminRejectPayoutInput = Static<typeof AdminRejectPayoutInputSchema>;
+
+export const AdminPayoutSummaryResponseSchema = Type.Object({
+  pendingReviewCount: Type.Integer(),
+  pendingReviewPaise: Type.Integer(),
+  awaitingStage2Count: Type.Integer(),
+  awaitingStage2Paise: Type.Integer(),
+  inFlightCount: Type.Integer(),
+  inFlightPaise: Type.Integer(),
+  processedCount: Type.Integer(),
+  processedPaise: Type.Integer(),
+  failedOrReversedCount: Type.Integer(),
+  pendingApprovedTotalPaise: Type.Integer(),
+  razorpayBalancePaise: Type.Union([Type.Integer(), Type.Null()]),
+  lowBalanceWarning: Type.Boolean(),
+  isMockGateway: Type.Boolean(),
+  accountNumberMasked: Type.Union([Type.String(), Type.Null()]),
+});
+export type AdminPayoutSummaryResponse = Static<typeof AdminPayoutSummaryResponseSchema>;

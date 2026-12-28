@@ -2,6 +2,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { Type, type Static } from '@sinclair/typebox';
 import { IdParamSchema, type IdParam, ProblemDetailsSchema } from '@creatorconnect/validation';
 import {
+  AdminPayoutSummaryResponseSchema,
   AdminRejectPayoutInputSchema,
   AdminVerifyPayoutAccountInputSchema,
   CreatePayoutAccountInputSchema,
@@ -254,6 +255,37 @@ export const payoutsRoutes: FastifyPluginAsync<PayoutsRoutesOptions> = async (fa
     },
   );
 
+  fastify.get(
+    '/api/v1/admin/payouts/summary',
+    {
+      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+      preHandler: [
+        fastify.authenticate,
+        fastify.rateLimit({
+          endpoint: 'admin-payouts-summary',
+          max: 60,
+          windowSeconds: 60,
+          onRedisFailure: 'bounded-fallback',
+          fallbackMax: 30,
+        }),
+        fastify.requireAdminPermission(['payouts.read', 'payouts.approve']),
+      ],
+      schema: {
+        description: 'Admin: Returns aggregate payout queue metrics and RazorpayX business balance',
+        tags: ['Admin Payouts'],
+        security: [{ bearerAuth: [] }],
+        response: {
+          200: AdminPayoutSummaryResponseSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (_request, reply) => {
+      return reply.status(200).send(await service.adminGetPayoutSummary());
+    },
+  );
+
   fastify.get<{ Querystring: AdminPayoutListQuery }>(
     '/api/v1/admin/payouts',
     {
@@ -353,6 +385,76 @@ export const payoutsRoutes: FastifyPluginAsync<PayoutsRoutesOptions> = async (fa
         request.params.id,
         request.body,
       );
+      return reply.status(200).send(updated);
+    },
+  );
+
+  fastify.post<{ Params: IdParam }>(
+    '/api/v1/admin/payouts/:id/retry',
+    {
+      config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
+      preHandler: [
+        fastify.authenticate,
+        fastify.rateLimit({
+          endpoint: 'admin-payout-retry',
+          max: 20,
+          windowSeconds: 60,
+          onRedisFailure: 'fail-closed',
+        }),
+        fastify.requireAdminPermission('payouts.approve'),
+      ],
+      schema: {
+        description: 'Admin: Resets a FAILED payout request back to PENDING_REVIEW for re-approval',
+        tags: ['Admin Payouts'],
+        security: [{ bearerAuth: [] }],
+        params: IdParamSchema,
+        response: {
+          200: PayoutRequestResponseSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          404: ProblemDetailsSchema,
+          409: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const updated = await service.adminRetryPayout(request.user.id, request.params.id);
+      return reply.status(200).send(updated);
+    },
+  );
+
+  fastify.post<{ Params: IdParam }>(
+    '/api/v1/admin/payouts/:id/reconcile',
+    {
+      config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+      preHandler: [
+        fastify.authenticate,
+        fastify.rateLimit({
+          endpoint: 'admin-payout-reconcile',
+          max: 30,
+          windowSeconds: 60,
+          onRedisFailure: 'fail-closed',
+        }),
+        fastify.requireAdminPermission('payouts.approve'),
+      ],
+      schema: {
+        description:
+          'Admin: Polls live RazorpayX status for a QUEUED/PROCESSING payout and settles or reverses ledger',
+        tags: ['Admin Payouts'],
+        security: [{ bearerAuth: [] }],
+        params: IdParamSchema,
+        response: {
+          200: PayoutRequestResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          404: ProblemDetailsSchema,
+          409: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const updated = await service.adminReconcilePayout(request.user.id, request.params.id);
       return reply.status(200).send(updated);
     },
   );

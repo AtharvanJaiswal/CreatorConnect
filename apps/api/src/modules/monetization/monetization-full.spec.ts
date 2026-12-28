@@ -604,9 +604,10 @@ describe('Monetization, Entitlements, Subscriptions, Commission & Dual-Approval 
     expect(s2OkRes.json().status).toBe('PROCESSING');
     expect(s2OkRes.json().razorpayPayoutId).toMatch(/^pout_/);
 
-    // 6. Webhook payout.reversed restores creator payable ledger balance back to 200000!
+    // 6. Webhook HMAC validation, idempotency, and payout.reversed ledger rollback
+    const revEventId = `evt_rev_${generateUuidV7().slice(-8)}`;
     const revPayload = JSON.stringify({
-      id: `evt_rev_${generateUuidV7().slice(-8)}`,
+      id: revEventId,
       event: 'payout.reversed',
       payload: {
         payout: {
@@ -617,16 +618,45 @@ describe('Monetization, Entitlements, Subscriptions, Commission & Dual-Approval 
         },
       },
     });
+
+    // Reject tampered/invalid HMAC signature
+    const badSigWh = await app.inject({
+      method: 'POST',
+      url: '/api/v1/webhooks/razorpay',
+      headers: {
+        'content-type': 'application/json',
+        'x-razorpay-signature': '0000000000000000000000000000000000000000000000000000000000000000',
+      },
+      payload: revPayload,
+    });
+    expect(badSigWh.statusCode).toBe(401);
+
     const revWh = await app.inject({
       method: 'POST',
       url: '/api/v1/webhooks/razorpay',
       headers: {
         'content-type': 'application/json',
         'x-razorpay-signature': signRazorpay(revPayload),
+        'x-razorpay-event-id': revEventId,
       },
       payload: revPayload,
     });
     expect(revWh.statusCode).toBe(200);
+    expect(revWh.json().status).toBe('PROCESSED');
+
+    // Duplicate delivery of same eventId must be strictly idempotent (ALREADY_PROCESSED, no double-credit)
+    const dupWh = await app.inject({
+      method: 'POST',
+      url: '/api/v1/webhooks/razorpay',
+      headers: {
+        'content-type': 'application/json',
+        'x-razorpay-signature': signRazorpay(revPayload),
+        'x-razorpay-event-id': revEventId,
+      },
+      payload: revPayload,
+    });
+    expect(dupWh.statusCode).toBe(200);
+    expect(dupWh.json().status).toBe('ALREADY_PROCESSED');
 
     const sumAfterRev = await app.inject({
       method: 'GET',
@@ -634,6 +664,76 @@ describe('Monetization, Entitlements, Subscriptions, Commission & Dual-Approval 
       headers: { authorization: `Bearer ${creator1Token}` },
     });
     expect(sumAfterRev.json().withdrawablePaise).toBe(200000);
+
+    // 7. Create a second payout -> Stage 1 -> Stage 2 -> verify payout.failed rollback & admin summary
+    const req2Res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/payouts/request',
+      headers: { authorization: `Bearer ${creator1Token}` },
+      payload: { payoutAccountId: accId, mode: 'IMPS', amountPaise: 50000 },
+    });
+    expect(req2Res.statusCode).toBe(201);
+    const payout2Id = req2Res.json().id;
+
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/admin/payouts/${payout2Id}/approve-stage-1`,
+      headers: { authorization: `Bearer ${financeAdmin1Token}` },
+    });
+    const s2FailTarget = await app.inject({
+      method: 'POST',
+      url: `/api/v1/admin/payouts/${payout2Id}/approve-stage-2`,
+      headers: { authorization: `Bearer ${financeAdmin2Token}` },
+    });
+    expect(s2FailTarget.statusCode).toBe(200);
+
+    const failEventId = `evt_fail_${generateUuidV7().slice(-8)}`;
+    const failPayload = JSON.stringify({
+      id: failEventId,
+      event: 'payout.failed',
+      payload: {
+        payout: {
+          entity: {
+            id: s2FailTarget.json().razorpayPayoutId,
+            failure_reason: 'IMPS bank timeout',
+          },
+        },
+      },
+    });
+    const failWh = await app.inject({
+      method: 'POST',
+      url: '/api/v1/webhooks/razorpay',
+      headers: {
+        'content-type': 'application/json',
+        'x-razorpay-signature': signRazorpay(failPayload),
+        'x-razorpay-event-id': failEventId,
+      },
+      payload: failPayload,
+    });
+    expect(failWh.statusCode).toBe(200);
+
+    const sumAfterFail = await app.inject({
+      method: 'GET',
+      url: '/api/v1/payouts/summary',
+      headers: { authorization: `Bearer ${creator1Token}` },
+    });
+    expect(sumAfterFail.json().withdrawablePaise).toBe(200000);
+
+    const retryRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/admin/payouts/${payout2Id}/retry`,
+      headers: { authorization: `Bearer ${financeAdmin1Token}` },
+    });
+    expect(retryRes.statusCode).toBe(200);
+    expect(retryRes.json().status).toBe('PENDING_REVIEW');
+
+    const adminSummaryRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/admin/payouts/summary',
+      headers: { authorization: `Bearer ${financeAdmin1Token}` },
+    });
+    expect(adminSummaryRes.statusCode).toBe(200);
+    expect(adminSummaryRes.json().pendingReviewCount).toBeGreaterThanOrEqual(1);
   });
 
   // ==========================================================================

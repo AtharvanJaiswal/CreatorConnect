@@ -78,6 +78,19 @@ export class RazorpayGatewayService {
     return this.getKeyId();
   }
 
+  public getAccountNumber(): string | null {
+    const raw = (process.env.RAZORPAYX_ACCOUNT_NUMBER || '').trim();
+    if (!raw || raw.startsWith('<')) return null;
+    return raw;
+  }
+
+  public maskAccountNumber(accountNumber: string | null): string | null {
+    if (!accountNumber) return null;
+    const clean = accountNumber.trim();
+    if (clean.length <= 4) return 'XXXX';
+    return `${'X'.repeat(clean.length - 4)}${clean.slice(-4)}`;
+  }
+
   private getAuthHeader(): string {
     return `Basic ${Buffer.from(`${this.getKeyId()}:${this.getKeySecret()}`).toString('base64')}`;
   }
@@ -430,6 +443,51 @@ export class RazorpayGatewayService {
       status: data.status,
       ...(data.utr ? { utr: data.utr } : {}),
       ...(data.failure_reason ? { failureReason: data.failure_reason } : {}),
+    };
+  }
+
+  public async fetchBusinessBalance(): Promise<{
+    balancePaise: number | null;
+    currency: string;
+    isMock: boolean;
+    accountNumberMasked: string | null;
+  }> {
+    const accountNumber = this.getAccountNumber();
+    const accountNumberMasked = this.maskAccountNumber(accountNumber);
+
+    if (this.isMockMode() || !accountNumber) {
+      return {
+        balancePaise: null,
+        currency: 'INR',
+        isMock: this.isMockMode(),
+        accountNumberMasked,
+      };
+    }
+
+    const res = await fetch(
+      `https://api.razorpay.com/v1/balance?account_number=${encodeURIComponent(accountNumber)}`,
+      {
+        method: 'GET',
+        headers: {
+          Authorization: this.getAuthHeader(),
+        },
+      },
+    );
+
+    if (!res.ok) {
+      const errText = await res.text();
+      throw new Error(`RazorpayX balance fetch failed (${res.status}): ${errText}`);
+    }
+
+    const data = (await res.json()) as { balance?: number; currency?: string };
+    return {
+      balancePaise:
+        typeof data.balance === 'number' && Number.isFinite(data.balance)
+          ? Math.floor(data.balance)
+          : null,
+      currency: data.currency || 'INR',
+      isMock: false,
+      accountNumberMasked,
     };
   }
 }

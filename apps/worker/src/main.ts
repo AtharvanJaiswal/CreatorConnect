@@ -6,6 +6,7 @@ import { MediaProcessor } from './processors/media-processor.js';
 import { CleanupScheduler } from './schedulers/cleanup-scheduler.js';
 import { SubscriptionExpiryWorker } from './schedulers/subscription-expiry.worker.js';
 import { PayoutReconciliationWorker } from './schedulers/payout-reconciliation.worker.js';
+import { EscrowAutoReleaseWorker } from './schedulers/escrow-auto-release.worker.js';
 import { WebhookRetryWorker } from './schedulers/webhook-retry.worker.js';
 import { OutboxProcessor } from './outbox/outbox-processor.js';
 import { NotificationEventHandler } from './notifications/notification-event-handler.js';
@@ -75,6 +76,10 @@ export async function createWorkerRuntime(
     prisma,
     logger,
   });
+  const escrowAutoReleaseWorker = new EscrowAutoReleaseWorker({
+    prisma,
+    logger,
+  });
   const webhookRetryWorker = new WebhookRetryWorker({
     prisma,
     logger,
@@ -139,6 +144,9 @@ export async function createWorkerRuntime(
       if (job.name === 'payout-reconciliation-scanner') {
         return payoutReconciliationWorker.runScan();
       }
+      if (job.name === 'escrow-auto-release-scanner') {
+        return escrowAutoReleaseWorker.runScan();
+      }
       if (job.name === 'razorpay-webhook-retry') {
         return webhookRetryWorker.runScan();
       }
@@ -155,6 +163,8 @@ export async function createWorkerRuntime(
     await cleanupScheduler.sweepExpiredMessageRequests().catch(() => {});
     await subscriptionExpiryWorker.runScan().catch(() => {});
     await payoutReconciliationWorker.runScan().catch(() => {});
+    await payoutReconciliationWorker.checkLowBalance().catch(() => {});
+    await escrowAutoReleaseWorker.runScan().catch(() => {});
     await webhookRetryWorker.runScan().catch(() => {});
 
     cleanupInterval = setInterval(
@@ -163,6 +173,8 @@ export async function createWorkerRuntime(
         await cleanupScheduler.closeExpiredAssignments().catch(() => {});
         await cleanupScheduler.sweepExpiredMessageRequests().catch(() => {});
         await payoutReconciliationWorker.runScan().catch(() => {});
+        await payoutReconciliationWorker.checkLowBalance().catch(() => {});
+        await escrowAutoReleaseWorker.runScan().catch(() => {});
         await webhookRetryWorker.runScan().catch(() => {});
       },
       10 * 60 * 1000,
