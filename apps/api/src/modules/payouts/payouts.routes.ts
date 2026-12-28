@@ -217,7 +217,17 @@ export const payoutsRoutes: FastifyPluginAsync<PayoutsRoutesOptions> = async (fa
   fastify.post<{ Params: IdParam; Body: AdminVerifyPayoutAccountInput }>(
     '/api/v1/admin/payouts/accounts/:id/verify',
     {
-      preHandler: [fastify.authenticate, fastify.requireAdminPermission('payouts.verify')],
+      config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+      preHandler: [
+        fastify.authenticate,
+        fastify.rateLimit({
+          endpoint: 'admin-payout-verify',
+          max: 30,
+          windowSeconds: 60,
+          onRedisFailure: 'fail-closed',
+        }),
+        fastify.requireAdminPermission('payouts.verify'),
+      ],
       schema: {
         description:
           'Admin: Verifies/rejects a creator payout account and provisions RazorpayX Contact/Fund Account',

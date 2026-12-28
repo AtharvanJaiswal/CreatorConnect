@@ -64,7 +64,18 @@ export const adminMarketplaceRoutes: FastifyPluginAsync<AdminMarketplaceRoutesOp
   fastify.post<{ Params: IdParam; Body: VerifyCreatorRequest }>(
     '/api/v1/admin/creators/:id/verify',
     {
-      preHandler: [fastify.authenticate, fastify.requireAdminPermission('users.update')],
+      config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+      preHandler: [
+        fastify.authenticate,
+        fastify.rateLimit({
+          endpoint: 'admin-verify-creator',
+          max: 30,
+          windowSeconds: 60,
+          onRedisFailure: 'bounded-fallback',
+          fallbackMax: 15,
+        }),
+        fastify.requireAdminPermission('users.update'),
+      ],
       schema: {
         description: 'Toggles creator profile verified badge status with mandatory justification',
         tags: ['Admin Marketplace'],
@@ -122,7 +133,18 @@ export const adminMarketplaceRoutes: FastifyPluginAsync<AdminMarketplaceRoutesOp
   fastify.post<{ Params: IdParam; Body: VerifyClientRequest }>(
     '/api/v1/admin/clients/:id/verify',
     {
-      preHandler: [fastify.authenticate, fastify.requireAdminPermission('users.update')],
+      config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+      preHandler: [
+        fastify.authenticate,
+        fastify.rateLimit({
+          endpoint: 'admin-verify-client',
+          max: 30,
+          windowSeconds: 60,
+          onRedisFailure: 'bounded-fallback',
+          fallbackMax: 15,
+        }),
+        fastify.requireAdminPermission('users.update'),
+      ],
       schema: {
         description: 'Toggles client organization verified badge status with audit logging',
         tags: ['Admin Marketplace'],

@@ -21,6 +21,7 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (fastify,
   fastify.post<{ Body: SyncUserRequest }>(
     '/api/v1/auth/sync',
     {
+      config: { rateLimit: { max: 50, timeWindow: '1 minute' } },
       preHandler: [
         fastify.rateLimit({
           endpoint: 'auth-sync',

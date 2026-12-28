@@ -58,12 +58,21 @@ export function normalizeCityName(rawCity: string): {
  * Normalizes and validates a URL-safe slug (`^[a-z0-9]+(?:-[a-z0-9]+)*$`).
  */
 export function normalizeCommunitySlug(rawInput: string): string {
-  const normalized = rawInput
+  const replaced = rawInput
     .normalize('NFC')
     .trim()
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+    .replace(/[^a-z0-9]+/g, '-');
+
+  let start = 0;
+  while (start < replaced.length && replaced[start] === '-') {
+    start++;
+  }
+  let end = replaced.length;
+  while (end > start && replaced[end - 1] === '-') {
+    end--;
+  }
+  const normalized = replaced.slice(start, end);
 
   if (normalized.length < 3 || normalized.length > 120) {
     throw new BadRequestError('Community slug must be between 3 and 120 URL-safe characters.');

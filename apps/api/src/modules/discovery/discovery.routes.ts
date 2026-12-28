@@ -64,6 +64,7 @@ export const discoveryRoutes: FastifyPluginAsync<DiscoveryRoutesOptions> = async
   fastify.get<{ Querystring: SearchCreatorsQuery }>(
     '/api/v1/discovery/creators',
     {
+      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
       preHandler: [
         fastify.rateLimit({
           endpoint: 'discovery-search',

@@ -73,11 +73,6 @@ export function sanitizeRemoteImageUrl(url?: string | null): string | null {
   const trimmed = url.trim();
   if (!trimmed) return null;
 
-  const lower = trimmed.toLowerCase();
-  if (lower.startsWith('blob:') || lower.startsWith('file:') || lower.startsWith('javascript:')) {
-    return null;
-  }
-
   if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
     return trimmed;
   }
@@ -91,7 +86,7 @@ export function sanitizeRemoteImageUrl(url?: string | null): string | null {
     if (LOCAL_OR_LOOPBACK_HOSTS.has(host) || host.endsWith('.local')) {
       return null;
     }
-    return trimmed;
+    return parsed.href;
   } catch {
     return null;
   }

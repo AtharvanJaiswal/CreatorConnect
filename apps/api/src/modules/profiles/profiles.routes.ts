@@ -88,6 +88,16 @@ export const profilesRoutes: FastifyPluginAsync<ProfilesRoutesOptions> = async (
   fastify.get<{ Params: IdParam }>(
     '/api/v1/profiles/public/creator/:id',
     {
+      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+      preHandler: [
+        fastify.rateLimit({
+          endpoint: 'public-creator-profile',
+          max: 60,
+          windowSeconds: 60,
+          onRedisFailure: 'bounded-fallback',
+          fallbackMax: 20,
+        }),
+      ],
       schema: {
         description:
           'Retrieves public creator profile by ID or User ID (Strict Allowlist — zero auth leakage)',
@@ -287,6 +297,16 @@ export const profilesRoutes: FastifyPluginAsync<ProfilesRoutesOptions> = async (
   fastify.get<{ Params: IdParam }>(
     '/api/v1/profiles/public/brand/:id',
     {
+      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+      preHandler: [
+        fastify.rateLimit({
+          endpoint: 'public-brand-profile',
+          max: 60,
+          windowSeconds: 60,
+          onRedisFailure: 'bounded-fallback',
+          fallbackMax: 20,
+        }),
+      ],
       schema: {
         description:
           'Retrieves public brand profile by ID or User ID (Strict Allowlist — zero auth leakage)',
