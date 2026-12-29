@@ -1218,7 +1218,7 @@ void main() {
 
       expect(remoteApproved.confirmCalls, 1);
       expect(find.text('Ready for Simulated Release'), findsOneWidget);
-      expect(find.text('Release Escrow (Test)'), findsOneWidget);
+      expect(find.text('Approve & Release'), findsOneWidget);
     });
 
     testWidgets(

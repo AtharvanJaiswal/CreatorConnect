@@ -132,11 +132,16 @@ export class CommissionCalculatorService {
       const activeSub = await this.prisma.userSubscription.findFirst({
         where: {
           userId,
-          status: { in: ['ACTIVE', 'TRIALING', 'GRACE_PERIOD'] },
           OR: [
-            { graceEndsAt: null },
-            { graceEndsAt: { gt: now } },
-            { currentPeriodEnd: { gt: now } },
+            { status: 'ACTIVE', currentPeriodEnd: { gt: now } },
+            {
+              status: 'TRIALING',
+              OR: [
+                { trialEndsAt: { gt: now } },
+                { trialEndsAt: null, currentPeriodEnd: { gt: now } },
+              ],
+            },
+            { status: 'GRACE_PERIOD', graceEndsAt: { gt: now } },
           ],
         },
         orderBy: { createdAt: 'desc' },
@@ -253,16 +258,13 @@ export class CommissionCalculatorService {
     const { payment, priorRefunds, refundAmount } = params;
     const provider = params.providerName || payment.provider;
 
-    const priorTotalReversed = priorRefunds.reduce((acc, r) => {
-      return (
-        acc +
-        (payment.amount > 0
-          ? calculateCumulativeFeeReversal(r.amount, payment.platformFee, payment.amount)
-          : 0)
-      );
-    }, 0);
+    const priorRefundedSum = priorRefunds.reduce((acc, r) => acc + r.amount, 0);
+    const priorTotalReversed =
+      payment.amount > 0
+        ? calculateCumulativeFeeReversal(priorRefundedSum, payment.platformFee, payment.amount)
+        : 0;
 
-    const totalRefundedSoFar = priorRefunds.reduce((acc, r) => acc + r.amount, 0) + refundAmount;
+    const totalRefundedSoFar = priorRefundedSum + refundAmount;
     const isFullyRefunded = totalRefundedSoFar >= payment.amount;
 
     const totalFeeAndGstReversal = isFullyRefunded
@@ -277,9 +279,11 @@ export class CommissionCalculatorService {
     let gstReversal = 0;
     const totalGst = payment.gstOnFeePaise ?? 0;
     if (totalGst > 0 && payment.platformFee > 0 && totalFeeAndGstReversal > 0) {
-      const priorGstReversed = priorRefunds.reduce((acc, r) => {
-        return acc + calculateCumulativeFeeReversal(r.amount, totalGst, payment.amount);
-      }, 0);
+      const priorGstReversed = calculateCumulativeFeeReversal(
+        priorRefundedSum,
+        totalGst,
+        payment.amount,
+      );
       gstReversal = isFullyRefunded
         ? Math.max(0, totalGst - priorGstReversed)
         : Math.min(

@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../features/auth/data/datasources/auth_local_datasource.dart';
+import '../../features/membership/models/membership_models.dart';
 import '../config/env_config.dart';
 import '../logging/app_logger.dart';
 
@@ -323,11 +324,36 @@ class TransientRetryInterceptor extends Interceptor {
   }
 }
 
+/// Global Dio interceptor that detects HTTP 403 entitlement / quota blocks
+/// (`ENTITLEMENT_REQUIRED`, `FEATURE_LOCKED`, `QUOTA_EXCEEDED`) and triggers DLG-87.
+class FeatureLockedInterceptor extends Interceptor {
+  final void Function(FeatureLockedPayload payload)? _onFeatureLocked;
+
+  FeatureLockedInterceptor({
+    void Function(FeatureLockedPayload payload)? onFeatureLocked,
+  }) : _onFeatureLocked = onFeatureLocked;
+
+  @override
+  void onError(DioException err, ErrorInterceptorHandler handler) {
+    final payload = FeatureLockedPayload.tryParse(
+      err.response?.statusCode,
+      err.response?.data,
+    );
+    if (payload != null) {
+      (_onFeatureLocked ?? ApiClient.onFeatureLocked)?.call(payload);
+    }
+    return handler.next(err);
+  }
+}
+
 class ApiClient {
   ApiClient._();
 
   /// Global callback invoked when an authenticated session has expired (e.g. unresolvable 401).
   static VoidCallback? onSessionExpired;
+
+  /// Global callback invoked when any endpoint rejects with `403` `ENTITLEMENT_REQUIRED` / `FEATURE_LOCKED` / `QUOTA_EXCEEDED`.
+  static void Function(FeatureLockedPayload payload)? onFeatureLocked;
 
   static final SingleFlightTokenRefresher _tokenRefresher =
       SingleFlightTokenRefresher(() async {
@@ -352,6 +378,17 @@ class ApiClient {
     }
   }
 
+  /// Generates a UUID v4 suitable for `Idempotency-Key` headers on POST mutations.
+  static String generateIdempotencyKey() {
+    final rng = Random.secure();
+    final bytes = List<int>.generate(16, (_) => rng.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    String hex(int n) => n.toRadixString(16).padLeft(2, '0');
+    final b = bytes.map(hex).join();
+    return '${b.substring(0, 8)}-${b.substring(8, 12)}-${b.substring(12, 16)}-${b.substring(16, 20)}-${b.substring(20)}';
+  }
+
   /// Forces a single-flight session refresh across concurrent 401s.
   static Future<String?> refreshSessionSingleFlight() =>
       _tokenRefresher.refresh();
@@ -368,7 +405,11 @@ class ApiClient {
 
   /// Probes local Wi-Fi / Hotspot / USB / emulator candidates ONLY when ENV=local.
   static Future<void> probeBestLocalHost() async {
-    if (kIsWeb || EnvironmentConfig.currentEnv != AppEnvironment.local) return;
+    if (kIsWeb ||
+        EnvironmentConfig.currentEnv != AppEnvironment.local ||
+        EnvironmentConfig.customApiBaseUrl.trim().isNotEmpty) {
+      return;
+    }
     if (EnvironmentConfig.hasExplicitLocalTarget) {
       if (EnvironmentConfig.customApiHost.trim().isNotEmpty) {
         EnvironmentConfig.setActiveHost(EnvironmentConfig.customApiHost.trim());
@@ -486,6 +527,7 @@ class ApiClient {
       ),
     );
     dio.interceptors.add(TransientRetryInterceptor(dio: dio));
+    dio.interceptors.add(FeatureLockedInterceptor());
 
     return dio;
   }

@@ -1214,6 +1214,49 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           )
         : const SizedBox.shrink();
 
+    final membershipWalletCard = Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: _Me01QuickActionCard(
+                icon: isBrand
+                    ? Icons.workspace_premium_outlined
+                    : Icons.account_balance_wallet_outlined,
+                title: isBrand ? 'Brand Plan' : 'Earnings Wallet',
+                subtitle: isBrand
+                    ? 'Quotas & GST billing'
+                    : 'Balance & Bank/UPI',
+                badgeLabel: null,
+                isLoading: false,
+                isHighlighted: false,
+                animationDuration: animDuration,
+                onTap: () => Navigator.pushNamed(
+                  context,
+                  isBrand ? '/membership/subscription' : '/membership/wallet',
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _Me01QuickActionCard(
+                icon: Icons.auto_awesome_outlined,
+                title: 'Membership',
+                subtitle: isBrand ? 'Brand plans' : 'Creator plans',
+                badgeLabel: null,
+                isLoading: false,
+                isHighlighted: false,
+                animationDuration: animDuration,
+                onTap: () => Navigator.pushNamed(context, '/membership/plans'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth < 260) {
@@ -1223,6 +1266,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               const SizedBox(height: 12),
               referCard,
               reviewsCard,
+              membershipWalletCard,
             ],
           );
         }
@@ -1239,6 +1283,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               ),
             ),
             reviewsCard,
+            membershipWalletCard,
           ],
         );
       },

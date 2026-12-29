@@ -30,6 +30,8 @@ class _InMemoryCollabRepo implements CreatorCollabRepository {
   final List<CreateCollabInterestInput> submittedInterests = [];
   bool failDiscovery = false;
   bool throwOnSelect = false;
+  bool throwVersionConflictOnUpdate = false;
+  int getByIdCount = 0;
 
   _InMemoryCollabRepo({
     required this.request,
@@ -62,7 +64,10 @@ class _InMemoryCollabRepo implements CreatorCollabRepository {
       CollabPageResult(items: [request], hasMore: false);
 
   @override
-  Future<CollabRequestEntity> getById(String requestId) async => request;
+  Future<CollabRequestEntity> getById(String requestId) async {
+    getByIdCount += 1;
+    return request;
+  }
 
   @override
   Future<CollabRequestEntity> createRequest(
@@ -83,11 +88,23 @@ class _InMemoryCollabRepo implements CreatorCollabRepository {
   Future<CollabRequestEntity> updateRequest(
     String requestId,
     UpdateCollabRequestInput input,
-  ) async =>
-      request.copyWith(version: request.version + 1);
+  ) async {
+    if (throwVersionConflictOnUpdate) {
+      throw const CollabApiException(
+        statusCode: 409,
+        code: 'COLLAB_VERSION_CONFLICT',
+        message: 'This request was updated elsewhere — refreshing',
+      );
+    }
+    return request.copyWith(version: request.version + 1);
+  }
 
   @override
-  Future<CollabRequestEntity> publishRequest(String requestId, int version) async {
+  Future<CollabRequestEntity> publishRequest(
+    String requestId,
+    int version, {
+    String? idempotencyKey,
+  }) async {
     request = request.copyWith(
       status: CollabRequestStatus.published,
       version: version + 1,
@@ -96,7 +113,11 @@ class _InMemoryCollabRepo implements CreatorCollabRepository {
   }
 
   @override
-  Future<CollabRequestEntity> pauseRequest(String requestId, int version) async {
+  Future<CollabRequestEntity> pauseRequest(
+    String requestId,
+    int version, {
+    String? idempotencyKey,
+  }) async {
     request = request.copyWith(
       status: CollabRequestStatus.paused,
       version: version + 1,
@@ -105,7 +126,11 @@ class _InMemoryCollabRepo implements CreatorCollabRepository {
   }
 
   @override
-  Future<CollabRequestEntity> closeRequest(String requestId, int version) async {
+  Future<CollabRequestEntity> closeRequest(
+    String requestId,
+    int version, {
+    String? idempotencyKey,
+  }) async {
     request = request.copyWith(
       status: CollabRequestStatus.closed,
       version: version + 1,
@@ -118,6 +143,7 @@ class _InMemoryCollabRepo implements CreatorCollabRepository {
     String requestId, {
     required int version,
     String? reason,
+    String? idempotencyKey,
   }) async {
     request = request.copyWith(
       status: CollabRequestStatus.cancelled,
@@ -185,6 +211,7 @@ class _InMemoryCollabRepo implements CreatorCollabRepository {
     String requestId,
     String interestId, {
     String? note,
+    String? idempotencyKey,
   }) async {
     final idx = incomingInterests.indexWhere((e) => e.id == interestId);
     final current = incomingInterests[idx];
@@ -209,6 +236,7 @@ class _InMemoryCollabRepo implements CreatorCollabRepository {
     String requestId,
     String interestId, {
     String? note,
+    String? idempotencyKey,
   }) async {
     if (throwOnSelect) {
       throw const CollabApiException(statusCode: 409, message: 'Role already filled');
@@ -243,6 +271,7 @@ class _InMemoryCollabRepo implements CreatorCollabRepository {
     String requestId,
     String interestId, {
     String? note,
+    String? idempotencyKey,
   }) async {
     final idx = incomingInterests.indexWhere((e) => e.id == interestId);
     final current = incomingInterests[idx];
@@ -264,7 +293,10 @@ class _InMemoryCollabRepo implements CreatorCollabRepository {
   }
 
   @override
-  Future<CollabInterestEntity> withdrawInterest(String interestId) async {
+  Future<CollabInterestEntity> withdrawInterest(
+    String interestId, {
+    String? idempotencyKey,
+  }) async {
     final idx = myInterests.indexWhere((e) => e.id == interestId);
     final current = myInterests[idx];
     final withdrawn = CollabInterestEntity(
@@ -870,6 +902,53 @@ void main() {
       await tester.tap(find.text('Unfollow'));
       await tester.pumpAndSettle();
       expect(find.text('Follow'), findsOneWidget);
+    });
+
+    testWidgets('CreateCollabRequestScreen edit mode auto-refreshes version on 409 COLLAB_VERSION_CONFLICT', (
+      tester,
+    ) async {
+      final repo = _InMemoryCollabRepo(
+        request: _sampleRequest(isAuthor: true).copyWith(version: 3),
+      )..throwVersionConflictOnUpdate = true;
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            moduleGRoleContextProvider.overrideWith(
+              (ref) async => const UserRoleContext(
+                userId: 'author-1',
+                roles: ['CREATOR'],
+                activeRole: 'CREATOR',
+                hasCreatorProfile: true,
+              ),
+            ),
+            creatorCollabRepositoryProvider.overrideWithValue(repo),
+            moduleGRemoteDataSourceProvider.overrideWithValue(
+              _FakeModuleGRemoteForCollab(),
+            ),
+          ],
+          child: MaterialApp(
+            home: CreateCollabRequestScreen(
+              initialRequest: _sampleRequest(isAuthor: true).copyWith(version: 1),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Advance through all steps to Review & Save Changes
+      for (var i = 0; i < 5; i++) {
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Save Changes'));
+      await tester.pumpAndSettle();
+
+      expect(repo.getByIdCount, 1);
+      expect(
+        find.textContaining('Synced latest server version (v3)'),
+        findsOneWidget,
+      );
     });
   });
 }

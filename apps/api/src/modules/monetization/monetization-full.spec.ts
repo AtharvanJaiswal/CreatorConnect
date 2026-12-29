@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { getPrismaClient } from '@creatorconnect/database';
 import { generateUuidV7 } from '@creatorconnect/utils';
@@ -7,6 +7,8 @@ import { buildApp } from '../../app.js';
 import { defaultJwtVerifier } from '../../services/jwt-verifier.js';
 import { redisCache } from '../../services/redis-cache.js';
 import { ledgerService } from '../payments/ledger/ledger.service.js';
+import { CommissionCalculatorService } from '../payments/commission-calculator.service.js';
+import { razorpayGatewayService } from '../subscriptions/razorpay-gateway.service.js';
 import { createTestJwt, createTestKeySet } from '../../../../../tests/fixtures/auth-test-helper.js';
 
 describe('Monetization, Entitlements, Subscriptions, Commission & Dual-Approval Payouts Integration Suite', () => {
@@ -37,6 +39,14 @@ describe('Monetization, Entitlements, Subscriptions, Commission & Dual-Approval 
 
   let brand1Id: string;
   let brand1Token: string;
+
+  const originalPlatformSettings: Record<string, unknown> = {};
+  const testPlatformSettingKeys = [
+    'platform.commission.default_bps',
+    'platform.commission.payer_mode',
+    'platform.tax.gst_on_commission_bps',
+    'platform.payout.escrow_hold_days',
+  ] as const;
 
   const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET || 'rzp_webhook_secret_dev';
 
@@ -168,26 +178,50 @@ describe('Monetization, Entitlements, Subscriptions, Commission & Dual-Approval 
     const b1 = await createUser({ role: 'BRAND', firstName: 'Acme', lastName: 'Brand' });
     brand1Id = b1.id;
     brand1Token = b1.token;
+
+    const existingSettings = await prisma.platformSetting.findMany({
+      where: { key: { in: [...testPlatformSettingKeys] } },
+    });
+    for (const row of existingSettings) {
+      originalPlatformSettings[row.key] = row.value;
+    }
+
+    const baselineSettings: Record<(typeof testPlatformSettingKeys)[number], unknown> = {
+      'platform.commission.default_bps': 1000,
+      'platform.commission.payer_mode': 'CREATOR_DEDUCTED',
+      'platform.tax.gst_on_commission_bps': 1800,
+      'platform.payout.escrow_hold_days': 0,
+    };
+    for (const key of testPlatformSettingKeys) {
+      await prisma.platformSetting.upsert({
+        where: { key },
+        update: { value: baselineSettings[key] as never },
+        create: {
+          id: generateUuidV7(),
+          key,
+          value: baselineSettings[key] as never,
+          description: `Test baseline for ${key}`,
+        },
+      });
+    }
   });
 
   afterAll(async () => {
-    // Restore default seeded settings changed during test
-    await prisma.platformSetting.updateMany({
-      where: { key: 'platform.commission.default_bps' },
-      data: { value: 1000 },
-    });
-    await prisma.platformSetting.updateMany({
-      where: { key: 'platform.commission.payer_mode' },
-      data: { value: 'CREATOR_DEDUCTED' },
-    });
-    await prisma.platformSetting.updateMany({
-      where: { key: 'platform.tax.gst_on_commission_bps' },
-      data: { value: 1800 },
-    });
-    await prisma.platformSetting.updateMany({
-      where: { key: 'platform.payout.escrow_hold_days' },
-      data: { value: 0 },
-    });
+    // Restore original platform settings snapshotted in beforeAll
+    const fallbackSettings: Record<(typeof testPlatformSettingKeys)[number], unknown> = {
+      'platform.commission.default_bps': 1000,
+      'platform.commission.payer_mode': 'CREATOR_DEDUCTED',
+      'platform.tax.gst_on_commission_bps': 1800,
+      'platform.payout.escrow_hold_days': 0,
+    };
+    for (const key of testPlatformSettingKeys) {
+      const value =
+        key in originalPlatformSettings ? originalPlatformSettings[key] : fallbackSettings[key];
+      await prisma.platformSetting.updateMany({
+        where: { key },
+        data: { value: value as never },
+      });
+    }
     await prisma.userEntitlementOverride.deleteMany({
       where: {
         OR: [{ userId: { in: createdUserIds } }, { grantedBy: { in: createdUserIds } }],
@@ -831,6 +865,532 @@ describe('Monetization, Entitlements, Subscriptions, Commission & Dual-Approval 
 
     // Clean up hubs
     await prisma.community.deleteMany({ where: { id: { in: [cA.id, cB.id] } } });
+  });
+
+  // ==========================================================================
+  // 5. Security & Financial Correctness Audit Regression Suite (P0/P1/P2)
+  // ==========================================================================
+
+  it('prevents concurrent coupon oversell under maxTotalRedemptions=1', async () => {
+    const raceCode = `RACE1_${generateUuidV7().slice(-6).toUpperCase()}`;
+    const cRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/admin/coupons',
+      headers: { authorization: `Bearer ${financeAdmin1Token}` },
+      payload: {
+        code: raceCode,
+        title: 'Single-Seat Global Promo',
+        discountType: 'PERCENT',
+        discountValue: 10,
+        applicableTargetRole: 'CREATOR',
+        maxTotalRedemptions: 1,
+        maxPerUser: 1,
+      },
+    });
+    expect(cRes.statusCode).toBe(201);
+    const raceCouponId = cRes.json().id;
+    createdCouponIds.push(raceCouponId);
+
+    const racers = await Promise.all([
+      createUser({ role: 'CREATOR', firstName: 'R1', lastName: 'User' }),
+      createUser({ role: 'CREATOR', firstName: 'R2', lastName: 'User' }),
+      createUser({ role: 'CREATOR', firstName: 'R3', lastName: 'User' }),
+      createUser({ role: 'CREATOR', firstName: 'R4', lastName: 'User' }),
+      createUser({ role: 'CREATOR', firstName: 'R5', lastName: 'User' }),
+    ]);
+
+    const results = await Promise.all(
+      racers.map((r) =>
+        app.inject({
+          method: 'POST',
+          url: '/api/v1/subscriptions/checkout',
+          headers: { authorization: `Bearer ${r.token}` },
+          payload: { planVersionId: version2Id, couponCode: raceCode },
+        }),
+      ),
+    );
+
+    const successes = results.filter((res) => res.statusCode === 201);
+    const rejected = results.filter((res) => res.statusCode !== 201);
+    expect(successes.length).toBe(1);
+    expect(rejected.length).toBe(4);
+
+    const dbCoupon = await prisma.coupon.findUniqueOrThrow({ where: { id: raceCouponId } });
+    expect(dbCoupon.currentRedemptions).toBe(1);
+  });
+
+  it('releases RESERVED coupon redemption and restores currentRedemptions=0 on checkout abort', async () => {
+    const abortCode = `ABORT_${generateUuidV7().slice(-6).toUpperCase()}`;
+    const cRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/admin/coupons',
+      headers: { authorization: `Bearer ${financeAdmin1Token}` },
+      payload: {
+        code: abortCode,
+        title: 'Abort Release Test',
+        discountType: 'PERCENT',
+        discountValue: 15,
+        applicableTargetRole: 'CREATOR',
+        maxTotalRedemptions: 5,
+        maxPerUser: 1,
+      },
+    });
+    expect(cRes.statusCode).toBe(201);
+    const couponId = cRes.json().id;
+    createdCouponIds.push(couponId);
+
+    const shopper = await createUser({ role: 'CREATOR', firstName: 'Ab', lastName: 'Shopper' });
+
+    const checkout1 = await app.inject({
+      method: 'POST',
+      url: '/api/v1/subscriptions/checkout',
+      headers: { authorization: `Bearer ${shopper.token}` },
+      payload: { planVersionId: version2Id, couponCode: abortCode },
+    });
+    expect(checkout1.statusCode).toBe(201);
+    const subId = checkout1.json().subscriptionId;
+
+    // Coupon is currently reserved -> preview must show exhausted for same user
+    const blockedPreview = await app.inject({
+      method: 'POST',
+      url: '/api/v1/coupons/preview',
+      headers: { authorization: `Bearer ${shopper.token}` },
+      payload: { code: abortCode, planVersionId: version2Id },
+    });
+    expect(blockedPreview.statusCode).toBe(200);
+    expect(blockedPreview.json().valid).toBe(false);
+
+    // Abort unpaid checkout -> reservation released & currentRedemptions back to 0
+    const abortRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/subscriptions/${subId}/abort`,
+      headers: { authorization: `Bearer ${shopper.token}` },
+    });
+    expect(abortRes.statusCode).toBe(200);
+    expect(abortRes.json().status).toBe('CANCELLED');
+
+    const afterCoupon = await prisma.coupon.findUniqueOrThrow({ where: { id: couponId } });
+    expect(afterCoupon.currentRedemptions).toBe(0);
+
+    // User can immediately re-apply and check out again
+    const checkout2 = await app.inject({
+      method: 'POST',
+      url: '/api/v1/subscriptions/checkout',
+      headers: { authorization: `Bearer ${shopper.token}` },
+      payload: { planVersionId: version2Id, couponCode: abortCode },
+    });
+    expect(checkout2.statusCode).toBe(201);
+  });
+
+  it('enforces role isolation on plans, coupons feed, preview/checkout, and rejects local coupon on RECURRING_MANDATE', async () => {
+    const brandPlanRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/admin/subscriptions/plans',
+      headers: { authorization: `Bearer ${superAdminToken}` },
+      payload: {
+        code: `brand_only_${generateUuidV7().slice(-6)}`,
+        name: 'Brand Mandate Plan',
+        targetRole: 'BRAND',
+        status: 'ACTIVE',
+      },
+    });
+    expect(brandPlanRes.statusCode).toBe(201);
+    const brandPlanId = brandPlanRes.json().id;
+    createdPlanIds.push(brandPlanId);
+
+    const brandVerRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/admin/subscriptions/plans/${brandPlanId}/versions`,
+      headers: { authorization: `Bearer ${superAdminToken}` },
+      payload: {
+        billingCycle: 'MONTHLY',
+        durationDays: 30,
+        pricePaise: 199900,
+        billingMode: 'RECURRING_MANDATE',
+      },
+    });
+    expect(brandVerRes.statusCode).toBe(201);
+    const brandVerId = brandVerRes.json().id;
+
+    const brandCouponCode = `BRND_${generateUuidV7().slice(-5).toUpperCase()}`;
+    const cBrand = await app.inject({
+      method: 'POST',
+      url: '/api/v1/admin/coupons',
+      headers: { authorization: `Bearer ${financeAdmin1Token}` },
+      payload: {
+        code: brandCouponCode,
+        title: 'Brand Only Promo',
+        discountType: 'PERCENT',
+        discountValue: 10,
+        applicableTargetRole: 'BRAND',
+      },
+    });
+    expect(cBrand.statusCode).toBe(201);
+    createdCouponIds.push(cBrand.json().id);
+
+    // 1. Creator cannot preview or checkout a BRAND plan -> 403
+    const creatorPreviewBrand = await app.inject({
+      method: 'POST',
+      url: '/api/v1/coupons/preview',
+      headers: { authorization: `Bearer ${creator2Token}` },
+      payload: { code: brandCouponCode, planVersionId: brandVerId },
+    });
+    expect(creatorPreviewBrand.statusCode).toBe(403);
+
+    const creatorCheckoutBrand = await app.inject({
+      method: 'POST',
+      url: '/api/v1/subscriptions/checkout',
+      headers: { authorization: `Bearer ${creator2Token}` },
+      payload: { planVersionId: brandVerId },
+    });
+    expect(creatorCheckoutBrand.statusCode).toBe(403);
+
+    // 2. Brand cannot checkout a CREATOR plan -> 403
+    const brandCheckoutCreator = await app.inject({
+      method: 'POST',
+      url: '/api/v1/subscriptions/checkout',
+      headers: { authorization: `Bearer ${brand1Token}` },
+      payload: { planVersionId: version2Id },
+    });
+    expect(brandCheckoutCreator.statusCode).toBe(403);
+
+    // 3. Creator GET /api/v1/coupons excludes BRAND-only coupons
+    const creatorOffersRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/coupons',
+      headers: { authorization: `Bearer ${creator2Token}` },
+    });
+    expect(creatorOffersRes.statusCode).toBe(200);
+    expect(
+      (creatorOffersRes.json() as Array<{ code: string }>).some((c) => c.code === brandCouponCode),
+    ).toBe(false);
+
+    // 4. Authenticated GET /api/v1/subscriptions/plans filters automatically to caller role when targetRole omitted
+    const creatorCatalog = await app.inject({
+      method: 'GET',
+      url: '/api/v1/subscriptions/plans',
+      headers: { authorization: `Bearer ${creator2Token}` },
+    });
+    expect(creatorCatalog.statusCode).toBe(200);
+    expect(
+      (creatorCatalog.json() as Array<{ targetRole: string }>).every(
+        (p) => p.targetRole === 'CREATOR' || p.targetRole === 'BOTH',
+      ),
+    ).toBe(true);
+
+    // 5. RECURRING_MANDATE plan rejects local DB coupon lacking razorpayOfferId with 400
+    const mandateWithLocalCoupon = await app.inject({
+      method: 'POST',
+      url: '/api/v1/subscriptions/checkout',
+      headers: { authorization: `Bearer ${brand1Token}` },
+      payload: { planVersionId: brandVerId, couponCode: brandCouponCode },
+    });
+    expect(mandateWithLocalCoupon.statusCode).toBe(400);
+  });
+
+  it('grants 0 commission discount when ACTIVE subscription is expired (graceEndsAt=null, currentPeriodEnd<=now)', async () => {
+    const expiredCreator = await createUser({
+      role: 'CREATOR',
+      firstName: 'Expired',
+      lastName: 'Creator',
+    });
+
+    await prisma.userSubscription.create({
+      data: {
+        id: generateUuidV7(),
+        userId: expiredCreator.id,
+        planVersionId: version1Id, // has creator.commission_discount_bps = 200
+        status: 'ACTIVE',
+        provider: 'RAZORPAY',
+        currentPeriodStart: new Date(Date.now() - 40 * 86_400_000),
+        currentPeriodEnd: new Date(Date.now() - 5 * 86_400_000),
+        graceEndsAt: null,
+      },
+    });
+
+    const quoteRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/payments/quote?amountPaise=1000000',
+      headers: { authorization: `Bearer ${expiredCreator.token}` },
+    });
+    expect(quoteRes.statusCode).toBe(200);
+    expect(quoteRes.json().appliedDiscountBps).toBe(0);
+    expect(quoteRes.json().commissionBps).toBe(1000);
+  });
+
+  it('blocks concurrent withdrawal overdraft and handles ambiguous Stage 2 timeout vs 4xx rejection safely', async () => {
+    const concCreator = await createUser({
+      role: 'CREATOR',
+      firstName: 'Payout',
+      lastName: 'Racer',
+    });
+
+    // Credit 100000 paise (₹1,000) to concCreator payable ledger
+    await ledgerService.postTransaction({
+      type: 'ESCROW_RELEASE_TO_CREATOR',
+      description: 'Concurrency test released escrow',
+      entries: [
+        {
+          accountCode: `LIABILITIES:ESCROW_HOLDING:${generateUuidV7()}`,
+          accountType: 'LIABILITY',
+          direction: 'DEBIT',
+          amount: 100000,
+          currency: 'INR',
+        },
+        {
+          accountCode: `LIABILITIES:CREATOR_PAYABLE:${concCreator.id}`,
+          accountType: 'LIABILITY',
+          direction: 'CREDIT',
+          amount: 100000,
+          currency: 'INR',
+          userId: concCreator.id,
+        },
+      ],
+    });
+
+    const accRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/payout-accounts',
+      headers: { authorization: `Bearer ${concCreator.token}` },
+      payload: {
+        accountType: 'UPI',
+        accountHolderName: 'Payout Racer',
+        vpa: 'racer@upi',
+      },
+    });
+    expect(accRes.statusCode).toBe(201);
+    const accId = accRes.json().id;
+
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/admin/payouts/accounts/${accId}/verify`,
+      headers: { authorization: `Bearer ${financeAdmin1Token}` },
+      payload: { decision: 'VERIFIED' },
+    });
+
+    // 1. Fire two concurrent 80,000 paise withdrawals against 100,000 balance -> 1 wins, 1 blocked
+    const [w1, w2] = await Promise.all([
+      app.inject({
+        method: 'POST',
+        url: '/api/v1/payouts/request',
+        headers: { authorization: `Bearer ${concCreator.token}` },
+        payload: {
+          payoutAccountId: accId,
+          mode: 'UPI',
+          amountPaise: 80000,
+          idempotencyKey: `conc_1_${generateUuidV7()}`,
+        },
+      }),
+      app.inject({
+        method: 'POST',
+        url: '/api/v1/payouts/request',
+        headers: { authorization: `Bearer ${concCreator.token}` },
+        payload: {
+          payoutAccountId: accId,
+          mode: 'UPI',
+          amountPaise: 80000,
+          idempotencyKey: `conc_2_${generateUuidV7()}`,
+        },
+      }),
+    ]);
+
+    const createdPayouts = [w1, w2].filter((r) => r.statusCode === 201);
+    const rejectedPayouts = [w1, w2].filter((r) => r.statusCode !== 201);
+    expect(createdPayouts.length).toBe(1);
+    expect(rejectedPayouts.length).toBe(1);
+    const winnerId = createdPayouts[0]!.json().id;
+
+    // 2. Ambiguous ETIMEDOUT in Stage 2 -> stays PROCESSING, does NOT reverse ledger, blocks retry
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/admin/payouts/${winnerId}/approve-stage-1`,
+      headers: { authorization: `Bearer ${financeAdmin1Token}` },
+    });
+    const spyTimeout = vi
+      .spyOn(razorpayGatewayService, 'createPayout')
+      .mockRejectedValueOnce(new Error('request failed: ETIMEDOUT'));
+    try {
+      const s2Timeout = await app.inject({
+        method: 'POST',
+        url: `/api/v1/admin/payouts/${winnerId}/approve-stage-2`,
+        headers: { authorization: `Bearer ${financeAdmin2Token}` },
+      });
+      expect(s2Timeout.statusCode).toBe(200);
+      expect(s2Timeout.json().status).toBe('PROCESSING');
+    } finally {
+      spyTimeout.mockRestore();
+    }
+
+    const sumDuringAmbiguous = await app.inject({
+      method: 'GET',
+      url: '/api/v1/payouts/summary',
+      headers: { authorization: `Bearer ${concCreator.token}` },
+    });
+    expect(sumDuringAmbiguous.json().withdrawablePaise).toBe(20000);
+
+    const retryBlocked = await app.inject({
+      method: 'POST',
+      url: `/api/v1/admin/payouts/${winnerId}/retry`,
+      headers: { authorization: `Bearer ${financeAdmin1Token}` },
+    });
+    expect(retryBlocked.statusCode).toBe(409);
+
+    // 3. Definitive 400 rejection reverses ledger cleanly & marks FAILED
+    const w3 = await app.inject({
+      method: 'POST',
+      url: '/api/v1/payouts/request',
+      headers: { authorization: `Bearer ${concCreator.token}` },
+      payload: {
+        payoutAccountId: accId,
+        mode: 'UPI',
+        amountPaise: 15000,
+        idempotencyKey: `def_400_${generateUuidV7()}`,
+      },
+    });
+    expect(w3.statusCode).toBe(201);
+    const w3Id = w3.json().id;
+
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/admin/payouts/${w3Id}/approve-stage-1`,
+      headers: { authorization: `Bearer ${financeAdmin1Token}` },
+    });
+    const spy400 = vi
+      .spyOn(razorpayGatewayService, 'createPayout')
+      .mockRejectedValueOnce(new Error('RazorpayX payout dispatch failed (400): bad fund account'));
+    try {
+      const s2Def400 = await app.inject({
+        method: 'POST',
+        url: `/api/v1/admin/payouts/${w3Id}/approve-stage-2`,
+        headers: { authorization: `Bearer ${financeAdmin2Token}` },
+      });
+      expect(s2Def400.statusCode).toBe(200);
+      expect(s2Def400.json().status).toBe('FAILED');
+    } finally {
+      spy400.mockRestore();
+    }
+
+    const sumAfter400 = await app.inject({
+      method: 'GET',
+      url: '/api/v1/payouts/summary',
+      headers: { authorization: `Bearer ${concCreator.token}` },
+    });
+    expect(sumAfter400.json().withdrawablePaise).toBe(20000);
+  });
+
+  it('extracts inclusive GST on subscription.charged renewals and eliminates cumulative multi-refund drift', async () => {
+    // 1. Recurring renewal invoice on gstInclusive=false plan (base 10000 + 18% GST = 11800 captured)
+    const renewPlanRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/admin/subscriptions/plans',
+      headers: { authorization: `Bearer ${superAdminToken}` },
+      payload: {
+        code: `renew_gst_${generateUuidV7().slice(-6)}`,
+        name: 'Renewal GST Plan',
+        targetRole: 'CREATOR',
+        status: 'ACTIVE',
+      },
+    });
+    expect(renewPlanRes.statusCode).toBe(201);
+    const rpId = renewPlanRes.json().id;
+    createdPlanIds.push(rpId);
+
+    const rvRes = await app.inject({
+      method: 'POST',
+      url: `/api/v1/admin/subscriptions/plans/${rpId}/versions`,
+      headers: { authorization: `Bearer ${superAdminToken}` },
+      payload: {
+        billingCycle: 'MONTHLY',
+        durationDays: 30,
+        pricePaise: 10000,
+        billingMode: 'RECURRING_MANDATE',
+        gstInclusive: false,
+      },
+    });
+    expect(rvRes.statusCode).toBe(201);
+
+    const providerSubId = `sub_test_${generateUuidV7().slice(-8)}`;
+    const renewSub = await prisma.userSubscription.create({
+      data: {
+        id: generateUuidV7(),
+        userId: creator2Id,
+        planVersionId: rvRes.json().id,
+        status: 'ACTIVE',
+        provider: 'RAZORPAY',
+        providerSubscriptionId: providerSubId,
+        currentPeriodStart: new Date(Date.now() - 30 * 86_400_000),
+        currentPeriodEnd: new Date(),
+        autoRenew: true,
+      },
+    });
+
+    const chargeEvtId = `evt_chg_${generateUuidV7().slice(-8)}`;
+    const chargePayload = JSON.stringify({
+      id: chargeEvtId,
+      event: 'subscription.charged',
+      payload: {
+        subscription: { entity: { id: providerSubId } },
+        payment: {
+          entity: {
+            id: `pay_chg_${generateUuidV7().slice(-8)}`,
+            amount: 11800,
+          },
+        },
+      },
+    });
+    const chgRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/webhooks/razorpay',
+      headers: {
+        'content-type': 'application/json',
+        'x-razorpay-signature': signRazorpay(chargePayload),
+        'x-razorpay-event-id': chargeEvtId,
+      },
+      payload: chargePayload,
+    });
+    expect(chgRes.statusCode).toBe(200);
+
+    const inv = await prisma.subscriptionPayment.findFirstOrThrow({
+      where: { subscriptionId: renewSub.id },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(inv.netPaidPaise).toBe(11800);
+    expect(inv.taxPaise).toBe(1800);
+
+    // 2. Three partial refunds (33333 + 33333 + 33334 = 100000) with fee 10000 + gst 1800 inside total platformFee 11800
+    const payment = {
+      id: 'pi-3part',
+      projectId: 'proj-3part',
+      amount: 100000,
+      platformFee: 11800,
+      currency: 'INR',
+      provider: 'RAZORPAY',
+      platformFeePaise: 10000,
+      gstOnFeePaise: 1800,
+    };
+    const r1 = CommissionCalculatorService.buildRefundLedgerEntries({
+      payment,
+      priorRefunds: [],
+      refundAmount: 33333,
+    });
+    const r2 = CommissionCalculatorService.buildRefundLedgerEntries({
+      payment,
+      priorRefunds: [{ amount: 33333 }],
+      refundAmount: 33333,
+    });
+    const r3 = CommissionCalculatorService.buildRefundLedgerEntries({
+      payment,
+      priorRefunds: [{ amount: 33333 }, { amount: 33333 }],
+      refundAmount: 33334,
+    });
+
+    expect(r1.escrowReversal + r1.feeReversal + r1.gstReversal).toBe(33333);
+    expect(r2.escrowReversal + r2.feeReversal + r2.gstReversal).toBe(33333);
+    expect(r3.escrowReversal + r3.feeReversal + r3.gstReversal).toBe(33334);
+    expect(r1.gstReversal + r2.gstReversal + r3.gstReversal).toBe(1800);
+    expect(r1.feeReversal + r2.feeReversal + r3.feeReversal).toBe(10000);
+    expect(r1.escrowReversal + r2.escrowReversal + r3.escrowReversal).toBe(88200);
+
     await redisCache.disconnect().catch(() => {});
   });
 });

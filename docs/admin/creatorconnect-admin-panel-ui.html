@@ -1,0 +1,1720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CreatorConnect — Admin Operations Console</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #FAF6EF;
+      --surface: #FFFFFF;
+      --surface-soft: #F5EFE6;
+      --border: #E7E0D5;
+      --border-strong: #D5CBB9;
+      --text: #14110F;
+      --text-muted: #6F675E;
+      --text-subtle: #9A9085;
+      --primary: #FFD64A;
+      --primary-hover: #F5C832;
+      --butter: #FFF8D6;
+      --butter-text: #7A5B00;
+      --green-bg: #E8F8EE;
+      --green-text: #166534;
+      --blue-bg: #E8F1FD;
+      --blue-text: #1E40AF;
+      --amber-bg: #FEF3C7;
+      --amber-text: #92400E;
+      --red-bg: #FEE2E2;
+      --red-text: #991B1B;
+      --gray-bg: #F3EFEA;
+      --gray-text: #575049;
+      --violet-bg: #F2ECFE;
+      --violet-text: #5B21B6;
+      --radius-sm: 10px;
+      --radius-md: 16px;
+      --radius-lg: 22px;
+      --radius-pill: 999px;
+      --shadow-sm: 0 2px 10px rgba(20, 17, 15, 0.04);
+      --shadow-md: 0 12px 32px rgba(20, 17, 15, 0.08);
+      --sidebar-w: 256px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+    .tnum { font-variant-numeric: tabular-nums; }
+
+    /* Layout */
+    .app-shell { display: flex; min-height: 100vh; }
+
+    .sidebar {
+      width: var(--sidebar-w);
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      position: fixed;
+      top: 0; left: 0; bottom: 0;
+      display: flex;
+      flex-direction: column;
+      z-index: 40;
+      transition: transform 0.22s ease;
+    }
+    .sidebar-brand {
+      display: flex; align-items: center; gap: 11px;
+      padding: 18px 18px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand-mark {
+      width: 36px; height: 36px; border-radius: 12px;
+      background: var(--text); color: var(--primary);
+      display: grid; place-items: center;
+      font-weight: 900; font-size: 15px; letter-spacing: -0.04em;
+      flex-shrink: 0;
+    }
+    .brand-title { font-weight: 900; font-size: 15px; letter-spacing: -0.02em; line-height: 1.1; }
+    .brand-sub { font-size: 11px; color: var(--text-muted); font-weight: 600; }
+
+    .sidebar-nav {
+      flex: 1; overflow-y: auto; padding: 12px 10px 24px;
+    }
+    .nav-section { margin-bottom: 16px; }
+    .nav-section-label {
+      font-size: 10.5px; font-weight: 800; text-transform: uppercase;
+      letter-spacing: 0.08em; color: var(--text-subtle);
+      padding: 0 10px 6px;
+    }
+    .nav-item {
+      width: 100%; display: flex; align-items: center; gap: 10px;
+      padding: 9px 11px; border-radius: 12px; border: none;
+      background: transparent; color: var(--text-muted);
+      font: inherit; font-size: 13px; font-weight: 600;
+      cursor: pointer; text-align: left;
+      transition: background 0.15s, color 0.15s;
+    }
+    .nav-item:hover { background: var(--surface-soft); color: var(--text); }
+    .nav-item.active {
+      background: var(--primary); color: var(--text); font-weight: 800;
+    }
+    .nav-icon { width: 18px; text-align: center; font-size: 14px; flex-shrink: 0; }
+    .nav-badge {
+      margin-left: auto; font-size: 10.5px; font-weight: 800;
+      padding: 2px 7px; border-radius: var(--radius-pill);
+      background: var(--butter); color: var(--butter-text);
+    }
+    .nav-badge.danger { background: var(--red-bg); color: var(--red-text); }
+    .nav-item.active .nav-badge { background: rgba(20,17,15,0.12); color: var(--text); }
+
+    .sidebar-footer {
+      padding: 12px 14px; border-top: 1px solid var(--border);
+      display: flex; align-items: center; gap: 10px;
+    }
+    .avatar {
+      width: 34px; height: 34px; border-radius: 999px;
+      background: var(--butter); color: var(--butter-text);
+      display: grid; place-items: center; font-weight: 800; font-size: 12px;
+      flex-shrink: 0; border: 1px solid #F2DC84;
+    }
+    .avatar.dark { background: var(--text); color: var(--primary); border-color: var(--text); }
+    .avatar.blue { background: var(--blue-bg); color: var(--blue-text); border-color: #BFDBFE; }
+    .avatar.green { background: var(--green-bg); color: var(--green-text); border-color: #BBF7D0; }
+    .avatar.violet { background: var(--violet-bg); color: var(--violet-text); border-color: #DDD6FE; }
+
+    /* Main */
+    .main {
+      flex: 1; margin-left: var(--sidebar-w); min-width: 0;
+      display: flex; flex-direction: column;
+    }
+    .topbar {
+      position: sticky; top: 0; z-index: 30;
+      height: 64px; padding: 0 24px;
+      background: rgba(250, 246, 239, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 14px;
+    }
+    .menu-btn {
+      display: none; width: 38px; height: 38px; border-radius: 12px;
+      border: 1px solid var(--border); background: var(--surface);
+      font-size: 18px; cursor: pointer; align-items: center; justify-content: center;
+    }
+    .global-search {
+      flex: 1; max-width: 440px; position: relative;
+    }
+    .global-search input {
+      width: 100%; height: 40px; padding: 0 14px 0 38px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border); background: var(--surface);
+      font: inherit; font-size: 13px; color: var(--text); outline: none;
+    }
+    .global-search input:focus { border-color: var(--text); }
+    .global-search .s-icon {
+      position: absolute; left: 13px; top: 50%; transform: translateY(-50%);
+      color: var(--text-subtle); font-size: 14px; pointer-events: none;
+    }
+    .topbar-right {
+      margin-left: auto; display: flex; align-items: center; gap: 10px;
+    }
+    .env-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 12px; border-radius: var(--radius-pill);
+      background: var(--green-bg); color: var(--green-text);
+      font-size: 11.5px; font-weight: 800; border: 1px solid #BBF7D0;
+      white-space: nowrap;
+    }
+    .env-pill.amber { background: var(--butter); color: var(--butter-text); border-color: #F2DC84; }
+    .dot { width: 7px; height: 7px; border-radius: 999px; background: currentColor; }
+    .icon-btn {
+      width: 38px; height: 38px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--surface);
+      cursor: pointer; display: grid; place-items: center; font-size: 15px;
+      position: relative;
+    }
+    .icon-btn:hover { background: var(--surface-soft); }
+
+    .content { padding: 24px 28px 48px; max-width: 1440px; width: 100%; }
+
+    /* Page header */
+    .page-header {
+      display: flex; align-items: flex-start; justify-content: space-between;
+      gap: 16px; flex-wrap: wrap; margin-bottom: 20px;
+    }
+    .page-title { font-size: 26px; font-weight: 900; letter-spacing: -0.03em; line-height: 1.15; }
+    .page-sub { font-size: 13.5px; color: var(--text-muted); margin-top: 4px; }
+    .header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      height: 38px; padding: 0 16px; border-radius: var(--radius-pill);
+      border: 1px solid transparent; font: inherit; font-size: 13px; font-weight: 700;
+      cursor: pointer; white-space: nowrap; transition: all 0.15s;
+    }
+    .btn-primary { background: var(--primary); color: var(--text); border-color: #EFC226; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-dark { background: var(--text); color: #fff; }
+    .btn-dark:hover { opacity: 0.9; }
+    .btn-outline { background: var(--surface); color: var(--text); border-color: var(--border-strong); }
+    .btn-outline:hover { background: var(--surface-soft); }
+    .btn-danger { background: var(--red-bg); color: var(--red-text); border-color: #FECACA; }
+    .btn-danger:hover { background: #FECACA; }
+    .btn-success { background: var(--green-bg); color: var(--green-text); border-color: #BBF7D0; }
+    .btn-sm { height: 30px; padding: 0 11px; font-size: 12px; }
+
+    /* Cards & Grids */
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius-lg); padding: 20px; box-shadow: var(--shadow-sm);
+    }
+    .card-sm { padding: 16px; border-radius: var(--radius-md); }
+    .card-title { font-size: 15px; font-weight: 800; letter-spacing: -0.01em; }
+    .card-sub { font-size: 12.5px; color: var(--text-muted); margin-top: 2px; }
+
+    .grid { display: grid; gap: 16px; }
+    .g-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .g-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .g-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+    .kpi-label { font-size: 12px; font-weight: 700; color: var(--text-muted); }
+    .kpi-value { font-size: 26px; font-weight: 900; letter-spacing: -0.03em; margin-top: 6px; }
+    .kpi-meta { font-size: 11.5px; color: var(--text-subtle); margin-top: 6px; display: flex; align-items: center; gap: 6px; }
+
+    /* Pills / Badges */
+    .pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 9px; border-radius: var(--radius-pill);
+      font-size: 11px; font-weight: 800; white-space: nowrap;
+    }
+    .p-green { background: var(--green-bg); color: var(--green-text); }
+    .p-blue { background: var(--blue-bg); color: var(--blue-text); }
+    .p-amber { background: var(--amber-bg); color: var(--amber-text); }
+    .p-red { background: var(--red-bg); color: var(--red-text); }
+    .p-gray { background: var(--gray-bg); color: var(--gray-text); }
+    .p-violet { background: var(--violet-bg); color: var(--violet-text); }
+    .p-yellow { background: var(--butter); color: var(--butter-text); }
+    .p-dark { background: var(--text); color: var(--primary); }
+
+    /* Tabs */
+    .tabs {
+      display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px;
+      margin-bottom: 18px; border-bottom: 1px solid var(--border);
+    }
+    .tab-btn {
+      padding: 10px 14px; border: none; background: transparent;
+      color: var(--text-muted); font: inherit; font-size: 13px; font-weight: 700;
+      cursor: pointer; border-bottom: 2.5px solid transparent;
+      white-space: nowrap; margin-bottom: -5px; transition: color 0.15s;
+    }
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active { color: var(--text); border-bottom-color: var(--text); font-weight: 800; }
+
+    /* Segmented control */
+    .segmented {
+      display: inline-flex; padding: 4px; border-radius: var(--radius-pill);
+      background: var(--surface-soft); border: 1px solid var(--border); gap: 2px;
+      flex-wrap: wrap;
+    }
+    .seg-btn {
+      border: none; background: transparent; padding: 6px 13px;
+      border-radius: var(--radius-pill); font: inherit; font-size: 12.5px;
+      font-weight: 700; color: var(--text-muted); cursor: pointer;
+    }
+    .seg-btn.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+
+    /* Toolbar / Filters */
+    .toolbar {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .input, .select, .textarea {
+      height: 38px; padding: 0 12px; border-radius: 12px;
+      border: 1px solid var(--border-strong); background: var(--surface);
+      font: inherit; font-size: 13px; color: var(--text); outline: none;
+    }
+    .input:focus, .select:focus, .textarea:focus { border-color: var(--text); }
+    .textarea { height: auto; min-height: 82px; padding: 10px 12px; resize: vertical; width: 100%; }
+
+    /* Table */
+    .table-wrap { overflow-x: auto; margin: 0 -4px; padding: 0 4px; }
+    table { width: 100%; border-collapse: collapse; min-width: 720px; }
+    th {
+      text-align: left; font-size: 11px; font-weight: 800;
+      text-transform: uppercase; letter-spacing: 0.06em;
+      color: var(--text-subtle); padding: 10px 12px;
+      border-bottom: 1px solid var(--border); white-space: nowrap;
+    }
+    td {
+      padding: 13px 12px; border-bottom: 1px solid #F1ECE3;
+      vertical-align: middle; font-size: 13px;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #FCF9F4; }
+    .user-cell { display: flex; align-items: center; gap: 10px; }
+    .cell-main { font-weight: 700; color: var(--text); }
+    .cell-sub { font-size: 11.5px; color: var(--text-muted); }
+
+    /* Toggle Switch */
+    .switch {
+      position: relative; display: inline-block; width: 42px; height: 24px; flex-shrink: 0;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute; cursor: pointer; inset: 0;
+      background: #D7CFC2; border-radius: 999px; transition: 0.18s;
+    }
+    .slider:before {
+      content: ''; position: absolute; width: 18px; height: 18px;
+      left: 3px; top: 3px; background: #fff; border-radius: 999px;
+      transition: 0.18s; box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+    }
+    .switch input:checked + .slider { background: var(--text); }
+    .switch input:checked + .slider:before { transform: translateX(18px); background: var(--primary); }
+
+    /* Progress bar */
+    .progress {
+      height: 7px; border-radius: 999px; background: var(--surface-soft);
+      overflow: hidden; min-width: 90px;
+    }
+    .progress-bar { height: 100%; border-radius: 999px; background: var(--text); }
+    .progress-bar.yellow { background: var(--primary); }
+    .progress-bar.green { background: #16A34A; }
+
+    /* Alert strip */
+    .alert-strip {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; flex-wrap: wrap; padding: 13px 16px;
+      border-radius: var(--radius-md); background: var(--butter);
+      border: 1px solid #F2DC84; color: var(--butter-text);
+      margin-bottom: 18px; font-size: 13px; font-weight: 600;
+    }
+
+    /* Bar chart */
+    .bar-row { display: grid; grid-template-columns: 140px 1fr 90px; gap: 12px; align-items: center; margin-bottom: 12px; }
+    .bar-row:last-child { margin-bottom: 0; }
+    .bar-track { height: 10px; border-radius: 999px; background: var(--surface-soft); overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; background: var(--text); }
+    .bar-fill.gold { background: var(--primary); }
+
+    /* Modal & Drawer */
+    .backdrop {
+      position: fixed; inset: 0; background: rgba(20, 17, 15, 0.42);
+      z-index: 80; display: none; align-items: center; justify-content: center;
+      padding: 16px; backdrop-filter: blur(2px);
+    }
+    .backdrop.open { display: flex; }
+    .modal {
+      width: 100%; max-width: 580px; max-height: 90vh; overflow-y: auto;
+      background: var(--surface); border-radius: 24px;
+      border: 1px solid var(--border); box-shadow: var(--shadow-md);
+      padding: 24px;
+    }
+    .modal-head {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; margin-bottom: 18px;
+    }
+    .modal-title { font-size: 18px; font-weight: 900; letter-spacing: -0.02em; }
+    .modal-foot {
+      display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px;
+      padding-top: 16px; border-top: 1px solid var(--border);
+    }
+    .field { margin-bottom: 14px; }
+    .field label {
+      display: block; font-size: 12px; font-weight: 700;
+      color: var(--text-muted); margin-bottom: 6px;
+    }
+    .field .input, .field .select { width: 100%; }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+    .drawer-backdrop {
+      position: fixed; inset: 0; background: rgba(20, 17, 15, 0.36);
+      z-index: 75; display: none; justify-content: flex-end;
+    }
+    .drawer-backdrop.open { display: flex; }
+    .drawer {
+      width: 100%; max-width: 480px; height: 100%;
+      background: var(--surface); border-left: 1px solid var(--border);
+      box-shadow: var(--shadow-md); padding: 24px; overflow-y: auto;
+      display: flex; flex-direction: column;
+    }
+
+    /* Preview phone card */
+    .upgrade-preview {
+      background: #14110F; color: #fff; border-radius: 20px; padding: 18px;
+      margin-top: 12px;
+    }
+    .upgrade-preview .up-badge {
+      display: inline-block; padding: 3px 9px; border-radius: 999px;
+      background: var(--primary); color: var(--text); font-size: 10.5px; font-weight: 800;
+      margin-bottom: 8px;
+    }
+
+    /* Toast */
+    .toast-wrap {
+      position: fixed; bottom: 20px; right: 20px; z-index: 120;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .toast {
+      background: var(--text); color: #fff; padding: 12px 16px;
+      border-radius: 14px; font-size: 13px; font-weight: 600;
+      box-shadow: var(--shadow-md); display: flex; align-items: center; gap: 8px;
+      animation: slideUp 0.2s ease;
+    }
+    @keyframes slideUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+    .section-view { display: none; }
+    .section-view.active { display: block; }
+    .subtab-view { display: none; }
+    .subtab-view.active { display: block; }
+
+    .sidebar-overlay {
+      display: none; position: fixed; inset: 0; background: rgba(20,17,15,0.4); z-index: 35;
+    }
+    .sidebar-overlay.open { display: block; }
+
+    /* Responsive */
+    @media (max-width: 1120px) {
+      .g-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .g-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 860px) {
+      .sidebar { transform: translateX(-100%); }
+      .sidebar.open { transform: translateX(0); }
+      .menu-btn { display: inline-flex; }
+      .main { margin-left: 0; }
+      .content { padding: 18px 16px 40px; }
+      .g-2, .g-3, .g-4, .row-2 { grid-template-columns: 1fr; }
+      .bar-row { grid-template-columns: 110px 1fr 72px; }
+      .env-pill.hide-sm { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="sidebar-overlay" id="sidebarOverlay" onclick="toggleSidebar(false)"></div>
+
+  <div class="app-shell">
+    <!-- SIDEBAR -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-mark">CC</div>
+        <div>
+          <div class="brand-title">CreatorConnect</div>
+          <div class="brand-sub">Admin Control Plane</div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <div class="nav-section">
+          <div class="nav-section-label">Overview</div>
+          <button class="nav-item active" data-view="dashboard" onclick="go('dashboard')">
+            <span class="nav-icon">📊</span> Dashboard
+          </button>
+        </div>
+
+        <div class="nav-section">
+          <div class="nav-section-label">People</div>
+          <button class="nav-item" data-view="users" onclick="go('users')">
+            <span class="nav-icon">👥</span> Users &amp; Accounts
+          </button>
+          <button class="nav-item" data-view="verification" onclick="go('verification')">
+            <span class="nav-icon">✅</span> Verification Queue
+            <span class="nav-badge">14</span>
+          </button>
+        </div>
+
+        <div class="nav-section">
+          <div class="nav-section-label">Marketplace</div>
+          <button class="nav-item" data-view="assignments" onclick="go('assignments')">
+            <span class="nav-icon">📋</span> Assignments &amp; Projects
+          </button>
+          <button class="nav-item" data-view="communities" onclick="go('communities')">
+            <span class="nav-icon">🌐</span> Communities
+            <span class="nav-badge" id="pendingJoinBadge">3</span>
+          </button>
+          <button class="nav-item" data-view="community-queue" onclick="go('community-queue')">
+            <span class="nav-icon">🛡️</span> Community Queue
+          </button>
+        </div>
+
+        <div class="nav-section">
+          <div class="nav-section-label">Finance &amp; Monetization</div>
+          <button class="nav-item" data-view="subscriptions" onclick="go('subscriptions')">
+            <span class="nav-icon">✨</span> Subscriptions &amp; Access
+          </button>
+          <button class="nav-item" data-view="payments" onclick="go('payments')">
+            <span class="nav-icon">💳</span> Payments &amp; Escrows
+          </button>
+          <button class="nav-item" data-view="payouts" onclick="go('payouts')">
+            <span class="nav-icon">🏦</span> Creator Payouts
+            <span class="nav-badge">5</span>
+          </button>
+          <button class="nav-item" data-view="refunds" onclick="go('refunds')">
+            <span class="nav-icon">↩️</span> Dual-Approval Refunds
+            <span class="nav-badge danger">2</span>
+          </button>
+          <button class="nav-item" data-view="ledger" onclick="go('ledger')">
+            <span class="nav-icon">📒</span> Ledger Reconciliation
+          </button>
+          <button class="nav-item" data-view="referrals" onclick="go('referrals')">
+            <span class="nav-icon">🎁</span> Referrals &amp; Rewards
+          </button>
+        </div>
+
+        <div class="nav-section">
+          <div class="nav-section-label">Trust &amp; Safety</div>
+          <button class="nav-item" data-view="moderation" onclick="go('moderation')">
+            <span class="nav-icon">⚠️</span> Moderation &amp; Reports
+            <span class="nav-badge danger">4</span>
+          </button>
+          <button class="nav-item" data-view="disputes" onclick="go('disputes')">
+            <span class="nav-icon">⚖️</span> Disputes
+          </button>
+          <button class="nav-item" data-view="reviews" onclick="go('reviews')">
+            <span class="nav-icon">⭐</span> Reviews
+          </button>
+          <button class="nav-item" data-view="support" onclick="go('support')">
+            <span class="nav-icon">🎧</span> Support Desk
+          </button>
+        </div>
+
+        <div class="nav-section">
+          <div class="nav-section-label">Operations &amp; Governance</div>
+          <button class="nav-item" data-view="media" onclick="go('media')">
+            <span class="nav-icon">🖼️</span> Media Studio
+          </button>
+          <button class="nav-item" data-view="broadcasts" onclick="go('broadcasts')">
+            <span class="nav-icon">📣</span> Broadcast Campaigns
+          </button>
+          <button class="nav-item" data-view="jobs" onclick="go('jobs')">
+            <span class="nav-icon">⚙️</span> Worker Queues
+          </button>
+          <button class="nav-item" data-view="settings" onclick="go('settings')">
+            <span class="nav-icon">🎚️</span> Platform Settings
+          </button>
+          <button class="nav-item" data-view="rbac" onclick="go('rbac')">
+            <span class="nav-icon">🔑</span> Staff &amp; RBAC
+          </button>
+          <button class="nav-item" data-view="audit" onclick="go('audit')">
+            <span class="nav-icon">🕒</span> Audit Logs
+          </button>
+        </div>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="avatar dark">SA</div>
+        <div style="min-width:0">
+          <div style="font-size:12.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Super Admin</div>
+          <div style="font-size:11px;color:var(--text-muted)">Full RBAC Access</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN -->
+    <div class="main">
+      <header class="topbar">
+        <button class="menu-btn" onclick="toggleSidebar(true)" aria-label="Open menu">☰</button>
+        <div class="global-search">
+          <span class="s-icon">🔍</span>
+          <input type="text" placeholder="Search creators, brands, communities, invoices, tickets..." oninput="if(this.value.length>2) showToast('Quick search: '+this.value)" />
+        </div>
+        <div class="topbar-right">
+          <span class="env-pill hide-sm"><span class="dot"></span> Razorpay: Test Mode</span>
+          <span class="env-pill amber hide-sm" id="topCommissionPill">Fee: 10%</span>
+          <button class="icon-btn" onclick="go('broadcasts')" title="Notifications">🔔</button>
+          <div class="avatar dark" style="width:36px;height:36px;cursor:pointer" onclick="go('rbac')">NK</div>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- ==================== 1. DASHBOARD ==================== -->
+        <section class="section-view active" id="view-dashboard">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Executive Dashboard</h1>
+              <p class="page-sub">Unified live control for both Creators (Talent) and Brands (Companies).</p>
+            </div>
+            <div class="header-actions">
+              <button class="btn btn-outline" onclick="go('payments')">Adjust Commission</button>
+              <button class="btn btn-primary" onclick="go('subscriptions'); openSubTab('plans')">+ Create Plan</button>
+            </div>
+          </div>
+
+          <div class="alert-strip">
+            <div>⚠️ <strong>Action Queue:</strong> 14 verifications, 3 community join requests, 5 creator payouts, and 2 high-value refunds (≥ ₹50,000) need review.</div>
+            <button class="btn btn-dark btn-sm" onclick="go('refunds')">Review Refunds →</button>
+          </div>
+
+          <div class="grid g-4" style="margin-bottom:16px">
+            <div class="card card-sm">
+              <div class="kpi-label">Total GMV (This Month)</div>
+              <div class="kpi-value tnum">₹48,60,000</div>
+              <div class="kpi-meta"><span class="pill p-green">↑ 18.4%</span> vs last month</div>
+            </div>
+            <div class="card card-sm">
+              <div class="kpi-label">Escrow Currently Held</div>
+              <div class="kpi-value tnum">₹12,45,000</div>
+              <div class="kpi-meta">Across 39 active projects</div>
+            </div>
+            <div class="card card-sm">
+              <div class="kpi-label">Platform Commission Earned</div>
+              <div class="kpi-value tnum" id="dashCommissionVal">₹4,86,000</div>
+              <div class="kpi-meta"><span class="pill p-yellow" id="dashFeeBadge">10% Rate</span> admin controlled</div>
+            </div>
+            <div class="card card-sm">
+              <div class="kpi-label">Subscription MRR</div>
+              <div class="kpi-value tnum">₹3,92,400</div>
+              <div class="kpi-meta"><span class="pill p-green">↑ 11.2%</span> 618 paid seats</div>
+            </div>
+          </div>
+
+          <div class="grid g-2" style="margin-bottom:16px">
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+                <div>
+                  <div class="card-title">Creator &amp; Talent Side</div>
+                  <div class="card-sub">Creators, Video Editors, Designers &amp; Podcasters</div>
+                </div>
+                <span class="pill p-yellow">Supply</span>
+              </div>
+              <div class="grid g-2">
+                <div style="background:var(--bg);padding:12px;border-radius:14px">
+                  <div class="kpi-label">Active Creators</div>
+                  <div style="font-size:20px;font-weight:900;margin-top:4px" class="tnum">8,420</div>
+                </div>
+                <div style="background:var(--bg);padding:12px;border-radius:14px">
+                  <div class="kpi-label">Social Verified</div>
+                  <div style="font-size:20px;font-weight:900;margin-top:4px" class="tnum">3,190</div>
+                </div>
+                <div style="background:var(--bg);padding:12px;border-radius:14px">
+                  <div class="kpi-label">Pending Payouts</div>
+                  <div style="font-size:20px;font-weight:900;margin-top:4px" class="tnum">₹2,18,500</div>
+                </div>
+                <div style="background:var(--bg);padding:12px;border-radius:14px">
+                  <div class="kpi-label">Open Collab Posts</div>
+                  <div style="font-size:20px;font-weight:900;margin-top:4px" class="tnum">142</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+                <div>
+                  <div class="card-title">Brand &amp; Company Side</div>
+                  <div class="card-sub">Advertisers, D2C Teams &amp; Agencies</div>
+                </div>
+                <span class="pill p-violet">Demand</span>
+              </div>
+              <div class="grid g-2">
+                <div style="background:var(--bg);padding:12px;border-radius:14px">
+                  <div class="kpi-label">Active Brands</div>
+                  <div style="font-size:20px;font-weight:900;margin-top:4px" class="tnum">1,245</div>
+                </div>
+                <div style="background:var(--bg);padding:12px;border-radius:14px">
+                  <div class="kpi-label">Published Briefs</div>
+                  <div style="font-size:20px;font-weight:900;margin-top:4px" class="tnum">284</div>
+                </div>
+                <div style="background:var(--bg);padding:12px;border-radius:14px">
+                  <div class="kpi-label">Funded Escrows</div>
+                  <div style="font-size:20px;font-weight:900;margin-top:4px" class="tnum">67</div>
+                </div>
+                <div style="background:var(--bg);padding:12px;border-radius:14px">
+                  <div class="kpi-label">Open Disputes</div>
+                  <div style="font-size:20px;font-weight:900;margin-top:4px" class="tnum">3</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+              <div>
+                <div class="card-title">Revenue Breakdown by Plan &amp; Stream</div>
+                <div class="card-sub">Illustrative prototype layout (connects to live analytics APIs)</div>
+              </div>
+              <button class="btn btn-outline btn-sm" onclick="go('ledger')">Open Ledger</button>
+            </div>
+            <div class="bar-row"><div style="font-weight:700;font-size:13px">Escrow Commission</div><div class="bar-track"><div class="bar-fill gold" style="width:82%"></div></div><div class="tnum" style="text-align:right;font-weight:800">₹4,86,000</div></div>
+            <div class="bar-row"><div style="font-weight:700;font-size:13px">Brand Growth Plan</div><div class="bar-track"><div class="bar-fill" style="width:54%"></div></div><div class="tnum" style="text-align:right;font-weight:800">₹2,14,000</div></div>
+            <div class="bar-row"><div style="font-weight:700;font-size:13px">Creator Pro Plan</div><div class="bar-track"><div class="bar-fill" style="width:42%"></div></div><div class="tnum" style="text-align:right;font-weight:800">₹1,48,500</div></div>
+            <div class="bar-row"><div style="font-weight:700;font-size:13px">Podcaster Studio</div><div class="bar-track"><div class="bar-fill" style="width:18%"></div></div><div class="tnum" style="text-align:right;font-weight:800">₹29,900</div></div>
+          </div>
+        </section>
+
+        <!-- ==================== 2. USERS & ACCOUNTS ==================== -->
+        <section class="section-view" id="view-users">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Users &amp; Accounts</h1>
+              <p class="page-sub">Manage every Creator, Professional, Podcaster, and Brand profile from one place.</p>
+            </div>
+            <div class="header-actions">
+              <button class="btn btn-outline" onclick="showToast('Exported users CSV')">Export CSV</button>
+            </div>
+          </div>
+
+          <div class="toolbar">
+            <div class="segmented" id="userRoleFilter">
+              <button class="seg-btn active" onclick="filterUsers('ALL', this)">All Users</button>
+              <button class="seg-btn" onclick="filterUsers('CREATOR', this)">Creators</button>
+              <button class="seg-btn" onclick="filterUsers('PROFESSIONAL', this)">Professionals</button>
+              <button class="seg-btn" onclick="filterUsers('PODCASTER', this)">Podcasters</button>
+              <button class="seg-btn" onclick="filterUsers('BRAND', this)">Brands</button>
+              <button class="seg-btn" onclick="filterUsers('SUSPENDED', this)">Suspended</button>
+            </div>
+            <input class="input" style="min-width:220px" placeholder="Search name, email, handle..." oninput="renderUsers(currentUserFilter, this.value)" />
+          </div>
+
+          <div class="card">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Account</th><th>Role</th><th>City</th><th>Verification</th><th>Plan</th><th>Earned / Spent</th><th>Status</th><th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="usersTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 3. VERIFICATION QUEUE ==================== -->
+        <section class="section-view" id="view-verification">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Verification Queue</h1>
+              <p class="page-sub">Approve Instagram/YouTube social proofs for Creators and business KYC for Brands.</p>
+            </div>
+          </div>
+          <div class="grid g-2">
+            <div class="card">
+              <div class="card-title" style="margin-bottom:4px">Creator Social Verification</div>
+              <div class="card-sub" style="margin-bottom:14px">OAuth &amp; Code-in-Bio challenge proofs</div>
+              <div class="grid" style="gap:10px" id="creatorVerifList">
+                <div style="border:1px solid var(--border);border-radius:16px;padding:14px">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+                    <div><strong>@ananya.creates</strong> · <span class="pill p-violet">Instagram</span></div>
+                    <span class="pill p-amber">CODE_IN_BIO</span>
+                  </div>
+                  <div class="cell-sub" style="margin-bottom:10px">Followers: <strong>84.2K</strong> · Challenge: <code>CC-9241</code> · Delhi</div>
+                  <div style="display:flex;gap:8px">
+                    <button class="btn btn-success btn-sm" onclick="this.closest('div').parentElement.remove(); showToast('Creator @ananya.creates verified!')">Approve</button>
+                    <button class="btn btn-danger btn-sm" onclick="this.closest('div').parentElement.remove(); showToast('Verification rejected with cooldown')">Reject</button>
+                  </div>
+                </div>
+                <div style="border:1px solid var(--border);border-radius:16px;padding:14px">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+                    <div><strong>TechWithRohan</strong> · <span class="pill p-red">YouTube</span></div>
+                    <span class="pill p-green">OAUTH</span>
+                  </div>
+                  <div class="cell-sub" style="margin-bottom:10px">Subscribers: <strong>212K</strong> · Channel matched · Bengaluru</div>
+                  <div style="display:flex;gap:8px">
+                    <button class="btn btn-success btn-sm" onclick="this.closest('div').parentElement.remove(); showToast('YouTube channel verified!')">Approve</button>
+                    <button class="btn btn-danger btn-sm" onclick="this.closest('div').parentElement.remove(); showToast('Rejected')">Reject</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-title" style="margin-bottom:4px">Brand / Business Verification</div>
+              <div class="card-sub" style="margin-bottom:14px">GST, domain ownership &amp; company proofs</div>
+              <div class="grid" style="gap:10px">
+                <div style="border:1px solid var(--border);border-radius:16px;padding:14px">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+                    <div><strong>Aura Skincare Pvt Ltd</strong></div>
+                    <span class="pill p-amber">Pending GST</span>
+                  </div>
+                  <div class="cell-sub" style="margin-bottom:10px">Domain: <code>auraskincare.in</code> · Mumbai, MH</div>
+                  <div style="display:flex;gap:8px">
+                    <button class="btn btn-success btn-sm" onclick="this.closest('div').parentElement.remove(); showToast('Brand Aura Skincare verified!')">Approve Brand</button>
+                    <button class="btn btn-danger btn-sm" onclick="this.closest('div').parentElement.remove(); showToast('Brand verification rejected')">Reject</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 4. ASSIGNMENTS & PROJECTS ==================== -->
+        <section class="section-view" id="view-assignments">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Assignments, Projects &amp; Collabs</h1>
+              <p class="page-sub">Oversee Brand briefs, milestone escrows, and non-paid peer creator collaborations.</p>
+            </div>
+          </div>
+          <div class="card">
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Project / Brief</th><th>Brand</th><th>Creator</th><th>Escrow</th><th>Status</th><th>Actions</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><div class="cell-main">Diwali Reel Campaign (3 Reels)</div><div class="cell-sub">Deadline: 05 Jan 2027 · 18 applicants</div></td>
+                    <td>Aura Skincare</td>
+                    <td>Ananya Verma</td>
+                    <td class="tnum" style="font-weight:800">₹45,000 <span class="pill p-green">HELD</span></td>
+                    <td><span class="pill p-blue">IN_PROGRESS</span></td>
+                    <td><button class="btn btn-outline btn-sm" onclick="showToast('Opened milestone deliverables drawer')">Manage</button></td>
+                  </tr>
+                  <tr>
+                    <td><div class="cell-main">Podcast Audio Mastering (8 Episodes)</div><div class="cell-sub">Deliverables submitted</div></td>
+                    <td>FinTalk India</td>
+                    <td>Kabir SoundLab</td>
+                    <td class="tnum" style="font-weight:800">₹32,000 <span class="pill p-amber">REVIEW</span></td>
+                    <td><span class="pill p-green">READY_RELEASE</span></td>
+                    <td><button class="btn btn-primary btn-sm" onclick="showToast('Escrow release triggered to creator wallet')">Release Escrow</button></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 5. COMMUNITIES (DYNAMIC) ==================== -->
+        <section class="section-view" id="view-communities">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Communities Manager</h1>
+              <p class="page-sub">100% dashboard-controlled — PAN India default + Local City communities (max 2 per user). Admins cannot be DM’d.</p>
+            </div>
+            <div class="header-actions">
+              <button class="btn btn-outline" onclick="go('community-queue')">Reports Queue</button>
+              <button class="btn btn-primary" onclick="openModal('createCommunityModal')">+ Create Community</button>
+            </div>
+          </div>
+
+          <div class="grid g-4" style="margin-bottom:16px">
+            <div class="card card-sm"><div class="kpi-label">Total Communities</div><div class="kpi-value tnum" id="commTotalCount">4</div><div class="kpi-meta">1 PAN India · 3 Local</div></div>
+            <div class="card card-sm"><div class="kpi-label">Pending Join Requests</div><div class="kpi-value tnum" id="commPendingCount">3</div><div class="kpi-meta">Awaiting approval</div></div>
+            <div class="card card-sm"><div class="kpi-label">Active Members</div><div class="kpi-value tnum">9,840</div><div class="kpi-meta">Max 2 groups / user</div></div>
+            <div class="card card-sm"><div class="kpi-label">Admin DM Protection</div><div class="kpi-value" style="font-size:18px;margin-top:10px"><span class="pill p-green">ACTIVE ✓</span></div><div class="kpi-meta">Owner badge on posts</div></div>
+          </div>
+
+          <div class="grid g-2" id="communityCardsGrid" style="margin-bottom:20px"></div>
+
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px">
+              <div>
+                <div class="card-title">Pending Join Requests (Approval Required)</div>
+                <div class="card-sub">Approve or reject members based on their onboarding city &amp; intro note</div>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>User</th><th>Community</th><th>Onboarding City</th><th>Intro Note</th><th>Decision</th></tr></thead>
+                <tbody id="joinRequestsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 6. COMMUNITY QUEUE ==================== -->
+        <section class="section-view" id="view-community-queue">
+          <div class="page-header">
+            <div><h1 class="page-title">Community Moderator Queue</h1><p class="page-sub">Review flagged posts, comments, and events inside communities.</p></div>
+          </div>
+          <div class="card"><div class="cell-sub" style="padding:20px;text-align:center">✅ All community posts are clear right now — no open flags.</div></div>
+        </section>
+
+        <!-- ==================== 7. SUBSCRIPTIONS & FREE-TIER ACCESS ==================== -->
+        <section class="section-view" id="view-subscriptions">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Subscriptions &amp; Access Control</h1>
+              <p class="page-sub">Control plans for Creators &amp; Brands, free-tier access (without subscription), offers, coupons, and Razorpay billing.</p>
+            </div>
+            <div class="header-actions">
+              <span class="env-pill" id="freeTierGlobalPill"><span class="dot"></span> Free Tier: Enabled</span>
+              <button class="btn btn-outline" onclick="openModal('createOfferModal')">+ Create Offer</button>
+              <button class="btn btn-primary" onclick="openModal('createPlanModal')">+ Create Plan</button>
+            </div>
+          </div>
+
+          <div class="tabs" id="subTabs">
+            <button class="tab-btn active" data-sub="overview" onclick="openSubTab('overview')">Overview</button>
+            <button class="tab-btn" data-sub="plans" onclick="openSubTab('plans')">Plans &amp; Pricing</button>
+            <button class="tab-btn" data-sub="freetier" onclick="openSubTab('freetier')">Free-Tier Access</button>
+            <button class="tab-btn" data-sub="offers" onclick="openSubTab('offers')">Offers &amp; Coupons</button>
+            <button class="tab-btn" data-sub="subscribers" onclick="openSubTab('subscribers')">Subscribers</button>
+            <button class="tab-btn" data-sub="overrides" onclick="openSubTab('overrides')">Overrides</button>
+            <button class="tab-btn" data-sub="billing" onclick="openSubTab('billing')">Billing Settings</button>
+          </div>
+
+          <!-- Sub 1: Overview -->
+          <div class="subtab-view active" id="sub-overview">
+            <div class="grid g-4" style="margin-bottom:16px">
+              <div class="card card-sm"><div class="kpi-label">MRR</div><div class="kpi-value tnum">₹3,92,400</div><div class="kpi-meta"><span class="pill p-green">↑ 11.2%</span></div></div>
+              <div class="card card-sm"><div class="kpi-label">GST Collected</div><div class="kpi-value tnum">₹70,632</div><div class="kpi-meta">18% GST rate</div></div>
+              <div class="card card-sm"><div class="kpi-label">Active Subscribers</div><div class="kpi-value tnum">618</div><div class="kpi-meta">412 Creators · 206 Brands</div></div>
+              <div class="card card-sm"><div class="kpi-label">Discounts Given</div><div class="kpi-value tnum">₹48,900</div><div class="kpi-meta">Across 164 redemptions</div></div>
+            </div>
+            <div class="grid g-4">
+              <div class="card card-sm"><div class="kpi-label">Trialing</div><div class="kpi-value tnum">94</div><div class="kpi-meta">7-day trials</div></div>
+              <div class="card card-sm"><div class="kpi-label">Past Due / Grace</div><div class="kpi-value tnum">17</div><div class="kpi-meta"><span class="pill p-amber">3-day grace</span></div></div>
+              <div class="card card-sm"><div class="kpi-label">Churned</div><div class="kpi-value tnum">22</div><div class="kpi-meta">3.4% churn</div></div>
+              <div class="card card-sm"><div class="kpi-label">Free-Tier Users</div><div class="kpi-value tnum">9,047</div><div class="kpi-meta">Controlled by matrix</div></div>
+            </div>
+          </div>
+
+          <!-- Sub 2: Plans -->
+          <div class="subtab-view" id="sub-plans">
+            <div class="grid g-3" id="plansGrid"></div>
+          </div>
+
+          <!-- Sub 3: Free-Tier Access -->
+          <div class="subtab-view" id="sub-freetier">
+            <div class="card" style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap">
+              <div>
+                <div class="card-title">Allow Free-Tier Access Globally (Without Subscription)</div>
+                <div class="card-sub">When turned OFF, non-subscribers are blocked from every gated service below.</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:12px">
+                <label class="switch">
+                  <input type="checkbox" id="globalFreeToggle" checked onchange="toggleGlobalFree(this.checked)" />
+                  <span class="slider"></span>
+                </label>
+                <button class="btn btn-outline btn-sm" onclick="showToast('Add Feature modal ready')">+ Add Feature</button>
+              </div>
+            </div>
+            <div class="card">
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Service / Feature</th><th>Module</th><th>Type</th><th>Free Access?</th><th>Default Free Limit</th><th>Role Overrides</th><th>Upgrade Prompt</th></tr>
+                  </thead>
+                  <tbody id="freeTierBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub 4: Offers & Coupons -->
+          <div class="subtab-view" id="sub-offers">
+            <div class="card">
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Code</th><th>Offer Name</th><th>Discount</th><th>Duration</th><th>Target</th><th>Redemptions</th><th>Status</th><th>Actions</th></tr>
+                  </thead>
+                  <tbody id="offersBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub 5: Subscribers -->
+          <div class="subtab-view" id="sub-subscribers">
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px">
+                <div class="card-title">Active &amp; Past Subscribers</div>
+                <button class="btn btn-primary btn-sm" onclick="showToast('Grant Manual Subscription modal opened')">+ Grant Manual Subscription</button>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>User</th><th>Plan</th><th>Provider</th><th>Locked Price</th><th>Period</th><th>Status</th><th>Action</th></tr></thead>
+                  <tbody>
+                    <tr>
+                      <td><div class="user-cell"><div class="avatar">AV</div><div><div class="cell-main">Ananya Verma</div><div class="cell-sub">CREATOR</div></div></div></td>
+                      <td>Creator Pro <span class="pill p-gray">v2</span></td>
+                      <td><span class="pill p-blue">RAZORPAY</span></td>
+                      <td class="tnum" style="font-weight:800">₹499</td>
+                      <td class="cell-sub">01 Dec → 01 Jan</td>
+                      <td><span class="pill p-green">ACTIVE</span></td>
+                      <td><button class="btn btn-outline btn-sm" onclick="openUserDrawer('Ananya Verma','CREATOR')">Detail</button></td>
+                    </tr>
+                    <tr>
+                      <td><div class="user-cell"><div class="avatar violet">AS</div><div><div class="cell-main">Aura Skincare</div><div class="cell-sub">BRAND</div></div></div></td>
+                      <td>Brand Growth <span class="pill p-gray">v1</span></td>
+                      <td><span class="pill p-yellow">ADMIN_GRANT</span></td>
+                      <td class="tnum" style="font-weight:800">₹2,499</td>
+                      <td class="cell-sub">10 Dec → 10 Mar</td>
+                      <td><span class="pill p-green">ACTIVE</span></td>
+                      <td><button class="btn btn-outline btn-sm" onclick="openUserDrawer('Aura Skincare','BRAND')">Detail</button></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub 6: Overrides -->
+          <div class="subtab-view" id="sub-overrides">
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+                <div><div class="card-title">User Entitlement Overrides</div><div class="card-sub">VIP / custom limits without creating a separate plan</div></div>
+                <button class="btn btn-primary btn-sm" onclick="showToast('Grant Override modal opened')">+ Grant Override</button>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>User</th><th>Feature</th><th>Override Value</th><th>Reason</th><th>Expires</th><th>Action</th></tr></thead>
+                  <tbody>
+                    <tr>
+                      <td><strong>Rohan Mehra</strong> <span class="pill p-gray">CREATOR</span></td>
+                      <td><code>applications.monthly_limit</code></td>
+                      <td><strong>Unlimited (-1)</strong></td>
+                      <td class="cell-sub">Launch Partner VIP</td>
+                      <td class="cell-sub">31 Mar 2027</td>
+                      <td><button class="btn btn-danger btn-sm" onclick="this.closest('tr').remove(); showToast('Override revoked — reverted to plan default')">Revoke</button></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub 7: Billing Settings -->
+          <div class="subtab-view" id="sub-billing">
+            <div class="grid g-2">
+              <div class="card">
+                <div class="card-title" style="margin-bottom:14px">Tax &amp; Billing Rules</div>
+                <div class="field">
+                  <label>GST Rate (%): <strong id="gstLabel">18%</strong></label>
+                  <input type="range" min="0" max="28" value="18" style="width:100%" oninput="updateGstPreview(this.value)" />
+                </div>
+                <div class="field">
+                  <label>Default Grace Period (Days)</label>
+                  <input class="input" type="number" value="3" />
+                </div>
+                <div class="field">
+                  <label>Default Billing Mode</label>
+                  <select class="select">
+                    <option value="PREPAID_ORDER">One-Time Pass (Razorpay Orders — works with all coupons)</option>
+                    <option value="RECURRING_MANDATE">Auto-Debit (Razorpay Subscriptions)</option>
+                  </select>
+                </div>
+                <button class="btn btn-primary" onclick="showToast('Billing settings saved & audited!')">Save Settings</button>
+              </div>
+              <div class="card">
+                <div class="card-title" style="margin-bottom:10px">Live Checkout Tax Preview (₹999 Plan)</div>
+                <div style="background:var(--bg);border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:14px">
+                  <div style="display:flex;justify-content:space-between;margin-bottom:6px"><span>Base Price</span><strong class="tnum">₹999.00</strong></div>
+                  <div style="display:flex;justify-content:space-between;margin-bottom:6px"><span id="gstRowLabel">GST (18%)</span><strong class="tnum" id="gstRowVal">₹179.82</strong></div>
+                  <div style="display:flex;justify-content:space-between;padding-top:8px;border-top:1px solid var(--border);font-size:16px"><strong>Total Payable</strong><strong class="tnum" id="gstTotalVal">₹1,178.82</strong></div>
+                </div>
+                <div style="display:flex;align-items:center;gap:10px;padding:12px;border-radius:14px;background:var(--green-bg);color:var(--green-text);font-size:12.5px;font-weight:700">
+                  ● Razorpay Connected (Test Mode) · Webhook Verified
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 8. PAYMENTS & ESCROWS ==================== -->
+        <section class="section-view" id="view-payments">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Payments, Escrows &amp; Commission</h1>
+              <p class="page-sub">Manage live platform commission %, escrow holds, releases, and withdrawal limits.</p>
+            </div>
+          </div>
+
+          <div class="card" style="margin-bottom:18px;background:linear-gradient(135deg,#FFFFFF 0%,#FFFDF5 100%);border-color:#F2DC84">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:14px">
+              <div>
+                <div class="card-title">Live Platform Commission Controller</div>
+                <div class="card-sub">Changes apply immediately to new escrow payments (old PaymentIntents keep locked fee).</div>
+              </div>
+              <span class="pill p-dark tnum" id="commRateDisplay" style="font-size:13px;padding:5px 12px">10% Commission</span>
+            </div>
+            <div class="grid g-2" style="align-items:center">
+              <div>
+                <input type="range" id="commissionSlider" min="0" max="30" step="0.5" value="10" style="width:100%;accent-color:#14110F" oninput="updateCommission(this.value)" />
+                <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-muted);margin-top:4px"><span>0%</span><span>10%</span><span>20%</span><span>30%</span></div>
+                <div class="row-2" style="margin-top:14px">
+                  <div class="field" style="margin-bottom:0"><label>Min Withdrawal (₹)</label><input class="input tnum" type="number" value="500" /></div>
+                  <div class="field" style="margin-bottom:0"><label>Auto-Release Escrow (Days)</label><input class="input tnum" type="number" value="7" /></div>
+                </div>
+              </div>
+              <div style="background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:16px">
+                <div class="kpi-label" style="margin-bottom:8px">Preview on ₹10,000 Brand Escrow</div>
+                <div style="display:flex;justify-content:space-between;margin-bottom:6px"><span>Platform Commission</span><strong class="tnum" id="prevFee">₹1,000</strong></div>
+                <div style="display:flex;justify-content:space-between;margin-bottom:12px"><span>Creator Receives</span><strong class="tnum" style="color:var(--green-text)" id="prevCreator">₹9,000</strong></div>
+                <button class="btn btn-primary btn-sm" style="width:100%" onclick="saveCommission()">Save Commission Rule</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Order / Payment</th><th>Brand</th><th>Creator</th><th>Gross</th><th>Fee</th><th>Escrow Status</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><strong>pay_Q9x7K2mN</strong><div class="cell-sub">Diwali Reel Campaign</div></td>
+                    <td>Aura Skincare</td><td>Ananya Verma</td>
+                    <td class="tnum" style="font-weight:800">₹45,000</td><td class="tnum">₹4,500</td>
+                    <td><span class="pill p-amber">ESCROW_HELD</span></td>
+                  </tr>
+                  <tr>
+                    <td><strong>pay_Q9x2L8pR</strong><div class="cell-sub">Product Photography</div></td>
+                    <td>Nova Brew</td><td>Vikram Lens</td>
+                    <td class="tnum" style="font-weight:800">₹28,000</td><td class="tnum">₹2,800</td>
+                    <td><span class="pill p-green">RELEASED</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 9. CREATOR PAYOUTS ==================== -->
+        <section class="section-view" id="view-payouts">
+          <div class="page-header">
+            <div><h1 class="page-title">Creator Payouts &amp; Bank / UPI Accounts</h1><p class="page-sub">Manage RazorpayX withdrawals, verified payout accounts, and failed/reversed payouts.</p></div>
+          </div>
+          <div class="card">
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Creator</th><th>Payout Account</th><th>Mode</th><th>Net Amount</th><th>Verification</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody id="payoutsBody">
+                  <tr>
+                    <td><strong>Ananya Verma</strong></td>
+                    <td>HDFC ••••4821</td>
+                    <td><span class="pill p-blue">IMPS</span></td>
+                    <td class="tnum" style="font-weight:800">₹18,500</td>
+                    <td><span class="pill p-green">VERIFIED</span></td>
+                    <td><span class="pill p-amber">PENDING</span></td>
+                    <td>
+                      <button class="btn btn-success btn-sm" onclick="approvePayout(this,'Ananya Verma')">Approve</button>
+                      <button class="btn btn-danger btn-sm" onclick="this.closest('tr').querySelectorAll('td')[5].innerHTML='<span class=\'pill p-red\'>REJECTED</span>'; showToast('Rejected & balance restored')">Reject</button>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><strong>Kabir SoundLab</strong></td>
+                    <td>kabir@okaxis</td>
+                    <td><span class="pill p-violet">UPI</span></td>
+                    <td class="tnum" style="font-weight:800">₹12,000</td>
+                    <td><span class="pill p-green">VERIFIED</span></td>
+                    <td><span class="pill p-green">COMPLETED</span></td>
+                    <td class="cell-sub">UTR: 436108291442</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 10. DUAL-APPROVAL REFUNDS ==================== -->
+        <section class="section-view" id="view-refunds">
+          <div class="page-header">
+            <div><h1 class="page-title">Dual-Approval Refunds (≥ ₹50,000)</h1><p class="page-sub">Maker-checker protection: the requester cannot approve their own refund.</p></div>
+          </div>
+          <div class="card">
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Refund ID</th><th>Brand / Project</th><th>Amount</th><th>Requested By</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><strong>RF-2026-091</strong></td>
+                    <td>Vertex Labs · Q4 Launch</td>
+                    <td class="tnum" style="font-weight:800">₹75,000</td>
+                    <td>ops_priya</td>
+                    <td><span class="pill p-amber">AWAITING_APPROVAL</span></td>
+                    <td><button class="btn btn-success btn-sm" onclick="this.closest('tr').querySelectorAll('td')[4].innerHTML='<span class=\'pill p-green\'>APPROVED</span>'; showToast('Dual-approval recorded & refund queued')">Approve</button></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 11. LEDGER ==================== -->
+        <section class="section-view" id="view-ledger">
+          <div class="page-header">
+            <div><h1 class="page-title">Double-Entry Ledger Reconciliation</h1><p class="page-sub">Real-time invariant check: Σ Debits ≡ Σ Credits.</p></div>
+            <span class="env-pill"><span class="dot"></span> Balanced · Variance ₹0</span>
+          </div>
+          <div class="grid g-3">
+            <div class="card card-sm"><div class="kpi-label">Total Debits</div><div class="kpi-value tnum">₹92,40,800</div></div>
+            <div class="card card-sm"><div class="kpi-label">Total Credits</div><div class="kpi-value tnum">₹92,40,800</div></div>
+            <div class="card card-sm"><div class="kpi-label">Variance</div><div class="kpi-value tnum" style="color:var(--green-text)">₹0.00</div></div>
+          </div>
+        </section>
+
+        <!-- ==================== 12. OTHER MODULES (COMPACT FUNCTIONAL VIEWS) ==================== -->
+        <section class="section-view" id="view-referrals">
+          <div class="page-header"><div><h1 class="page-title">Referrals &amp; Rewards</h1><p class="page-sub">Manage ₹2,500 creator referral rewards, anti-fraud checks, and UPI payout queue.</p></div><button class="btn btn-primary" onclick="go('subscriptions')">Open Subscriptions →</button></div>
+          <div class="card"><div class="cell-sub">Backend Module M pending wiring — UI shell ready for reward tiers, leaderboard, and fraud flags.</div></div>
+        </section>
+        <section class="section-view" id="view-moderation">
+          <div class="page-header"><div><h1 class="page-title">Moderation &amp; Reports</h1><p class="page-sub">Handle reported users, messages, portfolios, and assignments.</p></div></div>
+          <div class="card"><div class="cell-sub">4 open reports awaiting Trust &amp; Safety review.</div></div>
+        </section>
+        <section class="section-view" id="view-disputes">
+          <div class="page-header"><div><h1 class="page-title">Disputes Arbitration</h1><p class="page-sub">Side-by-side Brand vs Creator evidence review and escrow rulings.</p></div></div>
+          <div class="card"><div class="cell-sub">3 active project disputes linked to held escrow.</div></div>
+        </section>
+        <section class="section-view" id="view-reviews">
+          <div class="page-header"><div><h1 class="page-title">Reviews Moderation</h1><p class="page-sub">Manage flagged project reviews and Bayesian reputation audits.</p></div></div>
+          <div class="card"><div class="cell-sub">No flagged reviews requiring action.</div></div>
+        </section>
+        <section class="section-view" id="view-support">
+          <div class="page-header"><div><h1 class="page-title">Support Desk</h1><p class="page-sub">Customer tickets with public replies &amp; yellow internal staff notes.</p></div></div>
+          <div class="card"><div class="cell-sub">Escrow, contract, and account access tickets appear here.</div></div>
+        </section>
+        <section class="section-view" id="view-media">
+          <div class="page-header"><div><h1 class="page-title">Media Studio</h1><p class="page-sub">Monitor ClamAV quarantine scans, WebP derivatives, and S3 assets.</p></div></div>
+          <div class="card"><div class="cell-sub">All recent uploads passed ClamAV scan &amp; WebP compression.</div></div>
+        </section>
+        <section class="section-view" id="view-broadcasts">
+          <div class="page-header"><div><h1 class="page-title">Broadcast Campaigns</h1><p class="page-sub">Send Push, Email, or In-App announcements to Creators, Brands, or specific cities/plans.</p></div><button class="btn btn-primary" onclick="showToast('New broadcast campaign composer opened')">+ New Campaign</button></div>
+          <div class="card"><div class="cell-sub">Target segments: All Users · Creators Only · Brands Only · Specific City · Paid Tier.</div></div>
+        </section>
+        <section class="section-view" id="view-jobs">
+          <div class="page-header"><div><h1 class="page-title">Worker Queues</h1><p class="page-sub">BullMQ job health: Media Processor, Outbox Relay, Notifications, Auto-Release Escrow, Payout Reconciler.</p></div></div>
+          <div class="grid g-3">
+            <div class="card card-sm"><div class="kpi-label">Outbox Relay</div><div style="margin-top:6px"><span class="pill p-green">HEALTHY</span></div></div>
+            <div class="card card-sm"><div class="kpi-label">Media + ClamAV</div><div style="margin-top:6px"><span class="pill p-green">HEALTHY</span></div></div>
+            <div class="card card-sm"><div class="kpi-label">Payout Reconciler</div><div style="margin-top:6px"><span class="pill p-green">HEALTHY</span></div></div>
+          </div>
+        </section>
+        <section class="section-view" id="view-settings">
+          <div class="page-header"><div><h1 class="page-title">Platform Settings</h1><p class="page-sub">Global feature flags, maintenance mode, and versioned configuration keys.</p></div></div>
+          <div class="card"><div class="cell-sub">All changes are versioned and logged inside PlatformSettingAudit.</div></div>
+        </section>
+        <section class="section-view" id="view-rbac">
+          <div class="page-header"><div><h1 class="page-title">Staff &amp; RBAC</h1><p class="page-sub">8 admin roles, 21 granular permissions, and last-super-admin protection.</p></div></div>
+          <div class="card"><div class="cell-sub">Role matrix ready — Finance, Trust &amp; Safety, Operations, Support, Super Admin.</div></div>
+        </section>
+        <section class="section-view" id="view-audit">
+          <div class="page-header"><div><h1 class="page-title">Audit Logs</h1><p class="page-sub">Immutable timeline of every admin action across Creators, Brands, Money &amp; Settings.</p></div></div>
+          <div class="card">
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Time</th><th>Admin</th><th>Action</th><th>Target</th><th>Detail</th></tr></thead>
+                <tbody id="auditBody">
+                  <tr><td class="cell-sub">Just now</td><td><strong>super_admin</strong></td><td><span class="pill p-yellow">COMMISSION_UPDATE</span></td><td><code>payments.platform_commission_bps</code></td><td>Verified at 1000 bps (10%)</td></tr>
+                  <tr><td class="cell-sub">12m ago</td><td><strong>super_admin</strong></td><td><span class="pill p-green">COMMUNITY_CREATED</span></td><td><code>pan-india</code></td><td>PAN India default community active</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- MODAL: CREATE COMMUNITY -->
+  <div class="backdrop" id="createCommunityModal">
+    <div class="modal">
+      <div class="modal-head">
+        <div class="modal-title">Create Community</div>
+        <button class="icon-btn" onclick="closeModal('createCommunityModal')">✕</button>
+      </div>
+      <div class="row-2">
+        <div class="field"><label>Community Name</label><input class="input" id="cmName" placeholder="e.g. Jaipur Creators" /></div>
+        <div class="field"><label>Scope</label><select class="select" id="cmScope"><option value="LOCAL">Local City Community</option><option value="NATIONAL">PAN India (Only 1)</option></select></div>
+      </div>
+      <div class="row-2">
+        <div class="field"><label>City</label><input class="input" id="cmCity" placeholder="Jaipur" /></div>
+        <div class="field"><label>Join Policy</label><select class="select" id="cmJoin"><option value="OPEN">Anyone Can Join (OPEN)</option><option value="APPROVAL_REQUIRED">Approval Required</option></select></div>
+      </div>
+      <div class="row-2">
+        <div class="field"><label>Visibility</label><select class="select" id="cmVis"><option value="PUBLIC">PUBLIC</option><option value="PRIVATE">PRIVATE</option></select></div>
+        <div class="field"><label>Type</label><select class="select" id="cmType"><option value="CITY">CITY</option><option value="INTEREST">INTEREST</option><option value="HYBRID">HYBRID</option></select></div>
+      </div>
+      <div class="field"><label>Description</label><textarea class="textarea" id="cmDesc" placeholder="What is this community about?"></textarea></div>
+      <div class="modal-foot">
+        <button class="btn btn-outline" onclick="closeModal('createCommunityModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="addCommunity()">Create Community</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CREATE PLAN -->
+  <div class="backdrop" id="createPlanModal">
+    <div class="modal">
+      <div class="modal-head">
+        <div class="modal-title">Create Subscription Plan</div>
+        <button class="icon-btn" onclick="closeModal('createPlanModal')">✕</button>
+      </div>
+      <div class="row-2">
+        <div class="field"><label>Plan Name</label><input class="input" id="plName" placeholder="e.g. Creator Elite" /></div>
+        <div class="field"><label>Target Role</label><select class="select" id="plRole"><option>CREATOR</option><option>BRAND</option><option>PROFESSIONAL</option><option>PODCASTER</option><option>ALL</option></select></div>
+      </div>
+      <div class="row-2">
+        <div class="field"><label>Price (₹)</label><input class="input tnum" type="number" id="plPrice" placeholder="999" /></div>
+        <div class="field"><label>Interval</label><select class="select" id="plInterval"><option value="month">Monthly</option><option value="quarter">Quarterly</option><option value="year">Yearly</option><option value="lifetime">Lifetime</option></select></div>
+      </div>
+      <div class="row-2">
+        <div class="field"><label>Billing Mode</label><select class="select" id="plMode"><option value="One-Time Pass">One-Time Pass (Orders API)</option><option value="Auto-Debit">Auto-Debit (Subscriptions API)</option></select></div>
+        <div class="field"><label>Trial Days</label><input class="input tnum" type="number" id="plTrial" value="7" /></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-outline" onclick="closeModal('createPlanModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="addPlan()">Publish Plan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CREATE OFFER -->
+  <div class="backdrop" id="createOfferModal">
+    <div class="modal">
+      <div class="modal-head">
+        <div class="modal-title">Create Offer / Coupon</div>
+        <button class="icon-btn" onclick="closeModal('createOfferModal')">✕</button>
+      </div>
+      <div class="row-2">
+        <div class="field"><label>Coupon Code</label><input class="input" id="ofCode" placeholder="LAUNCH25" style="text-transform:uppercase" /></div>
+        <div class="field"><label>Offer Name</label><input class="input" id="ofName" placeholder="Launch Discount" /></div>
+      </div>
+      <div class="row-2">
+        <div class="field"><label>Discount Type</label><select class="select" id="ofType"><option value="PERCENT">Percentage (%)</option><option value="FLAT">Flat ₹ Off</option></select></div>
+        <div class="field"><label>Value</label><input class="input tnum" type="number" id="ofVal" value="25" /></div>
+      </div>
+      <div class="row-2">
+        <div class="field"><label>Target Role</label><select class="select" id="ofRole"><option>ALL</option><option>CREATOR</option><option>BRAND</option></select></div>
+        <div class="field"><label>Max Total Uses</label><input class="input tnum" type="number" id="ofMax" value="500" /></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-outline" onclick="closeModal('createOfferModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="addOffer()">Create Offer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- DRAWER: USER DETAIL -->
+  <div class="drawer-backdrop" id="userDrawer" onclick="if(event.target===this) closeDrawer()">
+    <div class="drawer">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title" id="drName">Account Detail</div>
+          <div class="cell-sub" id="drRole">ROLE</div>
+        </div>
+        <button class="icon-btn" onclick="closeDrawer()">✕</button>
+      </div>
+      <div class="card card-sm" style="background:var(--bg);margin-bottom:14px">
+        <div class="kpi-label">Quick Admin Controls</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+          <button class="btn btn-success btn-sm" onclick="showToast('Account marked Verified')">Verify</button>
+          <button class="btn btn-outline btn-sm" onclick="showToast('Entitlement override opened')">Grant Override</button>
+          <button class="btn btn-danger btn-sm" onclick="showToast('Suspension confirmation opened')">Suspend</button>
+        </div>
+      </div>
+      <div class="card card-sm" style="margin-bottom:14px">
+        <div class="card-title" style="font-size:13.5px;margin-bottom:8px">Subscription &amp; Entitlements</div>
+        <div class="cell-sub">Resolved dynamically via Override → Plan → Free-Tier Default</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">
+          <span class="pill p-green">Verified Badge · PLAN</span>
+          <span class="pill p-blue">DM Access · FREE_DEFAULT</span>
+          <span class="pill p-yellow">Apps Limit: Unlimited · PLAN</span>
+        </div>
+      </div>
+      <div class="card card-sm">
+        <div class="card-title" style="font-size:13.5px;margin-bottom:6px">Payout / Escrow Summary</div>
+        <div class="cell-sub">Bank/UPI: <strong>••••4821</strong> (Verified) · DMs to Community Admins: <strong>Blocked</strong></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- DRAWER: EDIT FREE-TIER PROMPT -->
+  <div class="drawer-backdrop" id="promptDrawer" onclick="if(event.target===this) this.classList.remove('open')">
+    <div class="drawer">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title">Edit Free-Tier Rule</div>
+          <div class="cell-sub" id="ptFeatureKey">feature.key</div>
+        </div>
+        <button class="icon-btn" onclick="document.getElementById('promptDrawer').classList.remove('open')">✕</button>
+      </div>
+      <div class="field"><label>Default Free Limit / Value</label><input class="input" id="ptLimit" oninput="syncUpgradePreview()" /></div>
+      <div class="field"><label>Upgrade Prompt Title</label><input class="input" id="ptTitle" oninput="syncUpgradePreview()" /></div>
+      <div class="field"><label>Upgrade Prompt Message</label><textarea class="textarea" id="ptMsg" oninput="syncUpgradePreview()"></textarea></div>
+      <div class="kpi-label" style="margin-top:14px">Live User Popup Preview</div>
+      <div class="upgrade-preview">
+        <span class="up-badge">PRO REQUIRED</span>
+        <div style="font-size:16px;font-weight:800" id="prevUpTitle">Upgrade to Unlock</div>
+        <div style="font-size:12.5px;color:#CFC9C1;margin:6px 0 14px" id="prevUpMsg">Get unlimited access with Creator Pro.</div>
+        <button class="btn btn-primary btn-sm" style="width:100%">View Plans</button>
+      </div>
+      <div class="modal-foot" style="margin-top:auto">
+        <button class="btn btn-primary" onclick="savePromptRule()">Save Rule</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-wrap" id="toastWrap"></div>
+
+  <script>
+    // ---- Seeded Interactive UI Data ----
+    const usersData = [
+      { initials:'AV', av:'avatar', name:'Ananya Verma', sub:'@ananya.creates', role:'CREATOR', city:'Delhi', ver:'VERIFIED', plan:'Creator Pro', money:'₹1,42,000', status:'ACTIVE' },
+      { initials:'AS', av:'avatar violet', name:'Aura Skincare', sub:'auraskincare.in', role:'BRAND', city:'Mumbai', ver:'PENDING', plan:'Brand Growth', money:'₹3,80,000', status:'ACTIVE' },
+      { initials:'KS', av:'avatar blue', name:'Kabir SoundLab', sub:'Audio Engineer', role:'PROFESSIONAL', city:'Bengaluru', ver:'VERIFIED', plan:'Free Tier', money:'₹68,500', status:'ACTIVE' },
+      { initials:'FT', av:'avatar green', name:'FinTalk India', sub:'Host · 120K', role:'PODCASTER', city:'Mumbai', ver:'VERIFIED', plan:'Podcaster Studio', money:'₹94,000', status:'ACTIVE' },
+      { initials:'RM', av:'avatar', name:'Rohan Mehra', sub:'@rohan.vlogs', role:'CREATOR', city:'Noida', ver:'UNVERIFIED', plan:'Free Tier', money:'₹0', status:'SUSPENDED' }
+    ];
+
+    const communitiesData = [
+      { id:'c1', name:'PAN India', slug:'pan-india', scope:'NATIONAL', city:'All India', vis:'PUBLIC', join:'OPEN', members:9840, owner:'CreatorConnect Admin', status:'ACTIVE' },
+      { id:'c2', name:'Delhi Creators', slug:'delhi-creators', scope:'LOCAL', city:'Delhi', vis:'PUBLIC', join:'OPEN', members:2410, owner:'Nikhil Kumar', status:'ACTIVE' },
+      { id:'c3', name:'Mumbai Creators', slug:'mumbai-creators', scope:'LOCAL', city:'Mumbai', vis:'PRIVATE', join:'APPROVAL_REQUIRED', members:3120, owner:'Priya Sharma', status:'ACTIVE' },
+      { id:'c4', name:'Bengaluru Hub', slug:'bengaluru-hub', scope:'LOCAL', city:'Bengaluru', vis:'PUBLIC', join:'OPEN', members:1890, owner:'CreatorConnect Admin', status:'DRAFT' }
+    ];
+
+    const joinRequestsData = [
+      { id:'r1', user:'Aarav Patel', comm:'Mumbai Creators', city:'Mumbai', note:'Fashion filmmaker, 4 yrs exp.' },
+      { id:'r2', user:'Sneha Roy', comm:'Mumbai Creators', city:'Mumbai', note:'Brand strategist looking for reels creators.' },
+      { id:'r3', user:'Devansh Jain', comm:'Mumbai Creators', city:'Mumbai', note:'Podcast editor in Bandra.' }
+    ];
+
+    const plansData = [
+      { name:'Creator Pro', role:'CREATOR', price:499, interval:'month', mode:'One-Time Pass', trial:7, ver:'v2', subs:412, badge:'Most Popular', synced:true },
+      { name:'Brand Growth', role:'BRAND', price:2499, interval:'month', mode:'Auto-Debit', trial:0, ver:'v1', subs:158, badge:'Best Value', synced:true },
+      { name:'Podcaster Studio', role:'PODCASTER', price:799, interval:'month', mode:'One-Time Pass', trial:7, ver:'v1', subs:48, badge:'', synced:false }
+    ];
+
+    const freeFeaturesData = [
+      { key:'messaging.send_dm', name:'Send Direct Messages', module:'Messaging', type:'Limit', enabled:true, limit:'5 / day', roles:'Creator: 5, Brand: 10', title:'Unlock Unlimited DMs', msg:'Upgrade your plan to send unlimited direct messages to collaborators.' },
+      { key:'applications.monthly_limit', name:'Apply to Brand Briefs', module:'Assignments', type:'Limit', enabled:true, limit:'3 / month', roles:'Creator: 3', title:'More Applications Needed', msg:'You hit your 3 free monthly applications. Go Pro for unlimited applies.' },
+      { key:'portfolio.max_items', name:'Portfolio Showcase Items', module:'Portfolio', type:'Limit', enabled:true, limit:'5 items', roles:'Pro: 10', title:'Expand Your Portfolio', msg:'Upgrade to showcase unlimited reels, videos, and case studies.' },
+      { key:'discovery.boost_rank', name:'Discovery Search Boost', module:'Discovery', type:'Toggle', enabled:false, limit:'Off', roles:'—', title:'Get Discovered First', msg:'Paid members appear higher in Brand discovery results.' },
+      { key:'assignments.active_limit', name:'Post Active Briefs', module:'Assignments', type:'Limit', enabled:true, limit:'1 active', roles:'Brand: 1', title:'Post More Campaigns', msg:'Upgrade to Brand Growth to run unlimited active briefs simultaneously.' }
+    ];
+
+    const offersData = [
+      { code:'LAUNCH25', name:'Launch Discount', disc:'25% OFF (cap ₹500)', dur:'Once', target:'ALL', used:164, max:500, status:'ACTIVE' },
+      { code:'BRAND500', name:'Brand Welcome Offer', disc:'₹500 OFF', dur:'First Cycle', target:'BRAND', used:42, max:200, status:'ACTIVE' },
+      { code:'FESTIVE10', name:'Festive Promo', disc:'10% OFF', dur:'3 Cycles', target:'CREATOR', used:80, max:80, status:'EXPIRED' }
+    ];
+
+    let currentUserFilter = 'ALL';
+    let activePromptIndex = 0;
+
+    // ---- Navigation ----
+    function go(viewId) {
+      document.querySelectorAll('.section-view').forEach(el => el.classList.remove('active'));
+      const target = document.getElementById('view-' + viewId);
+      if (target) target.classList.add('active');
+      document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.view === viewId));
+      toggleSidebar(false);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    function toggleSidebar(open) {
+      document.getElementById('sidebar').classList.toggle('open', open);
+      document.getElementById('sidebarOverlay').classList.toggle('open', open);
+    }
+    function openSubTab(tab) {
+      document.querySelectorAll('#subTabs .tab-btn').forEach(b => b.classList.toggle('active', b.dataset.sub === tab));
+      document.querySelectorAll('.subtab-view').forEach(v => v.classList.remove('active'));
+      document.getElementById('sub-' + tab).classList.add('active');
+    }
+
+    // ---- Modals / Drawers / Toast ----
+    function openModal(id) { document.getElementById(id).classList.add('open'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+    function openUserDrawer(name, role) {
+      document.getElementById('drName').textContent = name;
+      document.getElementById('drRole').textContent = role + ' · Account Details';
+      document.getElementById('userDrawer').classList.add('open');
+    }
+    function closeDrawer() { document.getElementById('userDrawer').classList.remove('open'); }
+    function showToast(msg) {
+      const wrap = document.getElementById('toastWrap');
+      const el = document.createElement('div');
+      el.className = 'toast';
+      el.textContent = '✓ ' + msg;
+      wrap.appendChild(el);
+      setTimeout(() => el.remove(), 2600);
+    }
+    function addAudit(action, target, detail) {
+      const tbody = document.getElementById('auditBody');
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td class="cell-sub">Just now</td><td><strong>super_admin</strong></td><td><span class="pill p-yellow">${action}</span></td><td><code>${target}</code></td><td>${detail}</td>`;
+      tbody.prepend(tr);
+    }
+
+    // ---- Renderers ----
+    function renderUsers(filter = 'ALL', query = '') {
+      const q = query.toLowerCase();
+      const rows = usersData.filter(u => {
+        const matchRole = filter === 'ALL' || (filter === 'SUSPENDED' ? u.status === 'SUSPENDED' : u.role === filter);
+        const matchQ = !q || u.name.toLowerCase().includes(q) || u.sub.toLowerCase().includes(q) || u.city.toLowerCase().includes(q);
+        return matchRole && matchQ;
+      });
+      document.getElementById('usersTableBody').innerHTML = rows.map(u => `
+        <tr>
+          <td><div class="user-cell"><div class="${u.av}">${u.initials}</div><div><div class="cell-main">${u.name}</div><div class="cell-sub">${u.sub}</div></div></div></td>
+          <td><span class="pill ${u.role==='BRAND'?'p-violet':u.role==='CREATOR'?'p-yellow':'p-blue'}">${u.role}</span></td>
+          <td>${u.city}</td>
+          <td><span class="pill ${u.ver==='VERIFIED'?'p-green':u.ver==='PENDING'?'p-amber':'p-gray'}">${u.ver}</span></td>
+          <td>${u.plan}</td>
+          <td class="tnum" style="font-weight:800">${u.money}</td>
+          <td><span class="pill ${u.status==='ACTIVE'?'p-green':'p-red'}">${u.status}</span></td>
+          <td><button class="btn btn-outline btn-sm" onclick="openUserDrawer('${u.name}','${u.role}')">Manage</button></td>
+        </tr>`).join('') || '<tr><td colspan="8" style="text-align:center;color:var(--text-muted)">No matching accounts.</td></tr>';
+    }
+    function filterUsers(role, btn) {
+      currentUserFilter = role;
+      document.querySelectorAll('#userRoleFilter .seg-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderUsers(role);
+    }
+
+    function renderCommunities() {
+      document.getElementById('commTotalCount').textContent = communitiesData.length;
+      document.getElementById('communityCardsGrid').innerHTML = communitiesData.map((c, idx) => `
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <span class="card-title">${c.name}</span>
+                <span class="pill ${c.scope==='NATIONAL'?'p-dark':'p-blue'}">${c.scope==='NATIONAL'?'PAN INDIA':'LOCAL CITY'}</span>
+              </div>
+              <div class="cell-sub" style="margin-top:3px">/${c.slug} · ${c.city} · Owner: <strong>${c.owner}</strong> <span class="pill p-yellow" style="font-size:9.5px;padding:1px 6px">OWNER</span></div>
+            </div>
+            <span class="pill ${c.status==='ACTIVE'?'p-green':'p-gray'}">${c.status}</span>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px">
+            <span class="pill p-gray">${c.vis}</span>
+            <span class="pill ${c.join==='OPEN'?'p-green':'p-amber'}">${c.join==='OPEN'?'Anyone Can Join':'Approval Required'}</span>
+            <span class="pill p-gray tnum">${c.members.toLocaleString()} members</span>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-outline btn-sm" onclick="toggleJoinPolicy(${idx})">Toggle Join Policy</button>
+            <button class="btn btn-outline btn-sm" onclick="showToast('Announcement posted with OWNER badge!')">Post as Owner</button>
+          </div>
+        </div>`).join('');
+    }
+    function toggleJoinPolicy(idx) {
+      const c = communitiesData[idx];
+      c.join = c.join === 'OPEN' ? 'APPROVAL_REQUIRED' : 'OPEN';
+      renderCommunities();
+      addAudit('COMMUNITY_POLICY', c.slug, 'Join policy set to ' + c.join);
+      showToast(`${c.name}: set to ${c.join}`);
+    }
+    function addCommunity() {
+      const name = document.getElementById('cmName').value.trim();
+      if (!name) return showToast('Enter a community name');
+      const scope = document.getElementById('cmScope').value;
+      const city = document.getElementById('cmCity').value.trim() || (scope === 'NATIONAL' ? 'All India' : 'City');
+      communitiesData.push({
+        id:'c'+Date.now(), name, slug: name.toLowerCase().replace(/[^a-z0-9]+/g,'-'),
+        scope, city, vis: document.getElementById('cmVis').value,
+        join: document.getElementById('cmJoin').value, members: 1,
+        owner: 'CreatorConnect Admin', status: 'ACTIVE'
+      });
+      renderCommunities();
+      closeModal('createCommunityModal');
+      document.getElementById('cmName').value = '';
+      addAudit('COMMUNITY_CREATED', name, scope + ' · ' + city);
+      showToast(`Community "${name}" created!`);
+    }
+
+    function renderJoinRequests() {
+      document.getElementById('commPendingCount').textContent = joinRequestsData.length;
+      document.getElementById('pendingJoinBadge').textContent = joinRequestsData.length;
+      document.getElementById('joinRequestsBody').innerHTML = joinRequestsData.map((r, i) => `
+        <tr>
+          <td><strong>${r.user}</strong></td>
+          <td>${r.comm}</td>
+          <td><span class="pill p-blue">${r.city}</span></td>
+          <td class="cell-sub">${r.note}</td>
+          <td>
+            <button class="btn btn-success btn-sm" onclick="decideJoin(${i}, true)">Approve</button>
+            <button class="btn btn-danger btn-sm" onclick="decideJoin(${i}, false)">Reject</button>
+          </td>
+        </tr>`).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--text-muted)">✅ No pending join requests.</td></tr>';
+    }
+    function decideJoin(idx, approved) {
+      const r = joinRequestsData.splice(idx, 1)[0];
+      renderJoinRequests();
+      addAudit(approved ? 'JOIN_APPROVED' : 'JOIN_REJECTED', r.comm, r.user);
+      showToast(`${r.user} ${approved ? 'approved into' : 'rejected from'} ${r.comm}`);
+    }
+
+    function renderPlans() {
+      document.getElementById('plansGrid').innerHTML = plansData.map(p => `
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+            <span class="pill ${p.role==='BRAND'?'p-violet':'p-yellow'}">${p.role}</span>
+            ${p.badge ? `<span class="pill p-dark">${p.badge}</span>` : ''}
+          </div>
+          <div class="card-title">${p.name} <span class="pill p-gray">${p.ver}</span></div>
+          <div class="kpi-value tnum" style="margin:10px 0 4px">₹${p.price.toLocaleString()}<span style="font-size:13px;font-weight:600;color:var(--text-muted)"> / ${p.interval}</span></div>
+          <div class="cell-sub" style="margin-bottom:14px">${p.mode} · ${p.trial}d trial · ${p.subs} subscribers</div>
+          <div style="margin-bottom:14px"><span class="pill ${p.synced?'p-green':'p-amber'}">${p.synced?'● Razorpay Synced':'● Pending Sync'}</span></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-outline btn-sm" onclick="openSubTab('freetier')">Entitlements</button>
+            <button class="btn btn-outline btn-sm" onclick="showToast('New version preserves locked price for ${p.subs} existing subscribers')">New Version</button>
+          </div>
+        </div>`).join('');
+    }
+    function addPlan() {
+      const name = document.getElementById('plName').value.trim();
+      const price = Number(document.getElementById('plPrice').value);
+      if (!name || !price) return showToast('Enter plan name & price');
+      plansData.unshift({
+        name, role: document.getElementById('plRole').value, price,
+        interval: document.getElementById('plInterval').value,
+        mode: document.getElementById('plMode').value,
+        trial: Number(document.getElementById('plTrial').value || 0),
+        ver:'v1', subs:0, badge:'New', synced:true
+      });
+      renderPlans();
+      closeModal('createPlanModal');
+      addAudit('PLAN_CREATED', name, '₹' + price);
+      showToast(`Plan "${name}" published!`);
+    }
+
+    function renderFreeTier() {
+      document.getElementById('freeTierBody').innerHTML = freeFeaturesData.map((f, i) => `
+        <tr>
+          <td><div class="cell-main">${f.name}</div><div class="cell-sub"><code>${f.key}</code></div></td>
+          <td><span class="pill p-gray">${f.module}</span></td>
+          <td>${f.type}</td>
+          <td><label class="switch"><input type="checkbox" ${f.enabled?'checked':''} onchange="freeFeaturesData[${i}].enabled=this.checked; showToast('${f.name}: '+(this.checked?'Enabled':'Blocked')+' for free users')" /><span class="slider"></span></label></td>
+          <td class="tnum" style="font-weight:700">${f.limit}</td>
+          <td class="cell-sub">${f.roles}</td>
+          <td><button class="btn btn-outline btn-sm" onclick="openPromptDrawer(${i})">Edit Rule</button></td>
+        </tr>`).join('');
+    }
+    function toggleGlobalFree(enabled) {
+      const pill = document.getElementById('freeTierGlobalPill');
+      pill.innerHTML = `<span class="dot"></span> Free Tier: ${enabled ? 'Enabled' : 'Disabled'}`;
+      pill.className = enabled ? 'env-pill' : 'env-pill amber';
+      addAudit('GLOBAL_FREE_TIER', 'subscriptions.allow_free_tier_globally', String(enabled));
+      showToast('Global free tier ' + (enabled ? 'enabled' : 'disabled'));
+    }
+    function openPromptDrawer(i) {
+      activePromptIndex = i;
+      const f = freeFeaturesData[i];
+      document.getElementById('ptFeatureKey').textContent = f.key;
+      document.getElementById('ptLimit').value = f.limit;
+      document.getElementById('ptTitle').value = f.title;
+      document.getElementById('ptMsg').value = f.msg;
+      syncUpgradePreview();
+      document.getElementById('promptDrawer').classList.add('open');
+    }
+    function syncUpgradePreview() {
+      document.getElementById('prevUpTitle').textContent = document.getElementById('ptTitle').value;
+      document.getElementById('prevUpMsg').textContent = document.getElementById('ptMsg').value;
+    }
+    function savePromptRule() {
+      const f = freeFeaturesData[activePromptIndex];
+      f.limit = document.getElementById('ptLimit').value;
+      f.title = document.getElementById('ptTitle').value;
+      f.msg = document.getElementById('ptMsg').value;
+      renderFreeTier();
+      document.getElementById('promptDrawer').classList.remove('open');
+      showToast('Free-tier rule & prompt updated!');
+    }
+
+    function renderOffers() {
+      document.getElementById('offersBody').innerHTML = offersData.map((o, i) => `
+        <tr>
+          <td><span class="pill p-dark">${o.code}</span></td>
+          <td><strong>${o.name}</strong></td>
+          <td>${o.disc}</td>
+          <td>${o.dur}</td>
+          <td><span class="pill p-blue">${o.target}</span></td>
+          <td><div class="tnum" style="font-size:11.5px;margin-bottom:4px">${o.used} / ${o.max}</div><div class="progress"><div class="progress-bar" style="width:${Math.min(100,Math.round(o.used/o.max*100))}%"></div></div></td>
+          <td><span class="pill ${o.status==='ACTIVE'?'p-green':o.status==='PAUSED'?'p-amber':'p-gray'}">${o.status}</span></td>
+          <td><button class="btn btn-outline btn-sm" onclick="offersData[${i}].status=offersData[${i}].status==='ACTIVE'?'PAUSED':'ACTIVE'; renderOffers(); showToast('${o.code} updated')">${o.status==='ACTIVE'?'Pause':'Resume'}</button></td>
+        </tr>`).join('');
+    }
+    function addOffer() {
+      const code = document.getElementById('ofCode').value.trim().toUpperCase();
+      if (!code) return showToast('Enter a coupon code');
+      const type = document.getElementById('ofType').value;
+      const val = document.getElementById('ofVal').value;
+      offersData.unshift({
+        code, name: document.getElementById('ofName').value || code,
+        disc: type === 'PERCENT' ? `${val}% OFF` : `₹${val} OFF`,
+        dur: 'Once', target: document.getElementById('ofRole').value,
+        used: 0, max: Number(document.getElementById('ofMax').value || 100), status:'ACTIVE'
+      });
+      renderOffers();
+      closeModal('createOfferModal');
+      addAudit('OFFER_CREATED', code, type + ' ' + val);
+      showToast(`Offer ${code} created!`);
+    }
+
+    // ---- Commission & GST Live Calculators ----
+    function updateCommission(val) {
+      const pct = Number(val);
+      const fee = Math.floor(10000 * (pct / 100));
+      document.getElementById('commRateDisplay').textContent = pct + '% Commission';
+      document.getElementById('prevFee').textContent = '₹' + fee.toLocaleString();
+      document.getElementById('prevCreator').textContent = '₹' + (10000 - fee).toLocaleString();
+    }
+    function saveCommission() {
+      const pct = Number(document.getElementById('commissionSlider').value);
+      document.getElementById('topCommissionPill').textContent = 'Fee: ' + pct + '%';
+      document.getElementById('dashFeeBadge').textContent = pct + '% Rate';
+      document.getElementById('dashCommissionVal').textContent = '₹' + Math.round(4860000 * (pct / 100)).toLocaleString();
+      addAudit('COMMISSION_UPDATE', 'payments.platform_commission_bps', (pct * 100) + ' bps (' + pct + '%)');
+      showToast(`Platform commission saved at ${pct}%!`);
+    }
+    function updateGstPreview(val) {
+      const gst = Math.round(999 * Number(val)) / 100;
+      document.getElementById('gstLabel').textContent = val + '%';
+      document.getElementById('gstRowLabel').textContent = `GST (${val}%)`;
+      document.getElementById('gstRowVal').textContent = '₹' + gst.toFixed(2);
+      document.getElementById('gstTotalVal').textContent = '₹' + (999 + gst).toFixed(2);
+    }
+    function approvePayout(btn, name) {
+      btn.closest('tr').querySelectorAll('td')[5].innerHTML = '<span class="pill p-green">COMPLETED</span>';
+      btn.parentElement.innerHTML = '<span class="cell-sub">UTR: 436109912304</span>';
+      addAudit('PAYOUT_APPROVED', name, 'RazorpayX payout initiated');
+      showToast(`Payout approved for ${name}`);
+    }
+
+    // ---- Init ----
+    renderUsers();
+    renderCommunities();
+    renderJoinRequests();
+    renderPlans();
+    renderFreeTier();
+    renderOffers();
+  </script>
+</body>
+</html>

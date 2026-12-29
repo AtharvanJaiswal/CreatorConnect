@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../domain/entities/settings_entities.dart';
 import '../controllers/settings_controllers.dart';
 import '../widgets/settings_components.dart';
+import 'support_ticket_detail_screen.dart';
 
 /// N09: Contact Support (SCR-055) Screen
 class ContactSupportScreen extends ConsumerStatefulWidget {
@@ -21,7 +23,6 @@ class _ContactSupportScreenState extends ConsumerState<ContactSupportScreen> {
   final TextEditingController _assignmentController = TextEditingController();
 
   SupportCategory _selectedCategory = SupportCategory.escrowReconciliation;
-  bool _hasAttachment = false;
 
   @override
   void dispose() {
@@ -34,14 +35,16 @@ class _ContactSupportScreenState extends ConsumerState<ContactSupportScreen> {
   Future<void> _handleSubmit() async {
     if (!_formKey.currentState!.validate()) return;
 
+    final rawAssignmentId = _assignmentController.text.trim();
+    final validAssignmentId =
+        isValidSupportUuid(rawAssignmentId) ? rawAssignmentId : null;
+
     final notifier = ref.read(supportTicketControllerProvider.notifier);
     final ticket = await notifier.submitTicket(
       category: _selectedCategory,
       subject: _subjectController.text.trim(),
       description: _descController.text.trim(),
-      linkedAssignmentId: _assignmentController.text.trim().isNotEmpty
-          ? _assignmentController.text.trim()
-          : null,
+      linkedAssignmentId: validAssignmentId,
     );
 
     if (mounted && ticket != null) {
@@ -61,22 +64,107 @@ class _ContactSupportScreenState extends ConsumerState<ContactSupportScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Your ticket ${ticket.ticketNumber} has been logged. Our escrow and support team will respond within 24 hours.',
+                'Your ticket ${ticket.ticketNumber} has been logged. Save this reference ID to track replies from our support team.',
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 13, color: AppColors.textSecondary, height: 1.4),
               ),
-              const SizedBox(height: 20),
-              ElevatedButton(
-                onPressed: () {
-                  Navigator.of(ctx).pop();
-                  Navigator.of(context).pop();
+              const SizedBox(height: 12),
+              InkWell(
+                onTap: () async {
+                  await Clipboard.setData(
+                    ClipboardData(text: ticket.ticketNumber),
+                  );
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Copied ${ticket.ticketNumber}'),
+                      duration: const Duration(seconds: 2),
+                    ),
+                  );
                 },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: AppColors.textPrimary,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.button)),
+                borderRadius: BorderRadius.circular(999),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.backgroundSecondary,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        ticket.ticketNumber,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      const Icon(
+                        Icons.copy_rounded,
+                        size: 14,
+                        color: AppColors.textSecondary,
+                      ),
+                      const SizedBox(width: 4),
+                      const Text(
+                        'Copy',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                child: const Text('Done', style: TextStyle(fontWeight: FontWeight.w800)),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  TextButton(
+                    onPressed: () {
+                      Navigator.of(ctx).pop();
+                      Navigator.of(context).pop();
+                    },
+                    child: const Text(
+                      'Done',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ElevatedButton(
+                    onPressed: () {
+                      Navigator.of(ctx).pop();
+                      Navigator.of(context).pushReplacement(
+                        MaterialPageRoute(
+                          builder: (_) => SupportTicketDetailScreen(
+                            ticketIdOrNumber: ticket.id,
+                          ),
+                        ),
+                      );
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: AppColors.textPrimary,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppRadii.button),
+                      ),
+                    ),
+                    child: const Text(
+                      'Track Ticket',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -147,14 +235,22 @@ class _ContactSupportScreenState extends ConsumerState<ContactSupportScreen> {
                   const SizedBox(height: 16),
 
                   const Text(
-                    'Related Assignment (Optional)',
+                    'Related Assignment ID (Optional)',
                     style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textSecondary),
                   ),
                   const SizedBox(height: 6),
                   TextFormField(
                     controller: _assignmentController,
+                    validator: (v) {
+                      final trimmed = (v ?? '').trim();
+                      if (trimmed.isEmpty) return null;
+                      if (!isValidSupportUuid(trimmed)) {
+                        return 'Enter a valid Assignment ID UUID (e.g. 550e8400-e29b-41d4-a716-446655440000)';
+                      }
+                      return null;
+                    },
                     decoration: InputDecoration(
-                      hintText: 'e.g. Summer Reels Campaign (#ASN-00412)',
+                      hintText: 'Valid Assignment UUID (e.g. 550e8400-e29b-41d4-a716-446655440000)',
                       hintStyle: const TextStyle(fontSize: 13, color: AppColors.textMuted),
                       filled: true,
                       fillColor: AppColors.backgroundPrimary,
@@ -224,48 +320,49 @@ class _ContactSupportScreenState extends ConsumerState<ContactSupportScreen> {
                   ),
                   const SizedBox(height: 16),
 
-                  // Attachments
-                  const Text(
-                    'Attach Screenshots / Receipts',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textSecondary),
-                  ),
-                  const SizedBox(height: 6),
-                  InkWell(
-                    onTap: () {
-                      setState(() => _hasAttachment = !_hasAttachment);
-                    },
-                    borderRadius: BorderRadius.circular(AppRadii.input),
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
-                      decoration: BoxDecoration(
-                        color: AppColors.backgroundPrimary,
-                        borderRadius: BorderRadius.circular(AppRadii.input),
-                        border: Border.all(color: AppColors.border, style: BorderStyle.solid),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            _hasAttachment ? Icons.check_circle_rounded : Icons.add_photo_alternate_outlined,
-                            size: 18,
-                            color: _hasAttachment ? AppColors.success : AppColors.textSecondary,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            _hasAttachment ? 'Screenshot Attached (deliverable_receipt.png)' : '+ Add Screenshot (PNG, PDF)',
+                  // Attachments Notice
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
+                    decoration: BoxDecoration(
+                      color: AppColors.backgroundPrimary,
+                      borderRadius: BorderRadius.circular(AppRadii.input),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(
+                          Icons.info_outline_rounded,
+                          size: 18,
+                          color: AppColors.textSecondary,
+                        ),
+                        SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Screenshots and receipts can be shared inside your ticket follow-up replies once your ticket is created.',
                             style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: _hasAttachment ? AppColors.success : AppColors.textSecondary,
+                              fontSize: 12.5,
+                              color: AppColors.textSecondary,
+                              height: 1.35,
                             ),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
+              if (state.error != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  state.error!,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.error,
+                  ),
+                ),
+              ],
               const SizedBox(height: 24),
 
               // Submit Button

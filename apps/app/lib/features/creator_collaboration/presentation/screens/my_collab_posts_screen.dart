@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../module_g/presentation/theme/module_g_theme.dart';
 import '../../../module_g/presentation/widgets/module_g_widgets.dart';
+import '../../data/datasources/creator_collab_remote_datasource.dart';
 import '../../domain/entities/creator_collab_entities.dart';
 import '../controllers/creator_collab_controllers.dart';
 import '../widgets/creator_collab_card.dart';
@@ -49,6 +51,7 @@ class _MyCollabPostsScreenState extends ConsumerState<MyCollabPostsScreen> {
     } catch (e) {
       if (!mounted) return;
       final isConflict =
+          (e is CollabApiException && e.isVersionConflict) ||
           e.toString().toLowerCase().contains('another device') ||
           e.toString().toLowerCase().contains('conflict') ||
           e.toString().toLowerCase().contains('version');
@@ -262,7 +265,20 @@ class _MyCollabPostsScreenState extends ConsumerState<MyCollabPostsScreen> {
                           ),
                         ],
                       )
-                    : ListView.builder(
+                    : NotificationListener<ScrollNotification>(
+                        onNotification: (notification) {
+                          if (notification is ScrollUpdateNotification ||
+                              notification is OverscrollNotification) {
+                            final metrics = notification.metrics;
+                            if (metrics.maxScrollExtent > 0 &&
+                                metrics.pixels >=
+                                    metrics.maxScrollExtent * 0.80) {
+                              notifier.loadMore();
+                            }
+                          }
+                          return false;
+                        },
+                        child: ListView.builder(
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
                         itemCount:
                             state.items.length + (state.hasMore ? 1 : 0),
@@ -367,6 +383,8 @@ class _MyCollabPostsScreenState extends ConsumerState<MyCollabPostsScreen> {
                                                             repo.publishRequest(
                                                               req.id,
                                                               req.version,
+                                                              idempotencyKey:
+                                                                  ApiClient.generateIdempotencyKey(),
                                                             ),
                                                         successText:
                                                             'Published "${req.title}".',
@@ -439,6 +457,7 @@ class _MyCollabPostsScreenState extends ConsumerState<MyCollabPostsScreen> {
                             ],
                           );
                         },
+                      ),
                       ),
               ),
             ),

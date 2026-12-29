@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../portfolio/data/datasources/media_upload_remote_datasource.dart';
 import '../../data/services/chat_media_service.dart';
 import '../../domain/entities/chat_entities.dart';
 import '../controllers/chat_controllers.dart';
@@ -117,7 +118,9 @@ class _E07AttachmentViewerScreenState
 
   Future<String?> _refreshAuthorizedUrl(MessageAttachment att) async {
     final convId = widget.conversationId;
-    if (convId == null || convId.isEmpty) {
+    final assetId = att.mediaAssetId?.trim();
+    if ((convId == null || convId.isEmpty) &&
+        (assetId == null || assetId.isEmpty)) {
       if (mounted) {
         setState(() {
           _urlErrors[att.id] =
@@ -134,19 +137,26 @@ class _E07AttachmentViewerScreenState
     });
 
     try {
-      final repo = ref.read(chatRepositoryProvider);
-      final freshUrl = await repo.getAttachmentDownloadUrl(
-        conversationId: convId,
-        attachmentId: att.id,
-      );
+      String? freshUrl;
+      if (convId != null && convId.isNotEmpty) {
+        final repo = ref.read(chatRepositoryProvider);
+        freshUrl = await repo.getAttachmentDownloadUrl(
+          conversationId: convId,
+          attachmentId: att.id,
+        );
+      } else if (assetId != null && assetId.isNotEmpty) {
+        final asset = await MediaUploadRemoteDataSource().getMediaAsset(assetId);
+        freshUrl = asset.url ?? asset.previewUrl ?? asset.thumbnailUrl;
+      }
       if (!mounted) return freshUrl;
-      if (freshUrl != null && freshUrl.isNotEmpty) {
+      final resolved = freshUrl;
+      if (resolved != null && resolved.isNotEmpty) {
         setState(() {
-          _resolvedUrls[att.id] = freshUrl;
+          _resolvedUrls[att.id] = resolved;
           _isRefreshingUrl[att.id] = false;
           _urlErrors.remove(att.id);
         });
-        return freshUrl;
+        return resolved;
       }
       setState(() {
         _isRefreshingUrl[att.id] = false;

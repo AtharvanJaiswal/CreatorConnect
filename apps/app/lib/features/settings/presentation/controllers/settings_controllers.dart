@@ -362,9 +362,28 @@ class SupportTicketNotifier extends StateNotifier<SupportTicketState> {
     state = state.copyWith(isLoading: true, error: null);
     try {
       final items = await _repository.getMyTickets();
+      if (!mounted) return;
       state = state.copyWith(tickets: items, isLoading: false);
     } catch (e) {
+      if (!mounted) return;
       state = state.copyWith(error: e.toString(), isLoading: false);
+    }
+  }
+
+  Future<SupportTicketModel?> lookupTicket(String ticketIdOrNumber) async {
+    final trimmed = ticketIdOrNumber.trim();
+    if (trimmed.isEmpty) return null;
+    state = state.copyWith(isLoading: true, error: null);
+    try {
+      final ticket = await _repository.getSupportTicket(trimmed);
+      if (!mounted) return ticket;
+      final existing = state.tickets.where((t) => t.id != ticket.id).toList();
+      state = state.copyWith(tickets: [ticket, ...existing], isLoading: false);
+      return ticket;
+    } catch (e) {
+      if (!mounted) return null;
+      state = state.copyWith(error: e.toString(), isLoading: false);
+      return null;
     }
   }
 
@@ -384,6 +403,7 @@ class SupportTicketNotifier extends StateNotifier<SupportTicketState> {
         linkedAssignmentId: linkedAssignmentId,
         escrowAmount: escrowAmount,
       );
+      if (!mounted) return ticket;
       state = state.copyWith(
         isSubmitting: false,
         lastCreatedTicket: ticket,
@@ -391,6 +411,7 @@ class SupportTicketNotifier extends StateNotifier<SupportTicketState> {
       );
       return ticket;
     } catch (e) {
+      if (!mounted) return null;
       state = state.copyWith(isSubmitting: false, error: e.toString());
       return null;
     }
@@ -402,6 +423,101 @@ final supportTicketControllerProvider =
   final repo = ref.watch(settingsRepositoryProvider);
   return SupportTicketNotifier(repo);
 });
+
+class SupportTicketDetailState {
+  final SupportTicketModel? ticket;
+  final List<SupportTicketMessageModel> messages;
+  final bool isLoading;
+  final bool isSending;
+  final String? error;
+  final String? sendError;
+
+  const SupportTicketDetailState({
+    this.ticket,
+    this.messages = const [],
+    this.isLoading = true,
+    this.isSending = false,
+    this.error,
+    this.sendError,
+  });
+
+  SupportTicketDetailState copyWith({
+    SupportTicketModel? ticket,
+    List<SupportTicketMessageModel>? messages,
+    bool? isLoading,
+    bool? isSending,
+    String? error,
+    String? sendError,
+  }) {
+    return SupportTicketDetailState(
+      ticket: ticket ?? this.ticket,
+      messages: messages ?? this.messages,
+      isLoading: isLoading ?? this.isLoading,
+      isSending: isSending ?? this.isSending,
+      error: error,
+      sendError: sendError,
+    );
+  }
+}
+
+class SupportTicketDetailNotifier extends StateNotifier<SupportTicketDetailState> {
+  final SettingsRepository _repository;
+  final String ticketIdOrNumber;
+
+  SupportTicketDetailNotifier(this._repository, this.ticketIdOrNumber)
+      : super(const SupportTicketDetailState()) {
+    load();
+  }
+
+  Future<void> load() async {
+    state = state.copyWith(isLoading: true, error: null, sendError: null);
+    try {
+      final ticket = await _repository.getSupportTicket(ticketIdOrNumber);
+      final messages = await _repository.getTicketMessages(ticket.id);
+      if (!mounted) return;
+      state = state.copyWith(
+        ticket: ticket,
+        messages: messages,
+        isLoading: false,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      state = state.copyWith(isLoading: false, error: e.toString());
+    }
+  }
+
+  Future<bool> sendReply(String body) async {
+    final ticket = state.ticket;
+    final trimmed = body.trim();
+    if (ticket == null || trimmed.isEmpty) return false;
+    state = state.copyWith(isSending: true, sendError: null);
+    try {
+      await _repository.sendTicketMessage(
+        ticketId: ticket.id,
+        body: trimmed,
+      );
+      final refreshed = await _repository.getTicketMessages(ticket.id);
+      if (!mounted) return true;
+      state = state.copyWith(
+        messages: refreshed,
+        isSending: false,
+      );
+      return true;
+    } catch (e) {
+      if (!mounted) return false;
+      state = state.copyWith(isSending: false, sendError: e.toString());
+      return false;
+    }
+  }
+}
+
+final supportTicketDetailControllerProvider = StateNotifierProvider.autoDispose
+    .family<SupportTicketDetailNotifier, SupportTicketDetailState, String>(
+  (ref, ticketIdOrNumber) {
+    final repo = ref.watch(settingsRepositoryProvider);
+    return SupportTicketDetailNotifier(repo, ticketIdOrNumber);
+  },
+);
 
 // -----------------------------------------------------------------------------
 // 6. Account Lifecycle & Erasure Controller

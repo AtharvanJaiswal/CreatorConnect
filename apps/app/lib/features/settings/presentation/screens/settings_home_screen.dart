@@ -140,6 +140,124 @@ class SettingsHomeScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 18),
 
+                      // Group 1.5: Membership, Billing & Payouts (Module L)
+                      SettingsGroupCard(
+                        title: roleName.toUpperCase() == 'BRAND'
+                            ? 'MEMBERSHIP, BILLING & ESCROW'
+                            : 'MEMBERSHIP & EARNINGS',
+                        children: [
+                          SettingsNavTile(
+                            leading: const StudioIconWell(
+                              icon: Icons.workspace_premium_outlined,
+                            ),
+                            title: 'Membership Plans',
+                            subtitle: roleName.toUpperCase() == 'BRAND'
+                                ? 'Brand plans, team seats & brief limits'
+                                : 'Creator plans, pitch quotas & discounts',
+                            onTap: () => Navigator.pushNamed(
+                              context,
+                              '/membership/plans',
+                            ),
+                          ),
+                          const Divider(height: 1, color: StudioColors.divider),
+                          SettingsNavTile(
+                            leading: const StudioIconWell(
+                              icon: Icons.verified_user_outlined,
+                            ),
+                            title: 'My Subscription & Quotas',
+                            subtitle: 'Usage limits, renewals & 2 communities',
+                            onTap: () => Navigator.pushNamed(
+                              context,
+                              '/membership/subscription',
+                            ),
+                          ),
+                          const Divider(height: 1, color: StudioColors.divider),
+                          if (roleName.toUpperCase() == 'BRAND') ...[
+                            SettingsNavTile(
+                              leading: const StudioIconWell(
+                                icon: Icons.apartment_outlined,
+                              ),
+                              title: 'Brand Billing & GSTIN',
+                              subtitle: 'Tax profile, team seats & quotes',
+                              onTap: () => Navigator.pushNamed(
+                                context,
+                                '/membership/billing-profile',
+                              ),
+                            ),
+                            const Divider(
+                              height: 1,
+                              color: StudioColors.divider,
+                            ),
+                            SettingsNavTile(
+                              leading: const StudioIconWell(
+                                icon: Icons.calculate_outlined,
+                              ),
+                              title: 'Escrow Fee Quote',
+                              subtitle: 'Live commission % & GST calculator',
+                              onTap: () => Navigator.pushNamed(
+                                context,
+                                '/escrow/quote',
+                              ),
+                            ),
+                          ] else ...[
+                            SettingsNavTile(
+                              leading: const StudioIconWell(
+                                icon: Icons.account_balance_wallet_outlined,
+                              ),
+                              title: 'Earnings & Wallet',
+                              subtitle: 'Withdrawable funds & escrow holds',
+                              onTap: () => Navigator.pushNamed(
+                                context,
+                                '/membership/wallet',
+                              ),
+                            ),
+                            const Divider(
+                              height: 1,
+                              color: StudioColors.divider,
+                            ),
+                            SettingsNavTile(
+                              leading: const StudioIconWell(
+                                icon: Icons.account_balance_outlined,
+                              ),
+                              title: 'Bank & UPI Payout Accounts',
+                              subtitle: 'KYC verified withdrawal destinations',
+                              onTap: () => Navigator.pushNamed(
+                                context,
+                                '/membership/payout-accounts',
+                              ),
+                            ),
+                            const Divider(
+                              height: 1,
+                              color: StudioColors.divider,
+                            ),
+                            SettingsNavTile(
+                              leading: const StudioIconWell(
+                                icon: Icons.trending_up_rounded,
+                              ),
+                              title: 'Boost My Profile',
+                              subtitle: 'Discovery search boost status',
+                              onTap: () => Navigator.pushNamed(
+                                context,
+                                '/membership/boost',
+                              ),
+                            ),
+                          ],
+                          const Divider(height: 1, color: StudioColors.divider),
+                          SettingsNavTile(
+                            leading: const StudioIconWell(
+                              icon: Icons.receipt_long_outlined,
+                            ),
+                            title: 'Payment History & Invoices',
+                            subtitle: 'Receipts & refund status tracker',
+                            onTap: () => Navigator.pushNamed(
+                              context,
+                              '/membership/history',
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 18),
+
                       // Group 2: Preferences
                       SettingsGroupCard(
                         title: 'PREFERENCES',
@@ -193,6 +311,18 @@ class SettingsHomeScreen extends ConsumerWidget {
                             onTap: () => Navigator.pushNamed(
                               context,
                               '/settings/support',
+                            ),
+                          ),
+                          const Divider(height: 1, color: StudioColors.divider),
+                          SettingsNavTile(
+                            leading: const StudioIconWell(
+                              icon: Icons.confirmation_number_outlined,
+                            ),
+                            title: 'My Support Tickets',
+                            subtitle: 'Track tickets & replies (SUP-ID)',
+                            onTap: () => Navigator.pushNamed(
+                              context,
+                              '/settings/support/tickets',
                             ),
                           ),
                           const Divider(height: 1, color: StudioColors.divider),

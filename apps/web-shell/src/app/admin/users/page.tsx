@@ -564,9 +564,19 @@ export default function AdminUsersPage() {
                         </AdminBadge>
                       </td>
                       <td className="py-3.5 px-3 whitespace-nowrap">
-                        <AdminBadge variant={planBadge.variant} size="sm">
-                          {planBadge.label}
-                        </AdminBadge>
+                        <div className="flex items-center gap-1.5">
+                          <AdminBadge variant={planBadge.variant} size="sm">
+                            {planBadge.label}
+                          </AdminBadge>
+                          <Link
+                            href={`/admin/subscriptions?tab=matrix&userId=${encodeURIComponent(row.id)}`}
+                            onClick={(e) => e.stopPropagation()}
+                            title="Inspect subscription & grant feature override"
+                            className="text-[10px] font-bold text-[#2B73C2] hover:underline"
+                          >
+                            Access
+                          </Link>
+                        </div>
                       </td>
                       <td className="py-3.5 px-3 text-[#6F675E] whitespace-nowrap">
                         {formatDateShort(row.createdAt)}

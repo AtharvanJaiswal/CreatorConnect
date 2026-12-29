@@ -1,10 +1,10 @@
-import 'dart:math';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/errors/app_error_handler.dart';
+import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../module_g/presentation/theme/module_g_theme.dart';
 import '../../../module_g/presentation/widgets/module_g_widgets.dart';
@@ -73,16 +73,6 @@ class _ExpressInterestSheetState extends ConsumerState<ExpressInterestSheet> {
     _pitchController.dispose();
     _linkController.dispose();
     super.dispose();
-  }
-
-  String _generateUuidV4() {
-    final rng = Random.secure();
-    final bytes = List<int>.generate(16, (_) => rng.nextInt(256));
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    String hex(int n) => n.toRadixString(16).padLeft(2, '0');
-    final b = bytes.map(hex).join();
-    return '${b.substring(0, 8)}-${b.substring(8, 12)}-${b.substring(12, 16)}-${b.substring(16, 20)}-${b.substring(20)}';
   }
 
   void _addPortfolioLink() {
@@ -216,7 +206,7 @@ class _ExpressInterestSheetState extends ConsumerState<ExpressInterestSheet> {
     final fingerprint = input.toJson().toString();
     if (_pendingIdempotencyKey == null ||
         _lastSubmittedFingerprint != fingerprint) {
-      _pendingIdempotencyKey = _generateUuidV4();
+      _pendingIdempotencyKey = ApiClient.generateIdempotencyKey();
       _lastSubmittedFingerprint = fingerprint;
     }
 
@@ -232,6 +222,8 @@ class _ExpressInterestSheetState extends ConsumerState<ExpressInterestSheet> {
         input,
         idempotencyKey: _pendingIdempotencyKey,
       );
+      _pendingIdempotencyKey = null;
+      _lastSubmittedFingerprint = null;
       if (!mounted) return;
       ref.invalidate(collabDetailProvider(widget.request.id));
       ref.read(myCollabInterestsProvider.notifier).load();

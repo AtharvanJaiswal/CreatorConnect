@@ -126,6 +126,10 @@ void main() {
         'http://cc-staging-alb-1828127537.ap-southeast-2.elb.amazonaws.com/api/v1',
       );
       expect(
+        EnvironmentConfig.normalizeApiUrl('/api/v1?cursor=next-1'),
+        'http://cc-staging-alb-1828127537.ap-southeast-2.elb.amazonaws.com/api/v1?cursor=next-1',
+      );
+      expect(
         EnvironmentConfig.normalizeApiUrl('api/v1/profile'),
         'http://cc-staging-alb-1828127537.ap-southeast-2.elb.amazonaws.com/api/v1/profile',
       );
@@ -469,6 +473,45 @@ void main() {
         ),
         isA<GoneException>(),
       );
+    });
+
+    test('probeBestLocalHost is a no-op outside local env and publishRequest sends Idempotency-Key', () async {
+      final prev = EnvironmentConfig.currentEnv;
+      EnvironmentConfig.setEnvironment(AppEnvironment.staging);
+      addTearDown(() => EnvironmentConfig.setEnvironment(prev));
+
+      final beforeHost = EnvironmentConfig.activeHost;
+      await ApiClient.probeBestLocalHost();
+      expect(EnvironmentConfig.activeHost, beforeHost);
+
+      String? capturedKey;
+      final dio = Dio();
+      dio.httpClientAdapter = _ScriptedAdapter((options, _) async {
+        capturedKey = options.headers['Idempotency-Key']?.toString();
+        return _jsonBody({
+          'id': 'req-pub-1',
+          'authorUserId': 'author-1',
+          'title': 'Published Collab Request',
+          'summary': 'Collaborative visual shoot summary exceeding 20 chars.',
+          'collaborationGoal': 'Portfolio editorial shoot',
+          'workMode': 'REMOTE',
+          'status': 'PUBLISHED',
+          'version': 2,
+          'roles': [
+            {'id': 'r-1', 'roleTitle': 'Editor', 'requiredCount': 1},
+          ],
+        });
+      });
+
+      final ds = CreatorCollabRemoteDataSource(dio: dio);
+      final published = await ds.publishRequest(
+        'req-pub-1',
+        1,
+        idempotencyKey: 'idem-publish-uuid-1',
+      );
+      expect(capturedKey, 'idem-publish-uuid-1');
+      expect(published.version, 2);
+      expect(published.status, CollabRequestStatus.published);
     });
   });
 }

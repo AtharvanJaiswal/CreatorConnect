@@ -10,6 +10,7 @@ class EnvironmentConfig {
   final String supabaseUrl;
   final String supabaseAnonKey;
   final String googleWebClientId;
+  final String razorpayKeyId;
 
   const EnvironmentConfig({
     required this.environment,
@@ -18,6 +19,7 @@ class EnvironmentConfig {
     required this.supabaseUrl,
     required this.supabaseAnonKey,
     this.googleWebClientId = defaultGoogleWebClientId,
+    this.razorpayKeyId = '',
   });
 
   static const String defaultProjectRef = 'jlmbsosbmhyafjlqvbgl';
@@ -173,6 +175,10 @@ class EnvironmentConfig {
       'GOOGLE_WEB_CLIENT_ID',
       defaultValue: defaultGoogleWebClientId,
     );
+    const envRazorpayKeyId = String.fromEnvironment(
+      'RAZORPAY_KEY_ID',
+      defaultValue: '',
+    );
 
     final resolvedSupabaseUrl = envSupabaseUrl.trim().isNotEmpty
         ? envSupabaseUrl.trim()
@@ -181,6 +187,7 @@ class EnvironmentConfig {
     final resolvedGoogleClientId = envGoogleClientId.trim().isNotEmpty
         ? envGoogleClientId.trim()
         : defaultGoogleWebClientId;
+    final resolvedRazorpayKeyId = envRazorpayKeyId.trim();
 
     final customBase = customApiBaseUrl.trim();
     final customRt = customRealtimeUrl.trim();
@@ -197,6 +204,7 @@ class EnvironmentConfig {
           supabaseUrl: resolvedSupabaseUrl,
           supabaseAnonKey: resolvedAnonKey,
           googleWebClientId: resolvedGoogleClientId,
+          razorpayKeyId: resolvedRazorpayKeyId,
         );
 
       case AppEnvironment.dev:
@@ -216,6 +224,7 @@ class EnvironmentConfig {
           supabaseUrl: resolvedSupabaseUrl,
           supabaseAnonKey: resolvedAnonKey,
           googleWebClientId: resolvedGoogleClientId,
+          razorpayKeyId: resolvedRazorpayKeyId,
         );
 
       case AppEnvironment.staging:
@@ -232,6 +241,7 @@ class EnvironmentConfig {
           supabaseUrl: resolvedSupabaseUrl,
           supabaseAnonKey: resolvedAnonKey,
           googleWebClientId: resolvedGoogleClientId,
+          razorpayKeyId: resolvedRazorpayKeyId,
         );
 
       case AppEnvironment.prod:
@@ -251,6 +261,7 @@ class EnvironmentConfig {
           supabaseUrl: resolvedSupabaseUrl,
           supabaseAnonKey: resolvedAnonKey,
           googleWebClientId: resolvedGoogleClientId,
+          razorpayKeyId: resolvedRazorpayKeyId,
         );
     }
   }
@@ -286,8 +297,8 @@ class EnvironmentConfig {
     if (pathOnly == '/health' || pathOnly == '/ready') {
       return '$rootBaseUrl$cleanPath';
     }
-    if (cleanPath == '/api/v1') {
-      return base;
+    if (cleanPath == '/api/v1' || cleanPath.startsWith('/api/v1?')) {
+      return '$base${cleanPath.substring(7)}';
     }
     // If base already ends with /api/v1 and path starts with /api/v1/, strip from path
     if (base.endsWith('/api/v1') && cleanPath.startsWith('/api/v1/')) {

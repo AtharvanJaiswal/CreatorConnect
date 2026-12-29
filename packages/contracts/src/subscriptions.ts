@@ -76,6 +76,7 @@ export const SubscriptionPlanVersionDtoSchema = Type.Object({
   gracePeriodDays: Type.Integer(),
   razorpayPlanId: Type.Union([Type.String(), Type.Null()]),
   gstInclusive: Type.Boolean(),
+  gstBps: Type.Optional(Type.Integer()),
   isActiveForNewSignups: Type.Boolean(),
   effectiveFrom: IsoDateTimeSchema,
   effectiveTo: Type.Union([IsoDateTimeSchema, Type.Null()]),
@@ -230,6 +231,7 @@ export const CouponPreviewResponseSchema = Type.Object({
   discountPaise: Type.Integer(),
   bonusTrialDays: Type.Integer(),
   taxPaise: Type.Integer(),
+  gstBps: Type.Optional(Type.Integer()),
   finalPayablePaise: Type.Integer(),
   currency: CurrencyCodeSchema,
   razorpayOfferId: Type.Union([Type.String(), Type.Null()]),
@@ -259,6 +261,7 @@ export const SubscriptionCheckoutResponseSchema = Type.Object({
   grossAmountPaise: Type.Integer(),
   discountPaise: Type.Integer(),
   taxPaise: Type.Integer(),
+  gstBps: Type.Optional(Type.Integer()),
   finalPayablePaise: Type.Integer(),
   currency: CurrencyCodeSchema,
 });

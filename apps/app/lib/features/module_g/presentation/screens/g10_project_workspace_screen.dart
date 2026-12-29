@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/errors/app_error_handler.dart';
+import '../../../escrow/presentation/widgets/project_escrow_quote_widget.dart';
 import '../../domain/entities/module_g_entities.dart';
 import '../controllers/module_g_controllers.dart';
 import '../theme/module_g_theme.dart';
@@ -11,6 +12,10 @@ import 'g12_review_delivery_screen.dart';
 import 'g13_project_completed_screen.dart';
 import 'g14_open_dispute_screen.dart';
 import 'g15_dispute_status_screen.dart';
+
+final _releasingEscrowProvider = StateProvider.autoDispose.family<bool, String>(
+  (ref, projectId) => false,
+);
 
 /// G10: Shared Authorized Project Workspace (Brand + Creator), Milestones & Escrow.
 class G10ProjectWorkspaceScreen extends ConsumerWidget {
@@ -194,24 +199,29 @@ class G10ProjectWorkspaceScreen extends ConsumerWidget {
           final currentMinor = ModuleGMoney.rupeesToMinorUnits(
             currentRupees > 0 ? currentRupees : 0,
           );
-          final previewFeeMinor = (currentMinor * 0.1).floor();
-          final previewNetMinor = currentMinor - previewFeeMinor;
           final intentId = (activeIntent?['id'] ?? '').toString();
 
           return Padding(
             padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
             child: SafeArea(
               top: false,
-              child: Container(
-                decoration: const BoxDecoration(
-                  color: ModuleGColors.surface,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(ctx).height * 0.85,
                 ),
-                padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+                child: Container(
+                  decoration: const BoxDecoration(
+                    color: ModuleGColors.surface,
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(26),
+                    ),
+                  ),
+                  padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                     Row(
                       children: [
                         Expanded(
@@ -265,9 +275,10 @@ class G10ProjectWorkspaceScreen extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(height: 8),
-                      Text(
-                        'Net held in escrow: ${ModuleGMoney.formatMinorUnits(previewNetMinor, currency: project.currency)} · 10% platform fee: ${ModuleGMoney.formatMinorUnits(previewFeeMinor, currency: project.currency)}',
-                        style: ModuleGTypography.metadata(),
+                      ProjectEscrowQuoteWidget(
+                        amountPaise: currentMinor,
+                        currency: project.currency,
+                        showBrandView: true,
                       ),
                     ] else ...[
                       Container(
@@ -456,6 +467,8 @@ class G10ProjectWorkspaceScreen extends ConsumerWidget {
                       ),
                   ],
                 ),
+                  ),
+                ),
               ),
             ),
           );
@@ -513,6 +526,8 @@ class G10ProjectWorkspaceScreen extends ConsumerWidget {
       ),
     );
     if (confirm != true || !context.mounted) return;
+    if (ref.read(_releasingEscrowProvider(project.id))) return;
+    ref.read(_releasingEscrowProvider(project.id).notifier).state = true;
 
     try {
       final res = await ref
@@ -558,6 +573,8 @@ class G10ProjectWorkspaceScreen extends ConsumerWidget {
           ),
         );
       }
+    } finally {
+      ref.read(_releasingEscrowProvider(project.id).notifier).state = false;
     }
   }
 
@@ -1213,6 +1230,17 @@ class G10ProjectWorkspaceScreen extends ConsumerWidget {
                         : 'Simulated payments do not transfer real money.',
                     style: ModuleGTypography.metadata(),
                   ),
+                  if (project.deliverables.any(
+                    (d) =>
+                        d.status == ModuleGDeliverableStatus.submitted ||
+                        d.status == ModuleGDeliverableStatus.inReview,
+                  )) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      'If no dispute is raised, escrow may auto-release after the configured review window.',
+                      style: ModuleGTypography.metadata(),
+                    ),
+                  ],
                   if (pendingIntent != null && isClient) ...[
                     const SizedBox(height: 10),
                     ModuleGPillButton(
@@ -1255,20 +1283,31 @@ class G10ProjectWorkspaceScreen extends ConsumerWidget {
                             project.status != ModuleGProjectStatus.disputed) ...[
                           const SizedBox(width: 8),
                           Expanded(
-                            child: ModuleGPillButton(
-                              label: allApproved
-                                  ? 'Release Escrow (Test)'
-                                  : 'Approve Work to Release',
-                              style: allApproved
-                                  ? ModuleGButtonStyle.primary
-                                  : ModuleGButtonStyle.outline,
-                              compact: true,
-                              onPressed: () => _releaseEscrow(
-                                context,
-                                ref,
-                                project,
-                                allApproved,
-                              ),
+                            child: Consumer(
+                              builder: (ctx, buttonRef, _) {
+                                final releasing = buttonRef.watch(
+                                  _releasingEscrowProvider(project.id),
+                                );
+                                return ModuleGPillButton(
+                                  label: releasing
+                                      ? 'Releasing...'
+                                      : allApproved
+                                          ? 'Approve & Release'
+                                          : 'Approve Work to Release',
+                                  style: allApproved
+                                      ? ModuleGButtonStyle.primary
+                                      : ModuleGButtonStyle.outline,
+                                  compact: true,
+                                  onPressed: releasing
+                                      ? null
+                                      : () => _releaseEscrow(
+                                            context,
+                                            ref,
+                                            project,
+                                            allApproved,
+                                          ),
+                                );
+                              },
                             ),
                           ),
                         ],

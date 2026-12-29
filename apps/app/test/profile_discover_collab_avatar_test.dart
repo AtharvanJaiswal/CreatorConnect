@@ -200,15 +200,27 @@ class _TestCreatorCollabRepo implements CreatorCollabRepository {
       throw UnimplementedError();
 
   @override
-  Future<CollabRequestEntity> publishRequest(String requestId, int version) =>
+  Future<CollabRequestEntity> publishRequest(
+    String requestId,
+    int version, {
+    String? idempotencyKey,
+  }) =>
       throw UnimplementedError();
 
   @override
-  Future<CollabRequestEntity> pauseRequest(String requestId, int version) =>
+  Future<CollabRequestEntity> pauseRequest(
+    String requestId,
+    int version, {
+    String? idempotencyKey,
+  }) =>
       throw UnimplementedError();
 
   @override
-  Future<CollabRequestEntity> closeRequest(String requestId, int version) =>
+  Future<CollabRequestEntity> closeRequest(
+    String requestId,
+    int version, {
+    String? idempotencyKey,
+  }) =>
       throw UnimplementedError();
 
   @override
@@ -216,6 +228,7 @@ class _TestCreatorCollabRepo implements CreatorCollabRepository {
     String requestId, {
     required int version,
     String? reason,
+    String? idempotencyKey,
   }) =>
       throw UnimplementedError();
 
@@ -250,6 +263,7 @@ class _TestCreatorCollabRepo implements CreatorCollabRepository {
     String requestId,
     String interestId, {
     String? note,
+    String? idempotencyKey,
   }) =>
       throw UnimplementedError();
 
@@ -258,6 +272,7 @@ class _TestCreatorCollabRepo implements CreatorCollabRepository {
     String requestId,
     String interestId, {
     String? note,
+    String? idempotencyKey,
   }) =>
       throw UnimplementedError();
 
@@ -266,11 +281,15 @@ class _TestCreatorCollabRepo implements CreatorCollabRepository {
     String requestId,
     String interestId, {
     String? note,
+    String? idempotencyKey,
   }) =>
       throw UnimplementedError();
 
   @override
-  Future<CollabInterestEntity> withdrawInterest(String interestId) =>
+  Future<CollabInterestEntity> withdrawInterest(
+    String interestId, {
+    String? idempotencyKey,
+  }) =>
       throw UnimplementedError();
 }
 

@@ -161,24 +161,39 @@ class CreatorCollabRemoteDataSource {
     }
   }
 
-  Future<CollabRequestEntity> publishRequest(String requestId, int version) =>
+  Future<CollabRequestEntity> publishRequest(
+    String requestId,
+    int version, {
+    String? idempotencyKey,
+  }) =>
       _postVersionAction(
         '/api/v1/creator-collaboration-requests/$requestId/publish',
         version: version,
+        idempotencyKey: idempotencyKey,
         fallback: 'Could not publish this collaboration request.',
       );
 
-  Future<CollabRequestEntity> pauseRequest(String requestId, int version) =>
+  Future<CollabRequestEntity> pauseRequest(
+    String requestId,
+    int version, {
+    String? idempotencyKey,
+  }) =>
       _postVersionAction(
         '/api/v1/creator-collaboration-requests/$requestId/pause',
         version: version,
+        idempotencyKey: idempotencyKey,
         fallback: 'Could not pause this collaboration request.',
       );
 
-  Future<CollabRequestEntity> closeRequest(String requestId, int version) =>
+  Future<CollabRequestEntity> closeRequest(
+    String requestId,
+    int version, {
+    String? idempotencyKey,
+  }) =>
       _postVersionAction(
         '/api/v1/creator-collaboration-requests/$requestId/close',
         version: version,
+        idempotencyKey: idempotencyKey,
         fallback: 'Could not close this collaboration request.',
       );
 
@@ -186,6 +201,7 @@ class CreatorCollabRemoteDataSource {
     String requestId, {
     required int version,
     String? reason,
+    String? idempotencyKey,
   }) async {
     try {
       final cleanReason = reason?.trim();
@@ -196,6 +212,7 @@ class CreatorCollabRemoteDataSource {
           if (cleanReason != null && cleanReason.length >= 3)
             'reason': cleanReason,
         },
+        options: _idempotencyOptions(idempotencyKey),
       );
       return CollabRequestEntity.fromJson(_asMap(response.data));
     } on DioException catch (e) {
@@ -286,10 +303,12 @@ class CreatorCollabRemoteDataSource {
     String requestId,
     String interestId, {
     String? note,
+    String? idempotencyKey,
   }) =>
       _postInterestDecision(
         '/api/v1/creator-collaboration-requests/$requestId/interests/$interestId/shortlist',
         note: note,
+        idempotencyKey: idempotencyKey,
         fallback: 'Could not shortlist this responder.',
       );
 
@@ -297,6 +316,7 @@ class CreatorCollabRemoteDataSource {
     String requestId,
     String interestId, {
     String? note,
+    String? idempotencyKey,
   }) async {
     try {
       final cleanNote = note?.trim();
@@ -305,6 +325,7 @@ class CreatorCollabRemoteDataSource {
         data: {
           if (cleanNote != null && cleanNote.isNotEmpty) 'note': cleanNote,
         },
+        options: _idempotencyOptions(idempotencyKey),
       );
       return CollabSelectInterestResult.fromJson(_asMap(response.data));
     } on DioException catch (e) {
@@ -319,17 +340,23 @@ class CreatorCollabRemoteDataSource {
     String requestId,
     String interestId, {
     String? note,
+    String? idempotencyKey,
   }) =>
       _postInterestDecision(
         '/api/v1/creator-collaboration-requests/$requestId/interests/$interestId/decline',
         note: note,
+        idempotencyKey: idempotencyKey,
         fallback: 'Could not decline this responder.',
       );
 
-  Future<CollabInterestEntity> withdrawInterest(String interestId) async {
+  Future<CollabInterestEntity> withdrawInterest(
+    String interestId, {
+    String? idempotencyKey,
+  }) async {
     try {
       final response = await _dio.post(
         '/api/v1/creator-collaboration-interests/$interestId/withdraw',
+        options: _idempotencyOptions(idempotencyKey),
       );
       return CollabInterestEntity.fromJson(_asMap(response.data));
     } on DioException catch (e) {
@@ -340,13 +367,24 @@ class CreatorCollabRemoteDataSource {
     }
   }
 
+  Options? _idempotencyOptions(String? idempotencyKey) {
+    final trimmed = idempotencyKey?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    return Options(headers: {'Idempotency-Key': trimmed});
+  }
+
   Future<CollabRequestEntity> _postVersionAction(
     String path, {
     required int version,
+    String? idempotencyKey,
     required String fallback,
   }) async {
     try {
-      final response = await _dio.post(path, data: {'version': version});
+      final response = await _dio.post(
+        path,
+        data: {'version': version},
+        options: _idempotencyOptions(idempotencyKey),
+      );
       return CollabRequestEntity.fromJson(_asMap(response.data));
     } on DioException catch (e) {
       throw _mapDioError(e, fallback: fallback);
@@ -356,6 +394,7 @@ class CreatorCollabRemoteDataSource {
   Future<CollabInterestEntity> _postInterestDecision(
     String path, {
     String? note,
+    String? idempotencyKey,
     required String fallback,
   }) async {
     try {
@@ -365,6 +404,7 @@ class CreatorCollabRemoteDataSource {
         data: {
           if (cleanNote != null && cleanNote.isNotEmpty) 'note': cleanNote,
         },
+        options: _idempotencyOptions(idempotencyKey),
       );
       return CollabInterestEntity.fromJson(_asMap(response.data));
     } on DioException catch (e) {

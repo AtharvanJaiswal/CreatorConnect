@@ -689,7 +689,7 @@ export class PayoutsService {
         this.toInt(settings.get('platform.payout.dual_approval_threshold_paise'), 0),
         this.toInt(settings.get('payments.auto_approve_max_paise'), 0),
       );
-      const requiresDualApproval = existing.grossAmountPaise > dualThreshold;
+      const requiresDualApproval = existing.grossAmountPaise >= dualThreshold;
 
       if (requiresDualApproval && existing.status !== 'APPROVED_STAGE_1') {
         throw new ConflictError(
@@ -707,6 +707,15 @@ export class PayoutsService {
       // Enforce strict separation of duties: Stage 2 admin MUST differ from Stage 1 admin
       if (existing.approver1AdminId && existing.approver1AdminId === adminUserId) {
         throw new PayoutDualApprovalConflictError();
+      }
+
+      if (!this.gateway.isMockMode() && !this.gateway.getAccountNumber()) {
+        throw new BadRequestError(
+          'RAZORPAYX_ACCOUNT_NUMBER must be configured when PAYMENTS_PROVIDER=razorpay.',
+        );
+      }
+      if (!this.gateway.isMockMode() && !existing.payoutAccount.razorpayFundAccountId) {
+        throw new BadRequestError('Payout account is not linked with a RazorpayX fund account.');
       }
 
       const payableCode = `LIABILITIES:CREATOR_PAYABLE:${existing.userId}`;
@@ -789,9 +798,13 @@ export class PayoutsService {
         );
       }
       const accountNumber = configuredAccount || '2323230000000001';
-      const fundAccountId =
-        prepared.payoutAccount.razorpayFundAccountId ||
-        `fa_mock_${prepared.payoutAccount.id.slice(0, 8)}`;
+      let fundAccountId = prepared.payoutAccount.razorpayFundAccountId;
+      if (!fundAccountId) {
+        if (!this.gateway.isMockMode()) {
+          throw new BadRequestError('Payout account is not linked with a RazorpayX fund account.');
+        }
+        fundAccountId = `fa_mock_${prepared.payoutAccount.id.slice(0, 8)}`;
+      }
 
       const rzp = await this.gateway.createPayout({
         accountNumber,
@@ -838,22 +851,69 @@ export class PayoutsService {
 
       return this.mapPayoutRequest(dispatched);
     } catch (err: any) {
-      // Gateway call definitively rejected -> reverse ledger cleanly so creator balance is never lost
-      const failed = await this.prisma.$transaction(async (tx) => {
-        await this.reversePayoutLedger(
-          tx,
-          prepared.staged,
-          `Gateway dispatch error: ${err?.message}`,
-        );
-        return tx.payoutRequest.update({
+      const msg = String(err?.message || '');
+      const statusMatch = /RazorpayX payout dispatch failed \((\d{3})\)/.exec(msg);
+      const httpStatus = statusMatch ? Number(statusMatch[1]) : null;
+      const isDefinitiveClientRejection =
+        httpStatus !== null && httpStatus >= 400 && httpStatus < 500 && httpStatus !== 429;
+
+      if (isDefinitiveClientRejection) {
+        // Definitive 4xx rejection -> RazorpayX did not accept payout; safely reverse ledger & mark FAILED
+        const failed = await this.prisma.$transaction(async (tx) => {
+          await this.reversePayoutLedger(
+            tx,
+            prepared.staged,
+            `Definitive gateway rejection (${httpStatus}): ${msg}`,
+          );
+          const next = await tx.payoutRequest.update({
+            where: { id: payoutRequestId },
+            data: {
+              status: 'FAILED',
+              failureReason: msg || 'RazorpayX rejected payout request',
+            },
+          });
+          await this.settingsSvc.recordAudit(
+            {
+              actorUserId: adminUserId,
+              actorRole: 'ADMIN',
+              action: 'PAYOUT_DISPATCH_REJECTED_4XX',
+              entityType: 'PayoutRequest',
+              entityId: payoutRequestId,
+              afterJson: { status: 'FAILED', httpStatus },
+              reason: msg,
+            },
+            tx,
+          );
+          return next;
+        });
+        return this.mapPayoutRequest(failed);
+      }
+
+      // Ambiguous timeout / network error / 5xx / 429 -> DO NOT reverse ledger or mark FAILED!
+      // Keep status PROCESSING so PayoutReconciliationWorker or webhook confirms actual RazorpayX state.
+      const pending = await this.prisma.$transaction(async (tx) => {
+        const next = await tx.payoutRequest.update({
           where: { id: payoutRequestId },
           data: {
-            status: 'FAILED',
-            failureReason: err?.message || 'RazorpayX dispatch failed',
+            status: 'PROCESSING',
+            failureReason: `Ambiguous gateway response (${msg || 'timeout/network error'}) — awaiting RazorpayX reconciliation.`,
           },
         });
+        await this.settingsSvc.recordAudit(
+          {
+            actorUserId: adminUserId,
+            actorRole: 'ADMIN',
+            action: 'PAYOUT_DISPATCH_AMBIGUOUS_PENDING_RECONCILIATION',
+            entityType: 'PayoutRequest',
+            entityId: payoutRequestId,
+            afterJson: { status: 'PROCESSING' },
+            reason: msg || 'Ambiguous network timeout',
+          },
+          tx,
+        );
+        return next;
       });
-      return this.mapPayoutRequest(failed);
+      return this.mapPayoutRequest(pending);
     }
   }
 

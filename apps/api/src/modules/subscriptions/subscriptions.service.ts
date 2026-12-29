@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import {
   getPrismaClient,
   type BillingMode,
@@ -22,7 +23,12 @@ import type {
   UpdateSubscriptionPlanInput,
   UserSubscriptionDto,
 } from '@creatorconnect/contracts';
-import { BadRequestError, ConflictError, NotFoundError } from '../../errors/app-error.js';
+import {
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+} from '../../errors/app-error.js';
 import {
   entitlementService,
   type EntitlementService,
@@ -31,12 +37,16 @@ import {
   monetizationSettingsService,
   type MonetizationSettingsService,
 } from '../monetization/monetization-settings.service.js';
-import { couponsService, type CouponsService } from './coupons.service.js';
+import {
+  couponsService,
+  mapRoleNamesToTargetRoles,
+  type CouponsService,
+} from './coupons.service.js';
 import { razorpayGatewayService, type RazorpayGatewayService } from './razorpay-gateway.service.js';
 
 export function generateSubscriptionInvoiceNumber(now: Date = new Date()): string {
   const ym = `${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
-  const suffix = generateUuidV7().replace(/-/g, '').slice(0, 8).toUpperCase();
+  const suffix = crypto.randomBytes(5).toString('hex').toUpperCase();
   return `CC-SUB-${ym}-${suffix}`;
 }
 
@@ -67,33 +77,44 @@ export class SubscriptionsService {
   // Public & User Subscription Endpoints
   // ============================================================================
 
-  public async listPublicPlans(targetRole?: TargetRole): Promise<SubscriptionPlanDto[]> {
-    const roleFilter =
-      targetRole && targetRole !== 'BOTH'
-        ? { in: [targetRole, 'BOTH'] as TargetRole[] }
-        : undefined;
+  public async listPublicPlans(
+    targetRole?: TargetRole,
+    callerRoleNames?: readonly string[],
+  ): Promise<SubscriptionPlanDto[]> {
+    let roleFilter: { in: TargetRole[] } | undefined;
+    if (targetRole && targetRole !== 'BOTH') {
+      roleFilter = { in: [targetRole, 'BOTH'] as TargetRole[] };
+    } else if (!targetRole && callerRoleNames && callerRoleNames.length > 0) {
+      const userTargetRoles = mapRoleNamesToTargetRoles(callerRoleNames);
+      if (userTargetRoles.size > 0) {
+        roleFilter = { in: [...Array.from(userTargetRoles), 'BOTH'] as TargetRole[] };
+      }
+    }
 
-    const plans = await this.prisma.subscriptionPlan.findMany({
-      where: {
-        status: 'ACTIVE',
-        ...(roleFilter ? { targetRole: roleFilter } : {}),
-      },
-      orderBy: [{ displayOrder: 'asc' }, { createdAt: 'asc' }],
-      include: {
-        versions: {
-          where: { isActiveForNewSignups: true },
-          orderBy: [{ version: 'desc' }],
-          include: {
-            entitlements: {
-              where: { scope: 'PLAN_OVERRIDE' },
-              orderBy: [{ featureKey: 'asc' }],
+    const [plans, gstBps] = await Promise.all([
+      this.prisma.subscriptionPlan.findMany({
+        where: {
+          status: 'ACTIVE',
+          ...(roleFilter ? { targetRole: roleFilter } : {}),
+        },
+        orderBy: [{ displayOrder: 'asc' }, { createdAt: 'asc' }],
+        include: {
+          versions: {
+            where: { isActiveForNewSignups: true },
+            orderBy: [{ version: 'desc' }],
+            include: {
+              entitlements: {
+                where: { scope: 'PLAN_OVERRIDE' },
+                orderBy: [{ featureKey: 'asc' }],
+              },
             },
           },
         },
-      },
-    });
+      }),
+      this.settingsSvc.getNumber('platform.tax.gst_on_subscription_bps', 1800),
+    ]);
 
-    return plans.map((p) => this.mapPlan(p));
+    return plans.map((p) => this.mapPlan(p, Math.max(0, gstBps)));
   }
 
   public async getMySubscriptions(userId: string): Promise<{
@@ -133,6 +154,7 @@ export class SubscriptionsService {
   public async checkout(
     userId: string,
     input: CreateSubscriptionCheckoutInput,
+    callerRoleNames?: readonly string[],
   ): Promise<SubscriptionCheckoutResponse> {
     const planVersion = await this.prisma.subscriptionPlanVersion.findUnique({
       where: { id: input.planVersionId },
@@ -145,7 +167,19 @@ export class SubscriptionsService {
       throw new BadRequestError('Selected subscription plan version is not available for signup.');
     }
 
-    const effectiveBillingMode: BillingMode =
+    const userTargetRoles = callerRoleNames
+      ? mapRoleNamesToTargetRoles(callerRoleNames)
+      : await this.coupons.resolveUserTargetRoles(userId);
+    if (
+      planVersion.plan.targetRole !== 'BOTH' &&
+      !userTargetRoles.has(planVersion.plan.targetRole)
+    ) {
+      throw new ForbiddenError(
+        `Your account role is not eligible for ${planVersion.plan.targetRole} subscription plans.`,
+      );
+    }
+
+    let effectiveBillingMode: BillingMode =
       input.preferredBillingMode && planVersion.billingMode === 'HYBRID'
         ? input.preferredBillingMode
         : planVersion.billingMode === 'HYBRID'
@@ -163,9 +197,25 @@ export class SubscriptionsService {
         couponCode: input.couponCode,
         plan: planVersion.plan,
         planVersion,
+        userTargetRoles,
         lockCouponRow: Boolean(input.couponCode),
         tx,
       });
+
+      if (
+        pricing.finalPayablePaise > 0 &&
+        effectiveBillingMode === 'RECURRING_MANDATE' &&
+        pricing.coupon &&
+        !pricing.razorpayOfferId
+      ) {
+        if (planVersion.billingMode === 'HYBRID') {
+          effectiveBillingMode = 'PREPAID_ORDER';
+        } else {
+          throw new BadRequestError(
+            'This promo code applies only to one-time prepaid checkout and cannot be used with autopay mandates.',
+          );
+        }
+      }
 
       const totalTrialDays = planVersion.trialDays + pricing.bonusTrialDays;
       const periodEnd = new Date(now.getTime() + planVersion.durationDays * 86_400_000);
@@ -329,6 +379,7 @@ export class SubscriptionsService {
             couponCode: pricing.coupon.code,
             plan: planVersion.plan,
             planVersion,
+            userTargetRoles,
             lockCouponRow: true,
             tx,
           });
@@ -398,6 +449,73 @@ export class SubscriptionsService {
       finalPayablePaise: pricing.finalPayablePaise,
       currency: planVersion.currency,
     };
+  }
+
+  public async abortCheckout(userId: string, subscriptionId: string): Promise<UserSubscriptionDto> {
+    const sub = await this.prisma.userSubscription.findUnique({
+      where: { id: subscriptionId },
+      include: {
+        planVersion: { include: { plan: true } },
+        payments: { orderBy: [{ createdAt: 'desc' }] },
+      },
+    });
+    if (!sub || sub.userId !== userId) {
+      throw new NotFoundError('Subscription checkout not found.');
+    }
+
+    const hasCapturedPayment = sub.payments.some((p) => p.status === 'CAPTURED');
+    if (
+      hasCapturedPayment ||
+      sub.status === 'ACTIVE' ||
+      sub.status === 'TRIALING' ||
+      sub.status === 'GRACE_PERIOD'
+    ) {
+      throw new ConflictError('Cannot abort an already activated or captured subscription.');
+    }
+
+    if (sub.status === 'CANCELLED') {
+      return this.mapUserSubscription(sub);
+    }
+
+    const now = new Date();
+    const aborted = await this.prisma.$transaction(async (tx) => {
+      await tx.subscriptionPayment.updateMany({
+        where: { subscriptionId: sub.id, status: 'CREATED' },
+        data: {
+          status: 'FAILED',
+          failureReason: 'Checkout cancelled or failed before payment capture',
+        },
+      });
+
+      const next = await tx.userSubscription.update({
+        where: { id: sub.id },
+        data: {
+          status: 'CANCELLED',
+          cancelledAt: now,
+          autoRenew: false,
+          cancelReason: 'Checkout aborted before payment completion',
+        },
+        include: { planVersion: { include: { plan: true } } },
+      });
+
+      await this.coupons.releaseReservation(tx, { subscriptionId: sub.id });
+
+      await this.settingsSvc.recordAudit(
+        {
+          actorUserId: userId,
+          actorRole: 'USER',
+          action: 'SUBSCRIPTION_CHECKOUT_ABORTED',
+          entityType: 'UserSubscription',
+          entityId: sub.id,
+          afterJson: { status: 'CANCELLED' },
+        },
+        tx,
+      );
+
+      return next;
+    });
+
+    return this.mapUserSubscription(aborted);
   }
 
   public async cancelMySubscription(
@@ -877,6 +995,7 @@ export class SubscriptionsService {
 
   private mapPlanVersion(
     v: SubscriptionPlanVersion & { entitlements?: any[] },
+    gstBps?: number,
   ): SubscriptionPlanVersionDto {
     return {
       id: v.id,
@@ -891,6 +1010,7 @@ export class SubscriptionsService {
       gracePeriodDays: v.gracePeriodDays,
       razorpayPlanId: v.razorpayPlanId ?? null,
       gstInclusive: v.gstInclusive,
+      ...(gstBps !== undefined ? { gstBps } : {}),
       isActiveForNewSignups: v.isActiveForNewSignups,
       effectiveFrom: v.effectiveFrom.toISOString(),
       effectiveTo: v.effectiveTo ? v.effectiveTo.toISOString() : null,
@@ -909,6 +1029,7 @@ export class SubscriptionsService {
 
   private mapPlan(
     p: SubscriptionPlan & { versions: Array<SubscriptionPlanVersion & { entitlements?: any[] }> },
+    gstBps?: number,
   ): SubscriptionPlanDto {
     return {
       id: p.id,
@@ -922,7 +1043,7 @@ export class SubscriptionsService {
       isPopular: p.isPopular,
       createdAt: p.createdAt.toISOString(),
       updatedAt: p.updatedAt.toISOString(),
-      versions: (p.versions || []).map((v) => this.mapPlanVersion(v)),
+      versions: (p.versions || []).map((v) => this.mapPlanVersion(v, gstBps)),
     };
   }
 

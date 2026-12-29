@@ -887,6 +887,27 @@ export function AdminUserDetailTabs(props: AdminUserDetailTabsProps) {
         {/* ADM-12: SUBSCRIPTIONS & PAYMENTS */}
         {!tabLoading && activeTab === 'payments' && props.paymentsTab && (
           <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="text-xs text-[#6F675E]">
+                Manage active plan grants or temporary VIP feature overrides in the monetization
+                console:
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href="/admin/subscriptions?tab=subscribers"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#E7E0D5] bg-white hover:bg-[#FAF6EF] px-3.5 py-1.5 text-xs font-bold text-[#14110F] transition-colors"
+                >
+                  View Subscription
+                </Link>
+                <Link
+                  href={`/admin/subscriptions?tab=matrix&userId=${encodeURIComponent(props.userId)}`}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#FFD64A] hover:bg-[#F0C52F] px-3.5 py-1.5 text-xs font-bold text-[#14110F] transition-colors"
+                >
+                  + Grant Feature Override
+                </Link>
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="rounded-2xl border border-[#E7E0D5] bg-white p-5">
                 <div className="text-2xl font-extrabold text-[#14110F]">

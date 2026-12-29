@@ -8,6 +8,7 @@ export interface SubscriptionExpiryScanResult {
   movedToGrace: number;
   expiredActive: number;
   expiredGrace: number;
+  releasedStaleReservations: number;
 }
 
 export class SubscriptionExpiryWorker {
@@ -108,7 +109,68 @@ export class SubscriptionExpiryWorker {
       touched = true;
     }
 
-    if (touched) {
+    // 5. Sweep stale RESERVED coupon redemptions older than 30 min on unpaid checkouts
+    let releasedStaleReservations = 0;
+    const staleCutoff = new Date(now.getTime() - 30 * 60_000);
+    if (typeof (this.prisma as any).couponRedemption?.findMany === 'function') {
+      const staleRedemptions = await this.prisma.couponRedemption.findMany({
+        where: {
+          status: 'RESERVED',
+          redeemedAt: { lt: staleCutoff },
+        },
+        take: 100,
+      });
+
+      for (const red of staleRedemptions) {
+        await this.prisma.$transaction(async (tx) => {
+          if (red.subscriptionId) {
+            const capturedCount = await tx.subscriptionPayment.count({
+              where: { subscriptionId: red.subscriptionId, status: 'CAPTURED' },
+            });
+            if (capturedCount > 0) {
+              await tx.couponRedemption.updateMany({
+                where: { id: red.id, status: 'RESERVED' },
+                data: { status: 'COMMITTED' },
+              });
+              return;
+            }
+          }
+
+          const updated = await tx.couponRedemption.updateMany({
+            where: { id: red.id, status: 'RESERVED' },
+            data: { status: 'RELEASED' },
+          });
+          if (updated.count === 0) return;
+
+          await tx.$executeRaw`
+            UPDATE coupons
+            SET current_redemptions = GREATEST(0, current_redemptions - 1), updated_at = NOW()
+            WHERE id = ${red.couponId}::uuid
+          `;
+
+          if (red.subscriptionId) {
+            await tx.subscriptionPayment.updateMany({
+              where: { subscriptionId: red.subscriptionId, status: 'CREATED' },
+              data: {
+                status: 'FAILED',
+                failureReason: 'Checkout reservation expired after 30 minutes',
+              },
+            });
+            await tx.userSubscription.updateMany({
+              where: { id: red.subscriptionId, status: 'PAUSED' },
+              data: {
+                status: 'CANCELLED',
+                cancelledAt: now,
+                cancelReason: 'Checkout reservation expired',
+              },
+            });
+          }
+          releasedStaleReservations++;
+        });
+      }
+    }
+
+    if (touched || releasedStaleReservations > 0) {
       await this.bumpEntitlementsVersion();
       this.logger.info(
         {
@@ -116,8 +178,9 @@ export class SubscriptionExpiryWorker {
           expiredGrace: expiredGraceRes.count,
           expiredActive: expiredActiveRes.count,
           movedToGrace: overdueRenewals.length,
+          releasedStaleReservations,
         },
-        'Processed subscription expiry & grace transitions',
+        'Processed subscription expiry, grace transitions & stale coupon sweep',
       );
     }
 
@@ -126,6 +189,7 @@ export class SubscriptionExpiryWorker {
       movedToGrace: overdueRenewals.length,
       expiredActive: expiredActiveRes.count,
       expiredGrace: expiredGraceRes.count,
+      releasedStaleReservations,
     };
   }
 }

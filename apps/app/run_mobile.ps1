@@ -71,6 +71,8 @@ if ($Local) {
   $supabaseUrl = Read-EnvValue $stagingEnvFile 'SUPABASE_URL'
   if (-not $supabaseUrl) { $supabaseUrl = 'https://jlmbsosbmhyafjlqvbgl.supabase.co' }
   $anonKey = Read-EnvValue $stagingEnvFile 'SUPABASE_ANON_KEY'
+  $razorpayKeyId = Read-EnvValue $stagingEnvFile 'RAZORPAY_KEY_ID'
+  if (-not $razorpayKeyId) { $razorpayKeyId = Read-EnvValue $rootEnvFile 'RAZORPAY_KEY_ID' }
   $resolvedHost = if ($HostIp) { $HostIp.Trim() } else { Get-LocalLanIp }
   Write-Host "Using local Docker backend at http://${resolvedHost}:3000 (Realtime: http://${resolvedHost}:3001)"
   $flutterArgs = @(
@@ -80,6 +82,7 @@ if ($Local) {
     "--dart-define=REALTIME_URL=http://${resolvedHost}:3001",
     "--dart-define=SUPABASE_URL=$supabaseUrl",
     "--dart-define=SUPABASE_ANON_KEY=$anonKey",
+    "--dart-define=RAZORPAY_KEY_ID=$razorpayKeyId",
     '--dart-define=YOUTUBE_OAUTH_LOOPBACK_PORT=43821'
   )
 } else {

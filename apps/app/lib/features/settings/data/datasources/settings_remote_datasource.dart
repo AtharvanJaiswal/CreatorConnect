@@ -194,12 +194,15 @@ class SettingsRemoteDataSource {
     String? linkedAssignmentId,
     int? escrowAmount,
   }) async {
+    final trimmedAssignmentId = linkedAssignmentId?.trim();
+    final validAssignmentId = isValidSupportUuid(trimmedAssignmentId)
+        ? trimmedAssignmentId
+        : null;
     final payload = <String, dynamic>{
       'category': category.apiValue,
       'subject': subject,
       'description': description,
-      if (linkedAssignmentId != null && linkedAssignmentId.isNotEmpty)
-        'linkedAssignmentId': linkedAssignmentId,
+      if (validAssignmentId != null) 'linkedAssignmentId': validAssignmentId,
       if (escrowAmount != null && escrowAmount > 0)
         'escrowAmount': escrowAmount,
     };
@@ -221,6 +224,65 @@ class SettingsRemoteDataSource {
     final data = jsonDecode(res.body);
     final items = (data['items'] as List<dynamic>?) ?? [];
     return items.map((e) => SupportTicketModel.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  Future<SupportTicketModel> getSupportTicket(String ticketIdOrNumber) async {
+    final encoded = Uri.encodeComponent(ticketIdOrNumber.trim());
+    final res = await _send(
+      (headers) => _client.get(_uri('/api/v1/support/tickets/$encoded'), headers: headers),
+    );
+    _handleHttpError(res, 'getSupportTicket');
+
+    final data = jsonDecode(res.body);
+    return SupportTicketModel.fromJson(data as Map<String, dynamic>);
+  }
+
+  Future<List<SupportTicketMessageModel>> getTicketMessages(String ticketId) async {
+    final encoded = Uri.encodeComponent(ticketId.trim());
+    final res = await _send(
+      (headers) => _client.get(_uri('/api/v1/support/tickets/$encoded/messages'), headers: headers),
+    );
+    _handleHttpError(res, 'getTicketMessages');
+
+    final data = jsonDecode(res.body);
+    final items = (data['items'] as List<dynamic>?) ?? [];
+    return items
+        .whereType<Map<String, dynamic>>()
+        .map(SupportTicketMessageModel.fromJson)
+        .toList();
+  }
+
+  Future<SupportTicketMessageModel> sendTicketMessage({
+    required String ticketId,
+    required String body,
+    String? mediaAssetId,
+    String? attachmentName,
+    String? attachmentSize,
+    String? attachmentType,
+  }) async {
+    final encoded = Uri.encodeComponent(ticketId.trim());
+    final payload = <String, dynamic>{
+      'body': body,
+      if (mediaAssetId != null && mediaAssetId.isNotEmpty)
+        'mediaAssetId': mediaAssetId,
+      if (attachmentName != null && attachmentName.isNotEmpty)
+        'attachmentName': attachmentName,
+      if (attachmentSize != null && attachmentSize.isNotEmpty)
+        'attachmentSize': attachmentSize,
+      if (attachmentType != null && attachmentType.isNotEmpty)
+        'attachmentType': attachmentType,
+    };
+    final res = await _send(
+      (headers) => _client.post(
+        _uri('/api/v1/support/tickets/$encoded/messages'),
+        headers: headers,
+        body: jsonEncode(payload),
+      ),
+    );
+    _handleHttpError(res, 'sendTicketMessage');
+
+    final data = jsonDecode(res.body);
+    return SupportTicketMessageModel.fromJson(data as Map<String, dynamic>);
   }
 
   // ---------------------------------------------------------------------------

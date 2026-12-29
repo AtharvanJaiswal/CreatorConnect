@@ -142,7 +142,7 @@ describe('Phase 4.1 Frontend Screens — Contract, Permission & Safety Unit Test
   });
 
   describe('3. Referrals Feature Safety (/admin/referrals)', () => {
-    it('blocks unauthorized staff via PermissionGate and shows Planned Feature when permitted', () => {
+    it('blocks unauthorized staff via PermissionGate and shows separated Referrals domain when permitted', () => {
       mockUseAuth.mockReturnValue({
         user: {
           id: 'admin-mod',
@@ -152,25 +152,25 @@ describe('Phase 4.1 Frontend Screens — Contract, Permission & Safety Unit Test
         },
       });
       const blockedHtml = renderToStaticMarkup(<AdminReferralsPage />);
-      expect(blockedHtml).toContain('Restricted action: Requires payments.read or settings.read');
-      expect(blockedHtml).not.toContain('Planned Feature');
+      expect(blockedHtml).toContain(
+        'Restricted action: Requires referrals.read or referrals.manage',
+      );
+      expect(blockedHtml).not.toContain('Referrals, Rewards');
 
       mockUseAuth.mockReturnValue({
         user: {
-          id: 'admin-finance',
+          id: 'admin-referrals',
           roles: ['ADMIN'],
           adminRoles: ['FINANCE_ADMIN'],
-          adminPermissions: ['payments.read'],
+          adminPermissions: ['referrals.read'],
         },
       });
       const html = renderToStaticMarkup(<AdminReferralsPage />);
-      expect(html).toContain('Planned Feature');
-      expect(html).toContain('Backend Implementation Not Yet Available');
-      expect(html).toContain('does not display simulated metrics');
+      expect(html).toContain('Referrals, Rewards &amp; Anti-Fraud');
+      expect(html).toContain('Zero simulated referrals');
       expect(html).not.toContain('Configure Referral Keys in Platform Settings');
       expect(html).not.toMatch(/\d+(\.\d+)?%/);
       expect(html).not.toContain('<table');
-      expect(html).not.toContain('<button');
       expect(html).not.toContain('₹');
       expect(html).not.toContain('$');
     });

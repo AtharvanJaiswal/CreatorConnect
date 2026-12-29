@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { Search, RefreshCw } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { ChevronRight, RefreshCw, Search } from 'lucide-react';
 import { AdminCard } from '../../../components/admin/ui/AdminCard';
 import { AdminTable, Column } from '../../../components/admin/ui/AdminTable';
 import { AdminBadge } from '../../../components/admin/ui/AdminBadge';
@@ -12,10 +14,19 @@ import { PermissionGate } from '../../../components/admin/ui/PermissionGate';
 import { AdminErrorBanner } from '../../../components/admin/ui/AdminErrorBanner';
 import { apiClient } from '../../../lib/api-client';
 import { parseAdminApiError, type AdminErrorState } from '../../../lib/admin-error';
-import type { AdminProjectListItem, AdminProjectListResponse } from '@creatorconnect/contracts';
+import { formatInrMinor, type AdminProjectListRow } from '../../../lib/admin-assignments-service';
+
+interface AdminProjectsListEnvelope {
+  items: AdminProjectListRow[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
 
 export default function AdminAssignmentsPage() {
-  const [projects, setProjects] = useState<AdminProjectListItem[]>([]);
+  const router = useRouter();
+  const [projects, setProjects] = useState<AdminProjectListRow[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [limit] = useState(20);
@@ -25,7 +36,7 @@ export default function AdminAssignmentsPage() {
   const [fetchError, setFetchError] = useState<AdminErrorState | null>(null);
 
   // Moderation Action State
-  const [selectedProject, setSelectedProject] = useState<AdminProjectListItem | null>(null);
+  const [selectedProject, setSelectedProject] = useState<AdminProjectListRow | null>(null);
   const [modAction, setModAction] = useState<
     'SUSPEND' | 'RESTRICT' | 'FLAG_UNDER_REVIEW' | 'RESTORE'
   >('FLAG_UNDER_REVIEW');
@@ -37,11 +48,11 @@ export default function AdminAssignmentsPage() {
     setIsLoading(true);
     setFetchError(null);
     try {
-      const params: Record<string, any> = { page, limit };
+      const params: Record<string, string | number> = { page, limit };
       if (search.trim()) params.search = search.trim();
       if (statusFilter !== 'ALL') params.status = statusFilter;
 
-      const data = await apiClient.get<AdminProjectListResponse>('/api/v1/admin/projects', {
+      const data = await apiClient.get<AdminProjectsListEnvelope>('/api/v1/admin/projects', {
         params,
       });
       if (data?.items) {
@@ -64,7 +75,7 @@ export default function AdminAssignmentsPage() {
     fetchProjects();
   }, [fetchProjects]);
 
-  const handleOpenModeration = (p: AdminProjectListItem) => {
+  const handleOpenModeration = (p: AdminProjectListRow) => {
     setSelectedProject(p);
     setModAction('FLAG_UNDER_REVIEW');
     setModReason('');
@@ -72,7 +83,7 @@ export default function AdminAssignmentsPage() {
   };
 
   const handleExecuteModeration = async () => {
-    if (!selectedProject) return;
+    if (!selectedProject || isSubmitting) return;
     if (!modReason.trim()) {
       setErrorMsg('A detailed reason is required for project moderation actions.');
       return;
@@ -87,32 +98,28 @@ export default function AdminAssignmentsPage() {
         reason: modReason.trim(),
       });
       setSelectedProject(null);
-      fetchProjects();
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Moderation action failed.');
+      await fetchProjects();
+    } catch (err) {
+      setErrorMsg(parseAdminApiError(err, 'Moderation action failed.').detail);
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const formatCurrency = (minor: string) => {
-    const val = parseInt(minor, 10);
-    if (isNaN(val)) return '₹0';
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR',
-      maximumFractionDigits: 0,
-    }).format(val / 100);
-  };
-
-  const columns: Column<AdminProjectListItem>[] = [
+  const columns: Column<AdminProjectListRow>[] = [
     {
       key: 'title',
       header: 'Brief Title & Scope',
       render: (row) => (
         <div className="flex flex-col max-w-md">
-          <span className="font-bold text-[#14110F] line-clamp-1">{row.title}</span>
-          <span className="text-xs text-[#6F675E] font-mono-code">
+          <Link
+            href={`/admin/assignments/${row.id}`}
+            onClick={(e) => e.stopPropagation()}
+            className="font-bold text-[#14110F] hover:underline line-clamp-1"
+          >
+            {row.title}
+          </Link>
+          <span className="text-xs text-[#6F675E] font-mono-code truncate">
             {row.clientEmail || row.clientId} · {row.talentEmail || row.talentId}
           </span>
         </div>
@@ -122,17 +129,24 @@ export default function AdminAssignmentsPage() {
       key: 'budget',
       header: 'Contract Value',
       render: (row) => (
-        <span className="font-bold text-[#14110F] font-mono-code">
-          {formatCurrency(row.totalAmountMinor)}
+        <span className="font-bold text-[#14110F] font-mono-code tabular-nums">
+          {formatInrMinor(row.totalAmountMinor)}
         </span>
       ),
     },
     {
       key: 'dispute',
-      header: 'Deliverables & Dispute',
+      header: 'Deliverables & Applicants',
       render: (row) => (
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-[#6F675E]">{row.deliverablesCount} milestones</span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs text-[#6F675E] tabular-nums">
+            {row.deliverablesCount} milestones
+          </span>
+          {typeof row.applicationsCount === 'number' && (
+            <AdminBadge variant={row.applicationsCount > 0 ? 'info' : 'neutral'} size="sm">
+              {row.applicationsCount > 0 ? `${row.applicationsCount} applied` : 'Direct hire'}
+            </AdminBadge>
+          )}
           {row.hasDispute && (
             <AdminBadge variant="danger" size="sm" dot>
               DISPUTED
@@ -149,9 +163,11 @@ export default function AdminAssignmentsPage() {
           variant={
             row.status === 'COMPLETED'
               ? 'success'
-              : row.status === 'IN_PROGRESS'
+              : row.status === 'IN_PROGRESS' || row.status === 'SUBMITTED'
                 ? 'info'
-                : row.status === 'SUSPENDED'
+                : row.status === 'DISPUTED' ||
+                    row.status === 'SUSPENDED' ||
+                    row.status === 'CANCELLED'
                   ? 'danger'
                   : 'neutral'
           }
@@ -168,11 +184,22 @@ export default function AdminAssignmentsPage() {
       className: 'text-right',
       render: (row) => (
         <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
+          <Link
+            href={`/admin/assignments/${row.id}`}
+            onClick={(e) => e.stopPropagation()}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-[#E7E0D5] bg-white hover:bg-[#FAF6EF] text-xs font-bold text-[#14110F] transition-colors"
+          >
+            <span>View Details</span>
+            <ChevronRight className="w-3.5 h-3.5 text-[#6F675E]" />
+          </Link>
           <PermissionGate permission="projects.moderate">
             <AdminButton
               variant="outline"
               size="sm"
-              onClick={() => handleOpenModeration(row)}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleOpenModeration(row);
+              }}
               className="text-xs"
             >
               Moderate
@@ -184,131 +211,143 @@ export default function AdminAssignmentsPage() {
   ];
 
   return (
-    <div className="space-y-6 font-sans-body">
-      {/* Title */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#14110F] tracking-tight">
-            Assignments & Projects Governance
-          </h1>
-          <p className="text-xs sm:text-sm text-[#6F675E] mt-1">
-            Supervise brief postings, milestone escrows, contract fulfillment, and content
-            compliance.
-          </p>
-        </div>
-
-        <AdminButton
-          variant="outline"
-          size="sm"
-          onClick={fetchProjects}
-          loading={isLoading}
-          icon={<RefreshCw className="w-3.5 h-3.5" />}
-        >
-          Refresh
-        </AdminButton>
-      </div>
-
-      {/* Filter Bar */}
-      {fetchError && <AdminErrorBanner error={fetchError} onRetry={fetchProjects} />}
-      <AdminCard padding="sm">
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
-          <div className="sm:col-span-8">
-            <AdminInput
-              placeholder="Search brief by title, deliverable description, or ID..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              icon={<Search className="w-4 h-4" />}
-            />
+    <PermissionGate permission="projects.read" showLockedPlaceholder lockedRole="alert">
+      <div className="space-y-6 font-sans-body">
+        {/* Title */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#14110F] tracking-tight">
+              Assignments &amp; Projects Governance
+            </h1>
+            <p className="text-xs sm:text-sm text-[#6F675E] mt-1">
+              Inspect brief scope, creator applications, selected talent, milestone escrows, and
+              disputes. Click any row for full governance details.
+            </p>
           </div>
 
-          <div className="sm:col-span-4">
-            <AdminSelect
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              options={[
-                { value: 'ALL', label: 'All Project Statuses' },
-                { value: 'PUBLISHED', label: 'Open Briefs' },
-                { value: 'IN_PROGRESS', label: 'In Progress (Escrow Locked)' },
-                { value: 'COMPLETED', label: 'Completed & Released' },
-                { value: 'SUSPENDED', label: 'Suspended / Under Review' },
-              ]}
-            />
-          </div>
+          <AdminButton
+            variant="outline"
+            size="sm"
+            onClick={() => void fetchProjects()}
+            loading={isLoading}
+            icon={<RefreshCw className="w-3.5 h-3.5" />}
+          >
+            Refresh
+          </AdminButton>
         </div>
-      </AdminCard>
 
-      {/* Table */}
-      <AdminTable
-        columns={columns}
-        data={projects}
-        isLoading={isLoading}
-        pagination={{
-          currentPage: page,
-          totalPages: Math.max(1, Math.ceil(total / limit)),
-          onPageChange: (p) => setPage(p),
-        }}
-      />
-
-      {/* Moderation Modal */}
-      <AdminModal
-        isOpen={Boolean(selectedProject)}
-        onClose={() => setSelectedProject(null)}
-        title="Project Moderation Action"
-        subtitle={`Target: ${selectedProject?.title}`}
-        footer={
-          <>
-            <AdminButton variant="outline" size="sm" onClick={() => setSelectedProject(null)}>
-              Cancel
-            </AdminButton>
-            <AdminButton
-              variant="danger"
-              size="sm"
-              loading={isSubmitting}
-              onClick={handleExecuteModeration}
-            >
-              Enforce Action
-            </AdminButton>
-          </>
-        }
-      >
-        <div className="space-y-4">
-          {errorMsg && (
-            <div className="p-3 bg-[#FBE9E7] text-[#D8483C] text-xs font-bold rounded-xl">
-              {errorMsg}
+        {/* Filter Bar */}
+        {fetchError && <AdminErrorBanner error={fetchError} onRetry={() => void fetchProjects()} />}
+        <AdminCard padding="sm">
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+            <div className="sm:col-span-8">
+              <AdminInput
+                placeholder="Search by project title, ID, brand email, or creator email..."
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+                icon={<Search className="w-4 h-4" />}
+              />
             </div>
-          )}
 
-          <div>
-            <label className="text-xs font-bold text-[#14110F] block mb-1.5">
-              Select Enforcement Action
-            </label>
-            <select
-              className="w-full rounded-xl bg-white border border-[#E7E0D5] p-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD64A]"
-              value={modAction}
-              onChange={(e) => setModAction(e.target.value as any)}
-            >
-              <option value="FLAG_UNDER_REVIEW">Flag Under Review (Notify Participants)</option>
-              <option value="RESTRICT">Restrict (Freeze New Bids & Deliverables)</option>
-              <option value="SUSPEND">Suspend (Immediate Lock & Escrow Freeze)</option>
-              <option value="RESTORE">Restore (Lift All Restrictions)</option>
-            </select>
+            <div className="sm:col-span-4">
+              <AdminSelect
+                value={statusFilter}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value);
+                  setPage(1);
+                }}
+                options={[
+                  { value: 'ALL', label: 'All Project Statuses' },
+                  { value: 'PUBLISHED', label: 'Open Briefs (PUBLISHED)' },
+                  { value: 'IN_PROGRESS', label: 'In Progress (IN_PROGRESS)' },
+                  { value: 'SUBMITTED', label: 'Work Submitted (SUBMITTED)' },
+                  { value: 'COMPLETED', label: 'Completed & Released (COMPLETED)' },
+                  { value: 'DISPUTED', label: 'Disputed (DISPUTED)' },
+                  { value: 'SUSPENDED', label: 'Suspended (SUSPENDED)' },
+                  { value: 'CANCELLED', label: 'Cancelled (CANCELLED)' },
+                ]}
+              />
+            </div>
           </div>
+        </AdminCard>
 
-          <div>
-            <label className="text-xs font-bold text-[#14110F] block mb-1.5">
-              Enforcement Reason & Justification <span className="text-[#D8483C]">*</span>
-            </label>
-            <textarea
-              className="w-full rounded-xl bg-white border border-[#E7E0D5] p-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD64A]"
-              rows={3}
-              value={modReason}
-              onChange={(e) => setModReason(e.target.value)}
-              placeholder="e.g. Terms violation, prohibited commercial content, copyright dispute..."
-              required
-            />
+        {/* Table */}
+        <AdminTable
+          columns={columns}
+          data={projects}
+          isLoading={isLoading}
+          onRowClick={(row) => router.push(`/admin/assignments/${row.id}`)}
+          pagination={{
+            currentPage: page,
+            totalPages: Math.max(1, Math.ceil(total / limit)),
+            onPageChange: (p) => setPage(p),
+          }}
+        />
+
+        {/* Moderation Modal */}
+        <AdminModal
+          isOpen={Boolean(selectedProject)}
+          onClose={() => setSelectedProject(null)}
+          title="Project Moderation Action"
+          subtitle={`Target: ${selectedProject?.title}`}
+          footer={
+            <>
+              <AdminButton variant="outline" size="sm" onClick={() => setSelectedProject(null)}>
+                Cancel
+              </AdminButton>
+              <AdminButton
+                variant="danger"
+                size="sm"
+                loading={isSubmitting}
+                onClick={handleExecuteModeration}
+              >
+                Enforce Action
+              </AdminButton>
+            </>
+          }
+        >
+          <div className="space-y-4">
+            {errorMsg && (
+              <div className="p-3 bg-[#FBE9E7] text-[#D8483C] text-xs font-bold rounded-xl">
+                {errorMsg}
+              </div>
+            )}
+
+            <div>
+              <label className="text-xs font-bold text-[#14110F] block mb-1.5">
+                Select Enforcement Action
+              </label>
+              <select
+                className="w-full rounded-xl bg-white border border-[#E7E0D5] p-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD64A]"
+                value={modAction}
+                onChange={(e) => setModAction(e.target.value as typeof modAction)}
+              >
+                <option value="FLAG_UNDER_REVIEW">Flag Under Review (Notify Participants)</option>
+                <option value="RESTRICT">Restrict (Freeze New Bids &amp; Deliverables)</option>
+                <option value="SUSPEND">Suspend (Immediate Lock &amp; Escrow Freeze)</option>
+                <option value="RESTORE">Restore (Lift All Restrictions)</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="text-xs font-bold text-[#14110F] block mb-1.5">
+                Enforcement Reason &amp; Justification <span className="text-[#D8483C]">*</span>
+              </label>
+              <textarea
+                className="w-full rounded-xl bg-white border border-[#E7E0D5] p-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#FFD64A]"
+                rows={3}
+                value={modReason}
+                onChange={(e) => setModReason(e.target.value)}
+                placeholder="e.g. Terms violation, prohibited commercial content, copyright dispute..."
+                required
+              />
+            </div>
           </div>
-        </div>
-      </AdminModal>
-    </div>
+        </AdminModal>
+      </div>
+    </PermissionGate>
   );
 }

@@ -6,6 +6,8 @@ import {
   AlertTriangle,
   ArrowUpRight,
   Briefcase,
+  Crown,
+  Landmark,
   RefreshCw,
   ShieldCheck,
   TrendingUp,
@@ -34,6 +36,16 @@ import { apiClient } from '../../../lib/api-client';
 import { parseAdminApiError, type AdminErrorState } from '../../../lib/admin-error';
 import { useAuth } from '../../../providers/auth-provider';
 import { hasAnyAdminPermission, type AdminUserLike } from '../../../lib/admin-permissions';
+import {
+  adminMonetizationService,
+  extractPlatformSettingNumber,
+  formatBpsAsPercent,
+  formatInrFromPaise,
+  type PayoutAccountResponse,
+  type PayoutRequestResponse,
+  type SubscriptionPlanDto,
+  type UserSubscriptionDto,
+} from '../../../lib/admin-monetization-service';
 import type {
   AdminPaymentListItem,
   AdminPaymentListResponse,
@@ -45,6 +57,7 @@ import type {
   AdminUserListResponse,
   AdminVerificationQueueResponse,
   DashboardOverviewResponse,
+  PlatformSettingResponse,
 } from '@creatorconnect/contracts';
 
 type DashboardMetrics = DashboardOverviewResponse['metrics'];
@@ -90,6 +103,16 @@ export default function AdminDashboardPage() {
   const canReadPayments = hasAnyAdminPermission(adminUser, ['payments.read']);
   const canReadProjects = hasAnyAdminPermission(adminUser, ['projects.read']);
   const canReadReports = hasAnyAdminPermission(adminUser, ['reports.review']);
+  const canReadSettings = hasAnyAdminPermission(adminUser, ['settings.read']);
+  const canReadSubscriptions = hasAnyAdminPermission(adminUser, [
+    'subscriptions.read',
+    'subscriptions.manage',
+  ]);
+  const canReadPayouts = hasAnyAdminPermission(adminUser, [
+    'payouts.read',
+    'payouts.verify',
+    'payouts.approve',
+  ]);
 
   const [period, setPeriod] = useState<DashboardPeriod>('30d');
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
@@ -100,6 +123,12 @@ export default function AdminDashboardPage() {
   const [adminCount, setAdminCount] = useState<number | null>(null);
   const [verifiedCount, setVerifiedCount] = useState<number | null>(null);
   const [pendingL2Count, setPendingL2Count] = useState<number | null>(null);
+  const [configuredCommissionBps, setConfiguredCommissionBps] = useState<number | null>(null);
+  const [subscriptionsList, setSubscriptionsList] = useState<UserSubscriptionDto[]>([]);
+  const [plansList, setPlansList] = useState<SubscriptionPlanDto[]>([]);
+  const [payoutRequestsList, setPayoutRequestsList] = useState<PayoutRequestResponse[]>([]);
+  const [pendingKycAccounts, setPendingKycAccounts] = useState<PayoutAccountResponse[]>([]);
+  const [gatewayModeSetting, setGatewayModeSetting] = useState<string | null>(null);
 
   const [isLoading, setIsLoading] = useState(true);
   const [fetchError, setFetchError] = useState<AdminErrorState | null>(null);
@@ -124,6 +153,11 @@ export default function AdminDashboardPage() {
         verificationsResult,
         projectsResult,
         reportsResult,
+        settingsResult,
+        subscriptionsResult,
+        plansResult,
+        payoutsResult,
+        payoutAccountsResult,
       ] = await Promise.allSettled([
         apiClient.get<DashboardOverviewResponse>('/api/v1/admin/dashboard/overview', {
           params: { period },
@@ -162,6 +196,21 @@ export default function AdminDashboardPage() {
               {},
             )
           : Promise.resolve<AdminReportListItem[]>([]),
+        canReadSettings
+          ? apiClient.get<PlatformSettingResponse[]>('/api/v1/admin/settings')
+          : Promise.resolve<PlatformSettingResponse[]>([]),
+        canReadSubscriptions
+          ? adminMonetizationService.listSubscribers(100)
+          : Promise.resolve<UserSubscriptionDto[]>([]),
+        canReadSubscriptions
+          ? adminMonetizationService.listPlans()
+          : Promise.resolve<SubscriptionPlanDto[]>([]),
+        canReadPayouts
+          ? adminMonetizationService.listPayoutRequests()
+          : Promise.resolve<PayoutRequestResponse[]>([]),
+        canReadPayouts
+          ? adminMonetizationService.listPayoutAccounts('PENDING')
+          : Promise.resolve<PayoutAccountResponse[]>([]),
       ]);
 
       if (overviewResult.status === 'rejected') {
@@ -199,6 +248,44 @@ export default function AdminDashboardPage() {
 
       setProjectsList(projectsResult.status === 'fulfilled' ? projectsResult.value : []);
       setReportsList(reportsResult.status === 'fulfilled' ? reportsResult.value : []);
+
+      if (settingsResult.status === 'fulfilled' && Array.isArray(settingsResult.value)) {
+        const feeBps = extractPlatformSettingNumber(
+          settingsResult.value,
+          'platform.commission.default_bps',
+        );
+        setConfiguredCommissionBps(feeBps);
+        const modeSetting = settingsResult.value.find(
+          (s) =>
+            s.key === 'platform.payments.gateway_mode' ||
+            s.key === 'payments.razorpay_webhook_enabled',
+        );
+        setGatewayModeSetting(modeSetting ? String(modeSetting.value) : null);
+      } else {
+        setConfiguredCommissionBps(null);
+        setGatewayModeSetting(null);
+      }
+
+      setSubscriptionsList(
+        subscriptionsResult.status === 'fulfilled' && Array.isArray(subscriptionsResult.value)
+          ? subscriptionsResult.value
+          : [],
+      );
+      setPlansList(
+        plansResult.status === 'fulfilled' && Array.isArray(plansResult.value)
+          ? plansResult.value
+          : [],
+      );
+      setPayoutRequestsList(
+        payoutsResult.status === 'fulfilled' && Array.isArray(payoutsResult.value)
+          ? payoutsResult.value
+          : [],
+      );
+      setPendingKycAccounts(
+        payoutAccountsResult.status === 'fulfilled' && Array.isArray(payoutAccountsResult.value)
+          ? payoutAccountsResult.value
+          : [],
+      );
       setLastRefreshed(new Date());
     } catch (err) {
       setMetrics(null);
@@ -206,11 +293,25 @@ export default function AdminDashboardPage() {
       setUsersList([]);
       setProjectsList([]);
       setReportsList([]);
+      setSubscriptionsList([]);
+      setPlansList([]);
+      setPayoutRequestsList([]);
+      setPendingKycAccounts([]);
       setFetchError(parseAdminApiError(err, 'Failed to load dashboard overview.'));
     } finally {
       setIsLoading(false);
     }
-  }, [canReadAnalytics, canReadPayments, canReadProjects, canReadReports, canReadUsers, period]);
+  }, [
+    canReadAnalytics,
+    canReadPayments,
+    canReadPayouts,
+    canReadProjects,
+    canReadReports,
+    canReadSettings,
+    canReadSubscriptions,
+    canReadUsers,
+    period,
+  ]);
 
   useEffect(() => {
     void fetchDashboardData();
@@ -270,12 +371,67 @@ export default function AdminDashboardPage() {
   );
 
   const effectiveFeeRateLabel = useMemo(() => {
-    if (!metrics) return '0%';
-    const gmv = Number(metrics.totalTransactionVolumeMinor);
-    const fee = Number(metrics.platformRevenueMinor);
-    if (!Number.isFinite(gmv) || gmv <= 0 || !Number.isFinite(fee)) return '0%';
-    return `${Math.round((fee / gmv) * 100)}%`;
-  }, [metrics]);
+    if (metrics) {
+      const gmv = Number(metrics.totalTransactionVolumeMinor);
+      const fee = Number(metrics.platformRevenueMinor);
+      if (Number.isFinite(gmv) && gmv > 0 && Number.isFinite(fee)) {
+        return `${((fee / gmv) * 100).toFixed(fee % gmv === 0 ? 0 : 1)}%`;
+      }
+    }
+    if (configuredCommissionBps !== null) {
+      return formatBpsAsPercent(configuredCommissionBps);
+    }
+    return '0%';
+  }, [configuredCommissionBps, metrics]);
+
+  const monetizationHealth = useMemo(() => {
+    const versionPriceById = new Map<
+      string,
+      { pricePaise: number; durationDays: number; targetRole: string }
+    >();
+    for (const plan of plansList) {
+      for (const ver of plan.versions) {
+        versionPriceById.set(ver.id, {
+          pricePaise: ver.pricePaise,
+          durationDays: Math.max(1, ver.durationDays),
+          targetRole: plan.targetRole,
+        });
+      }
+    }
+
+    const activeSubs = subscriptionsList.filter(
+      (s) => s.status === 'ACTIVE' || s.status === 'TRIALING' || s.status === 'GRACE_PERIOD',
+    );
+    let mrrPaise = 0;
+    let creatorCount = 0;
+    let brandCount = 0;
+
+    for (const sub of activeSubs) {
+      const verMeta = versionPriceById.get(sub.planVersionId);
+      if (verMeta) {
+        if (verMeta.targetRole === 'BRAND') brandCount += 1;
+        else if (verMeta.targetRole === 'CREATOR') creatorCount += 1;
+        if (sub.status === 'ACTIVE' && verMeta.pricePaise > 0) {
+          mrrPaise += Math.round((verMeta.pricePaise * 30) / verMeta.durationDays);
+        }
+      }
+    }
+
+    const pendingPayouts = payoutRequestsList.filter(
+      (p) => p.status === 'PENDING_REVIEW' || p.status === 'APPROVED_STAGE_1',
+    );
+    const pendingPayoutTotalPaise = pendingPayouts.reduce((sum, p) => sum + p.netAmountPaise, 0);
+
+    return {
+      activeSubscribers: activeSubs.length,
+      creatorCount,
+      brandCount,
+      mrrPaise,
+      pendingPayoutCount: pendingPayouts.length,
+      pendingPayoutTotalPaise,
+      pendingKycCount: pendingKycAccounts.length,
+    };
+  }, [pendingKycAccounts.length, payoutRequestsList, plansList, subscriptionsList]);
 
   const activeRatioPercent = useMemo(() => {
     if (!metrics || metrics.totalUsers <= 0) return '0.0';
@@ -524,6 +680,101 @@ export default function AdminDashboardPage() {
           </AdminCard>
         </div>
 
+        {/* Subscription & Payout Health Strip (4 compact cards) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+          <AdminCard className="p-3.5 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#7A746B]">
+                <Crown className="w-3.5 h-3.5 text-[#C98A16]" />
+                <span>Active Subscribers</span>
+              </div>
+              <p className="mt-1 text-xl font-extrabold text-[#14110F] tabular-nums leading-tight">
+                {canReadSubscriptions
+                  ? monetizationHealth.activeSubscribers.toLocaleString('en-IN')
+                  : '—'}
+              </p>
+              <p className="text-[11px] text-[#6F675E] truncate tabular-nums">
+                {canReadSubscriptions
+                  ? `${monetizationHealth.creatorCount} Creators · ${monetizationHealth.brandCount} Brands`
+                  : 'Requires subscriptions.read'}
+              </p>
+            </div>
+            <Link
+              href="/admin/subscriptions"
+              className="shrink-0 rounded-full bg-[#FAF6EF] hover:bg-[#FFD64A] px-2.5 py-1 text-[11px] font-bold text-[#14110F] transition-colors"
+            >
+              Manage →
+            </Link>
+          </AdminCard>
+
+          <AdminCard className="p-3.5 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-[#7A746B]">
+                Subscription MRR
+              </div>
+              <p className="mt-1 text-xl font-extrabold text-[#14110F] tabular-nums leading-tight">
+                {canReadSubscriptions ? formatInrFromPaise(monetizationHealth.mrrPaise) : '—'}
+              </p>
+              <p className="text-[11px] text-[#6F675E] truncate tabular-nums">
+                {configuredCommissionBps !== null
+                  ? `Escrow Rate: ${formatBpsAsPercent(configuredCommissionBps)}`
+                  : 'Normalized 30d run-rate'}
+              </p>
+            </div>
+            <Link
+              href="/admin/subscriptions?tab=plans"
+              className="shrink-0 rounded-full bg-[#FAF6EF] hover:bg-[#FFD64A] px-2.5 py-1 text-[11px] font-bold text-[#14110F] transition-colors"
+            >
+              Plans →
+            </Link>
+          </AdminCard>
+
+          <AdminCard className="p-3.5 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#7A746B]">
+                <Landmark className="w-3.5 h-3.5 text-[#C98A16]" />
+                <span>Pending Creator Payouts</span>
+              </div>
+              <p className="mt-1 text-xl font-extrabold text-[#14110F] tabular-nums leading-tight">
+                {canReadPayouts
+                  ? monetizationHealth.pendingPayoutCount.toLocaleString('en-IN')
+                  : '—'}
+              </p>
+              <p className="text-[11px] text-[#6F675E] truncate tabular-nums">
+                {canReadPayouts
+                  ? `${formatInrFromPaise(monetizationHealth.pendingPayoutTotalPaise)} awaiting approval`
+                  : 'Requires payouts.read'}
+              </p>
+            </div>
+            <Link
+              href="/admin/payouts?tab=queue"
+              className="shrink-0 rounded-full bg-[#FAF6EF] hover:bg-[#FFD64A] px-2.5 py-1 text-[11px] font-bold text-[#14110F] transition-colors"
+            >
+              Queue →
+            </Link>
+          </AdminCard>
+
+          <AdminCard className="p-3.5 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-[#7A746B]">
+                Pending Bank / UPI KYC
+              </div>
+              <p className="mt-1 text-xl font-extrabold text-[#14110F] tabular-nums leading-tight">
+                {canReadPayouts ? monetizationHealth.pendingKycCount.toLocaleString('en-IN') : '—'}
+              </p>
+              <p className="text-[11px] text-[#6F675E] truncate">
+                {canReadPayouts ? 'Masked accounts awaiting verify' : 'Requires payouts.verify'}
+              </p>
+            </div>
+            <Link
+              href="/admin/payouts?tab=accounts"
+              className="shrink-0 rounded-full bg-[#FAF6EF] hover:bg-[#FFD64A] px-2.5 py-1 text-[11px] font-bold text-[#14110F] transition-colors"
+            >
+              Verify →
+            </Link>
+          </AdminCard>
+        </div>
+
         {/* 2 Main Analytics Charts */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {/* Left Chart: GMV Liquidity & Platform Fee Revenue */}
@@ -644,6 +895,34 @@ export default function AdminDashboardPage() {
                   Inspect Disputes
                 </Link>
               </div>
+
+              {canReadPayouts && (
+                <>
+                  <div className="flex items-center justify-between gap-3 pt-2 border-t border-[#F2EDE4]">
+                    <div className="text-xs sm:text-[13px] text-[#544F47] tabular-nums">
+                      Creator Payouts Awaiting Approval ({monetizationHealth.pendingPayoutCount})
+                    </div>
+                    <Link
+                      href="/admin/payouts?tab=queue"
+                      className="shrink-0 inline-flex items-center justify-center rounded-[10px] border border-[#E6E0D4] bg-[#FAF6EF] hover:bg-[#F0ECE3] px-3 py-1.5 text-xs font-semibold text-[#14110F] transition-colors"
+                    >
+                      Review Payouts
+                    </Link>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 pt-2 border-t border-[#F2EDE4]">
+                    <div className="text-xs sm:text-[13px] text-[#544F47] tabular-nums">
+                      Bank/UPI KYC Verifications ({monetizationHealth.pendingKycCount})
+                    </div>
+                    <Link
+                      href="/admin/payouts?tab=accounts"
+                      className="shrink-0 inline-flex items-center justify-center rounded-[10px] border border-[#E6E0D4] bg-[#FAF6EF] hover:bg-[#F0ECE3] px-3 py-1.5 text-xs font-semibold text-[#14110F] transition-colors"
+                    >
+                      Verify KYC
+                    </Link>
+                  </div>
+                </>
+              )}
             </div>
           </AdminCard>
 
@@ -667,6 +946,12 @@ export default function AdminDashboardPage() {
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[#C7BFA9]">Anti-Self-Approval:</span>
                 <span className="font-semibold text-[#41C98A]">Enforced</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#C7BFA9]">Razorpay Webhook HMAC:</span>
+                <span className="font-semibold text-[#41C98A]">
+                  {gatewayModeSetting ? `Enforced (${gatewayModeSetting})` : 'Enforced'}
+                </span>
               </div>
             </div>
           </AdminCard>

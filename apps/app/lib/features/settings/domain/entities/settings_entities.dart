@@ -185,6 +185,15 @@ enum SupportCategory {
   }
 }
 
+bool isValidSupportUuid(String? value) {
+  if (value == null) return false;
+  final trimmed = value.trim();
+  if (trimmed.isEmpty) return false;
+  return RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-7][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
+  ).hasMatch(trimmed);
+}
+
 /// Represents a customer support ticket.
 /// Maps to backend `/api/v1/support/tickets` and `SupportTicketResponse`.
 @immutable
@@ -197,8 +206,13 @@ class SupportTicketModel {
   final String subject;
   final String description;
   final String? linkedAssignmentId;
+  final String? linkedProjectId;
   final int? escrowAmount;
+  final String? resolutionSummary;
   final DateTime createdAt;
+  final DateTime? updatedAt;
+  final DateTime? resolvedAt;
+  final DateTime? closedAt;
 
   const SupportTicketModel({
     required this.id,
@@ -209,8 +223,13 @@ class SupportTicketModel {
     required this.subject,
     required this.description,
     this.linkedAssignmentId,
+    this.linkedProjectId,
     this.escrowAmount,
+    this.resolutionSummary,
     required this.createdAt,
+    this.updatedAt,
+    this.resolvedAt,
+    this.closedAt,
   });
 
   factory SupportTicketModel.fromJson(Map<String, dynamic> json) {
@@ -223,7 +242,84 @@ class SupportTicketModel {
       subject: json['subject'] as String? ?? '',
       description: json['description'] as String? ?? '',
       linkedAssignmentId: json['linkedAssignmentId'] as String?,
+      linkedProjectId: json['linkedProjectId'] as String?,
       escrowAmount: (json['escrowAmount'] as num?)?.toInt(),
+      resolutionSummary: json['resolutionSummary'] as String?,
+      createdAt: json['createdAt'] != null
+          ? DateTime.tryParse(json['createdAt'] as String) ?? DateTime.now()
+          : DateTime.now(),
+      updatedAt: json['updatedAt'] != null
+          ? DateTime.tryParse(json['updatedAt'] as String)
+          : null,
+      resolvedAt: json['resolvedAt'] != null
+          ? DateTime.tryParse(json['resolvedAt'] as String)
+          : null,
+      closedAt: json['closedAt'] != null
+          ? DateTime.tryParse(json['closedAt'] as String)
+          : null,
+    );
+  }
+}
+
+/// Represents a message inside a support ticket thread.
+/// Maps to `SupportTicketMessageResponse`.
+@immutable
+class SupportTicketMessageModel {
+  final String id;
+  final String ticketId;
+  final String authorId;
+  final String authorRole;
+  final String body;
+  final bool isInternal;
+  final String? mediaAssetId;
+  final String? attachmentName;
+  final String? attachmentSize;
+  final String? attachmentType;
+  final String? authorName;
+  final String? authorAvatarUrl;
+  final DateTime createdAt;
+
+  const SupportTicketMessageModel({
+    required this.id,
+    required this.ticketId,
+    required this.authorId,
+    required this.authorRole,
+    required this.body,
+    this.isInternal = false,
+    this.mediaAssetId,
+    this.attachmentName,
+    this.attachmentSize,
+    this.attachmentType,
+    this.authorName,
+    this.authorAvatarUrl,
+    required this.createdAt,
+  });
+
+  factory SupportTicketMessageModel.fromJson(Map<String, dynamic> json) {
+    final author = json['author'];
+    String? authorName;
+    String? authorAvatarUrl;
+    if (author is Map) {
+      final first = (author['firstName'] ?? '').toString().trim();
+      final last = (author['lastName'] ?? '').toString().trim();
+      final full = [first, last].where((s) => s.isNotEmpty).join(' ');
+      if (full.isNotEmpty) authorName = full;
+      authorAvatarUrl = author['avatarUrl']?.toString();
+    }
+
+    return SupportTicketMessageModel(
+      id: json['id'] as String? ?? '',
+      ticketId: json['ticketId'] as String? ?? '',
+      authorId: json['authorId'] as String? ?? '',
+      authorRole: (json['authorRole'] as String? ?? 'CUSTOMER').toUpperCase(),
+      body: json['body'] as String? ?? '',
+      isInternal: json['isInternal'] as bool? ?? false,
+      mediaAssetId: json['mediaAssetId'] as String?,
+      attachmentName: json['attachmentName'] as String?,
+      attachmentSize: json['attachmentSize'] as String?,
+      attachmentType: json['attachmentType'] as String?,
+      authorName: authorName,
+      authorAvatarUrl: authorAvatarUrl,
       createdAt: json['createdAt'] != null
           ? DateTime.tryParse(json['createdAt'] as String) ?? DateTime.now()
           : DateTime.now(),

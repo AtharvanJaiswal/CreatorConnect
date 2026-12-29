@@ -50,24 +50,54 @@ class CreatorCollabRepositoryImpl implements CreatorCollabRepository {
       _remote.updateRequest(requestId, input);
 
   @override
-  Future<CollabRequestEntity> publishRequest(String requestId, int version) =>
-      _remote.publishRequest(requestId, version);
+  Future<CollabRequestEntity> publishRequest(
+    String requestId,
+    int version, {
+    String? idempotencyKey,
+  }) =>
+      _remote.publishRequest(
+        requestId,
+        version,
+        idempotencyKey: idempotencyKey,
+      );
 
   @override
-  Future<CollabRequestEntity> pauseRequest(String requestId, int version) =>
-      _remote.pauseRequest(requestId, version);
+  Future<CollabRequestEntity> pauseRequest(
+    String requestId,
+    int version, {
+    String? idempotencyKey,
+  }) =>
+      _remote.pauseRequest(
+        requestId,
+        version,
+        idempotencyKey: idempotencyKey,
+      );
 
   @override
-  Future<CollabRequestEntity> closeRequest(String requestId, int version) =>
-      _remote.closeRequest(requestId, version);
+  Future<CollabRequestEntity> closeRequest(
+    String requestId,
+    int version, {
+    String? idempotencyKey,
+  }) =>
+      _remote.closeRequest(
+        requestId,
+        version,
+        idempotencyKey: idempotencyKey,
+      );
 
   @override
   Future<CollabRequestEntity> cancelRequest(
     String requestId, {
     required int version,
     String? reason,
+    String? idempotencyKey,
   }) =>
-      _remote.cancelRequest(requestId, version: version, reason: reason);
+      _remote.cancelRequest(
+        requestId,
+        version: version,
+        reason: reason,
+        idempotencyKey: idempotencyKey,
+      );
 
   @override
   Future<CollabInterestEntity> submitInterest(
@@ -106,26 +136,47 @@ class CreatorCollabRepositoryImpl implements CreatorCollabRepository {
     String requestId,
     String interestId, {
     String? note,
+    String? idempotencyKey,
   }) =>
-      _remote.shortlistInterest(requestId, interestId, note: note);
+      _remote.shortlistInterest(
+        requestId,
+        interestId,
+        note: note,
+        idempotencyKey: idempotencyKey,
+      );
 
   @override
   Future<CollabSelectInterestResult> selectInterest(
     String requestId,
     String interestId, {
     String? note,
+    String? idempotencyKey,
   }) =>
-      _remote.selectInterest(requestId, interestId, note: note);
+      _remote.selectInterest(
+        requestId,
+        interestId,
+        note: note,
+        idempotencyKey: idempotencyKey,
+      );
 
   @override
   Future<CollabInterestEntity> declineInterest(
     String requestId,
     String interestId, {
     String? note,
+    String? idempotencyKey,
   }) =>
-      _remote.declineInterest(requestId, interestId, note: note);
+      _remote.declineInterest(
+        requestId,
+        interestId,
+        note: note,
+        idempotencyKey: idempotencyKey,
+      );
 
   @override
-  Future<CollabInterestEntity> withdrawInterest(String interestId) =>
-      _remote.withdrawInterest(interestId);
+  Future<CollabInterestEntity> withdrawInterest(
+    String interestId, {
+    String? idempotencyKey,
+  }) =>
+      _remote.withdrawInterest(interestId, idempotencyKey: idempotencyKey);
 }

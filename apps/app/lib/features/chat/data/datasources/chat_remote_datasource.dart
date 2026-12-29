@@ -407,6 +407,7 @@ class ChatRemoteDataSource {
           if (trimmedText.isEmpty && assetIds.isNotEmpty) 'content': '',
           if (assetIds.isNotEmpty) 'mediaAssetIds': assetIds,
         },
+        options: Options(headers: {'Idempotency-Key': cId}),
       );
 
       if ((response.statusCode == 200 || response.statusCode == 201) &&

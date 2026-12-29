@@ -408,7 +408,20 @@ class _CollabIncomingInterestsScreenState
                           ),
                         ],
                       )
-                    : ListView.builder(
+                    : NotificationListener<ScrollNotification>(
+                        onNotification: (notification) {
+                          if (notification is ScrollUpdateNotification ||
+                              notification is OverscrollNotification) {
+                            final metrics = notification.metrics;
+                            if (metrics.maxScrollExtent > 0 &&
+                                metrics.pixels >=
+                                    metrics.maxScrollExtent * 0.80) {
+                              _loadMore();
+                            }
+                          }
+                          return false;
+                        },
+                        child: ListView.builder(
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
                         itemCount: _items.length + (_hasMore ? 1 : 0),
                         itemBuilder: (context, index) {
@@ -671,6 +684,7 @@ class _CollabIncomingInterestsScreenState
                           );
                         },
                       ),
+                    ),
               ),
             ),
           ],

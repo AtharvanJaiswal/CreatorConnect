@@ -84,8 +84,9 @@ export function calculateCheckoutPreview(input: CheckoutPreviewInput): CheckoutP
 
   if (gstInclusive) {
     netAmountPaise = Math.max(0, basePricePaise - discountAmountPaise);
-    taxableAmountPaise = Math.round((netAmountPaise * 10000) / (10000 + gstBps));
-    taxAmountPaise = netAmountPaise - taxableAmountPaise;
+    taxAmountPaise =
+      netAmountPaise > 0 ? Math.floor((netAmountPaise * gstBps) / (10000 + gstBps)) : 0;
+    taxableAmountPaise = netAmountPaise - taxAmountPaise;
   } else {
     taxableAmountPaise = Math.max(0, basePricePaise - discountAmountPaise);
     taxAmountPaise = Math.floor((taxableAmountPaise * gstBps) / 10000);

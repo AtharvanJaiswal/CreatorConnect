@@ -35,8 +35,56 @@ describe('Monetization Background Workers', () => {
       expiredGrace: 1,
       expiredActive: 3,
       movedToGrace: 1,
+      releasedStaleReservations: 0,
     });
     expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  it('sweeps stale RESERVED coupon redemptions after 30 min while preserving CAPTURED ones', async () => {
+    const updateManyZero = vi.fn().mockResolvedValue({ count: 0 });
+    const txUpdateRed = vi.fn().mockResolvedValue({ count: 1 });
+    const txExecuteRaw = vi.fn().mockResolvedValue(1);
+    const txUpdatePay = vi.fn().mockResolvedValue({ count: 1 });
+    const txUpdateSub = vi.fn().mockResolvedValue({ count: 1 });
+
+    const fakeTxCaptured: any = {
+      subscriptionPayment: { count: vi.fn().mockResolvedValue(1) },
+      couponRedemption: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+    };
+    const fakeTxStale: any = {
+      subscriptionPayment: {
+        count: vi.fn().mockResolvedValue(0),
+        updateMany: txUpdatePay,
+      },
+      couponRedemption: { updateMany: txUpdateRed },
+      userSubscription: { updateMany: txUpdateSub },
+      $executeRaw: txExecuteRaw,
+    };
+
+    const fakePrisma: any = {
+      userSubscription: {
+        updateMany: updateManyZero,
+        findMany: vi.fn().mockResolvedValue([]),
+      },
+      couponRedemption: {
+        findMany: vi.fn().mockResolvedValue([
+          { id: 'red-cap', couponId: 'c1', subscriptionId: 'sub-cap' },
+          { id: 'red-stale', couponId: 'c2', subscriptionId: 'sub-stale' },
+        ]),
+      },
+      $transaction: vi
+        .fn()
+        .mockImplementationOnce((cb) => cb(fakeTxCaptured))
+        .mockImplementationOnce((cb) => cb(fakeTxStale)),
+    };
+
+    const worker = new SubscriptionExpiryWorker({ prisma: fakePrisma, logger });
+    const res = await worker.runScan(new Date('2026-01-02T01:00:00.000Z'));
+
+    expect(res.releasedStaleReservations).toBe(1);
+    expect(txExecuteRaw).toHaveBeenCalledTimes(1);
+    expect(txUpdatePay).toHaveBeenCalledTimes(1);
+    expect(txUpdateSub).toHaveBeenCalledTimes(1);
   });
 
   it('dead-letters exhausted failed webhooks and resets stale processing leases in WebhookRetryWorker', async () => {

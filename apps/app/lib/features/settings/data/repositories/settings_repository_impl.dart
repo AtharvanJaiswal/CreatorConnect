@@ -175,12 +175,36 @@ class SettingsRepositoryImpl implements SettingsRepository {
 
   @override
   Future<List<SupportTicketModel>> getMyTickets() async {
-    try {
-      return await _remoteDataSource.getMyTickets();
-    } catch (e) {
-      debugPrint('SettingsRepo: getMyTickets fallback: $e');
-      return [];
-    }
+    return await _remoteDataSource.getMyTickets();
+  }
+
+  @override
+  Future<SupportTicketModel> getSupportTicket(String ticketIdOrNumber) async {
+    return await _remoteDataSource.getSupportTicket(ticketIdOrNumber);
+  }
+
+  @override
+  Future<List<SupportTicketMessageModel>> getTicketMessages(String ticketId) async {
+    return await _remoteDataSource.getTicketMessages(ticketId);
+  }
+
+  @override
+  Future<SupportTicketMessageModel> sendTicketMessage({
+    required String ticketId,
+    required String body,
+    String? mediaAssetId,
+    String? attachmentName,
+    String? attachmentSize,
+    String? attachmentType,
+  }) async {
+    return await _remoteDataSource.sendTicketMessage(
+      ticketId: ticketId,
+      body: body,
+      mediaAssetId: mediaAssetId,
+      attachmentName: attachmentName,
+      attachmentSize: attachmentSize,
+      attachmentType: attachmentType,
+    );
   }
 
   // ---------------------------------------------------------------------------

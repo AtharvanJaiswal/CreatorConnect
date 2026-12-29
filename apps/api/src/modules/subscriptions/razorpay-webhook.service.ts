@@ -305,9 +305,10 @@ export class RazorpayWebhookService {
           });
           if (!existingPay) {
             const paidAmount = Number(paymentEntity.amount || sub.planVersion.pricePaise);
+            // Captured Razorpay paymentEntity.amount already includes GST; always extract backwards.
             const { taxPaise } = await this.coupons.calculateGstAndNet({
               discountedPricePaise: paidAmount,
-              gstInclusive: sub.planVersion.gstInclusive,
+              gstInclusive: true,
               tx,
             });
             await tx.subscriptionPayment.create({

@@ -20,6 +20,7 @@ import 'package:creatorconnect/features/settings/presentation/screens/manage_rol
 import 'package:creatorconnect/features/settings/presentation/screens/security_devices_screen.dart';
 import 'package:creatorconnect/features/settings/presentation/screens/help_center_screen.dart';
 import 'package:creatorconnect/features/settings/presentation/screens/contact_support_screen.dart';
+import 'package:creatorconnect/features/settings/presentation/screens/my_support_tickets_screen.dart';
 import 'package:creatorconnect/features/settings/presentation/screens/legal_policies_screen.dart';
 import 'package:creatorconnect/features/settings/presentation/screens/about_creatorconnect_screen.dart';
 import 'package:creatorconnect/features/settings/presentation/screens/deactivate_account_screen.dart';
@@ -75,6 +76,31 @@ class MockSettingsRepository implements SettingsRepository {
     preferences = prefs;
   }
 
+  List<SupportTicketModel> ticketsList = [
+    SupportTicketModel(
+      id: '11111111-1111-4111-8111-111111111111',
+      ticketNumber: 'SUP-2026-AB12C',
+      category: SupportCategory.escrowReconciliation,
+      priority: 'HIGH',
+      status: 'WAITING_FOR_CUSTOMER',
+      subject: 'Milestone release check',
+      description: 'Checking milestone payout status.',
+      createdAt: DateTime(2026, 12, 27),
+    ),
+  ];
+
+  final List<SupportTicketMessageModel> ticketMessages = [
+    SupportTicketMessageModel(
+      id: 'msg-1',
+      ticketId: '11111111-1111-4111-8111-111111111111',
+      authorId: 'usr-staff',
+      authorRole: 'STAFF',
+      body: 'Please share your transaction ID.',
+      authorName: 'Anjana Support',
+      createdAt: DateTime(2026, 12, 27, 10),
+    ),
+  ];
+
   @override
   Future<SupportTicketModel> createSupportTicket({
     required SupportCategory category,
@@ -83,9 +109,9 @@ class MockSettingsRepository implements SettingsRepository {
     String? linkedAssignmentId,
     int? escrowAmount,
   }) async {
-    return SupportTicketModel(
-      id: 'tkt-test-1',
-      ticketNumber: 'TKT-2026-00412',
+    final created = SupportTicketModel(
+      id: '22222222-2222-4222-8222-222222222222',
+      ticketNumber: 'SUP-2026-00412',
       category: category,
       status: 'OPEN',
       subject: subject,
@@ -94,10 +120,47 @@ class MockSettingsRepository implements SettingsRepository {
       escrowAmount: escrowAmount,
       createdAt: DateTime.now(),
     );
+    ticketsList = [created, ...ticketsList];
+    return created;
   }
 
   @override
-  Future<List<SupportTicketModel>> getMyTickets() async => [];
+  Future<List<SupportTicketModel>> getMyTickets() async => ticketsList;
+
+  @override
+  Future<SupportTicketModel> getSupportTicket(String ticketIdOrNumber) async {
+    return ticketsList.firstWhere(
+      (t) =>
+          t.id == ticketIdOrNumber ||
+          t.ticketNumber.toLowerCase() == ticketIdOrNumber.toLowerCase(),
+      orElse: () => ticketsList.first,
+    );
+  }
+
+  @override
+  Future<List<SupportTicketMessageModel>> getTicketMessages(String ticketId) async =>
+      ticketMessages.where((m) => m.ticketId == ticketId).toList();
+
+  @override
+  Future<SupportTicketMessageModel> sendTicketMessage({
+    required String ticketId,
+    required String body,
+    String? mediaAssetId,
+    String? attachmentName,
+    String? attachmentSize,
+    String? attachmentType,
+  }) async {
+    final msg = SupportTicketMessageModel(
+      id: 'msg-${ticketMessages.length + 1}',
+      ticketId: ticketId,
+      authorId: 'usr-me',
+      authorRole: 'CUSTOMER',
+      body: body,
+      createdAt: DateTime.now(),
+    );
+    ticketMessages.add(msg);
+    return msg;
+  }
 
   @override
   Future<void> deactivateAccount({String? reason}) async {}
@@ -389,6 +452,54 @@ void main() {
       expect(find.text('Contact Support'), findsOneWidget);
       expect(find.text('Select Issue Category *'), findsOneWidget);
       expect(find.text('Submit Ticket (#TKT-NEW) →'), findsOneWidget);
+      expect(find.textContaining('Screenshot Attached'), findsNothing);
+    });
+
+    testWidgets('ContactSupportScreen rejects non-UUID assignment ID and shows SUP ticket actions',
+        (tester) async {
+      await tester.pumpWidget(buildTestApp(const ContactSupportScreen()));
+      await tester.pumpAndSettle();
+
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'not-a-uuid');
+      await tester.enterText(fields.at(1), 'Milestone payout missing');
+      await tester.enterText(fields.at(2), 'Escrow payout has not arrived after approval.');
+
+      await tester.ensureVisible(find.text('Submit Ticket (#TKT-NEW) →'));
+      await tester.tap(find.text('Submit Ticket (#TKT-NEW) →'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Enter a valid Assignment ID UUID'), findsOneWidget);
+
+      await tester.enterText(fields.at(0), '550e8400-e29b-41d4-a716-446655440000');
+      await tester.tap(find.text('Submit Ticket (#TKT-NEW) →'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ticket Submitted!'), findsOneWidget);
+      expect(find.text('SUP-2026-00412'), findsOneWidget);
+      expect(find.text('Track Ticket'), findsOneWidget);
+    });
+
+    testWidgets('MySupportTicketsScreen lists tickets and SupportTicketDetailScreen loads & sends replies',
+        (tester) async {
+      await tester.pumpWidget(buildTestApp(const MySupportTicketsScreen()));
+      await tester.pumpAndSettle();
+
+      expect(find.text('My Support Tickets'), findsOneWidget);
+      expect(find.text('SUP-2026-AB12C'), findsOneWidget);
+      expect(find.text('Milestone release check'), findsOneWidget);
+
+      await tester.tap(find.text('Milestone release check'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('CONVERSATION THREAD'), findsOneWidget);
+      expect(find.text('Please share your transaction ID.'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField).last, 'Here is TXN-9988.');
+      await tester.tap(find.byIcon(Icons.send_rounded));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Here is TXN-9988.'), findsOneWidget);
     });
 
     testWidgets('N10 LegalPoliciesScreen renders documents list', (tester) async {

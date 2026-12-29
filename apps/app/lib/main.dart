@@ -100,6 +100,7 @@ import 'features/settings/presentation/screens/manage_roles_screen.dart';
 import 'features/settings/presentation/screens/security_devices_screen.dart';
 import 'features/settings/presentation/screens/help_center_screen.dart';
 import 'features/settings/presentation/screens/contact_support_screen.dart';
+import 'features/settings/presentation/screens/my_support_tickets_screen.dart';
 import 'features/settings/presentation/screens/legal_policies_screen.dart';
 import 'features/settings/presentation/screens/about_creatorconnect_screen.dart';
 import 'features/settings/presentation/screens/deactivate_account_screen.dart';
@@ -121,6 +122,22 @@ import 'features/discovery/presentation/screens/d05_discover_home_screen.dart';
 import 'features/discovery/presentation/screens/j13_connection_requests_screen.dart';
 import 'features/brand_matchmaking/presentation/screens/ai01_matchmaking_screen.dart';
 import 'features/brand_matchmaking/presentation/screens/ai09_shortlist_screen.dart';
+import 'features/escrow/presentation/screens/escrow_quote_screen.dart';
+import 'features/membership/models/membership_models.dart';
+import 'features/membership/providers/membership_providers.dart';
+import 'features/membership/screens/brand/boost_brief_screen.dart';
+import 'features/membership/screens/brand/brand_billing_profile_screen.dart';
+import 'features/membership/screens/brand/brand_plans_screen.dart';
+import 'features/membership/screens/brand/brand_subscription_screen.dart';
+import 'features/membership/screens/creator/boost_profile_screen.dart';
+import 'features/membership/screens/creator/creator_plans_screen.dart';
+import 'features/membership/screens/creator/creator_subscription_screen.dart';
+import 'features/membership/screens/creator/creator_wallet_screen.dart';
+import 'features/membership/screens/creator/payout_accounts_screen.dart';
+import 'features/membership/screens/creator/withdraw_funds_screen.dart';
+import 'features/membership/screens/shared/checkout_screen.dart';
+import 'features/membership/screens/shared/payment_history_screen.dart';
+import 'features/membership/widgets/module_l_dialogs.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -267,8 +284,28 @@ class _CreatorConnectAppState extends State<CreatorConnectApp>
   }
 
   bool _isSessionExpiredDialogOpen = false;
+  bool _isFeatureLockedSheetOpen = false;
 
   void _setupAuthListeners() {
+    // 0. Global Module L paywall listener on HTTP 403 ENTITLEMENT_REQUIRED / FEATURE_LOCKED / QUOTA_EXCEEDED
+    ApiClient.onFeatureLocked = (payload) {
+      if (_isFeatureLockedSheetOpen) return;
+      final ctx = CreatorConnectApp.navigatorKey.currentContext;
+      if (ctx == null || !ctx.mounted) return;
+      _isFeatureLockedSheetOpen = true;
+      FeatureLockedSheet.show(
+        ctx,
+        payload: payload,
+        onUpgradeTap: () {
+          CreatorConnectApp.navigatorKey.currentState?.pushNamed(
+            '/membership/plans',
+          );
+        },
+      ).whenComplete(() {
+        _isFeatureLockedSheetOpen = false;
+      });
+    };
+
     // 1. Session expiry listener from ApiClient / ProfileRemoteDataSource (deduplicated)
     ApiClient.onSessionExpired = () {
       if (_isSessionExpiredDialogOpen ||
@@ -497,6 +534,8 @@ class _CreatorConnectAppState extends State<CreatorConnectApp>
         '/settings/help': (context) => _guarded(const HelpCenterScreen()),
         '/settings/support': (context) =>
             _guarded(const ContactSupportScreen()),
+        '/settings/support/tickets': (context) =>
+            _guarded(const MySupportTicketsScreen()),
         '/settings/legal': (context) => _guarded(const LegalPoliciesScreen()),
         '/settings/about': (context) =>
             _guarded(const AboutCreatorConnectScreen()),
@@ -514,6 +553,44 @@ class _CreatorConnectAppState extends State<CreatorConnectApp>
           const D05DiscoverHomeScreen(initialMode: DiscoverMode.radar),
         ),
         '/requests': (context) => _guarded(const J13ConnectionRequestsScreen()),
+
+        // Module L: Membership, Subscriptions, Checkout, Payouts & Escrow Quote
+        '/membership/plans': (context) => _guarded(
+          Consumer(
+            builder: (context, ref, _) =>
+                ref.watch(membershipRoleProvider) == MembershipRole.brand
+                ? const BrandPlansScreen()
+                : const CreatorPlansScreen(),
+          ),
+        ),
+        '/membership/subscription': (context) => _guarded(
+          Consumer(
+            builder: (context, ref, _) =>
+                ref.watch(membershipRoleProvider) == MembershipRole.brand
+                ? const BrandSubscriptionScreen()
+                : const CreatorSubscriptionScreen(),
+          ),
+        ),
+        '/membership/checkout': (context) => _guarded(const CheckoutScreen()),
+        '/membership/history': (context) =>
+            _guarded(const PaymentHistoryScreen()),
+        '/membership/boost': (context) => _guarded(
+          Consumer(
+            builder: (context, ref, _) =>
+                ref.watch(membershipRoleProvider) == MembershipRole.brand
+                ? const BoostBriefScreen()
+                : const BoostProfileScreen(),
+          ),
+        ),
+        '/membership/wallet': (context) =>
+            _guarded(const CreatorWalletScreen()),
+        '/membership/payout-accounts': (context) =>
+            _guarded(const PayoutAccountsScreen()),
+        '/membership/withdraw': (context) =>
+            _guarded(const WithdrawFundsScreen()),
+        '/membership/billing-profile': (context) =>
+            _guarded(const BrandBillingProfileScreen()),
+        '/escrow/quote': (context) => _guarded(const EscrowQuoteScreen()),
       },
       onGenerateRoute: (settings) {
         UserRole? extractRole(Object? rawArgs) {

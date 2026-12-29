@@ -28,6 +28,22 @@ abstract class SettingsRepository {
   /// Lists customer support tickets.
   Future<List<SupportTicketModel>> getMyTickets();
 
+  /// Fetches a customer support ticket by UUID or `SUP-YYYY-XXXXX`.
+  Future<SupportTicketModel> getSupportTicket(String ticketIdOrNumber);
+
+  /// Lists conversation messages for a support ticket UUID.
+  Future<List<SupportTicketMessageModel>> getTicketMessages(String ticketId);
+
+  /// Sends a customer follow-up message on a support ticket UUID.
+  Future<SupportTicketMessageModel> sendTicketMessage({
+    required String ticketId,
+    required String body,
+    String? mediaAssetId,
+    String? attachmentName,
+    String? attachmentSize,
+    String? attachmentType,
+  });
+
   /// Deactivates user account temporarily.
   Future<void> deactivateAccount({String? reason});
 

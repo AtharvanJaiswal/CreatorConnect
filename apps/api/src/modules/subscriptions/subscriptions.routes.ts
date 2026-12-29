@@ -1,7 +1,9 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { Type, type Static } from '@sinclair/typebox';
 import { IdParamSchema, type IdParam, ProblemDetailsSchema } from '@creatorconnect/validation';
+import { defaultJwtVerifier } from '@creatorconnect/auth';
 import { getPrismaClient } from '@creatorconnect/database';
+import { userRepository } from '../../repositories/user.repository.js';
 import {
   AdminExtendSubscriptionInputSchema,
   AdminGrantSubscriptionInputSchema,
@@ -82,8 +84,22 @@ export const subscriptionsRoutes: FastifyPluginAsync<SubscriptionsRoutesOptions>
       },
     },
     async (request, reply) => {
+      let callerRoles: string[] | undefined;
+      const authHeader = request.headers.authorization;
+      if (authHeader && authHeader.startsWith('Bearer ')) {
+        try {
+          const payload = await defaultJwtVerifier.verifyToken(authHeader.substring(7).trim());
+          const caller = await userRepository.findBySub(payload.sub);
+          if (caller && caller.status === 'ACTIVE') {
+            callerRoles = caller.roles;
+          }
+        } catch {
+          // Public catalog fallback when optional token is invalid/expired
+        }
+      }
       const plans = await subSvc.listPublicPlans(
         request.query.targetRole as TargetRole | undefined,
+        callerRoles,
       );
       return reply.status(200).send(plans);
     },
@@ -113,6 +129,27 @@ export const subscriptionsRoutes: FastifyPluginAsync<SubscriptionsRoutesOptions>
     },
   );
 
+  fastify.get(
+    '/api/v1/coupons',
+    {
+      preHandler: [fastify.authenticate],
+      schema: {
+        description:
+          'Lists active, non-expired, non-exhausted promo coupons eligible for the caller role',
+        tags: ['Subscriptions', 'Coupons'],
+        security: [{ bearerAuth: [] }],
+        response: {
+          200: Type.Array(CouponDtoSchema),
+          401: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const offers = await couponSvc.listPublicCouponsForUser(request.user.id, request.user.roles);
+      return reply.status(200).send(offers);
+    },
+  );
+
   fastify.post<{ Body: CouponPreviewInput }>(
     '/api/v1/coupons/preview',
     {
@@ -126,12 +163,17 @@ export const subscriptionsRoutes: FastifyPluginAsync<SubscriptionsRoutesOptions>
         response: {
           200: CouponPreviewResponseSchema,
           401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
           404: ProblemDetailsSchema,
         },
       },
     },
     async (request, reply) => {
-      const result = await couponSvc.previewCoupon(request.user.id, request.body);
+      const result = await couponSvc.previewCoupon(
+        request.user.id,
+        request.body,
+        request.user.roles,
+      );
       return reply.status(200).send(result);
     },
   );
@@ -158,14 +200,39 @@ export const subscriptionsRoutes: FastifyPluginAsync<SubscriptionsRoutesOptions>
           201: SubscriptionCheckoutResponseSchema,
           400: ProblemDetailsSchema,
           401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
           404: ProblemDetailsSchema,
           409: ProblemDetailsSchema,
         },
       },
     },
     async (request, reply) => {
-      const result = await subSvc.checkout(request.user.id, request.body);
+      const result = await subSvc.checkout(request.user.id, request.body, request.user.roles);
       return reply.status(201).send(result);
+    },
+  );
+
+  fastify.post<{ Params: IdParam }>(
+    '/api/v1/subscriptions/:id/abort',
+    {
+      preHandler: [fastify.authenticate],
+      schema: {
+        description:
+          'Aborts an unpaid pending checkout and safely releases any reserved coupon redemption',
+        tags: ['Subscriptions'],
+        security: [{ bearerAuth: [] }],
+        params: IdParamSchema,
+        response: {
+          200: UserSubscriptionDtoSchema,
+          401: ProblemDetailsSchema,
+          404: ProblemDetailsSchema,
+          409: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const result = await subSvc.abortCheckout(request.user.id, request.params.id);
+      return reply.status(200).send(result);
     },
   );
 

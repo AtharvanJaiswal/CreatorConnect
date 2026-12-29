@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/config/env_config.dart';
 import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -32,7 +33,8 @@ class _AuthBootstrapRetryScreenState
 
   Future<void> _onRetry() async {
     setState(() => _isRetrying = true);
-    if (widget.authRepository == null) {
+    if (widget.authRepository == null &&
+        EnvironmentConfig.currentEnv == AppEnvironment.local) {
       await ApiClient.probeBestLocalHost();
     }
     if (!mounted) return;

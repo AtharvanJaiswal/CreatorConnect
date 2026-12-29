@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/safe_image.dart';
 import '../../../chat/domain/entities/chat_entities.dart';
 import '../../../chat/presentation/screens/e07_attachment_viewer_screen.dart';
+import '../../../community/presentation/dialogs/dlg_95_safety_report_dialog.dart';
 import '../../../discovery/presentation/controllers/module_d_controllers.dart';
 import '../../../discovery/presentation/screens/d09_creator_public_profile_screen.dart';
 import '../../../module_g/presentation/controllers/module_g_controllers.dart';
 import '../../../module_g/presentation/theme/module_g_theme.dart';
 import '../../../module_g/presentation/widgets/module_g_widgets.dart';
+import '../../data/datasources/creator_collab_remote_datasource.dart';
 import '../../domain/entities/creator_collab_entities.dart';
 import '../controllers/creator_collab_controllers.dart';
 import 'collab_incoming_interests_screen.dart';
@@ -33,6 +36,8 @@ class CollabDetailScreen extends ConsumerStatefulWidget {
 
 class _CollabDetailScreenState extends ConsumerState<CollabDetailScreen> {
   bool _isMutating = false;
+  String? _pendingActionTag;
+  String? _pendingIdempotencyKey;
 
   AttachmentType _mapAttachmentType(String mediaType) {
     return switch (mediaType.trim().toUpperCase()) {
@@ -93,13 +98,23 @@ class _CollabDetailScreenState extends ConsumerState<CollabDetailScreen> {
 
   Future<void> _runAuthorStatusAction({
     required CollabRequestEntity req,
-    required Future<CollabRequestEntity> Function() action,
+    required String actionTag,
+    required Future<CollabRequestEntity> Function(String idempotencyKey) action,
     required String successMessage,
   }) async {
     if (_isMutating) return;
+    final tag = '$actionTag:${req.id}:${req.version}';
+    if (_pendingActionTag != tag || _pendingIdempotencyKey == null) {
+      _pendingActionTag = tag;
+      _pendingIdempotencyKey = ApiClient.generateIdempotencyKey();
+    }
+    final key = _pendingIdempotencyKey!;
+
     setState(() => _isMutating = true);
     try {
-      final updated = await action();
+      final updated = await action(key);
+      _pendingActionTag = null;
+      _pendingIdempotencyKey = null;
       if (!mounted) return;
       ref.read(myCollabRequestsProvider.notifier).replaceItem(updated);
       ref.read(collabDiscoveryProvider.notifier).upsertLocalRequest(updated);
@@ -113,9 +128,14 @@ class _CollabDetailScreenState extends ConsumerState<CollabDetailScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      final isVersionConflict = e.toString().contains('updated elsewhere') ||
-          e.toString().contains('Version') ||
-          e.toString().contains('CONFLICT');
+      final isVersionConflict =
+          (e is CollabApiException && e.isVersionConflict) ||
+          e.toString().contains('updated elsewhere') ||
+          e.toString().contains('COLLAB_VERSION_CONFLICT');
+      if (isVersionConflict) {
+        _pendingActionTag = null;
+        _pendingIdempotencyKey = null;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -187,10 +207,12 @@ class _CollabDetailScreenState extends ConsumerState<CollabDetailScreen> {
     final repo = ref.read(creatorCollabRepositoryProvider);
     await _runAuthorStatusAction(
       req: req,
-      action: () => repo.cancelRequest(
+      actionTag: 'cancel:${reason.isEmpty ? '' : reason}',
+      action: (key) => repo.cancelRequest(
         req.id,
         version: req.version,
         reason: reason.isEmpty ? null : reason,
+        idempotencyKey: key,
       ),
       successMessage: 'Collaboration request cancelled.',
     );
@@ -268,6 +290,19 @@ class _CollabDetailScreenState extends ConsumerState<CollabDetailScreen> {
                   ModuleGTag(
                     label: 'v${req.version}',
                     tone: ModuleGTagTone.gray,
+                  )
+                else
+                  IconButton(
+                    icon: const Icon(Icons.flag_outlined),
+                    tooltip: 'Report collaboration',
+                    onPressed: () {
+                      Dlg95SafetyReportDialog.show(
+                        context,
+                        targetType: 'CREATOR_COLLABORATION_REQUEST',
+                        targetId: req.id,
+                        targetLabel: req.title,
+                      );
+                    },
                   ),
               ],
             ),
@@ -735,13 +770,15 @@ class _CollabDetailScreenState extends ConsumerState<CollabDetailScreen> {
                                         ? null
                                         : () => _runAuthorStatusAction(
                                             req: req,
-                                            action: () => ref
+                                            actionTag: 'publish',
+                                            action: (key) => ref
                                                 .read(
                                                   creatorCollabRepositoryProvider,
                                                 )
                                                 .publishRequest(
                                                   req.id,
                                                   req.version,
+                                                  idempotencyKey: key,
                                                 ),
                                             successMessage:
                                                 'Collaboration published.',
@@ -756,13 +793,15 @@ class _CollabDetailScreenState extends ConsumerState<CollabDetailScreen> {
                                         ? null
                                         : () => _runAuthorStatusAction(
                                             req: req,
-                                            action: () => ref
+                                            actionTag: 'pause',
+                                            action: (key) => ref
                                                 .read(
                                                   creatorCollabRepositoryProvider,
                                                 )
                                                 .pauseRequest(
                                                   req.id,
                                                   req.version,
+                                                  idempotencyKey: key,
                                                 ),
                                             successMessage:
                                                 'Collaboration paused.',
@@ -777,13 +816,15 @@ class _CollabDetailScreenState extends ConsumerState<CollabDetailScreen> {
                                         ? null
                                         : () => _runAuthorStatusAction(
                                             req: req,
-                                            action: () => ref
+                                            actionTag: 'close',
+                                            action: (key) => ref
                                                 .read(
                                                   creatorCollabRepositoryProvider,
                                                 )
                                                 .closeRequest(
                                                   req.id,
                                                   req.version,
+                                                  idempotencyKey: key,
                                                 ),
                                             successMessage:
                                                 'Collaboration closed.',

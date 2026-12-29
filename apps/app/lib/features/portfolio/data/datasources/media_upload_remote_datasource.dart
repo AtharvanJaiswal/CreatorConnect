@@ -87,12 +87,17 @@ class MediaUploadRemoteDataSource {
       'Content-Type': mimeType,
       'Content-Length': bytes.length.toString(),
       if (requiredHeaders != null) ...requiredHeaders,
-    };
+    }..removeWhere(
+        (key, _) => key.toLowerCase() == 'authorization',
+      );
 
     final response = await _rawDio.put(
       uploadUrl,
       data: Stream.fromIterable([bytes]),
-      options: Options(headers: headers),
+      options: Options(
+        headers: headers,
+        extra: const {'skip_auth': true},
+      ),
       onSendProgress: onProgress,
       cancelToken: cancelToken,
     );

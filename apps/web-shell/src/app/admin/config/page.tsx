@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { History, RefreshCw } from 'lucide-react';
+import { AdminCard } from '../../../components/admin/ui/AdminCard';
 import { AdminTable, Column } from '../../../components/admin/ui/AdminTable';
 import { AdminBadge } from '../../../components/admin/ui/AdminBadge';
 import { AdminButton } from '../../../components/admin/ui/AdminButton';
@@ -11,10 +12,18 @@ import { AdminErrorBanner } from '../../../components/admin/ui/AdminErrorBanner'
 import { CommissionPayoutRulesPanel } from '../../../components/admin/CommissionPayoutRulesPanel';
 import { apiClient } from '../../../lib/api-client';
 import { parseAdminApiError, type AdminErrorState } from '../../../lib/admin-error';
+import {
+  adminMonetizationService,
+  formatBpsAsPercent,
+  formatInrFromPaise,
+  type PaymentQuoteResponse,
+} from '../../../lib/admin-monetization-service';
 import type {
   PlatformSettingResponse,
   PlatformSettingAuditResponse,
 } from '@creatorconnect/contracts';
+
+const QUOTE_PREVIEW_AMOUNT_PAISE = 2_000_000; // ₹20,000 benchmark
 
 export default function AdminConfigPage() {
   const [settings, setSettings] = useState<PlatformSettingResponse[]>([]);
@@ -34,12 +43,32 @@ export default function AdminConfigPage() {
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
 
+  // Live Backend Quote State
+  const [liveQuote, setLiveQuote] = useState<PaymentQuoteResponse | null>(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+
+  const fetchLiveQuote = useCallback(async (customBps?: number) => {
+    setQuoteLoading(true);
+    try {
+      const q = await adminMonetizationService.getPaymentQuote(
+        QUOTE_PREVIEW_AMOUNT_PAISE,
+        customBps,
+      );
+      setLiveQuote(q);
+    } catch {
+      // Leave previous quote intact if quote endpoint fails
+    } finally {
+      setQuoteLoading(false);
+    }
+  }, []);
+
   const fetchSettings = useCallback(async () => {
     setIsLoading(true);
     setFetchError(null);
     try {
       const data = await apiClient.get<PlatformSettingResponse[]>('/api/v1/admin/settings');
-      setSettings(Array.isArray(data) ? data : []);
+      const rows = Array.isArray(data) ? data : [];
+      setSettings(rows);
     } catch (err) {
       setSettings([]);
       setFetchError(
@@ -52,7 +81,8 @@ export default function AdminConfigPage() {
 
   useEffect(() => {
     fetchSettings();
-  }, [fetchSettings]);
+    void fetchLiveQuote();
+  }, [fetchLiveQuote, fetchSettings]);
 
   const handleOpenEdit = (setting: PlatformSettingResponse) => {
     setEditingSetting(setting);
@@ -223,13 +253,83 @@ export default function AdminConfigPage() {
       {!isLoading && settings.length > 0 && (
         <CommissionPayoutRulesPanel
           settings={settings}
-          onSaved={fetchSettings}
+          onSaved={async () => {
+            await Promise.all([fetchSettings(), fetchLiveQuote()]);
+          }}
           onInspectHistory={handleOpenHistory}
         />
       )}
 
       {/* Table */}
       {fetchError && <AdminErrorBanner error={fetchError} onRetry={fetchSettings} />}
+
+      {/* Live ₹20,000 Quote Preview Card */}
+      <AdminCard className="p-5 bg-[#FDFBF7]">
+        <div className="flex items-center justify-between gap-2 pb-3 mb-4 border-b border-[#EFE9DF]">
+          <div>
+            <h2 className="text-sm font-extrabold text-[#14110F]">
+              Live ₹20,000 Escrow Quote Preview
+            </h2>
+            <p className="text-[11px] text-[#6F675E]">
+              Calculated directly via <code className="font-mono-code">/api/v1/payments/quote</code>
+            </p>
+          </div>
+          <AdminButton
+            variant="ghost"
+            size="sm"
+            loading={quoteLoading}
+            onClick={() => void fetchLiveQuote()}
+            icon={<RefreshCw className="w-3.5 h-3.5" />}
+          >
+            Sync
+          </AdminButton>
+        </div>
+
+        {liveQuote ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+            <div className="p-3 rounded-xl bg-white border border-[#E7E0D5]">
+              <span className="text-[#6F675E] block">Base Milestone</span>
+              <span className="text-sm font-extrabold text-[#14110F] tabular-nums">
+                {formatInrFromPaise(liveQuote.projectAmountPaise)}
+              </span>
+            </div>
+            <div className="p-3 rounded-xl bg-white border border-[#E7E0D5]">
+              <span className="text-[#6F675E] block">
+                Fee ({formatBpsAsPercent(liveQuote.commissionBps)} · {liveQuote.commissionPayerMode}
+                )
+              </span>
+              <span className="text-sm font-extrabold text-[#14110F] tabular-nums">
+                {formatInrFromPaise(liveQuote.platformFeePaise)}
+              </span>
+            </div>
+            <div className="p-3 rounded-xl bg-white border border-[#E7E0D5]">
+              <span className="text-[#6F675E] block">
+                GST ({formatBpsAsPercent(liveQuote.gstOnCommissionBps)})
+              </span>
+              <span className="text-sm font-extrabold text-[#14110F] tabular-nums">
+                {formatInrFromPaise(liveQuote.gstOnFeePaise)}
+              </span>
+            </div>
+            <div className="p-3 rounded-xl bg-white border border-[#E7E0D5]">
+              <span className="text-[#6F675E] block">Brand Total Payable</span>
+              <span className="text-sm font-extrabold text-[#14110F] tabular-nums">
+                {formatInrFromPaise(liveQuote.brandTotalPayablePaise)}
+              </span>
+            </div>
+            <div className="p-3 rounded-xl bg-white border border-[#BEE4D0]">
+              <span className="text-[#2E9E6B] font-bold block">Creator Net Receivable</span>
+              <span className="text-sm font-extrabold text-[#2E9E6B] tabular-nums">
+                {formatInrFromPaise(liveQuote.creatorNetReceivablePaise)}
+              </span>
+            </div>
+          </div>
+        ) : (
+          <p className="text-xs text-[#6F675E] py-3">
+            {quoteLoading ? 'Calculating quote from backend...' : 'Live quote unavailable.'}
+          </p>
+        )}
+      </AdminCard>
+
       <AdminTable columns={columns} data={settings} isLoading={isLoading} />
 
       {/* Update Modal */}

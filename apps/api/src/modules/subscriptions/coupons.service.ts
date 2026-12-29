@@ -5,6 +5,7 @@ import {
   type PrismaClient,
   type SubscriptionPlan,
   type SubscriptionPlanVersion,
+  type TargetRole,
 } from '@creatorconnect/database';
 import { generateUuidV7 } from '@creatorconnect/utils';
 import type {
@@ -19,6 +20,7 @@ import {
   ConflictError,
   CouponExhaustedError,
   CouponInvalidError,
+  ForbiddenError,
   NotFoundError,
 } from '../../errors/app-error.js';
 import {
@@ -32,8 +34,32 @@ export interface EvaluatedCouponPricing {
   discountPaise: number;
   bonusTrialDays: number;
   taxPaise: number;
+  gstBps: number;
   finalPayablePaise: number;
   razorpayOfferId: string | null;
+}
+
+export function mapRoleNamesToTargetRoles(roleNames: readonly string[]): Set<TargetRole> {
+  const allowed = new Set<TargetRole>();
+  for (const raw of roleNames) {
+    const upper = raw.trim().toUpperCase();
+    if (upper === 'CREATOR' || upper === 'PROFESSIONAL' || upper === 'PODCASTER') {
+      allowed.add('CREATOR');
+    } else if (upper === 'BRAND') {
+      allowed.add('BRAND');
+    }
+  }
+  return allowed;
+}
+
+export function userMatchesTargetRole(
+  userTargetRoles: Set<TargetRole>,
+  requiredRole: TargetRole | null | undefined,
+): boolean {
+  if (!requiredRole || requiredRole === 'BOTH') {
+    return true;
+  }
+  return userTargetRoles.has(requiredRole);
 }
 
 export class CouponsService {
@@ -42,12 +68,59 @@ export class CouponsService {
     private readonly settingsSvc: MonetizationSettingsService = monetizationSettingsService,
   ) {}
 
+  public async resolveUserTargetRoles(
+    userId: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<Set<TargetRole>> {
+    const db = tx || this.prisma;
+    const rows = await db.userRole.findMany({
+      where: { userId },
+      include: { role: { select: { name: true } } },
+    });
+    return mapRoleNamesToTargetRoles(rows.map((r) => r.role.name));
+  }
+
   public async listCoupons(activeOnly?: boolean): Promise<CouponDto[]> {
     const rows = await this.prisma.coupon.findMany({
       where: activeOnly !== undefined ? { isActive: activeOnly } : {},
       orderBy: [{ createdAt: 'desc' }],
     });
     return rows.map(this.mapCoupon);
+  }
+
+  public async listPublicCouponsForUser(
+    userId: string,
+    callerRoleNames?: readonly string[],
+  ): Promise<CouponDto[]> {
+    const now = new Date();
+    const userTargetRoles = callerRoleNames
+      ? mapRoleNamesToTargetRoles(callerRoleNames)
+      : await this.resolveUserTargetRoles(userId);
+
+    const rows = await this.prisma.coupon.findMany({
+      where: {
+        isActive: true,
+        validFrom: { lte: now },
+        OR: [{ validUntil: null }, { validUntil: { gt: now } }],
+      },
+      orderBy: [{ createdAt: 'desc' }],
+    });
+
+    const filtered: Coupon[] = [];
+    for (const coupon of rows) {
+      if (
+        coupon.maxTotalRedemptions !== null &&
+        coupon.currentRedemptions >= coupon.maxTotalRedemptions
+      ) {
+        continue;
+      }
+      if (!userMatchesTargetRole(userTargetRoles, coupon.applicableTargetRole)) {
+        continue;
+      }
+      filtered.push(coupon);
+    }
+
+    return filtered.map(this.mapCoupon);
   }
 
   public async createCoupon(adminUserId: string, input: CreateCouponInput): Promise<CouponDto> {
@@ -160,26 +233,27 @@ export class CouponsService {
     discountedPricePaise: number;
     gstInclusive: boolean;
     tx?: Prisma.TransactionClient;
-  }): Promise<{ taxPaise: number; finalPayablePaise: number }> {
-    const discounted = Math.max(0, Math.floor(params.discountedPricePaise));
-    if (discounted === 0) {
-      return { taxPaise: 0, finalPayablePaise: 0 };
-    }
+  }): Promise<{ taxPaise: number; gstBps: number; finalPayablePaise: number }> {
     const gstBps = Math.max(
       0,
       await this.settingsSvc.getNumber('platform.tax.gst_on_subscription_bps', 1800, params.tx),
     );
+    const discounted = Math.max(0, Math.floor(params.discountedPricePaise));
+    if (discounted === 0) {
+      return { taxPaise: 0, gstBps, finalPayablePaise: 0 };
+    }
     if (params.gstInclusive) {
       const taxPaise = Math.floor((discounted * gstBps) / (10000 + gstBps));
-      return { taxPaise, finalPayablePaise: discounted };
+      return { taxPaise, gstBps, finalPayablePaise: discounted };
     }
     const taxPaise = Math.floor((discounted * gstBps) / 10000);
-    return { taxPaise, finalPayablePaise: discounted + taxPaise };
+    return { taxPaise, gstBps, finalPayablePaise: discounted + taxPaise };
   }
 
   public async previewCoupon(
     userId: string,
     input: CouponPreviewInput,
+    callerRoleNames?: readonly string[],
   ): Promise<CouponPreviewResponse> {
     const planVersion = await this.prisma.subscriptionPlanVersion.findUnique({
       where: { id: input.planVersionId },
@@ -189,12 +263,22 @@ export class CouponsService {
       throw new NotFoundError('Subscription plan version not found.');
     }
 
+    const userTargetRoles = callerRoleNames
+      ? mapRoleNamesToTargetRoles(callerRoleNames)
+      : await this.resolveUserTargetRoles(userId);
+    if (!userMatchesTargetRole(userTargetRoles, planVersion.plan.targetRole)) {
+      throw new ForbiddenError(
+        `Your account role is not eligible for ${planVersion.plan.targetRole} plans.`,
+      );
+    }
+
     try {
       const evaluated = await this.evaluateCouponForCheckout({
         userId,
         couponCode: input.code,
         plan: planVersion.plan,
         planVersion,
+        userTargetRoles,
         lockCouponRow: false,
       });
 
@@ -206,12 +290,16 @@ export class CouponsService {
         discountPaise: evaluated.discountPaise,
         bonusTrialDays: evaluated.bonusTrialDays,
         taxPaise: evaluated.taxPaise,
+        gstBps: evaluated.gstBps,
         finalPayablePaise: evaluated.finalPayablePaise,
         currency: planVersion.currency,
         razorpayOfferId: evaluated.razorpayOfferId,
       };
     } catch (err: any) {
-      const { taxPaise, finalPayablePaise } = await this.calculateGstAndNet({
+      if (err instanceof ForbiddenError) {
+        throw err;
+      }
+      const { taxPaise, gstBps, finalPayablePaise } = await this.calculateGstAndNet({
         discountedPricePaise: planVersion.pricePaise,
         gstInclusive: planVersion.gstInclusive,
       });
@@ -222,6 +310,7 @@ export class CouponsService {
         discountPaise: 0,
         bonusTrialDays: 0,
         taxPaise,
+        gstBps,
         finalPayablePaise,
         currency: planVersion.currency,
         razorpayOfferId: null,
@@ -235,14 +324,23 @@ export class CouponsService {
     couponCode?: string | undefined;
     plan: SubscriptionPlan;
     planVersion: SubscriptionPlanVersion;
+    userTargetRoles?: Set<TargetRole>;
     lockCouponRow?: boolean;
     tx?: Prisma.TransactionClient;
   }): Promise<EvaluatedCouponPricing> {
     const db = params.tx || this.prisma;
     const basePricePaise = params.planVersion.pricePaise;
+    const userTargetRoles =
+      params.userTargetRoles ?? (await this.resolveUserTargetRoles(params.userId, params.tx));
+
+    if (!userMatchesTargetRole(userTargetRoles, params.plan.targetRole)) {
+      throw new ForbiddenError(
+        `Your account role is not eligible for ${params.plan.targetRole} subscription plans.`,
+      );
+    }
 
     if (!params.couponCode) {
-      const { taxPaise, finalPayablePaise } = await this.calculateGstAndNet({
+      const { taxPaise, gstBps, finalPayablePaise } = await this.calculateGstAndNet({
         discountedPricePaise: basePricePaise,
         gstInclusive: params.planVersion.gstInclusive,
         ...(params.tx ? { tx: params.tx } : {}),
@@ -253,6 +351,7 @@ export class CouponsService {
         discountPaise: 0,
         bonusTrialDays: 0,
         taxPaise,
+        gstBps,
         finalPayablePaise,
         razorpayOfferId: null,
       };
@@ -291,6 +390,10 @@ export class CouponsService {
     }
     if (coupon.validUntil && coupon.validUntil <= now) {
       throw new CouponInvalidError('Promo code has expired.');
+    }
+
+    if (!userMatchesTargetRole(userTargetRoles, coupon.applicableTargetRole)) {
+      throw new CouponInvalidError('Promo code is not valid for your account role.');
     }
 
     if (
@@ -365,7 +468,7 @@ export class CouponsService {
     discountPaise = Math.min(basePricePaise, Math.max(0, discountPaise));
     const discountedPricePaise = Math.max(0, basePricePaise - discountPaise);
 
-    const { taxPaise, finalPayablePaise } = await this.calculateGstAndNet({
+    const { taxPaise, gstBps, finalPayablePaise } = await this.calculateGstAndNet({
       discountedPricePaise,
       gstInclusive: params.planVersion.gstInclusive,
       ...(params.tx ? { tx: params.tx } : {}),
@@ -377,6 +480,7 @@ export class CouponsService {
       discountPaise,
       bonusTrialDays,
       taxPaise,
+      gstBps,
       finalPayablePaise,
       razorpayOfferId: coupon.razorpayOfferId ?? null,
     };

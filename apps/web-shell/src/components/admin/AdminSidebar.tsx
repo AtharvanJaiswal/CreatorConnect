@@ -25,6 +25,8 @@ import {
   Image as ImageIcon,
   Globe,
   X,
+  Crown,
+  Gift,
 } from 'lucide-react';
 import { CcLogoSquare } from '../ui/cc-brand';
 import { useAuth } from '../../providers/auth-provider';
@@ -35,6 +37,7 @@ import type {
   AdminCreatorListResponse,
   AdminUserListResponse,
 } from '@creatorconnect/contracts';
+import type { PayoutRequestResponse } from '../../lib/admin-monetization-service';
 
 export interface NavItem {
   name: string;
@@ -171,10 +174,11 @@ export const NAV_SECTIONS: NavSection[] = [
         permission: 'payments.read',
       },
       {
-        name: 'Payouts & Withdrawals',
+        name: 'Creator Payouts',
         href: '/admin/payouts',
         icon: Landmark,
-        permissions: ['payouts.read', 'payouts.approve', 'payouts.verify'],
+        badgeVariant: 'warning',
+        permissions: ['payouts.read', 'payouts.verify', 'payouts.approve'],
       },
       {
         name: 'Dual-Approval Refunds',
@@ -190,10 +194,21 @@ export const NAV_SECTIONS: NavSection[] = [
         permission: 'payments.reconcile',
       },
       {
-        name: 'Referrals & Subscriptions',
+        name: 'Subscriptions & Access',
+        href: '/admin/subscriptions',
+        icon: Crown,
+        permissions: [
+          'subscriptions.read',
+          'subscriptions.manage',
+          'entitlements.manage',
+          'coupons.manage',
+        ],
+      },
+      {
+        name: 'Referrals',
         href: '/admin/referrals',
-        icon: Star,
-        permissions: ['payments.read', 'settings.read'],
+        icon: Gift,
+        permissions: ['referrals.read', 'referrals.manage'],
       },
     ],
   },
@@ -390,9 +405,15 @@ export function AdminSidebar({
   const wasMobileOpenRef = useRef(false);
   const [usersWithReportsCount, setUsersWithReportsCount] = useState<number>(0);
   const [pendingVerificationCount, setPendingVerificationCount] = useState<number>(0);
+  const [pendingPayoutsCount, setPendingPayoutsCount] = useState<number>(0);
   const adminUser = user as AdminUserLike | null | undefined;
   const isAuthenticatedAdmin = Boolean(adminUser?.roles?.includes('ADMIN'));
   const canReadUsers = hasAnyAdminPermission(adminUser, ['users.read']);
+  const canReadPayouts = hasAnyAdminPermission(adminUser, [
+    'payouts.read',
+    'payouts.verify',
+    'payouts.approve',
+  ]);
 
   useEffect(() => {
     if (!isAuthenticatedAdmin || !canReadUsers) return;
@@ -426,6 +447,26 @@ export function AdminSidebar({
     };
   }, [isAuthenticatedAdmin, canReadUsers]);
 
+  useEffect(() => {
+    if (!isAuthenticatedAdmin || !canReadPayouts) return;
+    let active = true;
+    apiClient
+      .get<PayoutRequestResponse[]>('/api/v1/admin/payouts')
+      .then((rows) => {
+        if (!active || !Array.isArray(rows)) return;
+        const pending = rows.filter(
+          (r) => r.status === 'PENDING_REVIEW' || r.status === 'APPROVED_STAGE_1',
+        ).length;
+        setPendingPayoutsCount(pending);
+      })
+      .catch(() => {
+        // Ignore badge polling errors gracefully
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticatedAdmin, canReadPayouts]);
+
   const visibleSections = NAV_SECTIONS.map((section) => ({
     ...section,
     items: section.items
@@ -447,6 +488,13 @@ export function AdminSidebar({
           return {
             ...item,
             badge: String(pendingVerificationCount),
+            badgeVariant: 'warning' as const,
+          };
+        }
+        if (item.href === '/admin/payouts' && pendingPayoutsCount > 0) {
+          return {
+            ...item,
+            badge: String(pendingPayoutsCount),
             badgeVariant: 'warning' as const,
           };
         }

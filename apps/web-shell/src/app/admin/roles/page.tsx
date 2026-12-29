@@ -24,6 +24,7 @@ export default function AdminRolesPage() {
   const [roleName, setRoleName] = useState('');
   const [roleDesc, setRoleDesc] = useState('');
   const [selectedPerms, setSelectedPerms] = useState<string[]>([]);
+  const [permSearch, setPermSearch] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -220,40 +221,58 @@ export default function AdminRolesPage() {
           />
 
           <div>
-            <label className="text-xs font-bold text-[#14110F] block mb-2">
-              Select Permissions ({selectedPerms.length} selected){' '}
-              <span className="text-[#D8483C]">*</span>
-            </label>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
+              <label className="text-xs font-bold text-[#14110F]">
+                Select Permissions ({selectedPerms.length} selected){' '}
+                <span className="text-[#D8483C]">*</span>
+              </label>
+              <input
+                type="search"
+                value={permSearch}
+                onChange={(e) => setPermSearch(e.target.value)}
+                placeholder="Filter (e.g. payouts, subscriptions, coupons)..."
+                className="h-8 px-3 rounded-full border border-[#E7E0D5] bg-[#FAF6EF] text-xs text-[#14110F] w-full sm:w-64 focus:outline-none focus:bg-white focus:border-[#14110F]"
+              />
+            </div>
             <div className="grid grid-cols-2 gap-2 max-h-60 overflow-y-auto custom-scrollbar p-1">
-              {allPermissions.map((perm) => {
-                const isSelected = selectedPerms.includes(perm.name);
-                return (
-                  <button
-                    key={perm.id || perm.name}
-                    type="button"
-                    onClick={() => handleTogglePerm(perm.name)}
-                    className={`p-2.5 rounded-xl border text-left text-xs transition-colors flex items-start gap-2 ${
-                      isSelected
-                        ? 'bg-[#FFF8D6] border-[#FFD64A] text-[#7A5B00] font-bold'
-                        : 'bg-[#FAF6EF] border-[#E7E0D5] text-[#6F675E] hover:border-[#D8D1C6]'
-                    }`}
-                  >
-                    <div
-                      className={`w-3.5 h-3.5 rounded mt-0.5 flex items-center justify-center shrink-0 border ${
-                        isSelected ? 'bg-[#FFD64A] border-[#FFD64A]' : 'border-[#A39A8F]'
+              {allPermissions
+                .filter((perm) => {
+                  const q = permSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    perm.name.toLowerCase().includes(q) ||
+                    (perm.description || '').toLowerCase().includes(q)
+                  );
+                })
+                .map((perm) => {
+                  const isSelected = selectedPerms.includes(perm.name);
+                  return (
+                    <button
+                      key={perm.id || perm.name}
+                      type="button"
+                      onClick={() => handleTogglePerm(perm.name)}
+                      className={`p-2.5 rounded-xl border text-left text-xs transition-colors flex items-start gap-2 ${
+                        isSelected
+                          ? 'bg-[#FFF8D6] border-[#FFD64A] text-[#7A5B00] font-bold'
+                          : 'bg-[#FAF6EF] border-[#E7E0D5] text-[#6F675E] hover:border-[#D8D1C6]'
                       }`}
                     >
-                      {isSelected && <CheckCircle2 className="w-3 h-3 text-[#14110F]" />}
-                    </div>
-                    <div>
-                      <span className="font-mono-code font-bold block">{perm.name}</span>
-                      <span className="text-[10px] text-[#A39A8F] leading-tight block">
-                        {perm.description}
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
+                      <div
+                        className={`w-3.5 h-3.5 rounded mt-0.5 flex items-center justify-center shrink-0 border ${
+                          isSelected ? 'bg-[#FFD64A] border-[#FFD64A]' : 'border-[#A39A8F]'
+                        }`}
+                      >
+                        {isSelected && <CheckCircle2 className="w-3 h-3 text-[#14110F]" />}
+                      </div>
+                      <div>
+                        <span className="font-mono-code font-bold block">{perm.name}</span>
+                        <span className="text-[10px] text-[#A39A8F] leading-tight block">
+                          {perm.description}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
             </div>
           </div>
         </div>

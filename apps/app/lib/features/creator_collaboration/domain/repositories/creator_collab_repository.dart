@@ -27,16 +27,29 @@ abstract interface class CreatorCollabRepository {
     UpdateCollabRequestInput input,
   );
 
-  Future<CollabRequestEntity> publishRequest(String requestId, int version);
+  Future<CollabRequestEntity> publishRequest(
+    String requestId,
+    int version, {
+    String? idempotencyKey,
+  });
 
-  Future<CollabRequestEntity> pauseRequest(String requestId, int version);
+  Future<CollabRequestEntity> pauseRequest(
+    String requestId,
+    int version, {
+    String? idempotencyKey,
+  });
 
-  Future<CollabRequestEntity> closeRequest(String requestId, int version);
+  Future<CollabRequestEntity> closeRequest(
+    String requestId,
+    int version, {
+    String? idempotencyKey,
+  });
 
   Future<CollabRequestEntity> cancelRequest(
     String requestId, {
     required int version,
     String? reason,
+    String? idempotencyKey,
   });
 
   Future<CollabInterestEntity> submitInterest(
@@ -63,19 +76,25 @@ abstract interface class CreatorCollabRepository {
     String requestId,
     String interestId, {
     String? note,
+    String? idempotencyKey,
   });
 
   Future<CollabSelectInterestResult> selectInterest(
     String requestId,
     String interestId, {
     String? note,
+    String? idempotencyKey,
   });
 
   Future<CollabInterestEntity> declineInterest(
     String requestId,
     String interestId, {
     String? note,
+    String? idempotencyKey,
   });
 
-  Future<CollabInterestEntity> withdrawInterest(String interestId);
+  Future<CollabInterestEntity> withdrawInterest(
+    String interestId, {
+    String? idempotencyKey,
+  });
 }
