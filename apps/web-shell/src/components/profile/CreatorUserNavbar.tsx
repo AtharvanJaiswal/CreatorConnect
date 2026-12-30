@@ -3,11 +3,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Bell, LogOut, Menu, MessageSquare, X } from 'lucide-react';
+import { LogOut, Menu, MessageSquare, X } from 'lucide-react';
 import { useAuth } from '../../providers/auth-provider';
 import { CcLogoSquare } from '../ui/cc-brand';
 import { AuthButton } from '../auth/AuthButton';
 import { messagingWorkflowService } from '../../lib/messaging-workflow-service';
+import { NotificationBellDropdown } from '../notifications/NotificationBellDropdown';
 import { computeTotalUnreadCount } from '../../lib/messaging-utils';
 
 export function shouldAutoFetchInboxBadge(pathname: string | null | undefined): boolean {
@@ -226,17 +227,7 @@ export function CreatorUserNavbar() {
             ) : null}
           </Link>
 
-          <Link
-            href="/notifications"
-            aria-label="Notifications"
-            className={`w-9 h-9 sm:w-8 sm:h-8 rounded-full border flex items-center justify-center transition-colors shrink-0 ${
-              isNotificationsActive
-                ? 'bg-[#FFD64A] border-[#14110F] text-[#14110F]'
-                : 'bg-[#FAF6EF] border-[#E7E0D5] text-[#6F675E] hover:text-[#14110F]'
-            }`}
-          >
-            <Bell className="w-4 h-4" aria-hidden="true" />
-          </Link>
+          <NotificationBellDropdown />
 
           <Link
             href="/profile/setup"

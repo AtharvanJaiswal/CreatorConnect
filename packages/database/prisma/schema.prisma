@@ -214,6 +214,25 @@ enum NotificationType {
   COLLAB_REQUEST_FILLED
   COLLAB_REQUEST_CLOSED
   COLLAB_REQUEST_CANCELLED
+
+  // Firebase FCM Push + In-App Activity Notification Types
+  FOLLOW
+  CHAT_MESSAGE
+  CHAT_MENTION
+  COMMUNITY_LIKE
+  COMMUNITY_COMMENT
+  COMMUNITY_REPLY
+  COMMUNITY_POST_NEW
+  COLLAB_REQUEST
+  COLLAB_ACCEPTED
+  PAYOUT_UPDATED
+  SYSTEM_ALERT
+}
+
+enum DevicePlatform {
+  WEB
+  ANDROID
+  IOS
 }
 
 // ==============================================================================
@@ -365,6 +384,12 @@ model User {
   payoutApprovals2              PayoutRequest[]                @relation("AdminPayoutApprover2")
   payoutRejections              PayoutRequest[]                @relation("AdminPayoutRejector")
   monetizationAuditLogs         MonetizationAuditLog[]         @relation("MonetizationAuditActor")
+
+  // Firebase FCM Push, Notification Settings & Social Follows
+  deviceTokens                  DeviceToken[]
+  notificationSettings          NotificationSettings?
+  followers                     UserFollow[]                   @relation("UserFollowing")
+  following                     UserFollow[]                   @relation("UserFollowers")
 
   @@index([email])
   @@index([supabaseAuthId])
@@ -964,20 +989,31 @@ model ProcessedEvent {
 }
 
 model Notification {
-  id        String           @id @db.Uuid
-  userId    String           @map("user_id") @db.Uuid
-  eventId   String?          @map("event_id") @db.Uuid
-  type      NotificationType
-  title     String           @db.VarChar(150)
-  body      String           @db.Text
-  data      Json?            @db.JsonB
-  readAt    DateTime?        @map("read_at")
-  createdAt DateTime         @default(now()) @map("created_at")
+  id             String           @id @db.Uuid
+  userId         String           @map("user_id") @db.Uuid
+  eventId        String?          @map("event_id") @db.Uuid
+  type           NotificationType
+  title          String           @db.VarChar(150)
+  body           String           @db.Text
+  entityType     String?          @map("entity_type") @db.VarChar(64)
+  entityId       String?          @map("entity_id") @db.VarChar(64)
+  deepLink       String?          @map("deep_link") @db.VarChar(512)
+  groupKey       String?          @map("group_key") @db.VarChar(255)
+  actorCount     Int              @default(1) @map("actor_count")
+  latestActorId  String?          @map("latest_actor_id") @db.Uuid
+  idempotencyKey String?          @unique @map("idempotency_key") @db.VarChar(64)
+  data           Json?            @db.JsonB
+  isRead         Boolean          @default(false) @map("is_read")
+  readAt         DateTime?        @map("read_at")
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @default(now()) @updatedAt @map("updated_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, eventId])
   @@index([userId, readAt, createdAt(sort: Desc)])
+  @@index([userId, isRead, createdAt(sort: Desc)])
+  @@index([userId, groupKey, isRead])
   @@index([userId, createdAt(sort: Desc), id(sort: Desc)])
   @@index([eventId])
   @@map("notifications")
@@ -995,6 +1031,57 @@ model NotificationPreference {
   @@unique([userId, type, channel])
   @@index([userId])
   @@map("notification_preferences")
+}
+
+model NotificationSettings {
+  userId             String   @id @map("user_id") @db.Uuid
+  pushEnabled        Boolean  @default(true) @map("push_enabled")
+  followsEnabled     Boolean  @default(true) @map("follows_enabled")
+  chatsEnabled       Boolean  @default(true) @map("chats_enabled")
+  communityEnabled   Boolean  @default(true) @map("community_enabled")
+  collabsEnabled     Boolean  @default(true) @map("collabs_enabled")
+  quietHoursEnabled  Boolean  @default(false) @map("quiet_hours_enabled")
+  quietHoursStart    Int?     @map("quiet_hours_start")
+  quietHoursEnd      Int?     @map("quiet_hours_end")
+  timezone           String   @default("Asia/Kolkata") @db.VarChar(64)
+  mutedConversations String[] @default([]) @map("muted_conversations")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notification_settings")
+}
+
+model DeviceToken {
+  id          String         @id @db.Uuid
+  userId      String         @map("user_id") @db.Uuid
+  token       String         @unique @db.VarChar(512)
+  platform    DevicePlatform
+  deviceLabel String?        @map("device_label") @db.VarChar(120)
+  isActive    Boolean        @default(true) @map("is_active")
+  lastSeenAt  DateTime       @default(now()) @map("last_seen_at")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isActive])
+  @@map("device_tokens")
+}
+
+model UserFollow {
+  id          String   @id @db.Uuid
+  followerId  String   @map("follower_id") @db.Uuid
+  followingId String   @map("following_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  follower  User @relation("UserFollowers", fields: [followerId], references: [id], onDelete: Cascade)
+  following User @relation("UserFollowing", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@unique([followerId, followingId])
+  @@index([followingId, createdAt(sort: Desc)])
+  @@map("user_follows")
 }
 
 // ==============================================================================

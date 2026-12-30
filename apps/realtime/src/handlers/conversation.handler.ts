@@ -138,6 +138,9 @@ export function registerConversationHandlers(
         // 3. Authorized — Join the Socket.IO room
         const roomName = `conversation:${conversationId}`;
         await socket.join(roomName);
+        if (presenceService) {
+          await presenceService.markConversationActive(userId, conversationId, 30);
+        }
 
         if (logger) {
           logger.info(
@@ -186,6 +189,9 @@ export function registerConversationHandlers(
         const conversationId = (payload as LeaveRoomPayload).conversationId;
         const roomName = `conversation:${conversationId}`;
         await socket.leave(roomName);
+        if (presenceService) {
+          await presenceService.clearConversationActive(userId, conversationId);
+        }
 
         if (logger) {
           logger.info(
@@ -723,6 +729,9 @@ export function registerConversationHandlers(
         }
 
         if ((accessRes.conversation?.requestStatus ?? 'ACCEPTED') === 'ACCEPTED') {
+          if (presenceService) {
+            void presenceService.markConversationActive(userId, conversationId, 30);
+          }
           const roomName = `conversation:${conversationId}`;
           socket.to(roomName).emit('conversation:typing', {
             conversationId,
@@ -803,4 +812,17 @@ export function registerConversationHandlers(
       }
     },
   );
+
+  if (presenceService) {
+    socket.on('disconnecting', () => {
+      for (const room of socket.rooms) {
+        if (room.startsWith('conversation:')) {
+          const conversationId = room.slice('conversation:'.length);
+          if (UUID_REGEX.test(conversationId)) {
+            void presenceService.clearConversationActive(userId, conversationId);
+          }
+        }
+      }
+    });
+  }
 }

@@ -24,6 +24,7 @@ export interface IRealtimeBridge {
   readonly evictionService: RedisBlockEvictionService;
   connect(): Promise<void>;
   getHealth(): RealtimeBridgeHealth;
+  getRedisClient?(): Redis;
   close(): Promise<void>;
 }
 
@@ -77,6 +78,10 @@ export class RealtimeBridge implements IRealtimeBridge {
 
   get emitter(): Emitter {
     return this._emitter;
+  }
+
+  public getRedisClient(): Redis {
+    return this.redisClient;
   }
 
   get evictionService(): RedisBlockEvictionService {

@@ -393,4 +393,58 @@ describe('Notifications REST API Integration Tests', () => {
       expect(res.headers['content-type']).toContain('application/problem+json');
     });
   });
+
+  describe('FCM Devices & Unified Notification Preferences (/api/v1/notifications/*)', () => {
+    it('registers and unregisters a device token and gets/updates unified settings', async () => {
+      const fcmToken = `test-fcm-token-${Date.now()}-abcdef`;
+      const regRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/notifications/devices',
+        headers: { authorization: `Bearer ${tokenA}` },
+        payload: {
+          token: fcmToken,
+          platform: 'WEB',
+          deviceLabel: 'Playwright Test Browser',
+        },
+      });
+      expect(regRes.statusCode).toBe(200);
+      const regBody = JSON.parse(regRes.payload);
+      expect(regBody.token).toBe(fcmToken);
+      expect(regBody.isActive).toBe(true);
+
+      const getPrefRes = await app.inject({
+        method: 'GET',
+        url: '/api/v1/notifications/preferences',
+        headers: { authorization: `Bearer ${tokenA}` },
+      });
+      expect(getPrefRes.statusCode).toBe(200);
+      const getPrefBody = JSON.parse(getPrefRes.payload);
+      expect(getPrefBody.userId).toBe(userA.id);
+
+      const putPrefRes = await app.inject({
+        method: 'PUT',
+        url: '/api/v1/notifications/preferences',
+        headers: { authorization: `Bearer ${tokenA}` },
+        payload: {
+          pushEnabled: true,
+          quietHoursEnabled: true,
+          quietHoursStart: 1320,
+          quietHoursEnd: 420,
+          timezone: 'Asia/Kolkata',
+        },
+      });
+      expect(putPrefRes.statusCode).toBe(200);
+      const putPrefBody = JSON.parse(putPrefRes.payload);
+      expect(putPrefBody.quietHoursEnabled).toBe(true);
+      expect(putPrefBody.quietHoursStart).toBe(1320);
+
+      const delRes = await app.inject({
+        method: 'DELETE',
+        url: `/api/v1/notifications/devices/${encodeURIComponent(fcmToken)}`,
+        headers: { authorization: `Bearer ${tokenA}` },
+      });
+      expect(delRes.statusCode).toBe(200);
+      expect(JSON.parse(delRes.payload)).toEqual({ deleted: true, token: fcmToken });
+    });
+  });
 });

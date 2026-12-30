@@ -17,7 +17,10 @@ export class WorkerSupervisor {
     this.logger = logger || pino({ level: config.logLevel });
   }
 
-  async start(processor?: Processor) {
+  async start(
+    processor?: Processor,
+    options?: { backoffStrategy?: (attemptsMade: number) => number },
+  ) {
     this.logger.info({ queue: this.config.queueName }, 'Starting Worker Supervisor');
 
     const target = normalizeRedisTarget(this.config.redisUrl);
@@ -35,6 +38,13 @@ export class WorkerSupervisor {
     this.worker = new Worker(this.config.queueName, processor || defaultProcessor, {
       connection: this.redisConnection,
       concurrency: this.config.concurrency,
+      ...(options?.backoffStrategy
+        ? {
+            settings: {
+              backoffStrategy: options.backoffStrategy,
+            },
+          }
+        : {}),
     });
 
     this.worker.on('ready', () => {

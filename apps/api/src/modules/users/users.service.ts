@@ -1,5 +1,5 @@
 import pino from 'pino';
-import { isValidExternalHttpUrl } from '@creatorconnect/utils';
+import { generateUuidV7, isValidExternalHttpUrl } from '@creatorconnect/utils';
 import type { UserIdentity } from '@creatorconnect/auth';
 import type {
   AdminPermission,
@@ -11,6 +11,7 @@ import { UserStatus, getPrismaClient } from '@creatorconnect/database';
 import { IUserRepository, userRepository } from '../../repositories/user.repository.js';
 import { redisCache, RedisCacheService } from '../../services/redis-cache.js';
 import { mediaService, MediaService } from '../media/media.service.js';
+import { notificationsService } from '../notifications/notifications.service.js';
 import {
   IdentityNotSyncedError,
   NotFoundError,
@@ -389,6 +390,87 @@ export class UsersService {
     }
 
     return toUserResponse(updated);
+  }
+
+  /**
+   * Idempotently follows another active, non-blocked user and enqueues a FOLLOW notification.
+   */
+  public async followUser(
+    followerId: string,
+    followingId: string,
+  ): Promise<{ following: boolean; followerId: string; followingId: string; created: boolean }> {
+    if (followerId === followingId) {
+      throw new BadRequestError('You cannot follow yourself.');
+    }
+
+    const prisma = getPrismaClient();
+    const [targetUser, actorUser, block] = await Promise.all([
+      prisma.user.findUnique({ where: { id: followingId }, select: { id: true, status: true } }),
+      prisma.user.findUnique({
+        where: { id: followerId },
+        select: { firstName: true, lastName: true },
+      }),
+      prisma.userBlock.findFirst({
+        where: {
+          OR: [
+            { blockerId: followerId, blockedId: followingId },
+            { blockerId: followingId, blockedId: followerId },
+          ],
+        },
+        select: { id: true },
+      }),
+    ]);
+
+    if (!targetUser || targetUser.status !== 'ACTIVE') {
+      throw new NotFoundError('Target user not found.');
+    }
+    if (block) {
+      throw new ForbiddenError('Cannot follow a blocked user.');
+    }
+
+    const existing = await prisma.userFollow.findUnique({
+      where: { followerId_followingId: { followerId, followingId } },
+      select: { id: true },
+    });
+
+    if (!existing) {
+      await prisma.userFollow.create({
+        data: { id: generateUuidV7(), followerId, followingId },
+      });
+
+      const actorName =
+        [actorUser?.firstName, actorUser?.lastName].filter(Boolean).join(' ').trim() || 'A creator';
+      void notificationsService.enqueueSafe({
+        recipientId: followingId,
+        actorId: followerId,
+        actorName,
+        type: 'FOLLOW',
+        entityType: 'User',
+        entityId: followingId,
+        bucketTimestamp: Math.floor(Date.now() / 60_000),
+      });
+    }
+
+    return {
+      following: true,
+      followerId,
+      followingId,
+      created: !existing,
+    };
+  }
+
+  /**
+   * Idempotently unfollows another user.
+   */
+  public async unfollowUser(
+    followerId: string,
+    followingId: string,
+  ): Promise<{ following: boolean; followerId: string; followingId: string }> {
+    const prisma = getPrismaClient();
+    await prisma.userFollow.deleteMany({
+      where: { followerId, followingId },
+    });
+    return { following: false, followerId, followingId };
   }
 }
 

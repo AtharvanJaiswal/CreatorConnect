@@ -9,6 +9,7 @@ import { NOTIFICATION_TABS, type NotificationFilterTab } from '../../../lib/disc
 import { deduplicateCardsById } from '../../../lib/discovery-utils';
 import { NotificationRow } from '../../../components/discovery/NotificationRow';
 import { AuthButton } from '../../../components/auth/AuthButton';
+import { NotificationPreferencesPanel } from '../../../components/notifications/NotificationPreferencesPanel';
 
 function isApplicationNotification(n: NotificationItem): boolean {
   return (
@@ -26,6 +27,7 @@ export default function NotificationsInboxPage() {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [activeTab, setActiveTab] = useState<NotificationFilterTab>('ALL');
+  const [showPreferences, setShowPreferences] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [markingId, setMarkingId] = useState<string | null>(null);
@@ -122,15 +124,26 @@ export default function NotificationsInboxPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          disabled={unreadCount === 0 || markingAll}
-          onClick={handleMarkAllRead}
-          className="text-[12.5px] font-bold text-[#6F675E] hover:text-[#14110F] underline disabled:opacity-40"
-        >
-          {markingAll ? 'Marking read…' : 'Mark all read'}
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setShowPreferences((prev) => !prev)}
+            className="text-[12.5px] font-bold text-[#14110F] rounded-full border border-[#E7E0D5] bg-white px-3 py-1.5 hover:border-[#14110F]"
+          >
+            {showPreferences ? 'Hide Preferences' : 'Push & Quiet Hours'}
+          </button>
+          <button
+            type="button"
+            disabled={unreadCount === 0 || markingAll}
+            onClick={handleMarkAllRead}
+            className="text-[12.5px] font-bold text-[#6F675E] hover:text-[#14110F] underline disabled:opacity-40"
+          >
+            {markingAll ? 'Marking read…' : 'Mark all read'}
+          </button>
+        </div>
       </div>
+
+      {showPreferences ? <NotificationPreferencesPanel /> : null}
 
       {/* Category Filter Pills */}
       <div className="flex flex-wrap items-center gap-2">

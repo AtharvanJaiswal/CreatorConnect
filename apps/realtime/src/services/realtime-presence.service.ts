@@ -51,6 +51,20 @@ export class RealtimePresenceService {
     return this.store;
   }
 
+  public async markConversationActive(
+    userId: string,
+    conversationId: string,
+    ttlSeconds = 30,
+  ): Promise<void> {
+    if (this.isClosed) return;
+    await this.store.markConversationActive(userId, conversationId, ttlSeconds);
+  }
+
+  public async clearConversationActive(userId: string, conversationId: string): Promise<void> {
+    if (this.isClosed) return;
+    await this.store.clearConversationActive(userId, conversationId);
+  }
+
   private async touchLastSeen(userId: string, nowMs: number, force = false): Promise<void> {
     const prev = this.lastDbTouch.get(userId) ?? 0;
     if (!force && nowMs - prev < PRESENCE_DB_SYNC_MIN_INTERVAL_MS) {

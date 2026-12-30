@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import type { NotificationItem } from '@creatorconnect/contracts';
 import { formatRelativeTime } from '../../lib/discovery-utils';
 
@@ -21,6 +22,12 @@ export function NotificationRow({
     notification.type.includes('ACCEPTED') ||
     notification.type.includes('SELECTED') ||
     notification.type.includes('SUCCEEDED');
+
+  const deepLinkCandidate =
+    (notification as NotificationItem & { deepLink?: string | null }).deepLink ??
+    (typeof notification.data?.deepLink === 'string' ? notification.data.deepLink : null);
+  const safeDeepLink =
+    deepLinkCandidate && deepLinkCandidate.startsWith('/') ? deepLinkCandidate : null;
 
   return (
     <div
@@ -55,16 +62,29 @@ export function NotificationRow({
         <p className="text-[12.5px] text-[#6F675E] mt-0.5">{notification.body}</p>
       </div>
 
-      {isUnread ? (
-        <button
-          type="button"
-          disabled={marking}
-          onClick={() => onMarkRead(notification.id)}
-          className="px-3 py-1 rounded-full bg-white border border-[#E7E0D5] hover:border-[#14110F] text-[11.5px] font-bold text-[#14110F] shrink-0 disabled:opacity-50"
-        >
-          {marking ? 'Saving…' : 'Mark read'}
-        </button>
-      ) : null}
+      <div className="flex items-center gap-2 shrink-0">
+        {safeDeepLink ? (
+          <Link
+            href={safeDeepLink}
+            onClick={() => {
+              if (isUnread && !marking) onMarkRead(notification.id);
+            }}
+            className="px-3 py-1 rounded-full bg-[#FFD64A] border border-[#14110F] hover:brightness-95 text-[11.5px] font-bold text-[#14110F] shrink-0"
+          >
+            View
+          </Link>
+        ) : null}
+        {isUnread ? (
+          <button
+            type="button"
+            disabled={marking}
+            onClick={() => onMarkRead(notification.id)}
+            className="px-3 py-1 rounded-full bg-white border border-[#E7E0D5] hover:border-[#14110F] text-[11.5px] font-bold text-[#14110F] shrink-0 disabled:opacity-50"
+          >
+            {marking ? 'Saving…' : 'Mark read'}
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }

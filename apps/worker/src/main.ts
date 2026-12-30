@@ -10,6 +10,13 @@ import { EscrowAutoReleaseWorker } from './schedulers/escrow-auto-release.worker
 import { WebhookRetryWorker } from './schedulers/webhook-retry.worker.js';
 import { OutboxProcessor } from './outbox/outbox-processor.js';
 import { NotificationEventHandler } from './notifications/notification-event-handler.js';
+import { FcmPushProvider } from './notifications/push-provider.js';
+import { PushDispatcher } from './notifications/push-dispatcher.js';
+import { NotificationPreferenceService } from './notifications/notification-preference.service.js';
+import { NotificationAggregationService } from './notifications/notification-aggregation.service.js';
+import { NotificationProcessor } from './notifications/notification-processor.js';
+import type { NotificationIntentPayload } from '@creatorconnect/contracts';
+import { computeNotificationRetryDelayMs } from '@creatorconnect/utils';
 import {
   BlockEvictionDispatcher,
   CompositeEventDispatcher,
@@ -54,6 +61,12 @@ export async function createWorkerRuntime(
     config.queueName === mediaQueueName
       ? null
       : new WorkerSupervisor({ ...config, queueName: mediaQueueName }, options.logger);
+
+  const notificationsQueueName = process.env.NOTIFICATIONS_QUEUE_NAME || 'notifications';
+  const notificationsSupervisor =
+    config.queueName === notificationsQueueName || mediaQueueName === notificationsQueueName
+      ? null
+      : new WorkerSupervisor({ ...config, queueName: notificationsQueueName }, options.logger);
   const logger = supervisor.logger;
   const prisma = options.prisma || getPrismaClient();
 
@@ -85,9 +98,31 @@ export async function createWorkerRuntime(
     logger,
   });
 
+  const pushProvider = new FcmPushProvider({ logger });
+  const pushDispatcher = new PushDispatcher({ provider: pushProvider, logger });
+  const getBridgeRedis = () =>
+    typeof bridge.getRedisClient === 'function' ? bridge.getRedisClient() : null;
+  const notificationPreferenceService = new NotificationPreferenceService({
+    prisma,
+    getRedisClient: getBridgeRedis,
+  });
+  const notificationAggregationService = new NotificationAggregationService({ prisma });
+  const notificationProcessor = new NotificationProcessor({
+    preferenceService: notificationPreferenceService,
+    aggregationService: notificationAggregationService,
+    pushDispatcher,
+    getRedisClient: getBridgeRedis,
+    getRealtimeEmitter: () => bridge.emitter,
+    logger,
+  });
+
   const notificationHandler = new NotificationEventHandler({
     prisma,
     logger,
+    preferenceService: notificationPreferenceService,
+    pushDispatcher,
+    getRedisClient: getBridgeRedis,
+    getRealtimeEmitter: () => bridge.emitter,
   });
 
   const blockEvictionDispatcher = new BlockEvictionDispatcher({
@@ -150,11 +185,29 @@ export async function createWorkerRuntime(
       if (job.name === 'razorpay-webhook-retry') {
         return webhookRetryWorker.runScan();
       }
+      if (job.name === 'dispatch-notification') {
+        const raw = job.data as Partial<NotificationIntentPayload> | null | undefined;
+        if (
+          !raw ||
+          typeof raw !== 'object' ||
+          typeof raw.recipientId !== 'string' ||
+          typeof raw.type !== 'string'
+        ) {
+          logger.warn({ jobId: job.id }, 'Invalid dispatch-notification job payload; skipping');
+          return { success: false, invalidPayload: true };
+        }
+        return notificationProcessor.processIntent(raw as NotificationIntentPayload);
+      }
       return { success: true };
     };
-    await supervisor.start(jobHandler);
+    const notificationBackoff = (attemptsMade: number) =>
+      computeNotificationRetryDelayMs(attemptsMade - 1);
+    await supervisor.start(jobHandler, { backoffStrategy: notificationBackoff });
     if (mediaSupervisor) {
       await mediaSupervisor.start(jobHandler);
+    }
+    if (notificationsSupervisor) {
+      await notificationsSupervisor.start(jobHandler, { backoffStrategy: notificationBackoff });
     }
 
     // 4. Initial hygiene & financial reconciliation passes + periodic scanners
@@ -217,6 +270,9 @@ export async function createWorkerRuntime(
       await supervisor.shutdown();
       if (mediaSupervisor) {
         await mediaSupervisor.shutdown();
+      }
+      if (notificationsSupervisor) {
+        await notificationsSupervisor.shutdown();
       }
     } catch (err: any) {
       logger.warn({ err: err?.message }, 'Warning shutting down WorkerSupervisor');

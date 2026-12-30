@@ -11,3 +11,4 @@ export * from './media-policy.js';
 export * from './pii.js';
 export * from './presence.js';
 export * from './crypto.js';
+export * from './notification-policy.js';

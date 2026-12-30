@@ -8,9 +8,18 @@ import {
   ListNotificationPreferencesResponseSchema,
   UpdateNotificationPreferencesInputSchema,
   UpdateNotificationPreferencesResponseSchema,
+  RegisterDeviceTokenInputSchema,
+  DeviceTokenResponseSchema,
+  UnregisterDeviceTokenParamsSchema,
+  UnregisterDeviceTokenResponseSchema,
+  NotificationSettingsResponseSchema,
+  UpdateNotificationSettingsInputSchema,
   type ListNotificationsQuery,
   type MarkNotificationReadParams,
   type UpdateNotificationPreferencesInput,
+  type RegisterDeviceTokenInput,
+  type UnregisterDeviceTokenParams,
+  type UpdateNotificationSettingsInput,
 } from '@creatorconnect/contracts';
 import { ProblemDetailsSchema } from '@creatorconnect/validation';
 import { notificationsService, NotificationsService } from './notifications.service.js';
@@ -122,7 +131,7 @@ export const notificationsRoutes: FastifyPluginAsync<NotificationsRoutesOptions>
   );
 
   // ==============================================================================
-  // 5. PUT /api/v1/notification-preferences — Update user notification preferences
+  // 5. PUT /api/v1/notification-preferences — Update user notification preferences (Legacy)
   // ==============================================================================
   fastify.put<{ Body: UpdateNotificationPreferencesInput }>(
     '/api/v1/notification-preferences',
@@ -142,6 +151,109 @@ export const notificationsRoutes: FastifyPluginAsync<NotificationsRoutesOptions>
     },
     async (request, reply) => {
       const result = await service.updatePreferences(request.user.id, request.body);
+      return reply.status(200).send(result);
+    },
+  );
+
+  // ==============================================================================
+  // 6. POST /api/v1/notifications/devices — Register/Refresh FCM Device Token
+  // ==============================================================================
+  fastify.post<{ Body: RegisterDeviceTokenInput }>(
+    '/api/v1/notifications/devices',
+    {
+      preHandler: [
+        fastify.authenticate,
+        fastify.rateLimit({
+          endpoint: 'notifications-device-register',
+          max: 30,
+          windowSeconds: 60,
+          onRedisFailure: 'bounded-fallback',
+        }),
+      ],
+      schema: {
+        description: 'Registers or refreshes an FCM device token for Web/Android/iOS push',
+        tags: ['Notifications', 'Push'],
+        security: [{ bearerAuth: [] }],
+        body: RegisterDeviceTokenInputSchema,
+        response: {
+          200: DeviceTokenResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const result = await service.registerDeviceToken(request.user.id, request.body);
+      return reply.status(200).send(result);
+    },
+  );
+
+  // ==============================================================================
+  // 7. DELETE /api/v1/notifications/devices/:token — Unregister FCM Token on Logout
+  // ==============================================================================
+  fastify.delete<{ Params: UnregisterDeviceTokenParams }>(
+    '/api/v1/notifications/devices/:token',
+    {
+      preHandler: [fastify.authenticate],
+      schema: {
+        description: 'Deactivates an FCM device token cleanly on user sign-out',
+        tags: ['Notifications', 'Push'],
+        security: [{ bearerAuth: [] }],
+        params: UnregisterDeviceTokenParamsSchema,
+        response: {
+          200: UnregisterDeviceTokenResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const result = await service.unregisterDeviceToken(request.user.id, request.params.token);
+      return reply.status(200).send(result);
+    },
+  );
+
+  // ==============================================================================
+  // 8. GET & PUT /api/v1/notifications/preferences — Unified Push & Quiet Hours Settings
+  // ==============================================================================
+  fastify.get(
+    '/api/v1/notifications/preferences',
+    {
+      preHandler: [fastify.authenticate],
+      schema: {
+        description: 'Retrieves unified push, category, and quiet hours settings',
+        tags: ['Notifications', 'Push'],
+        security: [{ bearerAuth: [] }],
+        response: {
+          200: NotificationSettingsResponseSchema,
+          401: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const result = await service.getNotificationSettings(request.user.id);
+      return reply.status(200).send(result);
+    },
+  );
+
+  fastify.put<{ Body: UpdateNotificationSettingsInput }>(
+    '/api/v1/notifications/preferences',
+    {
+      preHandler: [fastify.authenticate],
+      schema: {
+        description: 'Updates unified push, category, quiet hours, and muted conversation settings',
+        tags: ['Notifications', 'Push'],
+        security: [{ bearerAuth: [] }],
+        body: UpdateNotificationSettingsInputSchema,
+        response: {
+          200: NotificationSettingsResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const result = await service.updateNotificationSettings(request.user.id, request.body);
       return reply.status(200).send(result);
     },
   );

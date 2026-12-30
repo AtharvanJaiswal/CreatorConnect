@@ -112,4 +112,24 @@ export function generateVerificationChallengeCode(prefix = 'CC', length = 6): st
   return `#${cleanPrefix}-${code}`;
 }
 
+/**
+ * Deterministic SHA-256 idempotency key for at-most-once notification creation across retries.
+ */
+export function computeNotificationIdempotencyKey(params: {
+  eventType: string;
+  actorId?: string | null | undefined;
+  recipientId: string;
+  entityId?: string | null | undefined;
+  bucketTimestamp: string | number;
+}): string {
+  const raw = [
+    params.eventType,
+    params.actorId ?? 'system',
+    params.recipientId,
+    params.entityId ?? 'global',
+    String(params.bucketTimestamp),
+  ].join(':');
+  return crypto.createHash('sha256').update(raw).digest('hex');
+}
+
 export { normalizeSocialHandle } from './text.js';

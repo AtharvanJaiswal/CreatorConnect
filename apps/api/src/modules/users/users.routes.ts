@@ -16,6 +16,7 @@ import {
   type ListBlocksQuery,
   type UserStatus,
 } from '@creatorconnect/contracts';
+import { Type } from '@sinclair/typebox';
 import { IdParamSchema, type IdParam, ProblemDetailsSchema } from '@creatorconnect/validation';
 import { subject, hasAnyAdminPermission } from '@creatorconnect/auth';
 import { usersService, UsersService } from './users.service.js';
@@ -220,6 +221,70 @@ export const usersRoutes: FastifyPluginAsync<UsersRoutesOptions> = async (fastif
     async (request, reply) => {
       const blocks = await messagingService.listBlocks(request.user.id, request.query);
       return reply.status(200).send(blocks);
+    },
+  );
+
+  // POST /api/v1/users/:id/follow
+  fastify.post<{ Params: IdParam }>(
+    '/api/v1/users/:id/follow',
+    {
+      preHandler: [
+        fastify.authenticate,
+        fastify.rateLimit({
+          endpoint: 'follow-user',
+          max: 60,
+          windowSeconds: 60,
+          onRedisFailure: 'bounded-fallback',
+        }),
+      ],
+      schema: {
+        description: 'Follows a creator or brand user and triggers a FOLLOW notification',
+        tags: ['Users', 'Notifications'],
+        security: [{ bearerAuth: [] }],
+        params: IdParamSchema,
+        response: {
+          200: Type.Object({
+            following: Type.Boolean(),
+            followerId: Type.String(),
+            followingId: Type.String(),
+            created: Type.Boolean(),
+          }),
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          404: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const result = await service.followUser(request.user.id, request.params.id);
+      return reply.status(200).send(result);
+    },
+  );
+
+  // DELETE /api/v1/users/:id/follow
+  fastify.delete<{ Params: IdParam }>(
+    '/api/v1/users/:id/follow',
+    {
+      preHandler: [fastify.authenticate],
+      schema: {
+        description: 'Unfollows a creator or brand user',
+        tags: ['Users'],
+        security: [{ bearerAuth: [] }],
+        params: IdParamSchema,
+        response: {
+          200: Type.Object({
+            following: Type.Boolean(),
+            followerId: Type.String(),
+            followingId: Type.String(),
+          }),
+          401: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const result = await service.unfollowUser(request.user.id, request.params.id);
+      return reply.status(200).send(result);
     },
   );
 

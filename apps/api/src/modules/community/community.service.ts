@@ -25,6 +25,7 @@ import {
   CommunityCommentNotFoundError,
 } from '../../errors/app-error.js';
 import { mediaService, MediaService } from '../media/media.service.js';
+import { notificationsService } from '../notifications/notifications.service.js';
 import { mapCommunityItem, mapMembershipRecord } from './community.mappers.js';
 import {
   CommunityAccessPolicy,
@@ -504,7 +505,44 @@ export class CommunityService {
       mediaAssetId: data.mediaAssetId,
     });
     const [enriched] = await this.enrichPostsMedia([created]);
+
+    // Notify community members for non-announcement posts via FCM push + in-app queue
+    if (created.communityId && created.type !== 'ANNOUNCEMENT') {
+      void this.notifyCommunityMembersNewPost({
+        communityId: created.communityId,
+        postId: created.id,
+        postTitle: created.title,
+        authorId,
+      }).catch(() => {});
+    }
+
     return enriched!;
+  }
+
+  private async notifyCommunityMembersNewPost(params: {
+    communityId: string;
+    postId: string;
+    postTitle: string;
+    authorId: string;
+  }): Promise<void> {
+    const members = await this.repo.core.listMemberships(params.communityId, {
+      limit: 50,
+      status: CommunityMemberStatus.ACTIVE,
+    });
+    for (const member of members.items) {
+      if (member.userId === params.authorId || member.status !== 'ACTIVE') continue;
+      await notificationsService.enqueueSafe({
+        recipientId: member.userId,
+        actorId: params.authorId,
+        type: 'COMMUNITY_POST_NEW',
+        entityType: 'CommunityPost',
+        entityId: params.postId,
+        entityTitle: params.postTitle,
+        deepLink: `/community/posts/${params.postId}`,
+        bucketTimestamp: params.postId,
+        data: { communityId: params.communityId, postId: params.postId },
+      });
+    }
   }
 
   public async updatePost(
@@ -575,7 +613,21 @@ export class CommunityService {
       }
       CommunityAccessPolicy.assertCanWriteContent(raw.community, ctx, { isPlatformAdmin });
     }
-    return await this.repo.feed.applaudPost(postId, userId);
+    const result = await this.repo.feed.applaudPost(postId, userId);
+    if (result.applauded && raw.authorId && raw.authorId !== userId) {
+      void notificationsService.enqueueSafe({
+        recipientId: raw.authorId,
+        actorId: userId,
+        type: 'COMMUNITY_LIKE',
+        entityType: 'CommunityPost',
+        entityId: postId,
+        entityTitle: raw.title,
+        deepLink: `/community/posts/${postId}`,
+        bucketTimestamp: Math.floor(Date.now() / 60_000),
+        data: { postId, communityId: raw.communityId },
+      });
+    }
+    return result;
   }
 
   // ==============================================================================

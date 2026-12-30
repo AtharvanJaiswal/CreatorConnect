@@ -12,10 +12,22 @@ import { Value } from '@creatorconnect/validation';
 import type { IEventDispatcher, DispatchResult } from '../outbox/event-dispatcher.js';
 import type { Logger } from 'pino';
 
+import type { NotificationPreferenceService } from './notification-preference.service.js';
+import type { PushDispatcher } from './push-dispatcher.js';
+import type {
+  NotificationRealtimeEmitter,
+  NotificationRedisClient,
+} from './notification-processor.js';
+import { renderPolicyTemplate, resolveNotificationPolicy } from '@creatorconnect/utils';
+
 export interface NotificationEventHandlerOptions {
   prisma?: PrismaClient;
   notificationRepo?: INotificationRepository;
   logger?: Logger;
+  preferenceService?: NotificationPreferenceService | undefined;
+  pushDispatcher?: PushDispatcher | undefined;
+  getRedisClient?: (() => NotificationRedisClient | null) | undefined;
+  getRealtimeEmitter?: (() => NotificationRealtimeEmitter | null) | undefined;
 }
 
 /**
@@ -32,13 +44,157 @@ export interface NotificationEventHandlerOptions {
  */
 export class NotificationEventHandler implements IEventDispatcher {
   private readonly prismaClient: PrismaClient | undefined;
+  private readonly baseNotificationRepo: INotificationRepository;
   private readonly notificationRepo: INotificationRepository;
   private readonly logger: Logger | undefined;
+  private readonly preferenceService: NotificationPreferenceService | undefined;
+  private readonly pushDispatcher: PushDispatcher | undefined;
+  private readonly getRedisClient: (() => NotificationRedisClient | null) | undefined;
+  private readonly getRealtimeEmitter: (() => NotificationRealtimeEmitter | null) | undefined;
 
   constructor(options?: NotificationEventHandlerOptions) {
     this.prismaClient = options?.prisma;
-    this.notificationRepo = options?.notificationRepo || notificationRepository;
+    this.baseNotificationRepo = options?.notificationRepo || notificationRepository;
     this.logger = options?.logger;
+    this.preferenceService = options?.preferenceService;
+    this.pushDispatcher = options?.pushDispatcher;
+    this.getRedisClient = options?.getRedisClient;
+    this.getRealtimeEmitter = options?.getRealtimeEmitter;
+
+    const fanOutActive = Boolean(
+      this.preferenceService ||
+      this.pushDispatcher ||
+      this.getRedisClient ||
+      this.getRealtimeEmitter,
+    );
+    if (!fanOutActive) {
+      this.notificationRepo = this.baseNotificationRepo;
+    } else {
+      const base = this.baseNotificationRepo;
+      const fanOut = this.fanOutNotification.bind(this);
+      this.notificationRepo = new Proxy(base, {
+        get(target, prop, receiver) {
+          if (prop === 'createNotification') {
+            return async (params: Parameters<INotificationRepository['createNotification']>[0]) => {
+              const created = await target.createNotification(params);
+              if (created) {
+                await fanOut(created, params);
+              }
+              return created;
+            };
+          }
+          const value = Reflect.get(target, prop, receiver);
+          return typeof value === 'function' ? value.bind(target) : value;
+        },
+      });
+    }
+  }
+
+  private async fanOutNotification(
+    created: Awaited<ReturnType<INotificationRepository['createNotification']>>,
+    params: Parameters<INotificationRepository['createNotification']>[0],
+  ): Promise<void> {
+    if (!created) return;
+    const data = (params.data || {}) as Record<string, unknown>;
+    const conversationId = typeof data.conversationId === 'string' ? data.conversationId : null;
+    const actorId =
+      typeof data.senderId === 'string'
+        ? data.senderId
+        : typeof data.actorId === 'string'
+          ? data.actorId
+          : null;
+    const entityId =
+      typeof data.entityId === 'string'
+        ? data.entityId
+        : typeof data.postId === 'string'
+          ? data.postId
+          : typeof data.assignmentId === 'string'
+            ? data.assignmentId
+            : conversationId;
+
+    const policy = resolveNotificationPolicy(params.type);
+    const deepLink =
+      created.deepLink ||
+      renderPolicyTemplate(
+        policy.deepLinkTemplate,
+        {
+          actorId,
+          entityId,
+          conversationId,
+          communityId: typeof data.communityId === 'string' ? data.communityId : entityId,
+        },
+        '/notifications',
+      ) ||
+      '/notifications';
+    const collapseKey = renderPolicyTemplate(
+      policy.collapseKeyTemplate,
+      {
+        recipientId: params.userId,
+        actorId,
+        entityId,
+        conversationId,
+        communityId: typeof data.communityId === 'string' ? data.communityId : entityId,
+      },
+      '',
+    );
+
+    const redis = this.getRedisClient?.();
+    if (redis) {
+      try {
+        const badgeKey = `unread_notifications:${params.userId}`;
+        const existing = await redis.get(badgeKey);
+        if (existing !== null) {
+          await redis.incr(badgeKey);
+          await redis.expire(badgeKey, 3600);
+        }
+      } catch {
+        // Non-critical unread badge cache bump
+      }
+    }
+
+    const emitter = this.getRealtimeEmitter?.();
+    if (emitter) {
+      try {
+        emitter.to(`user:${params.userId}`).emit('notification:new', { ...created, deepLink });
+      } catch {
+        // Non-critical Socket.IO emit
+      }
+    }
+
+    if (this.pushDispatcher && this.preferenceService) {
+      try {
+        const delivery = await this.preferenceService.evaluateDelivery({
+          recipientId: params.userId,
+          actorId,
+          type: params.type,
+          conversationId,
+          priority: policy.priority,
+        });
+        if (delivery.allowPush) {
+          await this.pushDispatcher.dispatchToUser({
+            recipientId: params.userId,
+            title: created.title,
+            body: created.body,
+            deepLink,
+            collapseKey: collapseKey || undefined,
+            tag: collapseKey || undefined,
+            priority: policy.priority,
+            data: {
+              notificationId: created.id,
+              type: params.type,
+              deepLink,
+              conversationId,
+              entityId,
+            },
+          });
+        }
+      } catch (err: unknown) {
+        this.logger?.warn(
+          { err: err instanceof Error ? err.message : String(err), userId: params.userId },
+          'Outbox FCM push dispatch failed (non-fatal)',
+        );
+      }
+    }
   }
 
   private get prisma(): PrismaClient {

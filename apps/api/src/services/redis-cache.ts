@@ -175,6 +175,74 @@ export class RedisCacheService {
   }
 
   /**
+   * O(1) Redis-cached unread notification counter helpers (TTL = 3600s).
+   */
+  public async getUnreadNotificationCount(userId: string): Promise<number | null> {
+    if (!this.client || !this.isConnected) return null;
+    try {
+      const raw = await this.client.get(`unread_notifications:${userId}`);
+      if (raw === null) return null;
+      const parsed = Number.parseInt(raw, 10);
+      return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  public async setUnreadNotificationCount(
+    userId: string,
+    count: number,
+    ttlSeconds = 3600,
+  ): Promise<void> {
+    if (!this.client || !this.isConnected) return;
+    try {
+      await this.client.setex(
+        `unread_notifications:${userId}`,
+        ttlSeconds,
+        String(Math.max(0, Math.floor(count))),
+      );
+    } catch {
+      // Ephemeral cache write failure
+    }
+  }
+
+  public async incrementUnreadNotificationCount(
+    userId: string,
+    delta = 1,
+    ttlSeconds = 3600,
+  ): Promise<void> {
+    if (!this.client || !this.isConnected) return;
+    try {
+      const key = `unread_notifications:${userId}`;
+      const next = await this.client.incrby(key, Math.max(1, Math.floor(delta)));
+      if (next >= 0) {
+        await this.client.expire(key, ttlSeconds);
+      }
+    } catch {
+      // Ephemeral cache write failure
+    }
+  }
+
+  public async decrementUnreadNotificationCount(
+    userId: string,
+    delta = 1,
+    ttlSeconds = 3600,
+  ): Promise<void> {
+    if (!this.client || !this.isConnected) return;
+    try {
+      const key = `unread_notifications:${userId}`;
+      const raw = await this.client.get(key);
+      if (raw === null) return;
+      const cur = Number.parseInt(raw, 10);
+      if (!Number.isFinite(cur)) return;
+      const next = Math.max(0, cur - Math.max(1, Math.floor(delta)));
+      await this.client.setex(key, ttlSeconds, String(next));
+    } catch {
+      // Ephemeral cache write failure
+    }
+  }
+
+  /**
    * Gracefully disconnect the Redis client so tests and shutdown hooks release sockets cleanly.
    */
   public async disconnect(): Promise<void> {

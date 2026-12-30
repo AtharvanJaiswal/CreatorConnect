@@ -34,6 +34,7 @@ import {
   type RazorpayGatewayService,
 } from '../subscriptions/razorpay-gateway.service.js';
 import { payoutCryptoService, type PayoutCryptoService } from './payout-crypto.service.js';
+import { notificationsService } from '../notifications/notifications.service.js';
 
 export class PayoutsService {
   constructor(
@@ -849,6 +850,21 @@ export class PayoutsService {
         return next;
       });
 
+      void notificationsService.enqueueSafe({
+        recipientId: dispatched.userId,
+        type: 'PAYOUT_UPDATED',
+        title: `Payout ${finalStatus === 'PROCESSED' ? 'Completed' : finalStatus === 'QUEUED' ? 'Queued' : 'Processing'}`,
+        body:
+          finalStatus === 'PROCESSED'
+            ? 'Your creator payout has been processed to your verified account.'
+            : `Your payout request is now ${finalStatus.toLowerCase()}.`,
+        entityType: 'PayoutRequest',
+        entityId: dispatched.id,
+        deepLink: '/membership',
+        bucketTimestamp: `${dispatched.id}:${finalStatus}`,
+        data: { payoutRequestId: dispatched.id, status: finalStatus },
+      });
+
       return this.mapPayoutRequest(dispatched);
     } catch (err: any) {
       const msg = String(err?.message || '');
@@ -1050,6 +1066,17 @@ export class PayoutsService {
         );
         return next;
       });
+      void notificationsService.enqueueSafe({
+        recipientId: updated.userId,
+        type: 'PAYOUT_UPDATED',
+        title: 'Payout Completed',
+        body: 'Your creator payout has been settled to your bank/UPI account.',
+        entityType: 'PayoutRequest',
+        entityId: updated.id,
+        deepLink: '/membership',
+        bucketTimestamp: `${updated.id}:PROCESSED`,
+        data: { payoutRequestId: updated.id, status: 'PROCESSED', utr: updated.utr },
+      });
       return this.mapPayoutRequest(updated);
     }
 
@@ -1081,6 +1108,17 @@ export class PayoutsService {
           tx,
         );
         return next;
+      });
+      void notificationsService.enqueueSafe({
+        recipientId: updated.userId,
+        type: 'PAYOUT_UPDATED',
+        title: `Payout ${terminalStatus === 'REVERSED' ? 'Reversed' : 'Failed'}`,
+        body: `Your payout request could not be completed (${reason}). Balance has been restored.`,
+        entityType: 'PayoutRequest',
+        entityId: updated.id,
+        deepLink: '/membership',
+        bucketTimestamp: `${updated.id}:${terminalStatus}`,
+        data: { payoutRequestId: updated.id, status: terminalStatus, reason },
       });
       return this.mapPayoutRequest(updated);
     }

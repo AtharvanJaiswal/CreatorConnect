@@ -96,4 +96,107 @@ describe('NotificationsService Unit Tests', () => {
     expect(fakeRepo.updatePreferences).toHaveBeenCalledWith(userId, updates.preferences);
     expect(result).toEqual({ items: mockUpdatedPrefs });
   });
+
+  it('registers and unregisters device tokens, manages unified settings, and enqueues FCM jobs', async () => {
+    const registerDeviceToken = vi.fn().mockResolvedValue({
+      id: generateUuidV7(),
+      userId,
+      token: 'fcm-web-token-123456',
+      platform: 'WEB',
+      deviceLabel: 'Chrome',
+      isActive: true,
+      lastSeenAt: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    const deactivateDeviceToken = vi.fn().mockResolvedValue(true);
+    const getNotificationSettings = vi.fn().mockResolvedValue({
+      userId,
+      pushEnabled: true,
+      followsEnabled: true,
+      chatsEnabled: true,
+      communityEnabled: true,
+      collabsEnabled: true,
+      quietHoursEnabled: false,
+      quietHoursStart: null,
+      quietHoursEnd: null,
+      timezone: 'Asia/Kolkata',
+      mutedConversations: [],
+      updatedAt: new Date().toISOString(),
+    });
+    const updateNotificationSettings = vi.fn().mockResolvedValue({
+      userId,
+      pushEnabled: false,
+      followsEnabled: true,
+      chatsEnabled: true,
+      communityEnabled: true,
+      collabsEnabled: true,
+      quietHoursEnabled: true,
+      quietHoursStart: 1320,
+      quietHoursEnd: 420,
+      timezone: 'Asia/Kolkata',
+      mutedConversations: [],
+      updatedAt: new Date().toISOString(),
+    });
+    const enqueueAdd = vi.fn().mockResolvedValue({ id: 'job-1' });
+    const fakeCache = {
+      getUnreadNotificationCount: vi.fn().mockResolvedValue(null),
+      setUnreadNotificationCount: vi.fn().mockResolvedValue(undefined),
+      incrementUnreadNotificationCount: vi.fn().mockResolvedValue(undefined),
+      decrementUnreadNotificationCount: vi.fn().mockResolvedValue(undefined),
+    };
+
+    const extendedService = new NotificationsService(
+      {
+        ...fakeRepo,
+        registerDeviceToken,
+        deactivateDeviceToken,
+        getNotificationSettings,
+        updateNotificationSettings,
+      } as any,
+      fakeCache as any,
+      { add: enqueueAdd } as any,
+    );
+
+    const registered = await extendedService.registerDeviceToken(userId, {
+      token: 'fcm-web-token-123456',
+      platform: 'WEB',
+      deviceLabel: 'Chrome',
+    });
+    expect(registered.platform).toBe('WEB');
+    expect(registerDeviceToken).toHaveBeenCalledWith(userId, {
+      token: 'fcm-web-token-123456',
+      platform: 'WEB',
+      deviceLabel: 'Chrome',
+    });
+
+    const unregistered = await extendedService.unregisterDeviceToken(
+      userId,
+      'fcm-web-token-123456',
+    );
+    expect(unregistered).toEqual({ deleted: true, token: 'fcm-web-token-123456' });
+
+    const settings = await extendedService.getNotificationSettings(userId);
+    expect(settings.pushEnabled).toBe(true);
+
+    const updated = await extendedService.updateNotificationSettings(userId, {
+      pushEnabled: false,
+      quietHoursEnabled: true,
+      quietHoursStart: 1320,
+      quietHoursEnd: 420,
+    });
+    expect(updated.quietHoursEnabled).toBe(true);
+
+    await extendedService.enqueueSafe({
+      recipientId: userId,
+      actorId: generateUuidV7(),
+      type: 'FOLLOW',
+      entityId: userId,
+    });
+    expect(enqueueAdd).toHaveBeenCalledWith(
+      'dispatch-notification',
+      expect.objectContaining({ recipientId: userId, type: 'FOLLOW' }),
+      expect.objectContaining({ attempts: 4 }),
+    );
+  });
 });

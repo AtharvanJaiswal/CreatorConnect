@@ -20,6 +20,7 @@ import {
   savePreferredRole,
 } from '../lib/onboarding-session';
 import { detectBlockedAccountStatus } from '../lib/catalogue-rules';
+import { unregisterStoredPushTokenOnSignOut } from '../lib/notifications-client';
 import type { SelfSelectableRole } from '@creatorconnect/contracts';
 
 interface AuthResult {
@@ -618,9 +619,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signOut = async () => {
+    const tokenForPushCleanup = resolvedTokenRef.current ?? tokenRef.current;
     hadSessionRef.current = false;
     resolvedTokenRef.current = null;
     resolvedAuthSubRef.current = null;
+    await unregisterStoredPushTokenOnSignOut(tokenForPushCleanup);
     apiClient.clearMeCache();
     setSessionExpired(false);
     clearBlockedAccountInfo();

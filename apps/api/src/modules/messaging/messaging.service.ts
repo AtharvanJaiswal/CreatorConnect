@@ -9,6 +9,7 @@ import {
   type PrismaClient,
 } from '@creatorconnect/database';
 import { generateUuidV7 } from '@creatorconnect/utils';
+import { notificationsService } from '../notifications/notifications.service.js';
 import type {
   CreateDirectConversationInput,
   DirectConversationResponse,
@@ -362,10 +363,54 @@ export class MessagingService {
         : { message: await this.repo.sendMessage(params), isIdempotentReplay: false };
 
     const [enriched] = await this.attachSignedUrlsToMessages([res.message]);
+
+    // Enqueue CHAT_MENTION push+in-app notification when message mentions another active participant
+    if (
+      !res.isIdempotentReplay &&
+      typeof input.content === 'string' &&
+      input.content.includes('@')
+    ) {
+      void this.enqueueChatMentions(conversationId, senderId, res.message.id, input.content).catch(
+        () => {},
+      );
+    }
+
     return {
       message: enriched || res.message,
       isIdempotentReplay: res.isIdempotentReplay,
     };
+  }
+
+  private async enqueueChatMentions(
+    conversationId: string,
+    senderId: string,
+    messageId: string,
+    content: string,
+  ): Promise<void> {
+    const participants = await this.prisma.conversationParticipant.findMany({
+      where: { conversationId, userId: { not: senderId }, leftAt: null },
+      include: {
+        user: { select: { id: true, firstName: true, lastName: true, status: true } },
+      },
+    });
+    const lowerContent = content.toLowerCase();
+    for (const p of participants) {
+      if (p.user.status !== 'ACTIVE') continue;
+      const first = p.user.firstName?.trim().toLowerCase();
+      if (first && lowerContent.includes(`@${first}`)) {
+        await notificationsService.enqueueSafe({
+          recipientId: p.userId,
+          actorId: senderId,
+          type: 'CHAT_MENTION',
+          entityType: 'Conversation',
+          entityId: conversationId,
+          conversationId,
+          preview: content.slice(0, 120),
+          bucketTimestamp: messageId,
+          data: { conversationId, messageId },
+        });
+      }
+    }
   }
 
   /**

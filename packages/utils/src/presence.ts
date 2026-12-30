@@ -1,5 +1,7 @@
 export const PRESENCE_KEY_PREFIX = 'presence:sockets:';
+export const CONV_PRESENCE_KEY_PREFIX = 'presence:conv:';
 export const PRESENCE_KEY_TTL_SECONDS = 120;
+export const CONV_PRESENCE_TTL_SECONDS = 30;
 export const PRESENCE_STALE_THRESHOLD_MS = 60_000;
 export const PRESENCE_HEARTBEAT_INTERVAL_MS = 25_000;
 export const PRESENCE_OFFLINE_DEBOUNCE_MS = 4_000;
@@ -17,6 +19,10 @@ export interface IPresenceRedisClient {
   zremrangebyscore(key: string, min: number | string, max: number | string): Promise<number>;
   zcard(key: string): Promise<number>;
   expire(key: string, seconds: number): Promise<number>;
+  set?(key: string, value: string, mode?: string, ttlSeconds?: number): Promise<unknown>;
+  setex?(key: string, seconds: number, value: string): Promise<unknown>;
+  get?(key: string): Promise<string | null>;
+  del?(...keys: string[]): Promise<number>;
   pipeline?(): IPresenceRedisPipeline;
 }
 
@@ -28,6 +34,10 @@ export interface PresenceTransitionResult {
 
 export function buildPresenceSocketKey(userId: string): string {
   return `${PRESENCE_KEY_PREFIX}${userId}`;
+}
+
+export function buildConversationPresenceKey(userId: string, conversationId: string): string {
+  return `${CONV_PRESENCE_KEY_PREFIX}${userId}:${conversationId}`;
 }
 
 /**
@@ -113,6 +123,48 @@ export class RedisPresenceStore {
     await client.zremrangebyscore(key, '-inf', nowMs - this.staleThresholdMs);
     const count = await client.zcard(key);
     return count > 0;
+  }
+
+  public async markConversationActive(
+    userId: string,
+    conversationId: string,
+    ttlSeconds = CONV_PRESENCE_TTL_SECONDS,
+  ): Promise<void> {
+    const client = this.getClient();
+    if (!client) return;
+    const key = buildConversationPresenceKey(userId, conversationId);
+    try {
+      if (typeof client.setex === 'function') {
+        await client.setex(key, ttlSeconds, '1');
+      } else if (typeof client.set === 'function') {
+        await client.set(key, '1', 'EX', ttlSeconds);
+      }
+    } catch {
+      // Presence marking is best-effort
+    }
+  }
+
+  public async clearConversationActive(userId: string, conversationId: string): Promise<void> {
+    const client = this.getClient();
+    if (!client || typeof client.del !== 'function') return;
+    const key = buildConversationPresenceKey(userId, conversationId);
+    try {
+      await client.del(key);
+    } catch {
+      // Best-effort cleanup
+    }
+  }
+
+  public async isConversationActive(userId: string, conversationId: string): Promise<boolean> {
+    const client = this.getClient();
+    if (!client || typeof client.get !== 'function') return false;
+    const key = buildConversationPresenceKey(userId, conversationId);
+    try {
+      const val = await client.get(key);
+      return val === '1';
+    } catch {
+      return false;
+    }
   }
 
   public async getBulkOnlineStatus(

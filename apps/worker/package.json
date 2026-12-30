@@ -23,6 +23,7 @@
     "bullmq": "^5.8.6",
     "dotenv": "^16.4.5",
     "file-type": "^22.1.0",
+    "firebase-admin": "^14.7.0",
     "ioredis": "^5.4.1",
     "pdf-lib": "^1.17.1",
     "pino": "^9.4.0",

@@ -7,6 +7,11 @@ import {
   type NotificationItem,
   type NotificationPreferenceItem,
   type UpdateNotificationPreferenceItem,
+  type DevicePlatform,
+  type DeviceTokenResponse,
+  type NotificationSettingsResponse,
+  type RegisterDeviceTokenInput,
+  type UpdateNotificationSettingsInput,
   encodeNotificationCursor,
   decodeNotificationCursor,
 } from '@creatorconnect/contracts';
@@ -19,6 +24,25 @@ export interface CreateNotificationParams {
   body: string;
   data?: Record<string, unknown> | null | undefined;
   eventId?: string | null | undefined;
+  entityType?: string | null | undefined;
+  entityId?: string | null | undefined;
+  deepLink?: string | null | undefined;
+  groupKey?: string | null | undefined;
+  actorCount?: number | undefined;
+  latestActorId?: string | null | undefined;
+  idempotencyKey?: string | null | undefined;
+}
+
+export interface UpsertAggregateNotificationParams extends CreateNotificationParams {
+  aggregationWindowSec: number;
+  buildAggregatedCopy?: (actorCount: number) => { title: string; body: string };
+}
+
+export interface UpsertAggregateNotificationResult {
+  notification: NotificationItem;
+  created: boolean;
+  aggregated: boolean;
+  deduped: boolean;
 }
 
 export interface ListNotificationsParams {
@@ -51,6 +75,25 @@ export interface INotificationRepository {
     type: NotificationType,
     channel: NotificationChannel,
   ): Promise<boolean>;
+  upsertOrAggregateNotification?(
+    params: UpsertAggregateNotificationParams,
+  ): Promise<UpsertAggregateNotificationResult>;
+  registerDeviceToken?(
+    userId: string,
+    input: {
+      token: string;
+      platform: DevicePlatform;
+      deviceLabel?: string | null | undefined;
+    },
+  ): Promise<DeviceTokenResponse>;
+  deactivateDeviceToken?(userId: string, token: string): Promise<boolean>;
+  deactivateTokensByTokenList?(tokens: string[]): Promise<number>;
+  getActiveDeviceTokens?(userId: string): Promise<DeviceTokenResponse[]>;
+  getNotificationSettings?(userId: string): Promise<NotificationSettingsResponse>;
+  updateNotificationSettings?(
+    userId: string,
+    input: UpdateNotificationSettingsInput,
+  ): Promise<NotificationSettingsResponse>;
 }
 
 export class NotificationRepository implements INotificationRepository {
@@ -70,7 +113,21 @@ export class NotificationRepository implements INotificationRepository {
    * that concurrent workers or retries cannot insert duplicate notifications.
    */
   public async createNotification(params: CreateNotificationParams): Promise<NotificationItem> {
-    const { userId, type, title, body, data, eventId } = params;
+    const {
+      userId,
+      type,
+      title,
+      body,
+      data,
+      eventId,
+      entityType,
+      entityId,
+      deepLink,
+      groupKey,
+      actorCount,
+      latestActorId,
+      idempotencyKey,
+    } = params;
     const notificationId = generateUuidV7();
 
     try {
@@ -82,28 +139,181 @@ export class NotificationRepository implements INotificationRepository {
           type: type as any,
           title,
           body,
+          entityType: entityType ?? null,
+          entityId: entityId ?? null,
+          deepLink: deepLink ?? null,
+          groupKey: groupKey ?? null,
+          actorCount: actorCount ?? 1,
+          latestActorId: latestActorId ?? null,
+          idempotencyKey: idempotencyKey ?? null,
+          isRead: false,
           data: (data as any) ?? Prisma.JsonNull,
         },
       });
 
       return this.formatNotification(created);
     } catch (err: unknown) {
-      // If unique constraint on (user_id, event_id) is violated, return existing notification
-      if (eventId && err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-        const existing = await this.prisma.notification.findUnique({
-          where: {
-            userId_eventId: {
-              userId,
-              eventId,
+      // If unique constraint on (user_id, event_id) or idempotency_key is violated, return existing notification
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        if (eventId) {
+          const existingByEvent = await this.prisma.notification.findUnique({
+            where: {
+              userId_eventId: {
+                userId,
+                eventId,
+              },
             },
-          },
-        });
-        if (existing) {
-          return this.formatNotification(existing);
+          });
+          if (existingByEvent) {
+            return this.formatNotification(existingByEvent);
+          }
+        }
+        if (idempotencyKey) {
+          const existingByKey = await this.prisma.notification.findUnique({
+            where: { idempotencyKey },
+          });
+          if (existingByKey) {
+            return this.formatNotification(existingByKey);
+          }
         }
       }
       throw err;
     }
+  }
+
+  /**
+   * Instagram-style coalescing + SHA-256 idempotent persistence.
+   * Within `aggregationWindowSec`, updates an active unread notification matching `groupKey`
+   * by incrementing `actorCount` and updating copy/latestActorId.
+   */
+  public async upsertOrAggregateNotification(
+    params: UpsertAggregateNotificationParams,
+  ): Promise<UpsertAggregateNotificationResult> {
+    if (params.idempotencyKey) {
+      const existingByKey = await this.prisma.notification.findUnique({
+        where: { idempotencyKey: params.idempotencyKey },
+      });
+      if (existingByKey) {
+        return {
+          notification: this.formatNotification(existingByKey),
+          created: false,
+          aggregated: false,
+          deduped: true,
+        };
+      }
+    }
+
+    if (params.groupKey && params.aggregationWindowSec > 0) {
+      const windowStart = new Date(Date.now() - params.aggregationWindowSec * 1000);
+      try {
+        const result = await this.prisma.$transaction(async (tx) => {
+          const existingGroup = await tx.notification.findFirst({
+            where: {
+              userId: params.userId,
+              groupKey: params.groupKey!,
+              isRead: false,
+              updatedAt: { gte: windowStart },
+            },
+            orderBy: { updatedAt: 'desc' },
+          });
+
+          if (existingGroup) {
+            const nextCount = existingGroup.actorCount + 1;
+            const copy = params.buildAggregatedCopy
+              ? params.buildAggregatedCopy(nextCount)
+              : { title: params.title, body: params.body };
+
+            const updated = await tx.notification.update({
+              where: { id: existingGroup.id },
+              data: {
+                title: copy.title,
+                body: copy.body,
+                actorCount: nextCount,
+                latestActorId: params.latestActorId ?? existingGroup.latestActorId,
+                deepLink: params.deepLink ?? existingGroup.deepLink,
+                data: (params.data as any) ?? existingGroup.data ?? Prisma.JsonNull,
+              },
+            });
+
+            return {
+              notification: this.formatNotification(updated),
+              created: false,
+              aggregated: true,
+              deduped: false,
+            };
+          }
+
+          const created = await tx.notification.create({
+            data: {
+              id: generateUuidV7(),
+              userId: params.userId,
+              eventId: params.eventId ?? null,
+              type: params.type as any,
+              title: params.title,
+              body: params.body,
+              entityType: params.entityType ?? null,
+              entityId: params.entityId ?? null,
+              deepLink: params.deepLink ?? null,
+              groupKey: params.groupKey ?? null,
+              actorCount: params.actorCount ?? 1,
+              latestActorId: params.latestActorId ?? null,
+              idempotencyKey: params.idempotencyKey ?? null,
+              isRead: false,
+              data: (params.data as any) ?? Prisma.JsonNull,
+            },
+          });
+
+          return {
+            notification: this.formatNotification(created),
+            created: true,
+            aggregated: false,
+            deduped: false,
+          };
+        });
+        return result;
+      } catch (err: unknown) {
+        if (
+          params.idempotencyKey &&
+          err instanceof Prisma.PrismaClientKnownRequestError &&
+          err.code === 'P2002'
+        ) {
+          const existing = await this.prisma.notification.findUnique({
+            where: { idempotencyKey: params.idempotencyKey },
+          });
+          if (existing) {
+            return {
+              notification: this.formatNotification(existing),
+              created: false,
+              aggregated: false,
+              deduped: true,
+            };
+          }
+        }
+        throw err;
+      }
+    }
+
+    const existingBefore = params.idempotencyKey
+      ? await this.prisma.notification.findUnique({
+          where: { idempotencyKey: params.idempotencyKey },
+        })
+      : null;
+    if (existingBefore) {
+      return {
+        notification: this.formatNotification(existingBefore),
+        created: false,
+        aggregated: false,
+        deduped: true,
+      };
+    }
+
+    const notification = await this.createNotification(params);
+    return {
+      notification,
+      created: true,
+      aggregated: false,
+      deduped: false,
+    };
   }
 
   /**
@@ -134,9 +344,17 @@ export class NotificationRepository implements INotificationRepository {
       type: string;
       title: string;
       body: string;
+      entity_type: string | null;
+      entity_id: string | null;
+      deep_link: string | null;
+      group_key: string | null;
+      actor_count: number;
+      latest_actor_id: string | null;
+      is_read: boolean;
       data: unknown;
       read_at: Date | null;
       created_at: Date;
+      updated_at: Date;
     }>;
 
     const fetchLimit = limit + 1;
@@ -144,7 +362,7 @@ export class NotificationRepository implements INotificationRepository {
     if (cursorFilter) {
       if (unreadOnly) {
         rows = await this.prisma.$queryRaw`
-          SELECT id, user_id, event_id, type, title, body, data, read_at, created_at
+          SELECT id, user_id, event_id, type, title, body, entity_type, entity_id, deep_link, group_key, actor_count, latest_actor_id, is_read, data, read_at, created_at, updated_at
           FROM notifications
           WHERE user_id = ${userId}::uuid
             AND read_at IS NULL
@@ -154,7 +372,7 @@ export class NotificationRepository implements INotificationRepository {
         `;
       } else {
         rows = await this.prisma.$queryRaw`
-          SELECT id, user_id, event_id, type, title, body, data, read_at, created_at
+          SELECT id, user_id, event_id, type, title, body, entity_type, entity_id, deep_link, group_key, actor_count, latest_actor_id, is_read, data, read_at, created_at, updated_at
           FROM notifications
           WHERE user_id = ${userId}::uuid
             AND (created_at < ${cursorFilter.createdAt} OR (created_at = ${cursorFilter.createdAt} AND id < ${cursorFilter.id}::uuid))
@@ -165,7 +383,7 @@ export class NotificationRepository implements INotificationRepository {
     } else {
       if (unreadOnly) {
         rows = await this.prisma.$queryRaw`
-          SELECT id, user_id, event_id, type, title, body, data, read_at, created_at
+          SELECT id, user_id, event_id, type, title, body, entity_type, entity_id, deep_link, group_key, actor_count, latest_actor_id, is_read, data, read_at, created_at, updated_at
           FROM notifications
           WHERE user_id = ${userId}::uuid
             AND read_at IS NULL
@@ -174,7 +392,7 @@ export class NotificationRepository implements INotificationRepository {
         `;
       } else {
         rows = await this.prisma.$queryRaw`
-          SELECT id, user_id, event_id, type, title, body, data, read_at, created_at
+          SELECT id, user_id, event_id, type, title, body, entity_type, entity_id, deep_link, group_key, actor_count, latest_actor_id, is_read, data, read_at, created_at, updated_at
           FROM notifications
           WHERE user_id = ${userId}::uuid
           ORDER BY created_at DESC, id DESC
@@ -191,9 +409,17 @@ export class NotificationRepository implements INotificationRepository {
       type: row.type as NotificationType,
       title: row.title,
       body: row.body,
+      entityType: row.entity_type,
+      entityId: row.entity_id,
+      deepLink: row.deep_link,
+      groupKey: row.group_key,
+      actorCount: row.actor_count ?? 1,
+      latestActorId: row.latest_actor_id,
+      isRead: Boolean(row.is_read || row.read_at),
       data: (row.data as Record<string, unknown>) ?? null,
       readAt: row.read_at ? row.read_at.toISOString() : null,
       createdAt: row.created_at.toISOString(),
+      updatedAt: (row.updated_at || row.created_at).toISOString(),
     }));
 
     const lastItem = items[items.length - 1];
@@ -234,7 +460,7 @@ export class NotificationRepository implements INotificationRepository {
 
     const updated = await this.prisma.notification.update({
       where: { id: notificationId },
-      data: { readAt: new Date() },
+      data: { readAt: new Date(), isRead: true },
     });
 
     return this.formatNotification(updated);
@@ -251,6 +477,7 @@ export class NotificationRepository implements INotificationRepository {
       },
       data: {
         readAt: new Date(),
+        isRead: true,
       },
     });
 
@@ -358,6 +585,182 @@ export class NotificationRepository implements INotificationRepository {
     return pref.enabled;
   }
 
+  // ==============================================================================
+  // FCM Device Tokens & Unified Settings
+  // ==============================================================================
+
+  public async registerDeviceToken(
+    userId: string,
+    input: RegisterDeviceTokenInput,
+  ): Promise<DeviceTokenResponse> {
+    const now = new Date();
+    const record = await this.prisma.deviceToken.upsert({
+      where: { token: input.token },
+      create: {
+        id: generateUuidV7(),
+        userId,
+        token: input.token,
+        platform: input.platform as any,
+        deviceLabel: input.deviceLabel ?? null,
+        isActive: true,
+        lastSeenAt: now,
+      },
+      update: {
+        userId,
+        platform: input.platform as any,
+        ...(input.deviceLabel !== undefined ? { deviceLabel: input.deviceLabel } : {}),
+        isActive: true,
+        lastSeenAt: now,
+      },
+    });
+
+    return this.formatDeviceToken(record);
+  }
+
+  public async deactivateDeviceToken(userId: string, token: string): Promise<boolean> {
+    const res = await this.prisma.deviceToken.updateMany({
+      where: { userId, token, isActive: true },
+      data: { isActive: false },
+    });
+    return res.count > 0;
+  }
+
+  public async deactivateTokensByTokenList(tokens: string[]): Promise<number> {
+    if (tokens.length === 0) return 0;
+    const res = await this.prisma.deviceToken.updateMany({
+      where: { token: { in: tokens }, isActive: true },
+      data: { isActive: false },
+    });
+    return res.count;
+  }
+
+  public async getActiveDeviceTokens(userId: string): Promise<DeviceTokenResponse[]> {
+    const rows = await this.prisma.deviceToken.findMany({
+      where: { userId, isActive: true },
+      orderBy: { lastSeenAt: 'desc' },
+    });
+    return rows.map((row) => this.formatDeviceToken(row));
+  }
+
+  public async getNotificationSettings(userId: string): Promise<NotificationSettingsResponse> {
+    const existing = await this.prisma.notificationSettings.findUnique({
+      where: { userId },
+    });
+    if (existing) {
+      return this.formatNotificationSettings(existing);
+    }
+
+    return {
+      userId,
+      pushEnabled: true,
+      followsEnabled: true,
+      chatsEnabled: true,
+      communityEnabled: true,
+      collabsEnabled: true,
+      quietHoursEnabled: false,
+      quietHoursStart: null,
+      quietHoursEnd: null,
+      timezone: 'Asia/Kolkata',
+      mutedConversations: [],
+      updatedAt: new Date(0).toISOString(),
+    };
+  }
+
+  public async updateNotificationSettings(
+    userId: string,
+    input: UpdateNotificationSettingsInput,
+  ): Promise<NotificationSettingsResponse> {
+    const record = await this.prisma.notificationSettings.upsert({
+      where: { userId },
+      create: {
+        userId,
+        pushEnabled: input.pushEnabled ?? true,
+        followsEnabled: input.followsEnabled ?? true,
+        chatsEnabled: input.chatsEnabled ?? true,
+        communityEnabled: input.communityEnabled ?? true,
+        collabsEnabled: input.collabsEnabled ?? true,
+        quietHoursEnabled: input.quietHoursEnabled ?? false,
+        quietHoursStart: input.quietHoursStart ?? null,
+        quietHoursEnd: input.quietHoursEnd ?? null,
+        timezone: input.timezone ?? 'Asia/Kolkata',
+        mutedConversations: input.mutedConversations ?? [],
+      },
+      update: {
+        ...(input.pushEnabled !== undefined ? { pushEnabled: input.pushEnabled } : {}),
+        ...(input.followsEnabled !== undefined ? { followsEnabled: input.followsEnabled } : {}),
+        ...(input.chatsEnabled !== undefined ? { chatsEnabled: input.chatsEnabled } : {}),
+        ...(input.communityEnabled !== undefined
+          ? { communityEnabled: input.communityEnabled }
+          : {}),
+        ...(input.collabsEnabled !== undefined ? { collabsEnabled: input.collabsEnabled } : {}),
+        ...(input.quietHoursEnabled !== undefined
+          ? { quietHoursEnabled: input.quietHoursEnabled }
+          : {}),
+        ...(input.quietHoursStart !== undefined ? { quietHoursStart: input.quietHoursStart } : {}),
+        ...(input.quietHoursEnd !== undefined ? { quietHoursEnd: input.quietHoursEnd } : {}),
+        ...(input.timezone !== undefined ? { timezone: input.timezone } : {}),
+        ...(input.mutedConversations !== undefined
+          ? { mutedConversations: input.mutedConversations }
+          : {}),
+      },
+    });
+    return this.formatNotificationSettings(record);
+  }
+
+  private formatDeviceToken(d: {
+    id: string;
+    userId: string;
+    token: string;
+    platform: string;
+    deviceLabel: string | null;
+    isActive: boolean;
+    lastSeenAt: Date;
+    createdAt: Date;
+    updatedAt: Date;
+  }): DeviceTokenResponse {
+    return {
+      id: d.id,
+      userId: d.userId,
+      token: d.token,
+      platform: d.platform as DevicePlatform,
+      deviceLabel: d.deviceLabel,
+      isActive: d.isActive,
+      lastSeenAt: d.lastSeenAt.toISOString(),
+      createdAt: d.createdAt.toISOString(),
+      updatedAt: d.updatedAt.toISOString(),
+    };
+  }
+
+  private formatNotificationSettings(s: {
+    userId: string;
+    pushEnabled: boolean;
+    followsEnabled: boolean;
+    chatsEnabled: boolean;
+    communityEnabled: boolean;
+    collabsEnabled: boolean;
+    quietHoursEnabled: boolean;
+    quietHoursStart: number | null;
+    quietHoursEnd: number | null;
+    timezone: string;
+    mutedConversations: string[];
+    updatedAt: Date;
+  }): NotificationSettingsResponse {
+    return {
+      userId: s.userId,
+      pushEnabled: s.pushEnabled,
+      followsEnabled: s.followsEnabled,
+      chatsEnabled: s.chatsEnabled,
+      communityEnabled: s.communityEnabled,
+      collabsEnabled: s.collabsEnabled,
+      quietHoursEnabled: s.quietHoursEnabled,
+      quietHoursStart: s.quietHoursStart,
+      quietHoursEnd: s.quietHoursEnd,
+      timezone: s.timezone,
+      mutedConversations: s.mutedConversations,
+      updatedAt: s.updatedAt.toISOString(),
+    };
+  }
+
   private formatNotification(n: {
     id: string;
     userId: string;
@@ -365,9 +768,17 @@ export class NotificationRepository implements INotificationRepository {
     type: string;
     title: string;
     body: string;
+    entityType: string | null;
+    entityId: string | null;
+    deepLink: string | null;
+    groupKey: string | null;
+    actorCount: number;
+    latestActorId: string | null;
+    isRead: boolean;
     data: unknown;
     readAt: Date | null;
     createdAt: Date;
+    updatedAt: Date;
   }): NotificationItem {
     return {
       id: n.id,
@@ -376,9 +787,17 @@ export class NotificationRepository implements INotificationRepository {
       type: n.type as NotificationType,
       title: n.title,
       body: n.body,
+      entityType: n.entityType,
+      entityId: n.entityId,
+      deepLink: n.deepLink,
+      groupKey: n.groupKey,
+      actorCount: n.actorCount ?? 1,
+      latestActorId: n.latestActorId,
+      isRead: Boolean(n.isRead || n.readAt),
       data: (n.data as Record<string, unknown>) ?? null,
       readAt: n.readAt ? n.readAt.toISOString() : null,
       createdAt: n.createdAt.toISOString(),
+      updatedAt: (n.updatedAt || n.createdAt).toISOString(),
     };
   }
 }

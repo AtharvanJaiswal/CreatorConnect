@@ -54,8 +54,26 @@ export const NotificationTypeSchema = Type.Union([
   Type.Literal('COLLAB_REQUEST_FILLED'),
   Type.Literal('COLLAB_REQUEST_CLOSED'),
   Type.Literal('COLLAB_REQUEST_CANCELLED'),
+  Type.Literal('FOLLOW'),
+  Type.Literal('CHAT_MESSAGE'),
+  Type.Literal('CHAT_MENTION'),
+  Type.Literal('COMMUNITY_LIKE'),
+  Type.Literal('COMMUNITY_COMMENT'),
+  Type.Literal('COMMUNITY_REPLY'),
+  Type.Literal('COMMUNITY_POST_NEW'),
+  Type.Literal('COLLAB_REQUEST'),
+  Type.Literal('COLLAB_ACCEPTED'),
+  Type.Literal('PAYOUT_UPDATED'),
+  Type.Literal('SYSTEM_ALERT'),
 ]);
 export type NotificationType = Static<typeof NotificationTypeSchema>;
+
+export const DevicePlatformSchema = Type.Union([
+  Type.Literal('WEB'),
+  Type.Literal('ANDROID'),
+  Type.Literal('IOS'),
+]);
+export type DevicePlatform = Static<typeof DevicePlatformSchema>;
 
 // ==============================================================================
 // Notification Cursor Helpers (Reusing canonical Timestamp-UUID cursor codec)
@@ -85,9 +103,17 @@ export const NotificationItemSchema = Type.Object({
   type: NotificationTypeSchema,
   title: Type.String({ minLength: 1, maxLength: 150 }),
   body: Type.String(),
+  entityType: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  entityId: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  deepLink: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  groupKey: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  actorCount: Type.Optional(Type.Integer({ minimum: 1 })),
+  latestActorId: Type.Optional(Type.Union([UuidSchema, Type.Null()])),
+  isRead: Type.Optional(Type.Boolean()),
   data: Type.Optional(Type.Union([Type.Record(Type.String(), Type.Unknown()), Type.Null()])),
   readAt: Type.Union([IsoDateTimeSchema, Type.Null()]),
   createdAt: IsoDateTimeSchema,
+  updatedAt: Type.Optional(IsoDateTimeSchema),
 });
 export type NotificationItem = Static<typeof NotificationItemSchema>;
 
@@ -157,6 +183,93 @@ export const UpdateNotificationPreferencesResponseSchema = Type.Object({
 export type UpdateNotificationPreferencesResponse = Static<
   typeof UpdateNotificationPreferencesResponseSchema
 >;
+
+// ==============================================================================
+// FCM Device Tokens & Unified Settings Schemas
+// ==============================================================================
+
+export const RegisterDeviceTokenInputSchema = Type.Object({
+  token: Type.String({ minLength: 10, maxLength: 512 }),
+  platform: DevicePlatformSchema,
+  deviceLabel: Type.Optional(Type.Union([Type.String({ maxLength: 120 }), Type.Null()])),
+});
+export type RegisterDeviceTokenInput = Static<typeof RegisterDeviceTokenInputSchema>;
+
+export const DeviceTokenResponseSchema = Type.Object({
+  id: UuidSchema,
+  userId: UuidSchema,
+  token: Type.String(),
+  platform: DevicePlatformSchema,
+  deviceLabel: Type.Union([Type.String(), Type.Null()]),
+  isActive: Type.Boolean(),
+  lastSeenAt: IsoDateTimeSchema,
+  createdAt: IsoDateTimeSchema,
+  updatedAt: IsoDateTimeSchema,
+});
+export type DeviceTokenResponse = Static<typeof DeviceTokenResponseSchema>;
+
+export const UnregisterDeviceTokenParamsSchema = Type.Object({
+  token: Type.String({ minLength: 1, maxLength: 512 }),
+});
+export type UnregisterDeviceTokenParams = Static<typeof UnregisterDeviceTokenParamsSchema>;
+
+export const UnregisterDeviceTokenResponseSchema = Type.Object({
+  deleted: Type.Boolean(),
+  token: Type.String(),
+});
+export type UnregisterDeviceTokenResponse = Static<typeof UnregisterDeviceTokenResponseSchema>;
+
+export const NotificationSettingsResponseSchema = Type.Object({
+  userId: UuidSchema,
+  pushEnabled: Type.Boolean(),
+  followsEnabled: Type.Boolean(),
+  chatsEnabled: Type.Boolean(),
+  communityEnabled: Type.Boolean(),
+  collabsEnabled: Type.Boolean(),
+  quietHoursEnabled: Type.Boolean(),
+  quietHoursStart: Type.Union([Type.Integer({ minimum: 0, maximum: 1439 }), Type.Null()]),
+  quietHoursEnd: Type.Union([Type.Integer({ minimum: 0, maximum: 1439 }), Type.Null()]),
+  timezone: Type.String({ minLength: 1, maxLength: 64 }),
+  mutedConversations: Type.Array(Type.String()),
+  updatedAt: IsoDateTimeSchema,
+});
+export type NotificationSettingsResponse = Static<typeof NotificationSettingsResponseSchema>;
+
+export const UpdateNotificationSettingsInputSchema = Type.Object({
+  pushEnabled: Type.Optional(Type.Boolean()),
+  followsEnabled: Type.Optional(Type.Boolean()),
+  chatsEnabled: Type.Optional(Type.Boolean()),
+  communityEnabled: Type.Optional(Type.Boolean()),
+  collabsEnabled: Type.Optional(Type.Boolean()),
+  quietHoursEnabled: Type.Optional(Type.Boolean()),
+  quietHoursStart: Type.Optional(
+    Type.Union([Type.Integer({ minimum: 0, maximum: 1439 }), Type.Null()]),
+  ),
+  quietHoursEnd: Type.Optional(
+    Type.Union([Type.Integer({ minimum: 0, maximum: 1439 }), Type.Null()]),
+  ),
+  timezone: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
+  mutedConversations: Type.Optional(Type.Array(UuidSchema, { maxItems: 200 })),
+});
+export type UpdateNotificationSettingsInput = Static<typeof UpdateNotificationSettingsInputSchema>;
+
+export const NotificationIntentPayloadSchema = Type.Object({
+  recipientId: UuidSchema,
+  actorId: Type.Optional(Type.Union([UuidSchema, Type.Null()])),
+  actorName: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  type: NotificationTypeSchema,
+  title: Type.Optional(Type.String({ minLength: 1, maxLength: 150 })),
+  body: Type.Optional(Type.String()),
+  entityType: Type.Optional(Type.Union([Type.String({ maxLength: 64 }), Type.Null()])),
+  entityId: Type.Optional(Type.Union([Type.String({ maxLength: 64 }), Type.Null()])),
+  conversationId: Type.Optional(Type.Union([UuidSchema, Type.Null()])),
+  deepLink: Type.Optional(Type.Union([Type.String({ maxLength: 512 }), Type.Null()])),
+  entityTitle: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  preview: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  bucketTimestamp: Type.Optional(Type.Union([Type.String(), Type.Number()])),
+  data: Type.Optional(Type.Union([Type.Record(Type.String(), Type.Unknown()), Type.Null()])),
+});
+export type NotificationIntentPayload = Static<typeof NotificationIntentPayloadSchema>;
 
 // ==============================================================================
 // Error Codes & Constants
