@@ -7,6 +7,7 @@ import type {
 } from '@creatorconnect/contracts';
 import {
   buildQuarantineObjectKey,
+  isValidPlainTextBuffer,
   MEDIA_TYPE_MAX_BYTES,
   MIME_POLICY_REGISTRY,
   RAW_IMAGE_MAX_BYTES,
@@ -84,6 +85,8 @@ export class MediaValidationService {
       `profiles/${internalUserId}/`,
       `portfolios/${internalUserId}/`,
       `chat/${internalUserId}/`,
+      `collab/${internalUserId}/`,
+      `community/${internalUserId}/`,
       `public-assets/${internalUserId}/`,
     ];
     if (allowedUserPrefixes.some((prefix) => storageKey.startsWith(prefix))) {
@@ -138,6 +141,14 @@ export class MediaValidationService {
     if (!purposePolicy.allowedMediaTypes.includes(mediaType)) {
       throw new BadRequestError(
         `Purpose '${purpose}' does not accept '${mediaType}' assets (allowed: ${purposePolicy.allowedMediaTypes.join(', ')}).`,
+      );
+    }
+    if (
+      purposePolicy.allowedMimeTypes &&
+      !purposePolicy.allowedMimeTypes.includes(normalizedMime)
+    ) {
+      throw new BadRequestError(
+        `Purpose '${purpose}' only supports MIME types: ${purposePolicy.allowedMimeTypes.join(', ')}.`,
       );
     }
 
@@ -245,6 +256,15 @@ export class MediaValidationService {
       }
       throw new BadRequestError(
         `MIME spoofing rejected: declared '${expectedMime}', detected '${detected?.mime || 'invalid PDF header'}'.`,
+      );
+    }
+
+    if (mediaType === 'DOCUMENT' && normalizedExpected === 'text/plain') {
+      if (!detected && isValidPlainTextBuffer(headerBytes)) {
+        return;
+      }
+      throw new BadRequestError(
+        `MIME spoofing rejected: declared '${expectedMime}', detected '${detected?.mime || 'binary or invalid plain text content'}'.`,
       );
     }
 

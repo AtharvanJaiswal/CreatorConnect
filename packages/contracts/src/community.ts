@@ -449,6 +449,7 @@ export const CreateCommunityPostInputSchema = Type.Object({
   tags: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 30 }), { maxItems: 10 })),
   linkedAssignmentId: Type.Optional(UuidSchema),
   linkedEventId: Type.Optional(UuidSchema),
+  mediaAssetId: Type.Optional(UuidSchema),
 });
 export type CreateCommunityPostInput = Static<typeof CreateCommunityPostInputSchema>;
 
@@ -495,6 +496,9 @@ export const CommunityPostItemSchema = Type.Object({
     }),
     Type.Null(),
   ]),
+  mediaAssetId: Type.Optional(Type.Union([UuidSchema, Type.Null()])),
+  mediaUrl: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  mediaThumbnailUrl: Type.Optional(Type.Union([Type.String(), Type.Null()])),
   applaudsCount: Type.Integer(),
   hasApplauded: Type.Boolean(),
   commentsCount: Type.Integer(),
@@ -503,6 +507,26 @@ export const CommunityPostItemSchema = Type.Object({
   updatedAt: IsoDateTimeSchema,
 });
 export type CommunityPostItem = Static<typeof CommunityPostItemSchema>;
+
+export const InitiateCommunityMediaUploadInputSchema = Type.Object({
+  originalName: Type.String({ minLength: 1, maxLength: 255 }),
+  mimeType: Type.Union([
+    Type.Literal('image/jpeg'),
+    Type.Literal('image/png'),
+    Type.Literal('image/webp'),
+  ]),
+  byteSize: Type.Integer({ minimum: 1, maximum: 10 * 1024 * 1024 }),
+  checksumSha256: Type.Optional(
+    Type.String({
+      minLength: 64,
+      maxLength: 64,
+      pattern: '^[a-fA-F0-9]{64}$',
+    }),
+  ),
+});
+export type InitiateCommunityMediaUploadInput = Static<
+  typeof InitiateCommunityMediaUploadInputSchema
+>;
 
 export const CommunityPostListResponseSchema = Type.Object({
   items: Type.Array(CommunityPostItemSchema),

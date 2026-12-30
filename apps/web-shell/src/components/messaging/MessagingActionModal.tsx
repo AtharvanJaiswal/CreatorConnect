@@ -124,7 +124,7 @@ export function MessagingActionModal({
       title: 'File Not Allowed',
       description:
         fileErrorDetail ||
-        'Unsupported file type or exceeds the 25 MB limit. Upload JPG, PNG, WebP, GIF, PDF, or audio.',
+        'Unsupported file type or exceeds the 25 MB limit. Upload JPG, PNG, WebP, GIF, PDF, DOC, DOCX, TXT, or audio.',
     },
     'DLG-64': {
       title: 'Mute Notifications',
@@ -382,7 +382,7 @@ export function MessagingActionModal({
                   bg: 'bg-[#FFB6C8]',
                   Icon: ImageIcon,
                 },
-                { key: 'PDF' as const, label: 'Document PDF', bg: 'bg-[#B6E09B]', Icon: FileText },
+                { key: 'PDF' as const, label: 'Document', bg: 'bg-[#B6E09B]', Icon: FileText },
                 {
                   key: 'PORTFOLIO' as const,
                   label: 'Portfolio Item',

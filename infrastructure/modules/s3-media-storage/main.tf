@@ -308,6 +308,9 @@ data "aws_iam_policy_document" "api_task_s3" {
     resources = [
       "${aws_s3_bucket.media.arn}/profiles/*",
       "${aws_s3_bucket.media.arn}/portfolios/*",
+      "${aws_s3_bucket.media.arn}/chat/*",
+      "${aws_s3_bucket.media.arn}/collab/*",
+      "${aws_s3_bucket.media.arn}/community/*",
       "${aws_s3_bucket.media.arn}/public-assets/*",
     ]
   }
@@ -328,6 +331,9 @@ data "aws_iam_policy_document" "api_task_s3" {
         "users/*",
         "profiles/*",
         "portfolios/*",
+        "chat/*",
+        "collab/*",
+        "community/*",
         "public-assets/*",
         "quarantine/*",
       ]
@@ -395,6 +401,9 @@ data "aws_iam_policy_document" "worker_task_s3" {
     resources = [
       "${aws_s3_bucket.media.arn}/profiles/*",
       "${aws_s3_bucket.media.arn}/portfolios/*",
+      "${aws_s3_bucket.media.arn}/chat/*",
+      "${aws_s3_bucket.media.arn}/collab/*",
+      "${aws_s3_bucket.media.arn}/community/*",
       "${aws_s3_bucket.media.arn}/public-assets/*",
     ]
   }
@@ -414,6 +423,9 @@ data "aws_iam_policy_document" "worker_task_s3" {
         "quarantine/*",
         "profiles/*",
         "portfolios/*",
+        "chat/*",
+        "collab/*",
+        "community/*",
         "public-assets/*",
       ]
     }

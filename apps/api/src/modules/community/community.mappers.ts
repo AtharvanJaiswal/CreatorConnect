@@ -127,7 +127,11 @@ export function mapCommunityMemberItem(row: any): CommunityMemberItem {
   };
 }
 
-export function mapCommunityPostItem(p: any): CommunityPostItem {
+export function mapCommunityPostItem(
+  p: any,
+  mediaUrl: string | null = null,
+  mediaThumbnailUrl: string | null = null,
+): CommunityPostItem {
   const communitySlug = p.community?.slug ?? null;
   return {
     id: p.id,
@@ -159,6 +163,9 @@ export function mapCommunityPostItem(p: any): CommunityPostItem {
           rsvpCount: p.linkedEvent.rsvpCount,
         }
       : null,
+    mediaAssetId: p.mediaAssetId ?? null,
+    mediaUrl,
+    mediaThumbnailUrl,
     applaudsCount: p.applaudsCount ?? 0,
     hasApplauded: Array.isArray(p.applauds) ? p.applauds.length > 0 : false,
     commentsCount: p.commentsCount ?? 0,

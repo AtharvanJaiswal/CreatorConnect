@@ -4,6 +4,7 @@ import {
   buildQuarantineObjectKey,
   computeBoundedBackoffDelayMs,
   isValidExternalHttpUrl,
+  isValidPlainTextBuffer,
   MEDIA_TYPE_MAX_BYTES,
   RAW_IMAGE_MAX_BYTES,
   resolveImageCompressionProfile,
@@ -137,5 +138,53 @@ describe('media-policy shared strategy & formulas', () => {
     expect(isValidExternalHttpUrl('https://user:pass@example.com', { allowHttp: true })).toBe(
       false,
     );
+  });
+
+  it('supports DOC/DOCX/TXT document policies and strict image-only COMMUNITY_MEDIA routing', () => {
+    expect(resolveMimePolicy('application/msword')?.canonicalExt).toBe('doc');
+    expect(
+      resolveMimePolicy('application/vnd.openxmlformats-officedocument.wordprocessingml.document')
+        ?.canonicalExt,
+    ).toBe('docx');
+    expect(resolveMimePolicy('text/plain')?.canonicalExt).toBe('txt');
+
+    expect(
+      isValidPlainTextBuffer(Buffer.from('Hello CreatorConnect\r\nTerms & brief.', 'utf8')),
+    ).toBe(true);
+    expect(isValidPlainTextBuffer(Buffer.from([0x4d, 0x5a, 0x90, 0x00]))).toBe(false);
+    expect(isValidPlainTextBuffer(Buffer.alloc(0))).toBe(false);
+
+    const communityPolicy = resolveMediaPurposePolicy('COMMUNITY_MEDIA');
+    expect(communityPolicy.allowedMediaTypes).toEqual(['IMAGE']);
+    expect(communityPolicy.allowedMimeTypes).toEqual(['image/jpeg', 'image/png', 'image/webp']);
+    expect(communityPolicy.maxBytesOverride).toBe(10 * 1024 * 1024);
+
+    const userId = '018f0000-0000-7000-8000-000000000111';
+    const assetId = '018f0000-0000-7000-8000-000000000222';
+    expect(
+      buildQuarantineObjectKey({
+        userId,
+        assetId,
+        purpose: 'COMMUNITY_MEDIA',
+        canonicalExt: 'jpg',
+        runtimeEnv: 'staging',
+      }),
+    ).toBe(`quarantine/${userId}/community/${assetId}.jpg`);
+    expect(
+      buildProcessedDestinationKeys({
+        assetId,
+        userId,
+        storageKey: `quarantine/${userId}/community/${assetId}.jpg`,
+        mimeType: 'image/webp',
+        mediaType: 'IMAGE',
+        purpose: 'COMMUNITY_MEDIA',
+        wasCompressed: true,
+      }),
+    ).toEqual({
+      originalKey: `community/${userId}/${assetId}/original.webp`,
+      thumbKey: `community/${userId}/${assetId}/thumb.webp`,
+      previewKey: `community/${userId}/${assetId}/preview.webp`,
+      reencodeRasterImage: true,
+    });
   });
 });

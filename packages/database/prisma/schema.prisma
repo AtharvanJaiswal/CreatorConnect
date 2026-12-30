@@ -65,6 +65,7 @@ enum MediaUploadPurpose {
   DELIVERABLE
   CHAT_ATTACHMENT
   COLLABORATION_ATTACHMENT
+  COMMUNITY_MEDIA
   GENERAL
 }
 
@@ -643,6 +644,7 @@ model MediaAsset {
   supportTicketMessages  SupportTicketMessage[]
   socialVerificationProofs SocialVerification[]         @relation("SocialVerificationProofMedia")
   communitiesCover       Community[]                    @relation("CommunityCoverMedia")
+  communityPosts         CommunityPost[]                @relation("CommunityPostMedia")
   collaborationMedia     CreatorCollaborationMedia[]
 
   @@index([userId])
@@ -1814,6 +1816,7 @@ model CommunityPost {
   status             CommunityPostStatus @default(ACTIVE)
   linkedAssignmentId String?             @map("linked_assignment_id") @db.Uuid
   linkedEventId      String?             @map("linked_event_id") @db.Uuid
+  mediaAssetId       String?             @map("media_asset_id") @db.Uuid
   applaudsCount      Int                 @default(0) @map("applauds_count")
   commentsCount      Int                 @default(0) @map("comments_count")
   editedAt           DateTime?           @map("edited_at")
@@ -1825,6 +1828,7 @@ model CommunityPost {
   author           User                   @relation(fields: [authorId], references: [id], onDelete: Cascade)
   linkedAssignment Assignment?            @relation(fields: [linkedAssignmentId], references: [id], onDelete: SetNull)
   linkedEvent      CommunityEvent?        @relation(fields: [linkedEventId], references: [id], onDelete: SetNull)
+  mediaAsset       MediaAsset?            @relation("CommunityPostMedia", fields: [mediaAssetId], references: [id], onDelete: SetNull)
   comments         CommunityComment[]
   applauds         CommunityPostApplaud[]
 
@@ -1833,6 +1837,7 @@ model CommunityPost {
   @@index([city, status, isPinned, createdAt(sort: Desc)])
   @@index([authorId, status, createdAt(sort: Desc)])
   @@index([type, city, status])
+  @@index([mediaAssetId])
   @@map("community_posts")
 }
 

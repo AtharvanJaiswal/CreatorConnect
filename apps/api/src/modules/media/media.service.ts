@@ -512,6 +512,23 @@ export class MediaService {
       return this.mapToResponse(asset, true, true);
     }
 
+    if (asset.purpose === 'COMMUNITY_MEDIA') {
+      const hasPublicCommunityCover = asset.communitiesCover?.some(
+        (c) => c.status === 'ACTIVE' && c.visibility === 'PUBLIC',
+      );
+      const hasPublicCommunityPost = asset.communityPosts?.some(
+        (p) =>
+          !p.deletedAt &&
+          p.status === 'ACTIVE' &&
+          (!p.community ||
+            (p.community.status === 'ACTIVE' && p.community.visibility === 'PUBLIC')),
+      );
+      if (isOwnerOrAdmin || hasPublicCommunityCover || hasPublicCommunityPost) {
+        return this.mapToResponse(asset, true, true);
+      }
+      throw new ForbiddenError('Access denied to community media asset.');
+    }
+
     const isDeliverableParticipant =
       asset.deliverables.some(
         (d) => d.project.clientId === callerUserId || d.project.talentId === callerUserId,
@@ -616,8 +633,12 @@ export class MediaService {
     }
 
     const activePortfolioLinks = asset.portfolioMedia.filter((pm) => !pm.portfolioItem.deletedAt);
+    const activeCommunityLinks =
+      (asset.communitiesCover?.filter((c) => c.status !== 'ARCHIVED').length ?? 0) +
+      (asset.communityPosts?.filter((p) => !p.deletedAt).length ?? 0);
     if (
       activePortfolioLinks.length > 0 ||
+      activeCommunityLinks > 0 ||
       asset.deliverables.length > 0 ||
       asset.deliverableSubmissions.length > 0 ||
       asset.disputeEvidence.length > 0 ||
@@ -625,7 +646,7 @@ export class MediaService {
       asset.messageAttachments.length > 0
     ) {
       throw new MediaInUseError(
-        'Cannot delete media asset while it is still attached to an active portfolio item, deliverable, message, dispute, or ticket.',
+        'Cannot delete media asset while it is still attached to an active portfolio item, community, deliverable, message, dispute, or ticket.',
       );
     }
 

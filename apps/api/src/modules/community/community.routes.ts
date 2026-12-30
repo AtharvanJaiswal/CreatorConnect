@@ -6,6 +6,7 @@ import {
   AdminCommunityListQuerySchema,
   CancelCommunityEventInputSchema,
   CommentApplaudResponseSchema,
+  CompleteMediaUploadInputSchema,
   CommunityCommentItemSchema,
   CommunityCommentListResponseSchema,
   CommunityEventItemSchema,
@@ -24,9 +25,13 @@ import {
   EventRsvpResponseSchema,
   FollowHubInputSchema,
   HubFollowResponseSchema,
+  InitiateCommunityMediaUploadInputSchema,
+  InitiateMediaUploadResponseSchema,
   JoinCommunityInputSchema,
   JoinCommunityResponseSchema,
   LeaveCommunityResponseSchema,
+  MediaAssetResponseSchema,
+  MediaIdParamsSchema,
   ModerateCommunityPostInputSchema,
   ModerateMembershipDecisionInputSchema,
   PinCommunityPostInputSchema,
@@ -42,12 +47,15 @@ import {
   type CancelCommunityEventInput,
   type CommunityListQuery,
   type CommunityMemberListQuery,
+  type CompleteMediaUploadInput,
   type CreateCommunityCommentInput,
   type CreateCommunityEventInput,
   type CreateCommunityInput,
   type CreateCommunityPostInput,
   type FollowHubInput,
+  type InitiateCommunityMediaUploadInput,
   type JoinCommunityInput,
+  type MediaIdParams,
   type ModerateCommunityPostInput,
   type ModerateMembershipDecisionInput,
   type PinCommunityPostInput,
@@ -62,6 +70,7 @@ import {
   CommunityService,
   type CommunityViewerContext,
 } from './community.service.js';
+import { mediaService } from '../media/media.service.js';
 
 const COMMUNITY_READ_ADMIN_PERMISSIONS: readonly AdminPermission[] = [
   'users.read',
@@ -218,6 +227,114 @@ export const communityRoutes: FastifyPluginAsync<CommunityRoutesOptions> = async
     },
     async (request, reply) => {
       const result = await service.listCommunities(request.query, buildViewerContext(request));
+      return reply.code(200).send(result);
+    },
+  );
+
+  // ==============================================================================
+  // Community Media (Images-Only S3 Presigned Upload + Confirm + Status)
+  // ==============================================================================
+
+  // POST /api/v1/communities/media/upload-url
+  fastify.post<{ Body: InitiateCommunityMediaUploadInput }>(
+    '/api/v1/communities/media/upload-url',
+    {
+      preHandler: [
+        fastify.authenticate,
+        fastify.rateLimit({
+          endpoint: 'community-media-upload-url',
+          max: 20,
+          windowSeconds: 60,
+          onRedisFailure: 'fail-closed',
+        }),
+      ],
+      schema: {
+        description:
+          'Initiates an image-only community media upload (JPEG/PNG/WebP, max 10 MiB) into private S3 quarantine',
+        tags: ['Communities', 'Media'],
+        security: [{ bearerAuth: [] }],
+        body: InitiateCommunityMediaUploadInputSchema,
+        response: {
+          200: InitiateMediaUploadResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          429: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const result = await mediaService.initiateUpload(request.user.id, {
+        ...request.body,
+        mediaType: 'IMAGE',
+        purpose: 'COMMUNITY_MEDIA',
+      });
+      return reply.code(200).send(result);
+    },
+  );
+
+  // POST /api/v1/communities/media/:mediaId/confirm
+  fastify.post<{ Params: MediaIdParams; Body: CompleteMediaUploadInput | undefined }>(
+    '/api/v1/communities/media/:mediaId/confirm',
+    {
+      preHandler: [
+        fastify.authenticate,
+        fastify.rateLimit({
+          endpoint: 'community-media-confirm',
+          max: 30,
+          windowSeconds: 60,
+          onRedisFailure: 'bounded-fallback',
+        }),
+      ],
+      schema: {
+        description:
+          'Verifies uploaded community image (HeadObject + magic bytes) and queues ClamAV scan, EXIF strip & WebP compression',
+        tags: ['Communities', 'Media'],
+        security: [{ bearerAuth: [] }],
+        params: MediaIdParamsSchema,
+        body: CompleteMediaUploadInputSchema,
+        response: {
+          200: MediaAssetResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          404: ProblemDetailsSchema,
+          410: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const result = await mediaService.completeUpload(
+        request.user.id,
+        request.params.mediaId,
+        request.body || {},
+      );
+      return reply.code(200).send(result);
+    },
+  );
+
+  // GET /api/v1/communities/media/:mediaId
+  fastify.get<{ Params: MediaIdParams }>(
+    '/api/v1/communities/media/:mediaId',
+    {
+      preHandler: [fastify.authenticate],
+      schema: {
+        description:
+          'Retrieves community media processing status and short-lived presigned read URLs',
+        tags: ['Communities', 'Media'],
+        security: [{ bearerAuth: [] }],
+        params: MediaIdParamsSchema,
+        response: {
+          200: MediaAssetResponseSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          404: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const isAdmin = request.user.roles.includes('ADMIN');
+      const result = await mediaService.getAsset(request.user.id, request.params.mediaId, isAdmin);
       return reply.code(200).send(result);
     },
   );

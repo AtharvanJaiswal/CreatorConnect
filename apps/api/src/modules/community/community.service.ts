@@ -73,6 +73,47 @@ export class CommunityService {
     }
   }
 
+  private async enrichPostsMedia<T extends { mediaAssetId?: string | null | undefined }>(
+    posts: T[],
+  ): Promise<T[]> {
+    const assetIds = Array.from(
+      new Set(posts.map((p) => p.mediaAssetId).filter((id): id is string => Boolean(id))),
+    );
+    if (assetIds.length === 0) return posts;
+
+    const assets = await this.repo.feed.findMediaAssetsByIds(assetIds);
+    const urlsById = new Map<
+      string,
+      { mediaUrl: string | null; mediaThumbnailUrl: string | null }
+    >();
+    await Promise.all(
+      assets.map(async (asset) => {
+        const [mediaUrl, mediaThumbnailUrl] = await Promise.all([
+          this.mediaSvc
+            .getSignedReadUrl(asset.storageKey, PRESIGNED_COVER_TTL_SECONDS, true)
+            .catch(() => null),
+          asset.thumbnailKey
+            ? this.mediaSvc
+                .getSignedReadUrl(asset.thumbnailKey, PRESIGNED_COVER_TTL_SECONDS, true)
+                .catch(() => null)
+            : Promise.resolve(null),
+        ]);
+        urlsById.set(asset.id, { mediaUrl, mediaThumbnailUrl });
+      }),
+    );
+
+    return posts.map((post) => {
+      if (!post.mediaAssetId) return post;
+      const signed = urlsById.get(post.mediaAssetId);
+      if (!signed) return post;
+      return {
+        ...post,
+        mediaUrl: signed.mediaUrl,
+        mediaThumbnailUrl: signed.mediaThumbnailUrl,
+      };
+    });
+  }
+
   private async toMembershipContext(
     communityId: string,
     userId?: string,
@@ -338,23 +379,31 @@ export class CommunityService {
     CommunityAccessPolicy.assertCanReadContent(community, membershipCtx.status, isMod);
 
     const canViewHidden = CommunityAccessPolicy.canModerateCommunity(membershipCtx, isMod);
-    return await this.repo.feed.listPosts({
+    const res = await this.repo.feed.listPosts({
       ...options,
       communityId: community.id,
       currentUserId: viewer.userId,
       includeHidden: Boolean(options.includeHidden && canViewHidden),
     });
+    return {
+      ...res,
+      items: await this.enrichPostsMedia(res.items),
+    };
   }
 
   public async listPosts(options: ListPostsOptions, viewer: CommunityViewerContext = {}) {
     if (options.communityId) {
       return await this.listCommunityPosts(options.communityId, options, viewer);
     }
-    return await this.repo.feed.listPosts({
+    const res = await this.repo.feed.listPosts({
       ...options,
       currentUserId: viewer.userId ?? options.currentUserId,
       excludePrivateNonMemberForUserId: viewer.userId ?? options.currentUserId,
     });
+    return {
+      ...res,
+      items: await this.enrichPostsMedia(res.items),
+    };
   }
 
   public async getPostById(
@@ -380,7 +429,9 @@ export class CommunityService {
       isModerator = CommunityAccessPolicy.canModerateCommunity(ctx, canViewHidden);
     }
 
-    return await this.repo.feed.getPostById(id, currentUserId, isModerator);
+    const post = await this.repo.feed.getPostById(id, currentUserId, isModerator);
+    const [enriched] = await this.enrichPostsMedia([post]);
+    return enriched!;
   }
 
   public async createPost(
@@ -394,6 +445,7 @@ export class CommunityService {
       tags?: string[];
       linkedAssignmentId?: string | null;
       linkedEventId?: string | null;
+      mediaAssetId?: string | null;
     },
     viewer: CommunityViewerContext = {},
   ) {
@@ -437,7 +489,7 @@ export class CommunityService {
         ? normalizeCityName(data.city).displayCity
         : 'Mumbai';
 
-    return await this.repo.feed.createPost({
+    const created = await this.repo.feed.createPost({
       communityId: targetCommunity?.id ?? null,
       communityVisibility: targetCommunity?.visibility ?? null,
       authorId,
@@ -449,7 +501,10 @@ export class CommunityService {
       tags: data.tags,
       linkedAssignmentId: data.linkedAssignmentId,
       linkedEventId: data.linkedEventId,
+      mediaAssetId: data.mediaAssetId,
     });
+    const [enriched] = await this.enrichPostsMedia([created]);
+    return enriched!;
   }
 
   public async updatePost(

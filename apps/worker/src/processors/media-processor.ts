@@ -12,6 +12,7 @@ import { PDFDocument } from 'pdf-lib';
 import { getPrismaClient, type MediaUploadPurpose } from '@creatorconnect/database';
 import {
   buildProcessedDestinationKeys,
+  isValidPlainTextBuffer,
   resolveImageCompressionProfile,
   resolveMimePolicy,
 } from '@creatorconnect/utils';
@@ -83,7 +84,8 @@ export class MediaProcessor {
     const isStructuredPurpose =
       purpose === 'PROFILE_AVATAR' ||
       purpose === 'PORTFOLIO_IMAGE' ||
-      purpose === 'CHAT_ATTACHMENT';
+      purpose === 'CHAT_ATTACHMENT' ||
+      purpose === 'COMMUNITY_MEDIA';
     await this.prisma.mediaAsset.update({
       where: { id: assetId },
       data: isStructuredPurpose
@@ -184,33 +186,52 @@ export class MediaProcessor {
 
     this.logger.info({ assetId }, 'ClamAV malware scan passed clean');
 
-    // 3. Magic-byte signature verification via file-type
+    // 3. Magic-byte signature verification via file-type (with UTF-8 plain text fallback for text/plain)
+    const normalizedDeclaredMime = mimeType.trim().toLowerCase();
     const detected = await fileTypeFromBuffer(buffer);
-    const mimePolicy = resolveMimePolicy(mimeType);
-    if (!detected) {
-      this.logger.warn({ assetId, mimeType }, 'Could not identify magic bytes for file');
-      await this.markRejected(assetId, purpose, 'Unrecognized file magic bytes');
-      await this.s3
-        .send(new DeleteObjectCommand({ Bucket: this.bucket, Key: storageKey }))
-        .catch(() => {});
-      return { success: false, status: 'REJECTED_INVALID' };
-    }
+    const mimePolicy = resolveMimePolicy(normalizedDeclaredMime);
+    if (mediaType === 'DOCUMENT' && normalizedDeclaredMime === 'text/plain') {
+      if (detected || !isValidPlainTextBuffer(buffer)) {
+        this.logger.warn(
+          { assetId, declared: mimeType, detected: detected?.mime },
+          'Invalid or spoofed plain text document detected',
+        );
+        await this.markRejected(
+          assetId,
+          purpose,
+          `MIME spoofing rejected: declared ${mimeType}, detected ${detected?.mime || 'binary/non-text bytes'}`,
+        );
+        await this.s3
+          .send(new DeleteObjectCommand({ Bucket: this.bucket, Key: storageKey }))
+          .catch(() => {});
+        return { success: false, status: 'REJECTED_INVALID' };
+      }
+    } else {
+      if (!detected) {
+        this.logger.warn({ assetId, mimeType }, 'Could not identify magic bytes for file');
+        await this.markRejected(assetId, purpose, 'Unrecognized file magic bytes');
+        await this.s3
+          .send(new DeleteObjectCommand({ Bucket: this.bucket, Key: storageKey }))
+          .catch(() => {});
+        return { success: false, status: 'REJECTED_INVALID' };
+      }
 
-    const allowedMagicMimes = mimePolicy?.magicByteMimes || [mimeType.toLowerCase()];
-    if (!allowedMagicMimes.includes(detected.mime.toLowerCase())) {
-      this.logger.warn(
-        { assetId, declared: mimeType, detected: detected.mime },
-        'MIME type mismatch detected by magic bytes',
-      );
-      await this.markRejected(
-        assetId,
-        purpose,
-        `MIME spoofing rejected: declared ${mimeType}, detected ${detected.mime}`,
-      );
-      await this.s3
-        .send(new DeleteObjectCommand({ Bucket: this.bucket, Key: storageKey }))
-        .catch(() => {});
-      return { success: false, status: 'REJECTED_INVALID' };
+      const allowedMagicMimes = mimePolicy?.magicByteMimes || [normalizedDeclaredMime];
+      if (!allowedMagicMimes.includes(detected.mime.toLowerCase())) {
+        this.logger.warn(
+          { assetId, declared: mimeType, detected: detected.mime },
+          'MIME type mismatch detected by magic bytes',
+        );
+        await this.markRejected(
+          assetId,
+          purpose,
+          `MIME spoofing rejected: declared ${mimeType}, detected ${detected.mime}`,
+        );
+        await this.s3
+          .send(new DeleteObjectCommand({ Bucket: this.bucket, Key: storageKey }))
+          .catch(() => {});
+        return { success: false, status: 'REJECTED_INVALID' };
+      }
     }
 
     // 4. Re-encode / Strip EXIF/GPS, compress oversized images to budget, & generate derivatives
@@ -306,7 +327,7 @@ export class MediaProcessor {
           );
           uploadedProcessedImage = true;
         }
-      } else if (mediaType === 'DOCUMENT') {
+      } else if (mediaType === 'DOCUMENT' && normalizedDeclaredMime === 'application/pdf') {
         const pdf = await PDFDocument.load(buffer, { ignoreEncryption: true });
         const pageCount = pdf.getPageCount();
         if (pageCount > 100) {

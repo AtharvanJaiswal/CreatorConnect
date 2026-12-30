@@ -40,7 +40,32 @@ const ALLOWED_CHAT_IMAGE_MIMES = new Set([
   'image/webp',
   'image/gif',
 ]);
-const ALLOWED_CHAT_DOC_MIMES = new Set(['application/pdf']);
+const ALLOWED_CHAT_DOC_MIMES = new Set([
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'text/plain',
+]);
+const CHAT_EXTENSION_TO_MIME: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  pdf: 'application/pdf',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  txt: 'text/plain',
+};
+
+export function inferChatAttachmentMime(file: Pick<File, 'name' | 'type'>): string {
+  const declared = (file.type || '').trim().toLowerCase();
+  if (declared && declared !== 'application/octet-stream') {
+    return declared === 'image/jpg' ? 'image/jpeg' : declared;
+  }
+  const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+  return CHAT_EXTENSION_TO_MIME[ext] ?? declared;
+}
 const ALLOWED_CHAT_AUDIO_MIMES = new Set([
   'audio/mpeg',
   'audio/mp4',
@@ -229,12 +254,18 @@ export function validateChatAttachmentFile(
     return { valid: true, mediaType: 'IMAGE', error: null };
   }
 
-  if (ALLOWED_CHAT_DOC_MIMES.has(mime) || ext === 'pdf') {
+  if (
+    ALLOWED_CHAT_DOC_MIMES.has(mime) ||
+    ext === 'pdf' ||
+    ext === 'doc' ||
+    ext === 'docx' ||
+    ext === 'txt'
+  ) {
     if (file.size > MAX_DOCUMENT_BYTES) {
       return {
         valid: false,
         mediaType: 'DOCUMENT',
-        error: 'PDF documents must be 25 MB or smaller.',
+        error: 'Documents must be 25 MB or smaller.',
       };
     }
     return { valid: true, mediaType: 'DOCUMENT', error: null };
@@ -409,12 +440,13 @@ export function validateChatAttachment(
     };
   }
 
+  const resolvedMime = inferChatAttachmentMime(file);
   const isAllowedMime =
-    ALLOWED_CHAT_IMAGE_MIMES.has(mime) ||
-    mime === 'application/pdf' ||
-    mime === 'audio/webm' ||
-    mime === 'audio/mp4' ||
-    mime === 'audio/ogg';
+    ALLOWED_CHAT_IMAGE_MIMES.has(resolvedMime) ||
+    ALLOWED_CHAT_DOC_MIMES.has(resolvedMime) ||
+    resolvedMime === 'audio/webm' ||
+    resolvedMime === 'audio/mp4' ||
+    resolvedMime === 'audio/ogg';
 
   if (!isAllowedMime) {
     return {

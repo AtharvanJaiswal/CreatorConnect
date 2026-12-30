@@ -15,6 +15,7 @@ import {
   getPeerParticipant,
   getPeerDisplayName,
 } from './messaging-workflow-service';
+import * as mediaUpload from './media-upload';
 import type {
   DirectConversationResponse,
   AttachmentDownloadResponse,
@@ -1148,6 +1149,107 @@ describe('MessagingWorkflowService (Module I / Milestone 1)', () => {
         `http://test-api:3000/api/v1/chat/requests/${mockRequest.id}/cancel`,
         expect.objectContaining({ method: 'POST' }),
       );
+    });
+  });
+
+  describe('uploadChatAttachment', () => {
+    it('infers document MIME from extension and polls until asset becomes ACTIVE', async () => {
+      vi.useFakeTimers();
+      const putSpy = vi.spyOn(mediaUpload, 'putToPresignedUrl').mockResolvedValue(undefined);
+      try {
+        mockFetch
+          // 1. initiate
+          .mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({
+              uploadId: 'upl-1',
+              assetId: 'asset-1',
+              uploadUrl: 'https://s3.example.com/quarantine/u/chat/asset-1.docx',
+              requiredHeaders: {
+                'Content-Type':
+                  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+              },
+            }),
+          })
+          // 2. complete -> PENDING_SCAN
+          .mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({ assetId: 'asset-1', status: 'PENDING_SCAN' }),
+          })
+          // 3. poll 1 -> PENDING_SCAN
+          .mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({ id: 'asset-1', status: 'PENDING_SCAN' }),
+          })
+          // 4. poll 2 -> ACTIVE
+          .mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({ id: 'asset-1', status: 'ACTIVE' }),
+          });
+
+        const file = new File(['hello'], 'contract.docx', { type: '' });
+        const uploadPromise = service.uploadChatAttachment(file, 'DOCUMENT', 'jwt-token');
+
+        await vi.advanceTimersByTimeAsync(1700);
+        const uploaded = await uploadPromise;
+
+        expect(putSpy).toHaveBeenCalledTimes(1);
+        expect(uploaded).toEqual({
+          id: 'asset-1',
+          fileName: 'contract.docx',
+          mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          sizeBytes: 5,
+        });
+        const initiateBody = JSON.parse((mockFetch.mock.calls[0]?.[1] as { body: string }).body);
+        expect(initiateBody.mimeType).toBe(
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        );
+        expect(mockFetch).toHaveBeenCalledWith(
+          'http://test-api:3000/api/v1/media/asset-1',
+          expect.objectContaining({ method: 'GET' }),
+        );
+      } finally {
+        putSpy.mockRestore();
+        vi.useRealTimers();
+      }
+    });
+
+    it('rejects if malware scan transitions the attachment to REJECTED_INVALID', async () => {
+      vi.useFakeTimers();
+      const putSpy = vi.spyOn(mediaUpload, 'putToPresignedUrl').mockResolvedValue(undefined);
+      try {
+        mockFetch
+          .mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({
+              uploadId: 'upl-2',
+              assetId: 'asset-2',
+              uploadUrl: 'https://s3.example.com/quarantine/u/chat/asset-2.txt',
+              requiredHeaders: { 'Content-Type': 'text/plain' },
+            }),
+          })
+          .mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({ assetId: 'asset-2', status: 'PENDING_SCAN' }),
+          })
+          .mockResolvedValueOnce({
+            ok: true,
+            json: async () => ({
+              id: 'asset-2',
+              status: 'REJECTED_INVALID',
+              failureReason: 'Malware signature detected',
+            }),
+          });
+
+        const file = new File(['bad'], 'notes.txt', { type: 'text/plain' });
+        const uploadPromise = service.uploadChatAttachment(file, 'DOCUMENT', 'jwt-token');
+        const assertion = expect(uploadPromise).rejects.toThrow('Malware signature detected');
+        await vi.advanceTimersByTimeAsync(900);
+        await assertion;
+      } finally {
+        putSpy.mockRestore();
+        vi.useRealTimers();
+      }
     });
   });
 });

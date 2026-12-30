@@ -110,7 +110,7 @@ export function ShareContentPickerModal({
         <input
           ref={docInputRef}
           type="file"
-          accept="application/pdf"
+          accept="application/pdf,.pdf,.doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.txt,text/plain"
           className="hidden"
           onChange={(e) => {
             const file = e.target.files?.[0];

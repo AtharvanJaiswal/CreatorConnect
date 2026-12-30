@@ -5,6 +5,7 @@ export type PolicyUploadPurpose =
   | 'DELIVERABLE'
   | 'CHAT_ATTACHMENT'
   | 'COLLABORATION_ATTACHMENT'
+  | 'COMMUNITY_MEDIA'
   | 'GENERAL';
 export type PurposeProcessingMode = 'SYNC_API_PROMOTE' | 'ASYNC_WORKER';
 
@@ -18,6 +19,7 @@ export interface MimePolicy {
 export interface MediaPurposePolicy {
   purpose: PolicyUploadPurpose;
   allowedMediaTypes: readonly PolicyMediaType[];
+  allowedMimeTypes?: readonly string[];
   maxBytesOverride?: number;
   processingMode: PurposeProcessingMode;
   generateImageDerivatives: boolean;
@@ -103,6 +105,27 @@ export const MIME_POLICY_REGISTRY: Record<string, MimePolicy> = {
     extensions: ['pdf'],
     canonicalExt: 'pdf',
     magicByteMimes: ['application/pdf'],
+  },
+  'application/msword': {
+    mediaType: 'DOCUMENT',
+    extensions: ['doc'],
+    canonicalExt: 'doc',
+    magicByteMimes: ['application/msword', 'application/x-cfb'],
+  },
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': {
+    mediaType: 'DOCUMENT',
+    extensions: ['docx'],
+    canonicalExt: 'docx',
+    magicByteMimes: [
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/zip',
+    ],
+  },
+  'text/plain': {
+    mediaType: 'DOCUMENT',
+    extensions: ['txt'],
+    canonicalExt: 'txt',
+    magicByteMimes: ['text/plain'],
   },
 };
 
@@ -200,6 +223,18 @@ export const IMAGE_COMPRESSION_PROFILES: Record<PolicyUploadPurpose, ImageCompre
     minQuality: 50,
     maxQuality: 88,
   },
+  COMMUNITY_MEDIA: {
+    purpose: 'COMMUNITY_MEDIA',
+    rawMaxBytes: 10 * 1024 * 1024, // 10 MiB strict image limit
+    targetMaxBytes: 2 * 1024 * 1024, // 2 MiB after EXIF-strip & WebP compression
+    maxWidth: 2048,
+    maxHeight: 2048,
+    outputFormat: 'webp',
+    outputMimeType: 'image/webp',
+    outputExt: 'webp',
+    minQuality: 50,
+    maxQuality: 88,
+  },
 };
 
 export const MEDIA_PURPOSE_POLICY_REGISTRY: Record<PolicyUploadPurpose, MediaPurposePolicy> = {
@@ -235,6 +270,15 @@ export const MEDIA_PURPOSE_POLICY_REGISTRY: Record<PolicyUploadPurpose, MediaPur
   COLLABORATION_ATTACHMENT: {
     purpose: 'COLLABORATION_ATTACHMENT',
     allowedMediaTypes: ['IMAGE', 'DOCUMENT'],
+    processingMode: 'ASYNC_WORKER',
+    generateImageDerivatives: true,
+    allowPortfolioAttachment: false,
+  },
+  COMMUNITY_MEDIA: {
+    purpose: 'COMMUNITY_MEDIA',
+    allowedMediaTypes: ['IMAGE'],
+    allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+    maxBytesOverride: 10 * 1024 * 1024, // 10 MiB strict limit
     processingMode: 'ASYNC_WORKER',
     generateImageDerivatives: true,
     allowPortfolioAttachment: false,
@@ -311,6 +355,9 @@ export function buildQuarantineObjectKey(params: {
   }
   if (params.purpose === 'COLLABORATION_ATTACHMENT') {
     return `quarantine/${params.userId}/collab/${params.assetId}.${params.canonicalExt}`;
+  }
+  if (params.purpose === 'COMMUNITY_MEDIA') {
+    return `quarantine/${params.userId}/community/${params.assetId}.${params.canonicalExt}`;
   }
   return `quarantine/${params.runtimeEnv}/${params.assetId}`;
 }
@@ -417,6 +464,16 @@ export function buildProcessedDestinationKeys(params: {
     };
   }
 
+  if (params.purpose === 'COMMUNITY_MEDIA') {
+    const base = `community/${params.userId}/${params.assetId}`;
+    return {
+      originalKey: `${base}/original.${ext}`,
+      thumbKey: `${base}/thumb.webp`,
+      previewKey: `${base}/preview.webp`,
+      reencodeRasterImage: true,
+    };
+  }
+
   if (params.mediaType === 'DOCUMENT' || params.mediaType === 'AUDIO') {
     return {
       originalKey: `public-assets/${params.userId}/${params.assetId}.${ext}`,
@@ -452,6 +509,22 @@ export function computeBoundedBackoffDelayMs(
   const jitter = Math.floor(Math.max(0, Math.min(1, randomFn())) * jitterWindow);
 
   return Math.min(exponential + jitter, maxDelayMs);
+}
+
+/**
+ * Validates that a buffer represents safe UTF-8/ASCII plain text without NUL bytes
+ * or unexpected binary control characters (permits TAB, LF, CR, FF).
+ */
+export function isValidPlainTextBuffer(buffer: Uint8Array): boolean {
+  if (buffer.length === 0) return false;
+  for (let i = 0; i < buffer.length; i++) {
+    const byte = buffer[i]!;
+    if (byte === 0x00) return false;
+    if (byte < 0x20 && byte !== 0x09 && byte !== 0x0a && byte !== 0x0d && byte !== 0x0c) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /**

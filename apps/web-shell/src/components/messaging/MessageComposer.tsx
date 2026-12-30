@@ -4,7 +4,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Loader2, Mic, Plus, Send, X } from 'lucide-react';
 import { AuthButton } from '../auth/AuthButton';
 import { ShareContentPickerModal } from './ShareContentPickerModal';
-import { createTypingThrottle, validateChatAttachment } from '../../lib/messaging-utils';
+import {
+  createTypingThrottle,
+  inferChatAttachmentMime,
+  validateChatAttachment,
+} from '../../lib/messaging-utils';
 import { formatFileSize, messagingWorkflowService } from '../../lib/messaging-workflow-service';
 import type { AttachmentPickerCategory } from './MessagingActionModal';
 
@@ -122,10 +126,14 @@ export function MessageComposer({
       return;
     }
 
+    const inferredMime = inferChatAttachmentMime(file);
     const mediaCategory =
-      file.type === 'application/pdf'
+      inferredMime === 'application/pdf' ||
+      inferredMime === 'application/msword' ||
+      inferredMime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
+      inferredMime === 'text/plain'
         ? 'DOCUMENT'
-        : file.type.startsWith('audio/')
+        : inferredMime.startsWith('audio/')
           ? 'AUDIO'
           : 'IMAGE';
 
@@ -210,7 +218,7 @@ export function MessageComposer({
         <input
           ref={pdfInputRef}
           type="file"
-          accept="application/pdf"
+          accept="application/pdf,.pdf,.doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.txt,text/plain"
           className="hidden"
           onChange={(e) => {
             const file = e.target.files?.[0];

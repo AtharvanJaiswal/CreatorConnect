@@ -206,6 +206,34 @@ describe('messaging-utils', () => {
     ).toBe(true);
     expect(
       validateChatAttachment({
+        name: 'contract.docx',
+        type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        size: 2 * 1024 * 1024,
+      }).valid,
+    ).toBe(true);
+    expect(
+      validateChatAttachment({
+        name: 'legacy.doc',
+        type: 'application/msword',
+        size: 1024 * 1024,
+      }).valid,
+    ).toBe(true);
+    expect(
+      validateChatAttachment({
+        name: 'notes.txt',
+        type: '',
+        size: 4096,
+      }).valid,
+    ).toBe(true);
+    expect(
+      validateChatAttachmentFile({
+        name: 'notes.txt',
+        type: 'text/plain',
+        size: 4096,
+      }),
+    ).toMatchObject({ valid: true, mediaType: 'DOCUMENT' });
+    expect(
+      validateChatAttachment({
         name: 'voice.webm',
         type: 'audio/webm',
         size: 1024 * 1024,

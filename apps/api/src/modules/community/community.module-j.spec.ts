@@ -781,4 +781,121 @@ describe('Module J: Managed Communities, Concurrency, Security & Outbox Integrat
     });
     expect(badDates.statusCode).toBe(400);
   });
+
+  it('15. Community Media: image-only upload allowlist, 10 MiB limit, confirm, and post attachment enrichment', async () => {
+    // Reject non-image MIME (PDF/GIF/video) on community upload-url
+    const rejectPdf = await app.inject({
+      method: 'POST',
+      url: '/api/v1/communities/media/upload-url',
+      headers: { authorization: `Bearer ${outsiderToken}` },
+      payload: {
+        originalName: 'deck.pdf',
+        mimeType: 'application/pdf',
+        byteSize: 2048,
+      },
+    });
+    expect(rejectPdf.statusCode).toBe(400);
+
+    const rejectVideo = await app.inject({
+      method: 'POST',
+      url: '/api/v1/communities/media/upload-url',
+      headers: { authorization: `Bearer ${outsiderToken}` },
+      payload: {
+        originalName: 'reel.mp4',
+        mimeType: 'video/mp4',
+        byteSize: 2048,
+      },
+    });
+    expect(rejectVideo.statusCode).toBe(400);
+
+    // Reject oversized > 10 MiB image
+    const rejectTooBig = await app.inject({
+      method: 'POST',
+      url: '/api/v1/communities/media/upload-url',
+      headers: { authorization: `Bearer ${outsiderToken}` },
+      payload: {
+        originalName: 'huge.png',
+        mimeType: 'image/png',
+        byteSize: 10 * 1024 * 1024 + 1,
+      },
+    });
+    expect(rejectTooBig.statusCode).toBe(400);
+
+    // Accept valid JPEG within 10 MiB -> quarantine/{userId}/community/{assetId}.jpg
+    const initRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/communities/media/upload-url',
+      headers: { authorization: `Bearer ${outsiderToken}` },
+      payload: {
+        originalName: 'community-photo.jpg',
+        mimeType: 'image/jpeg',
+        byteSize: 4096,
+      },
+    });
+    expect(initRes.statusCode).toBe(200);
+    const initiated = initRes.json();
+    expect(initiated.storageKey).toBe(
+      `quarantine/${outsiderId}/community/${initiated.assetId}.jpg`,
+    );
+
+    // Simulate ACTIVE processed community media asset so post creation accepts it
+    await prisma.mediaAsset.update({
+      where: { id: initiated.assetId },
+      data: {
+        status: 'ACTIVE',
+        processingStage: 'READY',
+        storageKey: `community/${outsiderId}/${initiated.assetId}/original.jpg`,
+        thumbnailKey: `community/${outsiderId}/${initiated.assetId}/thumb.webp`,
+      },
+    });
+
+    const getMediaRes = await app.inject({
+      method: 'GET',
+      url: `/api/v1/communities/media/${initiated.assetId}`,
+      headers: { authorization: `Bearer ${outsiderToken}` },
+    });
+    expect(getMediaRes.statusCode).toBe(200);
+    expect(getMediaRes.json().purpose).toBe('COMMUNITY_MEDIA');
+    expect(getMediaRes.json().status).toBe('ACTIVE');
+
+    // Non-owner cannot attach outsider's asset to a community post
+    const foreignPostRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/communities/lucknow-creators/posts',
+      headers: { authorization: `Bearer ${creatorAToken}` },
+      payload: {
+        content: 'Trying to hijack someone else media asset',
+        postType: 'GENERAL',
+        mediaAssetId: initiated.assetId,
+      },
+    });
+    expect([400, 403]).toContain(foreignPostRes.statusCode);
+
+    // Owner creates community post with mediaAssetId
+    const postRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/communities/lucknow-creators/posts',
+      headers: { authorization: `Bearer ${outsiderToken}` },
+      payload: {
+        content: 'Meetup photo from Lucknow hub!',
+        postType: 'GENERAL',
+        mediaAssetId: initiated.assetId,
+      },
+    });
+    expect(postRes.statusCode).toBe(201);
+    expect(postRes.json().mediaAssetId).toBe(initiated.assetId);
+    expect(postRes.json().mediaUrl).toBeTruthy();
+
+    // Feed lists the post with mediaUrl & mediaThumbnailUrl populated
+    const feedRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/communities/lucknow-creators/posts',
+      headers: { authorization: `Bearer ${outsiderToken}` },
+    });
+    expect(feedRes.statusCode).toBe(200);
+    const createdPost = feedRes.json().items.find((p: any) => p.id === postRes.json().id);
+    expect(createdPost?.mediaAssetId).toBe(initiated.assetId);
+    expect(createdPost?.mediaUrl).toBeTruthy();
+    expect(createdPost?.mediaThumbnailUrl).toBeTruthy();
+  });
 });

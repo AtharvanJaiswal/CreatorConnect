@@ -60,6 +60,27 @@ export type MediaAssetWithParents = Prisma.MediaAssetGetPayload<{
     supportTicketMessages: {
       select: { id: true };
     };
+    communitiesCover: {
+      select: {
+        id: true;
+        status: true;
+        visibility: true;
+      };
+    };
+    communityPosts: {
+      select: {
+        id: true;
+        communityId: true;
+        deletedAt: true;
+        status: true;
+        community: {
+          select: {
+            status: true;
+            visibility: true;
+          };
+        };
+      };
+    };
     messageAttachments: {
       select: {
         id: true;
@@ -140,6 +161,27 @@ export class MediaRepository {
         },
         supportTicketMessages: {
           select: { id: true },
+        },
+        communitiesCover: {
+          select: {
+            id: true,
+            status: true,
+            visibility: true,
+          },
+        },
+        communityPosts: {
+          select: {
+            id: true,
+            communityId: true,
+            deletedAt: true,
+            status: true,
+            community: {
+              select: {
+                status: true,
+                visibility: true,
+              },
+            },
+          },
         },
         messageAttachments: {
           select: {

@@ -4,6 +4,7 @@ import {
   CommunityEventStatus,
   CommunityPostStatus,
   CommunityPostType,
+  MediaAssetStatus,
   type Prisma,
   type PrismaClient,
 } from '@creatorconnect/database';
@@ -189,7 +190,7 @@ export class CommunityFeedRepository {
     const total = options.includeTotal ? await this.prisma.communityPost.count({ where }) : null;
 
     return {
-      items: sliced.map(mapCommunityPostItem),
+      items: sliced.map((p) => mapCommunityPostItem(p)),
       nextCursor,
       hasMore,
       total,
@@ -239,6 +240,7 @@ export class CommunityFeedRepository {
     tags?: string[] | undefined;
     linkedAssignmentId?: string | null | undefined;
     linkedEventId?: string | null | undefined;
+    mediaAssetId?: string | null | undefined;
   }) {
     const id = generateUuidV7();
     const type = data.type || CommunityPostType.DISCUSSION;
@@ -278,6 +280,35 @@ export class CommunityFeedRepository {
         }
       }
 
+      if (data.mediaAssetId) {
+        const mediaAsset = await tx.mediaAsset.findUnique({
+          where: { id: data.mediaAssetId },
+          select: {
+            id: true,
+            userId: true,
+            status: true,
+            mediaType: true,
+            purpose: true,
+            deletedAt: true,
+          },
+        });
+        if (!mediaAsset || mediaAsset.deletedAt || mediaAsset.status !== MediaAssetStatus.ACTIVE) {
+          throw new InvalidCommunityLinkError(
+            'Attached community media asset must exist and be in ACTIVE status.',
+          );
+        }
+        if (mediaAsset.userId !== data.authorId && !data.isAdmin) {
+          throw new InvalidCommunityLinkError(
+            'Attached community media asset must belong to the post author.',
+          );
+        }
+        if (mediaAsset.mediaType !== 'IMAGE' || mediaAsset.purpose !== 'COMMUNITY_MEDIA') {
+          throw new InvalidCommunityLinkError(
+            'Community posts only support ACTIVE COMMUNITY_MEDIA image assets.',
+          );
+        }
+      }
+
       const post = await tx.communityPost.create({
         data: {
           id,
@@ -290,6 +321,7 @@ export class CommunityFeedRepository {
           tags,
           linkedAssignmentId: data.linkedAssignmentId ?? null,
           linkedEventId: data.linkedEventId ?? null,
+          mediaAssetId: data.mediaAssetId ?? null,
         },
         include: this.postInclude(data.authorId),
       });
@@ -323,6 +355,22 @@ export class CommunityFeedRepository {
       });
 
       return mapCommunityPostItem(post);
+    });
+  }
+
+  public async findMediaAssetsByIds(assetIds: string[]) {
+    if (assetIds.length === 0) return [];
+    return await this.prisma.mediaAsset.findMany({
+      where: {
+        id: { in: assetIds },
+        status: MediaAssetStatus.ACTIVE,
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+        storageKey: true,
+        thumbnailKey: true,
+      },
     });
   }
 

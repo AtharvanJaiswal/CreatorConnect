@@ -338,4 +338,264 @@ describe('MediaProcessor Unit Tests', () => {
       }),
     );
   });
+
+  it('validates plain text chat document without calling PDF parser and promotes to chat prefix', async () => {
+    const txtBuffer = Buffer.from(
+      'CreatorConnect campaign deliverable checklist\nLine 2\n',
+      'utf-8',
+    );
+
+    const mockReadableStream = {
+      on: (event: string, callback: any) => {
+        if (event === 'data') callback(txtBuffer);
+        if (event === 'end') callback();
+        return mockReadableStream;
+      },
+    };
+
+    const s3Commands: any[] = [];
+    (processor as any).s3.send = vi.fn().mockImplementation(async (command: any) => {
+      s3Commands.push(command);
+      if (command.type === 'GetObjectCommand') {
+        return { Body: mockReadableStream };
+      }
+      if (command.type === 'HeadObjectCommand') {
+        throw new Error('NotFound');
+      }
+      return {};
+    });
+
+    const job: any = {
+      data: {
+        assetId: 'asset-txt-1',
+        userId: 'user-123',
+        purpose: 'CHAT_ATTACHMENT',
+        originalName: 'notes.txt',
+        storageKey: 'quarantine/user-123/chat/asset-txt-1.txt',
+        mimeType: 'text/plain',
+        mediaType: 'DOCUMENT',
+        byteSize: txtBuffer.length,
+      },
+    };
+
+    const result = await processor.process(job);
+    expect(result.success).toBe(true);
+    expect(result.status).toBe('ACTIVE');
+    expect(mockPrismaUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'asset-txt-1' },
+        data: expect.objectContaining({
+          status: 'ACTIVE',
+          storageKey: 'chat/user-123/asset-txt-1/notes.txt',
+        }),
+      }),
+    );
+    expect(
+      s3Commands.some(
+        (cmd) =>
+          cmd.type === 'CopyObjectCommand' &&
+          cmd.input?.Key === 'chat/user-123/asset-txt-1/notes.txt',
+      ),
+    ).toBe(true);
+  });
+
+  it('strips EXIF and promotes COMMUNITY_MEDIA image to community/{userId}/{assetId} prefix', async () => {
+    const validJpg = await sharp({
+      create: {
+        width: 120,
+        height: 80,
+        channels: 3,
+        background: { r: 24, g: 120, b: 200 },
+      },
+    })
+      .jpeg()
+      .toBuffer();
+
+    const mockReadableStream = {
+      on: (event: string, callback: any) => {
+        if (event === 'data') callback(validJpg);
+        if (event === 'end') callback();
+        return mockReadableStream;
+      },
+    };
+
+    const putKeys: string[] = [];
+    (processor as any).s3.send = vi.fn().mockImplementation(async (command: any) => {
+      if (command.type === 'GetObjectCommand') {
+        return { Body: mockReadableStream };
+      }
+      if (command.type === 'HeadObjectCommand') {
+        throw new Error('NotFound');
+      }
+      if (command.type === 'PutObjectCommand' && command.input?.Key) {
+        putKeys.push(command.input.Key);
+      }
+      return {};
+    });
+
+    const job: any = {
+      data: {
+        assetId: 'asset-comm-1',
+        userId: 'user-999',
+        purpose: 'COMMUNITY_MEDIA',
+        originalName: 'meetup.jpg',
+        storageKey: 'quarantine/user-999/community/asset-comm-1.jpg',
+        mimeType: 'image/jpeg',
+        mediaType: 'IMAGE',
+        byteSize: validJpg.length,
+      },
+    };
+
+    const result = await processor.process(job);
+    expect(result.success).toBe(true);
+    expect(result.status).toBe('ACTIVE');
+    expect(mockPrismaUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'asset-comm-1' },
+        data: expect.objectContaining({
+          status: 'ACTIVE',
+          storageKey: 'community/user-999/asset-comm-1/original.jpg',
+          thumbnailKey: 'community/user-999/asset-comm-1/thumb.webp',
+          previewKey: 'community/user-999/asset-comm-1/preview.webp',
+        }),
+      }),
+    );
+    expect(putKeys).toEqual(
+      expect.arrayContaining([
+        'community/user-999/asset-comm-1/original.jpg',
+        'community/user-999/asset-comm-1/thumb.webp',
+        'community/user-999/asset-comm-1/preview.webp',
+      ]),
+    );
+  });
+
+  it('validates plain text chat document without calling PDF parser and promotes to chat prefix', async () => {
+    const txtBuffer = Buffer.from(
+      'CreatorConnect campaign deliverable checklist\nLine 2\n',
+      'utf-8',
+    );
+
+    const mockReadableStream = {
+      on: (event: string, callback: any) => {
+        if (event === 'data') callback(txtBuffer);
+        if (event === 'end') callback();
+        return mockReadableStream;
+      },
+    };
+
+    const s3Commands: any[] = [];
+    (processor as any).s3.send = vi.fn().mockImplementation(async (command: any) => {
+      s3Commands.push(command);
+      if (command.type === 'GetObjectCommand') {
+        return { Body: mockReadableStream };
+      }
+      if (command.type === 'HeadObjectCommand') {
+        throw new Error('NotFound');
+      }
+      return {};
+    });
+
+    const job: any = {
+      data: {
+        assetId: 'asset-txt-1',
+        userId: 'user-123',
+        purpose: 'CHAT_ATTACHMENT',
+        originalName: 'notes.txt',
+        storageKey: 'quarantine/user-123/chat/asset-txt-1.txt',
+        mimeType: 'text/plain',
+        mediaType: 'DOCUMENT',
+        byteSize: txtBuffer.length,
+      },
+    };
+
+    const result = await processor.process(job);
+    expect(result.success).toBe(true);
+    expect(result.status).toBe('ACTIVE');
+    expect(mockPrismaUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'asset-txt-1' },
+        data: expect.objectContaining({
+          status: 'ACTIVE',
+          storageKey: 'chat/user-123/asset-txt-1/notes.txt',
+        }),
+      }),
+    );
+    expect(
+      s3Commands.some(
+        (cmd) =>
+          cmd.type === 'CopyObjectCommand' &&
+          cmd.input?.Key === 'chat/user-123/asset-txt-1/notes.txt',
+      ),
+    ).toBe(true);
+  });
+
+  it('strips EXIF and promotes COMMUNITY_MEDIA image to community/{userId}/{assetId} prefix', async () => {
+    const validJpg = await sharp({
+      create: {
+        width: 120,
+        height: 80,
+        channels: 3,
+        background: { r: 24, g: 120, b: 200 },
+      },
+    })
+      .jpeg()
+      .toBuffer();
+
+    const mockReadableStream = {
+      on: (event: string, callback: any) => {
+        if (event === 'data') callback(validJpg);
+        if (event === 'end') callback();
+        return mockReadableStream;
+      },
+    };
+
+    const putKeys: string[] = [];
+    (processor as any).s3.send = vi.fn().mockImplementation(async (command: any) => {
+      if (command.type === 'GetObjectCommand') {
+        return { Body: mockReadableStream };
+      }
+      if (command.type === 'HeadObjectCommand') {
+        throw new Error('NotFound');
+      }
+      if (command.type === 'PutObjectCommand' && command.input?.Key) {
+        putKeys.push(command.input.Key);
+      }
+      return {};
+    });
+
+    const job: any = {
+      data: {
+        assetId: 'asset-comm-1',
+        userId: 'user-999',
+        purpose: 'COMMUNITY_MEDIA',
+        originalName: 'meetup.jpg',
+        storageKey: 'quarantine/user-999/community/asset-comm-1.jpg',
+        mimeType: 'image/jpeg',
+        mediaType: 'IMAGE',
+        byteSize: validJpg.length,
+      },
+    };
+
+    const result = await processor.process(job);
+    expect(result.success).toBe(true);
+    expect(result.status).toBe('ACTIVE');
+    expect(mockPrismaUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'asset-comm-1' },
+        data: expect.objectContaining({
+          status: 'ACTIVE',
+          storageKey: 'community/user-999/asset-comm-1/original.jpg',
+          thumbnailKey: 'community/user-999/asset-comm-1/thumb.webp',
+          previewKey: 'community/user-999/asset-comm-1/preview.webp',
+        }),
+      }),
+    );
+    expect(putKeys).toEqual(
+      expect.arrayContaining([
+        'community/user-999/asset-comm-1/original.jpg',
+        'community/user-999/asset-comm-1/thumb.webp',
+        'community/user-999/asset-comm-1/preview.webp',
+      ]),
+    );
+  });
 });

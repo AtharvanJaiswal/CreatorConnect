@@ -31,6 +31,7 @@ import type {
 import { apiClient } from './api-client';
 import { putToPresignedUrl, type InitiateUploadResult } from './media-upload';
 import { getWorkflowApiBaseUrl } from './env';
+import { inferChatAttachmentMime } from './messaging-utils';
 import { calculateBackoffDelayMs, parseRetryAfterHeader } from './retry';
 
 export { calculateBackoffDelayMs, parseRetryAfterHeader };
@@ -459,12 +460,14 @@ export class MessagingWorkflowService {
     mediaType: 'IMAGE' | 'VIDEO' | 'DOCUMENT' | 'AUDIO',
     token?: string,
   ): Promise<{ id: string; fileName: string; mimeType: string; sizeBytes: number }> {
+    const resolvedMime = inferChatAttachmentMime(file) || 'application/octet-stream';
+
     const initRes = await fetch(`${this.baseUrl}/api/v1/media/uploads/initiate`, {
       method: 'POST',
       headers: this.getAuthHeaders(token),
       body: JSON.stringify({
         originalName: file.name,
-        mimeType: file.type || 'application/octet-stream',
+        mimeType: resolvedMime,
         byteSize: file.size,
         mediaType,
         purpose: 'CHAT_ATTACHMENT',
@@ -495,10 +498,55 @@ export class MessagingWorkflowService {
       throw new Error(err.detail || err.message || 'Failed to complete attachment verification.');
     }
 
+    const completedPayload = (await completeRes.json().catch(() => ({}))) as {
+      status?: string;
+      failureReason?: string | null;
+    };
+
+    let currentStatus = completedPayload.status ?? 'PENDING_SCAN';
+    let failureReason = completedPayload.failureReason ?? null;
+
+    if (currentStatus === 'PENDING_SCAN') {
+      const pollDeadline = Date.now() + 45_000;
+      while (Date.now() < pollDeadline) {
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        const statusRes = await fetch(
+          `${this.baseUrl}/api/v1/media/${encodeURIComponent(initiated.assetId)}`,
+          {
+            method: 'GET',
+            headers: this.getAuthHeaders(token),
+          },
+        );
+        if (!statusRes.ok) {
+          continue;
+        }
+        const assetPayload = (await statusRes.json().catch(() => ({}))) as {
+          status?: string;
+          failureReason?: string | null;
+        };
+        currentStatus = assetPayload.status ?? currentStatus;
+        failureReason = assetPayload.failureReason ?? null;
+        if (
+          currentStatus === 'ACTIVE' ||
+          currentStatus === 'REJECTED_INVALID' ||
+          currentStatus === 'DELETED'
+        ) {
+          break;
+        }
+      }
+    }
+
+    if (currentStatus === 'REJECTED_INVALID' || currentStatus === 'DELETED') {
+      throw new Error(failureReason || 'Attachment failed security or format validation.');
+    }
+    if (currentStatus !== 'ACTIVE') {
+      throw new Error('Attachment scan timed out before becoming active. Please retry.');
+    }
+
     return {
       id: initiated.assetId,
       fileName: file.name,
-      mimeType: file.type || 'application/octet-stream',
+      mimeType: resolvedMime,
       sizeBytes: file.size,
     };
   }
