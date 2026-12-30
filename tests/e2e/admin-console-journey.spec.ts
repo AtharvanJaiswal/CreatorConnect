@@ -1114,7 +1114,9 @@ test.describe('CreatorConnect Admin Console — Phase 4.1.2 Real-Backend E2E Sui
       expect(refundsText).not.toContain('ref-01');
 
       await page.goto('/admin/reconciliation', { waitUntil: 'networkidle' });
-      await expect(page.locator('main [role="alert"]')).toContainText('HTTP 403');
+      await expect(page.locator('main [role="alert"]')).toContainText(
+        'Restricted action: Requires payments.reconcile administrative privilege.',
+      );
       const reconText = (await page.locator('main').textContent()) || '';
       expect(reconText).not.toContain('482500000');
       expect(reconText).not.toContain('Perfect Mathematical Parity');
