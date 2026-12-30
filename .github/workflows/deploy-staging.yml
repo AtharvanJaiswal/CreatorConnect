@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 env:
-  AWS_REGION: ap-southeast-2
+  AWS_REGION: ap-south-1
   ECS_CLUSTER: cc-staging
 
 jobs:
@@ -40,7 +40,7 @@ jobs:
       - name: Configure AWS Credentials via OIDC
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: arn:aws:iam::545746364834:role/cc-github-staging-deploy-role
+          role-to-assume: arn:aws:iam::432714441471:role/cc-github-staging-deploy-role
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Login to Amazon ECR

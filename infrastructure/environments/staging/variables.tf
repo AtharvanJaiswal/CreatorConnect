@@ -1,7 +1,7 @@
 variable "aws_region" {
   description = "Target AWS region for CreatorConnect staging infrastructure."
   type        = string
-  default     = "ap-southeast-2"
+  default     = "ap-south-1"
 }
 
 variable "aws_profile" {

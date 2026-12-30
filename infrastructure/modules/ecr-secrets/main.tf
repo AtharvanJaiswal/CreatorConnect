@@ -60,8 +60,8 @@ resource "aws_ecr_repository" "backend" {
 }
 
 resource "aws_ecr_lifecycle_policy" "backend" {
-  for_each   = aws_ecr_repository.backend
-  repository = each.value.name
+  for_each   = toset(var.ecr_repositories)
+  repository = aws_ecr_repository.backend[each.key].name
 
   policy = jsonencode({
     rules = [
