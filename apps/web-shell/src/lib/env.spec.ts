@@ -27,13 +27,13 @@ describe('Web Shell Environment & Retry Validation', () => {
   });
 
   it('accepts AWS ALB API_URL and Supabase config in strict validation', () => {
-    process.env.API_URL = 'http://cc-staging-alb-1828127537.ap-southeast-2.elb.amazonaws.com/';
+    process.env.API_URL = 'http://cc-staging-alb-629838080.ap-south-1.elb.amazonaws.com/';
     process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://jlmbsosbmhyafjlqvbgl.supabase.co';
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'sb_publishable_test_key';
 
     const validated = validateWebShellEnv({ requireNonLocal: true });
     expect(validated.api.apiBaseUrl).toBe(
-      'http://cc-staging-alb-1828127537.ap-southeast-2.elb.amazonaws.com',
+      'http://cc-staging-alb-629838080.ap-south-1.elb.amazonaws.com',
     );
     expect(validated.supabase.supabaseUrl).toBe('https://jlmbsosbmhyafjlqvbgl.supabase.co');
   });

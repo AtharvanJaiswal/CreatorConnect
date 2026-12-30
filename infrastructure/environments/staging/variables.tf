@@ -1,7 +1,7 @@
 variable "aws_region" {
   description = "Target AWS region for CreatorConnect staging infrastructure."
   type        = string
-  default     = "ap-southeast-2"
+  default     = "ap-south-1"
 }
 
 variable "aws_profile" {
@@ -26,6 +26,7 @@ variable "cors_allowed_origins" {
   description = "Frontend origins allowed to upload/read media via presigned S3 URLs."
   type        = list(string)
   default = [
+    "https://creatorconnect-web.vercel.app",
     "https://admin.staging.creatorconnect.in",
     "http://localhost:3002",
     "http://localhost:3000",
