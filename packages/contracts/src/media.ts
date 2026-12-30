@@ -19,6 +19,7 @@ export type MediaAssetStatus = Static<typeof MediaAssetStatusSchema>;
 
 export const MediaUploadPurposeSchema = Type.Union([
   Type.Literal('PROFILE_AVATAR'),
+  Type.Literal('PROFILE_BANNER'),
   Type.Literal('PORTFOLIO_IMAGE'),
   Type.Literal('DELIVERABLE'),
   Type.Literal('CHAT_ATTACHMENT'),
@@ -166,6 +167,34 @@ export const MediaAssetResponseSchema = Type.Object({
   updatedAt: IsoDateTimeSchema,
 });
 export type MediaAssetResponse = Static<typeof MediaAssetResponseSchema>;
+
+export const InitiateProfileBannerUploadInputSchema = Type.Object({
+  originalName: Type.String({ minLength: 1, maxLength: 255 }),
+  mimeType: Type.Union([
+    Type.Literal('image/jpeg'),
+    Type.Literal('image/png'),
+    Type.Literal('image/webp'),
+  ]),
+  byteSize: Type.Integer({ minimum: 1, maximum: 8 * 1024 * 1024 }),
+  checksumSha256: Type.Optional(
+    Type.String({
+      minLength: 64,
+      maxLength: 64,
+      pattern: '^[a-fA-F0-9]{64}$',
+    }),
+  ),
+});
+export type InitiateProfileBannerUploadInput = Static<
+  typeof InitiateProfileBannerUploadInputSchema
+>;
+
+export const DeleteProfileBannerResponseSchema = Type.Object({
+  deleted: Type.Boolean(),
+  mediaId: Type.Union([UuidSchema, Type.Null()]),
+  bannerMediaAssetId: Type.Null(),
+  bannerUrl: Type.Null(),
+});
+export type DeleteProfileBannerResponse = Static<typeof DeleteProfileBannerResponseSchema>;
 
 export const DeleteMediaResponseSchema = Type.Object({
   mediaId: UuidSchema,

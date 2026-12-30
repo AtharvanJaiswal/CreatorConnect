@@ -61,6 +61,7 @@ enum MediaAssetStatus {
 
 enum MediaUploadPurpose {
   PROFILE_AVATAR
+  PROFILE_BANNER
   PORTFOLIO_IMAGE
   DELIVERABLE
   CHAT_ATTACHMENT
@@ -245,6 +246,7 @@ model User {
   lastName       String?    @map("last_name") @db.VarChar(100)
   avatarUrl      String?    @map("avatar_url") @db.VarChar(512)
   avatarMediaId       String?    @map("avatar_media_id") @db.Uuid
+  bannerMediaAssetId  String?    @map("banner_media_asset_id") @db.Uuid
   status              UserStatus @default(ACTIVE)
   lastSeenAt          DateTime?  @map("last_seen_at")
   showOnlineStatus    Boolean    @default(true) @map("show_online_status")
@@ -253,6 +255,7 @@ model User {
   updatedAt      DateTime   @updatedAt @map("updated_at")
 
   avatarMedia         MediaAsset? @relation("UserAvatarMedia", fields: [avatarMediaId], references: [id], onDelete: SetNull)
+  bannerMedia         MediaAsset? @relation("UserBannerMedia", fields: [bannerMediaAssetId], references: [id], onDelete: SetNull)
   userRoles           UserRole[]
   auditLogs           AuditLog[]
   creatorProfile      CreatorProfile?
@@ -365,6 +368,7 @@ model User {
 
   @@index([email])
   @@index([supabaseAuthId])
+  @@index([bannerMediaAssetId])
   @@map("users")
 }
 
@@ -636,6 +640,7 @@ model MediaAsset {
 
   user                   User                           @relation(fields: [userId], references: [id], onDelete: Cascade)
   usersWithAvatar        User[]                         @relation("UserAvatarMedia")
+  usersWithBanner        User[]                         @relation("UserBannerMedia")
   portfolioMedia         PortfolioMedia[]
   messageAttachments     MessageAttachment[]
   deliverables           ProjectDeliverable[]

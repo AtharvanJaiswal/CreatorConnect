@@ -598,4 +598,151 @@ describe('MediaProcessor Unit Tests', () => {
       ]),
     );
   });
+
+  it('strips EXIF and generates 1584x396 banner.webp and 792x198 thumb.webp for PROFILE_BANNER', async () => {
+    const validBannerJpg = await sharp({
+      create: {
+        width: 1600,
+        height: 400,
+        channels: 3,
+        background: { r: 30, g: 80, b: 160 },
+      },
+    })
+      .withMetadata({ exif: { IFD0: { ImageDescription: 'GPS_SECRET_EXIF' } } })
+      .jpeg()
+      .toBuffer();
+
+    const mockReadableStream = {
+      on: (event: string, callback: any) => {
+        if (event === 'data') callback(validBannerJpg);
+        if (event === 'end') callback();
+        return mockReadableStream;
+      },
+    };
+
+    const uploadedObjects = new Map<string, Buffer>();
+    (processor as any).s3.send = vi.fn().mockImplementation(async (command: any) => {
+      if (command.type === 'GetObjectCommand') {
+        return { Body: mockReadableStream };
+      }
+      if (command.type === 'HeadObjectCommand') {
+        throw new Error('NotFound');
+      }
+      if (command.type === 'PutObjectCommand' && command.input?.Key) {
+        uploadedObjects.set(command.input.Key, command.input.Body as Buffer);
+      }
+      return {};
+    });
+
+    const job: any = {
+      data: {
+        assetId: 'asset-banner-1',
+        userId: 'user-banner',
+        purpose: 'PROFILE_BANNER',
+        originalName: 'linkedin-cover.jpg',
+        storageKey: 'quarantine/user-banner/banner/asset-banner-1.jpg',
+        mimeType: 'image/jpeg',
+        mediaType: 'IMAGE',
+        byteSize: validBannerJpg.length,
+      },
+    };
+
+    const result = await processor.process(job);
+    expect(result.success).toBe(true);
+    expect(result.status).toBe('ACTIVE');
+
+    const originalBuf = uploadedObjects.get(
+      'profiles/user-banner/banner/asset-banner-1/original.jpg',
+    );
+    const bannerBuf = uploadedObjects.get('profiles/user-banner/banner/asset-banner-1/banner.webp');
+    const thumbBuf = uploadedObjects.get('profiles/user-banner/banner/asset-banner-1/thumb.webp');
+    expect(originalBuf).toBeDefined();
+    expect(bannerBuf).toBeDefined();
+    expect(thumbBuf).toBeDefined();
+
+    const [origMeta, bannerMeta, thumbMeta] = await Promise.all([
+      sharp(originalBuf!).metadata(),
+      sharp(bannerBuf!).metadata(),
+      sharp(thumbBuf!).metadata(),
+    ]);
+    expect(origMeta.exif).toBeUndefined();
+    expect(bannerMeta).toMatchObject({ width: 1584, height: 396, format: 'webp' });
+    expect(thumbMeta).toMatchObject({ width: 792, height: 198, format: 'webp' });
+
+    expect(mockPrismaUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'asset-banner-1' },
+        data: expect.objectContaining({
+          status: 'ACTIVE',
+          storageKey: 'profiles/user-banner/banner/asset-banner-1/original.jpg',
+          previewKey: 'profiles/user-banner/banner/asset-banner-1/banner.webp',
+          thumbnailKey: 'profiles/user-banner/banner/asset-banner-1/thumb.webp',
+        }),
+      }),
+    );
+  });
+
+  it('rejects PROFILE_BANNER outside dimension/aspect-ratio bounds and purges quarantine', async () => {
+    const squareImg = await sharp({
+      create: {
+        width: 1000,
+        height: 1000,
+        channels: 3,
+        background: { r: 200, g: 50, b: 50 },
+      },
+    })
+      .png()
+      .toBuffer();
+
+    const mockReadableStream = {
+      on: (event: string, callback: any) => {
+        if (event === 'data') callback(squareImg);
+        if (event === 'end') callback();
+        return mockReadableStream;
+      },
+    };
+
+    let deletedQuarantine = false;
+    let putCount = 0;
+    (processor as any).s3.send = vi.fn().mockImplementation(async (command: any) => {
+      if (command.type === 'GetObjectCommand') {
+        return { Body: mockReadableStream };
+      }
+      if (command.type === 'DeleteObjectCommand') {
+        deletedQuarantine = true;
+      }
+      if (command.type === 'PutObjectCommand') {
+        putCount++;
+      }
+      return {};
+    });
+
+    const job: any = {
+      data: {
+        assetId: 'asset-banner-bad-ratio',
+        userId: 'user-banner',
+        purpose: 'PROFILE_BANNER',
+        originalName: 'square.png',
+        storageKey: 'quarantine/user-banner/banner/asset-banner-bad-ratio.png',
+        mimeType: 'image/png',
+        mediaType: 'IMAGE',
+        byteSize: squareImg.length,
+      },
+    };
+
+    const result = await processor.process(job);
+    expect(result).toEqual({ success: false, status: 'REJECTED_INVALID' });
+    expect(deletedQuarantine).toBe(true);
+    expect(putCount).toBe(0);
+    expect(mockPrismaUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'asset-banner-bad-ratio' },
+        data: expect.objectContaining({
+          status: 'REJECTED_INVALID',
+          processingStage: 'REJECTED',
+          failureReason: expect.stringContaining('aspect ratio'),
+        }),
+      }),
+    );
+  });
 });

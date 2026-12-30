@@ -512,6 +512,14 @@ export class MediaService {
       return this.mapToResponse(asset, true, true);
     }
 
+    if (asset.purpose === 'PROFILE_BANNER') {
+      const isCurrentBanner = asset.user?.bannerMediaAssetId === asset.id;
+      if (!isOwnerOrAdmin && !isCurrentBanner) {
+        throw new ForbiddenError('Access denied to non-active profile banner.');
+      }
+      return this.mapToResponse(asset, true, true);
+    }
+
     if (asset.purpose === 'COMMUNITY_MEDIA') {
       const hasPublicCommunityCover = asset.communitiesCover?.some(
         (c) => c.status === 'ACTIVE' && c.visibility === 'PUBLIC',
@@ -606,6 +614,7 @@ export class MediaService {
     callerUserId: string,
     mediaId: string,
     isAdmin = false,
+    options?: { detachActiveBanner?: boolean },
   ): Promise<DeleteMediaResponse> {
     const asset = await this.repo.findByIdWithParents(mediaId);
     if (!asset) {
@@ -629,6 +638,14 @@ export class MediaService {
     if (activeHolds.length > 0) {
       throw new LegalHoldActiveError(
         'Account is subject to an active legal hold. Media deletion is blocked.',
+      );
+    }
+
+    const isBoundBanner =
+      asset.purpose === 'PROFILE_BANNER' && asset.user?.bannerMediaAssetId === asset.id;
+    if (isBoundBanner && !options?.detachActiveBanner) {
+      throw new MediaInUseError(
+        'Cannot delete media asset while it is actively bound as a profile banner. Use DELETE /api/v1/profiles/banner instead.',
       );
     }
 

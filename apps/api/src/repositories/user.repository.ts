@@ -34,6 +34,7 @@ export interface IUserRepository {
       lastName?: string;
       avatarUrl?: string | null;
       avatarMediaId?: string | null;
+      bannerMediaAssetId?: string | null;
     },
   ): Promise<UserIdentity>;
   updateStatus(
@@ -243,6 +244,7 @@ export class PrismaUserRepository implements IUserRepository {
       lastName?: string;
       avatarUrl?: string | null;
       avatarMediaId?: string | null;
+      bannerMediaAssetId?: string | null;
     },
   ): Promise<UserIdentity> {
     const updated = await this.prisma.user.update({

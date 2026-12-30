@@ -65,6 +65,8 @@ export const UserResponseSchema = Type.Object({
   firstName: Type.Union([Type.String(), Type.Null()]),
   lastName: Type.Union([Type.String(), Type.Null()]),
   avatarUrl: Type.Union([Type.String(), Type.Null()]),
+  bannerUrl: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  bannerMediaAssetId: Type.Optional(Type.Union([UuidSchema, Type.Null()])),
   status: UserStatusSchema,
   roles: Type.Array(RoleTypeSchema),
   adminRoles: Type.Optional(Type.Array(Type.String())),

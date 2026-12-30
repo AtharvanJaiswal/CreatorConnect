@@ -16,11 +16,17 @@ import type {
   PublicBrandProfileResponse,
   ProfileCompletionBreakdown,
   BrandAuditLogResponse,
+  CompleteMediaUploadInput,
+  DeleteProfileBannerResponse,
+  InitiateMediaUploadResponse,
+  InitiateProfileBannerUploadInput,
+  MediaAssetResponse,
 } from '@creatorconnect/contracts';
 import { profilesRepository, ProfilesRepository } from './profiles.repository.js';
 import { mediaService, MediaService } from '../media/media.service.js';
 import { sanitizeAuditMetadata } from '../admin/audit/audit-sanitizer.js';
 import {
+  BadRequestError,
   NotFoundError,
   ForbiddenError,
   AuthInsufficientRoleError,
@@ -45,7 +51,7 @@ export class ProfilesService {
     let profile: Awaited<ReturnType<ProfilesRepository['findCreatorProfileById']>> | null =
       await this.repo.findCreatorProfileById(idOrUserId);
     if (!profile) {
-      profile = (await this.repo.findCreatorProfileByUserId(idOrUserId, true)) as any;
+      profile = await this.repo.findCreatorProfileByUserId(idOrUserId);
     }
 
     if (!profile || profile.deletedAt || profile.user.status !== 'ACTIVE') {
@@ -243,17 +249,21 @@ export class ProfilesService {
       name: c.category?.name || '',
     }));
 
-    const resolvedAvatarUrl =
+    const [resolvedAvatarUrl, banner] = await Promise.all([
       profile.user.avatarMedia && profile.user.avatarMedia.status === 'ACTIVE'
-        ? await this.mediaSvc
+        ? this.mediaSvc
             .getSignedReadUrl(profile.user.avatarMedia.storageKey, 300, true)
             .catch(() => profile.user.avatarUrl)
-        : profile.user.avatarUrl;
+        : Promise.resolve(profile.user.avatarUrl),
+      this.resolveUserBanner(profile.user, 300),
+    ]);
 
     return {
       id: profile.id,
       displayName,
       avatarUrl: resolvedAvatarUrl,
+      bannerUrl: banner.bannerUrl,
+      bannerMediaAssetId: banner.bannerMediaAssetId,
       tagline: profile.tagline,
       bio: profile.bio,
       locationCountry: profile.locationCountry,
@@ -364,7 +374,7 @@ export class ProfilesService {
     let profile: Awaited<ReturnType<ProfilesRepository['findProfessionalProfileById']>> | null =
       await this.repo.findProfessionalProfileById(idOrUserId);
     if (!profile) {
-      profile = (await this.repo.findProfessionalProfileByUserId(idOrUserId, true)) as any;
+      profile = await this.repo.findProfessionalProfileByUserId(idOrUserId);
     }
 
     if (!profile || profile.deletedAt || profile.user.status !== 'ACTIVE') {
@@ -433,7 +443,7 @@ export class ProfilesService {
     let profile: Awaited<ReturnType<ProfilesRepository['findBrandProfileById']>> | null =
       await this.repo.findBrandProfileById(idOrUserId);
     if (!profile) {
-      profile = (await this.repo.findBrandProfileByUserId(idOrUserId, true)) as any;
+      profile = await this.repo.findBrandProfileByUserId(idOrUserId);
     }
 
     if (!profile || profile.deletedAt || profile.user.status !== 'ACTIVE') {
@@ -470,17 +480,21 @@ export class ProfilesService {
       throw new NotFoundError('Brand profile not found.');
     }
 
-    const resolvedAvatarUrl =
+    const [resolvedAvatarUrl, banner] = await Promise.all([
       (profile.user as any).avatarMedia && (profile.user as any).avatarMedia.status === 'ACTIVE'
-        ? await this.mediaSvc
+        ? this.mediaSvc
             .getSignedReadUrl((profile.user as any).avatarMedia.storageKey, 300, true)
             .catch(() => profile.user.avatarUrl)
-        : profile.user.avatarUrl;
+        : Promise.resolve(profile.user.avatarUrl),
+      this.resolveUserBanner(profile.user, 300),
+    ]);
 
     return {
       id: profile.id,
       companyName: profile.companyName,
       avatarUrl: resolvedAvatarUrl,
+      bannerUrl: banner.bannerUrl,
+      bannerMediaAssetId: banner.bannerMediaAssetId,
       industry: profile.industry,
       websiteUrl: profile.websiteUrl,
       companySize: profile.companySize,
@@ -550,7 +564,7 @@ export class ProfilesService {
     let profile: Awaited<ReturnType<ProfilesRepository['findPodcasterProfileById']>> | null =
       await this.repo.findPodcasterProfileById(idOrUserId);
     if (!profile) {
-      profile = (await this.repo.findPodcasterProfileByUserId(idOrUserId, true)) as any;
+      profile = await this.repo.findPodcasterProfileByUserId(idOrUserId);
     }
 
     if (!profile || profile.deletedAt || profile.user.status !== 'ACTIVE') {
@@ -666,6 +680,54 @@ export class ProfilesService {
   }
 
   // ==============================================================================
+  // Profile Banner Lifecycle
+  // ==============================================================================
+
+  async initiateBannerUpload(
+    userId: string,
+    input: InitiateProfileBannerUploadInput,
+  ): Promise<InitiateMediaUploadResponse> {
+    return this.mediaSvc.initiateUpload(userId, {
+      ...input,
+      mediaType: 'IMAGE',
+      purpose: 'PROFILE_BANNER',
+    });
+  }
+
+  async confirmBannerUpload(
+    userId: string,
+    mediaId: string,
+    input: CompleteMediaUploadInput = {},
+  ): Promise<MediaAssetResponse> {
+    const summary = await this.repo.findMediaAssetSummary(mediaId);
+    if (summary && summary.userId === userId && summary.purpose !== 'PROFILE_BANNER') {
+      throw new BadRequestError(
+        'Only PROFILE_BANNER media assets can be confirmed on /profiles/banner.',
+      );
+    }
+    return this.mediaSvc.completeUpload(userId, mediaId, input);
+  }
+
+  async removeBanner(userId: string): Promise<DeleteProfileBannerResponse> {
+    const user = await this.repo.findUserBannerState(userId);
+    if (!user) {
+      throw new NotFoundError('User profile not found.');
+    }
+
+    const mediaId = user.bannerMediaAssetId ?? null;
+    if (mediaId) {
+      await this.mediaSvc.deleteAsset(userId, mediaId, false, { detachActiveBanner: true });
+    }
+
+    return {
+      deleted: true,
+      mediaId,
+      bannerMediaAssetId: null,
+      bannerUrl: null,
+    };
+  }
+
+  // ==============================================================================
   // Aggregated Me Profiles
   // ==============================================================================
 
@@ -678,12 +740,22 @@ export class ProfilesService {
       this.getUserSkills(userId),
     ]);
 
+    const [mappedCreator, mappedProfessional, mappedBrand, mappedPodcaster] = await Promise.all([
+      creator && !creator.deletedAt ? this.mapCreatorProfile(creator) : Promise.resolve(null),
+      professional && !professional.deletedAt
+        ? this.mapProfessionalProfile(professional)
+        : Promise.resolve(null),
+      brand && !brand.deletedAt ? this.mapBrandProfile(brand) : Promise.resolve(null),
+      podcaster && !podcaster.deletedAt
+        ? this.mapPodcasterProfile(podcaster)
+        : Promise.resolve(null),
+    ]);
+
     return {
-      creator: creator && !creator.deletedAt ? this.mapCreatorProfile(creator) : null,
-      professional:
-        professional && !professional.deletedAt ? this.mapProfessionalProfile(professional) : null,
-      brand: brand && !brand.deletedAt ? this.mapBrandProfile(brand) : null,
-      podcaster: podcaster && !podcaster.deletedAt ? this.mapPodcasterProfile(podcaster) : null,
+      creator: mappedCreator,
+      professional: mappedProfessional,
+      brand: mappedBrand,
+      podcaster: mappedPodcaster,
       skills,
     };
   }
@@ -692,10 +764,38 @@ export class ProfilesService {
   // Mappers
   // ==============================================================================
 
-  private mapCreatorProfile(profile: any): CreatorProfileResponse {
+  private async resolveUserBanner(
+    user?: {
+      bannerMediaAssetId?: string | null;
+      bannerMedia?: {
+        id: string;
+        status: string;
+        storageKey: string;
+        previewKey?: string | null;
+      } | null;
+    } | null,
+    ttlSeconds = 900,
+  ): Promise<{ bannerUrl: string | null; bannerMediaAssetId: string | null }> {
+    const bannerMediaAssetId = user?.bannerMediaAssetId ?? null;
+    if (user?.bannerMedia && user.bannerMedia.status === 'ACTIVE') {
+      const readKey = user.bannerMedia.previewKey || user.bannerMedia.storageKey;
+      try {
+        const bannerUrl = await this.mediaSvc.getSignedReadUrl(readKey, ttlSeconds, true);
+        return { bannerUrl, bannerMediaAssetId: user.bannerMedia.id };
+      } catch {
+        return { bannerUrl: null, bannerMediaAssetId };
+      }
+    }
+    return { bannerUrl: null, bannerMediaAssetId };
+  }
+
+  private async mapCreatorProfile(profile: any): Promise<CreatorProfileResponse> {
+    const banner = await this.resolveUserBanner(profile.user);
     return {
       id: profile.id,
       userId: profile.userId,
+      bannerUrl: banner.bannerUrl,
+      bannerMediaAssetId: banner.bannerMediaAssetId,
       tagline: profile.tagline,
       bio: profile.bio,
       locationCountry: profile.locationCountry,
@@ -717,10 +817,13 @@ export class ProfilesService {
     };
   }
 
-  private mapProfessionalProfile(profile: any): ProfessionalProfileResponse {
+  private async mapProfessionalProfile(profile: any): Promise<ProfessionalProfileResponse> {
+    const banner = await this.resolveUserBanner(profile.user);
     return {
       id: profile.id,
       userId: profile.userId,
+      bannerUrl: banner.bannerUrl,
+      bannerMediaAssetId: banner.bannerMediaAssetId,
       headline: profile.headline,
       bio: profile.bio,
       yearsExperience: profile.yearsExperience,
@@ -736,10 +839,13 @@ export class ProfilesService {
     };
   }
 
-  private mapBrandProfile(profile: any): BrandProfileResponse {
+  private async mapBrandProfile(profile: any): Promise<BrandProfileResponse> {
+    const banner = await this.resolveUserBanner(profile.user);
     return {
       id: profile.id,
       userId: profile.userId,
+      bannerUrl: banner.bannerUrl,
+      bannerMediaAssetId: banner.bannerMediaAssetId,
       companyName: profile.companyName,
       industry: profile.industry,
       websiteUrl: profile.websiteUrl,
@@ -752,10 +858,13 @@ export class ProfilesService {
     };
   }
 
-  private mapPodcasterProfile(profile: any): PodcasterProfileResponse {
+  private async mapPodcasterProfile(profile: any): Promise<PodcasterProfileResponse> {
+    const banner = await this.resolveUserBanner(profile.user);
     return {
       id: profile.id,
       userId: profile.userId,
+      bannerUrl: banner.bannerUrl,
+      bannerMediaAssetId: banner.bannerMediaAssetId,
       podcastName: profile.podcastName,
       description: profile.description,
       rssFeedUrl: profile.rssFeedUrl,

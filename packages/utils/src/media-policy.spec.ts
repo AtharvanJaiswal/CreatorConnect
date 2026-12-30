@@ -11,6 +11,7 @@ import {
   resolveMediaPurposePolicy,
   resolveMimePolicy,
   sanitizeDocumentStorageFilename,
+  validateImageGeometryForPurpose,
 } from './media-policy.js';
 
 describe('media-policy shared strategy & formulas', () => {
@@ -184,6 +185,68 @@ describe('media-policy shared strategy & formulas', () => {
       originalKey: `community/${userId}/${assetId}/original.webp`,
       thumbKey: `community/${userId}/${assetId}/thumb.webp`,
       previewKey: `community/${userId}/${assetId}/preview.webp`,
+      reencodeRasterImage: true,
+    });
+  });
+
+  it('enforces PROFILE_BANNER 4:1 geometry bounds, image-only MIME, 8 MiB limit, and profiles/{userId}/banner keys', () => {
+    const bannerPolicy = resolveMediaPurposePolicy('PROFILE_BANNER');
+    expect(bannerPolicy.allowedMediaTypes).toEqual(['IMAGE']);
+    expect(bannerPolicy.allowedMimeTypes).toEqual(['image/jpeg', 'image/png', 'image/webp']);
+    expect(bannerPolicy.maxBytesOverride).toBe(8 * 1024 * 1024);
+    expect(bannerPolicy.imageGeometry).toMatchObject({
+      minWidth: 800,
+      minHeight: 200,
+      maxWidth: 4096,
+      maxHeight: 2048,
+      minAspectRatio: 2.0,
+      maxAspectRatio: 6.0,
+      targetWidth: 1584,
+      targetHeight: 396,
+      thumbWidth: 792,
+      thumbHeight: 198,
+    });
+
+    // Valid banner geometries (2.0 <= ratio <= 6.0, 800x200..4096x2048)
+    expect(validateImageGeometryForPurpose('PROFILE_BANNER', 1584, 396)).toEqual({ valid: true });
+    expect(validateImageGeometryForPurpose('PROFILE_BANNER', 1200, 400)).toEqual({ valid: true });
+
+    // Below minimum dimensions
+    expect(validateImageGeometryForPurpose('PROFILE_BANNER', 600, 200).valid).toBe(false);
+    expect(validateImageGeometryForPurpose('PROFILE_BANNER', 800, 150).valid).toBe(false);
+
+    // Above maximum dimensions
+    expect(validateImageGeometryForPurpose('PROFILE_BANNER', 5000, 1000).valid).toBe(false);
+
+    // Aspect ratio < 2.0 (square) and > 6.0 (extreme ultra-wide strip)
+    expect(validateImageGeometryForPurpose('PROFILE_BANNER', 1000, 1000).valid).toBe(false);
+    expect(validateImageGeometryForPurpose('PROFILE_BANNER', 2400, 300).valid).toBe(false);
+
+    const userId = '018f0000-0000-7000-8000-000000000111';
+    const assetId = '018f0000-0000-7000-8000-000000000222';
+    expect(
+      buildQuarantineObjectKey({
+        userId,
+        assetId,
+        purpose: 'PROFILE_BANNER',
+        canonicalExt: 'webp',
+        runtimeEnv: 'staging',
+      }),
+    ).toBe(`quarantine/${userId}/banner/${assetId}.webp`);
+
+    expect(
+      buildProcessedDestinationKeys({
+        assetId,
+        userId,
+        storageKey: `quarantine/${userId}/banner/${assetId}.png`,
+        mimeType: 'image/png',
+        mediaType: 'IMAGE',
+        purpose: 'PROFILE_BANNER',
+      }),
+    ).toEqual({
+      originalKey: `profiles/${userId}/banner/${assetId}/original.png`,
+      thumbKey: `profiles/${userId}/banner/${assetId}/thumb.webp`,
+      previewKey: `profiles/${userId}/banner/${assetId}/banner.webp`,
       reencodeRasterImage: true,
     });
   });

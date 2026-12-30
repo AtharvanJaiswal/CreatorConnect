@@ -49,6 +49,8 @@ export type UpdateCreatorProfileInput = Static<typeof UpdateCreatorProfileInputS
 export const CreatorProfileResponseSchema = Type.Object({
   id: UuidSchema,
   userId: UuidSchema,
+  bannerUrl: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  bannerMediaAssetId: Type.Optional(Type.Union([UuidSchema, Type.Null()])),
   tagline: Type.Union([Type.String(), Type.Null()]),
   bio: Type.Union([Type.String(), Type.Null()]),
   locationCountry: Type.Union([Type.String(), Type.Null()]),
@@ -93,6 +95,8 @@ export type UpdateProfessionalProfileInput = Static<typeof UpdateProfessionalPro
 export const ProfessionalProfileResponseSchema = Type.Object({
   id: UuidSchema,
   userId: UuidSchema,
+  bannerUrl: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  bannerMediaAssetId: Type.Optional(Type.Union([UuidSchema, Type.Null()])),
   headline: Type.Union([Type.String(), Type.Null()]),
   bio: Type.Union([Type.String(), Type.Null()]),
   yearsExperience: Type.Union([Type.Integer(), Type.Null()]),
@@ -125,6 +129,8 @@ export type UpdateBrandProfileInput = Static<typeof UpdateBrandProfileInputSchem
 export const BrandProfileResponseSchema = Type.Object({
   id: UuidSchema,
   userId: UuidSchema,
+  bannerUrl: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  bannerMediaAssetId: Type.Optional(Type.Union([UuidSchema, Type.Null()])),
   companyName: Type.String(),
   industry: Type.Union([Type.String(), Type.Null()]),
   websiteUrl: Type.Union([Type.String(), Type.Null()]),
@@ -153,6 +159,8 @@ export type UpdatePodcasterProfileInput = Static<typeof UpdatePodcasterProfileIn
 export const PodcasterProfileResponseSchema = Type.Object({
   id: UuidSchema,
   userId: UuidSchema,
+  bannerUrl: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  bannerMediaAssetId: Type.Optional(Type.Union([UuidSchema, Type.Null()])),
   podcastName: Type.String(),
   description: Type.Union([Type.String(), Type.Null()]),
   rssFeedUrl: Type.Union([Type.String(), Type.Null()]),
@@ -254,6 +262,8 @@ export const PublicCreatorProfileResponseSchema = Type.Object({
   id: UuidSchema,
   displayName: Type.String(),
   avatarUrl: Type.Union([Type.String(), Type.Null()]),
+  bannerUrl: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  bannerMediaAssetId: Type.Optional(Type.Union([UuidSchema, Type.Null()])),
   tagline: Type.Union([Type.String(), Type.Null()]),
   bio: Type.Union([Type.String(), Type.Null()]),
   locationCountry: Type.Union([Type.String(), Type.Null()]),
@@ -281,6 +291,8 @@ export const PublicBrandProfileResponseSchema = Type.Object({
   id: UuidSchema,
   companyName: Type.String(),
   avatarUrl: Type.Union([Type.String(), Type.Null()]),
+  bannerUrl: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  bannerMediaAssetId: Type.Optional(Type.Union([UuidSchema, Type.Null()])),
   industry: Type.Union([Type.String(), Type.Null()]),
   websiteUrl: Type.Union([Type.String(), Type.Null()]),
   companySize: Type.Union([Type.String(), Type.Null()]),

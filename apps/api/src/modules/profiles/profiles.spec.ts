@@ -5,6 +5,8 @@ import { generateUuidV7 } from '@creatorconnect/utils';
 import { buildApp } from '../../app.js';
 import { defaultJwtVerifier } from '../../services/jwt-verifier.js';
 import { createTestJwt, createTestKeySet } from '../../../../../tests/fixtures/auth-test-helper.js';
+import { mediaService } from '../media/media.service.js';
+import { MockStorageService } from '../media/storage.service.js';
 
 describe('Profiles Domain Integration Tests', () => {
   let app: FastifyInstance;
@@ -634,6 +636,163 @@ describe('Profiles Domain Integration Tests', () => {
         headers: { authorization: `Bearer ${creatorToken}` },
         payload: { visibility: 'PUBLIC' },
       });
+    });
+
+    it('supports full PROFILE_BANNER upload-url -> confirm -> read -> delete protection -> detach lifecycle', async () => {
+      const prevStorage = (mediaService as any).storage;
+      const mockStorage = new MockStorageService();
+      (mediaService as any).storage = mockStorage;
+
+      try {
+        // 1. Rejects non-image MIME and oversized > 8 MiB banner
+        const badMime = await app.inject({
+          method: 'POST',
+          url: '/api/v1/profiles/banner/upload-url',
+          headers: { authorization: `Bearer ${creatorToken}` },
+          payload: {
+            originalName: 'banner.pdf',
+            mimeType: 'application/pdf',
+            byteSize: 2048,
+          },
+        });
+        expect(badMime.statusCode).toBe(400);
+
+        const oversized = await app.inject({
+          method: 'POST',
+          url: '/api/v1/profiles/banner/upload-url',
+          headers: { authorization: `Bearer ${creatorToken}` },
+          payload: {
+            originalName: 'banner.jpg',
+            mimeType: 'image/jpeg',
+            byteSize: 8 * 1024 * 1024 + 1,
+          },
+        });
+        expect(oversized.statusCode).toBe(400);
+
+        // 2. Initiate valid PROFILE_BANNER upload
+        const pngHeader = Buffer.from([
+          0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
+          0x52,
+        ]);
+        const initRes = await app.inject({
+          method: 'POST',
+          url: '/api/v1/profiles/banner/upload-url',
+          headers: { authorization: `Bearer ${creatorToken}` },
+          payload: {
+            originalName: 'cover.png',
+            mimeType: 'image/png',
+            byteSize: pngHeader.length,
+          },
+        });
+        expect(initRes.statusCode).toBe(200);
+        const initiated = initRes.json();
+        expect(initiated.purpose).toBe('PROFILE_BANNER');
+        expect(initiated.storageKey).toBe(
+          `quarantine/${creatorUserId}/banner/${initiated.assetId}.png`,
+        );
+
+        // Seed quarantined object in mock storage & confirm upload
+        mockStorage.putMockObject(initiated.storageKey, pngHeader, 'image/png');
+        const confirmRes = await app.inject({
+          method: 'POST',
+          url: `/api/v1/profiles/banner/${initiated.assetId}/confirm`,
+          headers: { authorization: `Bearer ${creatorToken}` },
+          payload: {},
+        });
+        expect(confirmRes.statusCode).toBe(200);
+        expect(confirmRes.json().status).toBe('PENDING_SCAN');
+
+        // 3. Simulate worker promotion to ACTIVE + atomic user.bannerMediaAssetId bind
+        const promotedOriginal = `profiles/${creatorUserId}/banner/${initiated.assetId}/original.png`;
+        const promotedBanner = `profiles/${creatorUserId}/banner/${initiated.assetId}/banner.webp`;
+        const promotedThumb = `profiles/${creatorUserId}/banner/${initiated.assetId}/thumb.webp`;
+        await prisma.$transaction([
+          prisma.mediaAsset.update({
+            where: { id: initiated.assetId },
+            data: {
+              status: 'ACTIVE',
+              processingStage: 'READY',
+              storageKey: promotedOriginal,
+              previewKey: promotedBanner,
+              thumbnailKey: promotedThumb,
+              width: 1600,
+              height: 400,
+            },
+          }),
+          prisma.user.update({
+            where: { id: creatorUserId },
+            data: { bannerMediaAssetId: initiated.assetId },
+          }),
+        ]);
+
+        // 4. Verify signed bannerUrl & bannerMediaAssetId on /users/me, /profiles/creator/me, public profile & /media/:id
+        const meUserRes = await app.inject({
+          method: 'GET',
+          url: '/api/v1/users/me',
+          headers: { authorization: `Bearer ${creatorToken}` },
+        });
+        expect(meUserRes.statusCode).toBe(200);
+        expect(meUserRes.json().bannerMediaAssetId).toBe(initiated.assetId);
+        expect(meUserRes.json().bannerUrl).toContain('banner.webp');
+
+        const creatorMeRes = await app.inject({
+          method: 'GET',
+          url: '/api/v1/profiles/creator/me',
+          headers: { authorization: `Bearer ${creatorToken}` },
+        });
+        expect(creatorMeRes.statusCode).toBe(200);
+        expect(creatorMeRes.json().bannerMediaAssetId).toBe(initiated.assetId);
+        expect(creatorMeRes.json().bannerUrl).toContain('banner.webp');
+
+        const publicCreatorRes = await app.inject({
+          method: 'GET',
+          url: `/api/v1/profiles/public/creator/${creatorUserId}`,
+        });
+        expect(publicCreatorRes.statusCode).toBe(200);
+        expect(publicCreatorRes.json().bannerMediaAssetId).toBe(initiated.assetId);
+        expect(publicCreatorRes.json().bannerUrl).toContain('banner.webp');
+
+        const getAssetRes = await app.inject({
+          method: 'GET',
+          url: `/api/v1/media/${initiated.assetId}`,
+          headers: { authorization: `Bearer ${brandToken}` },
+        });
+        expect(getAssetRes.statusCode).toBe(200);
+        expect(getAssetRes.json().previewUrl).toContain('banner.webp');
+
+        // 5. Direct DELETE /api/v1/media/:id must be blocked while bound as active banner
+        const blockedDelete = await app.inject({
+          method: 'DELETE',
+          url: `/api/v1/media/${initiated.assetId}`,
+          headers: { authorization: `Bearer ${creatorToken}` },
+        });
+        expect(blockedDelete.statusCode).toBe(409);
+
+        // 6. DELETE /api/v1/profiles/banner detaches bannerMediaAssetId & soft-deletes asset
+        const detachRes = await app.inject({
+          method: 'DELETE',
+          url: '/api/v1/profiles/banner',
+          headers: { authorization: `Bearer ${creatorToken}` },
+        });
+        expect(detachRes.statusCode).toBe(200);
+        expect(detachRes.json()).toEqual({
+          deleted: true,
+          mediaId: initiated.assetId,
+          bannerMediaAssetId: null,
+          bannerUrl: null,
+        });
+
+        const creatorAfterDelete = await app.inject({
+          method: 'GET',
+          url: '/api/v1/profiles/creator/me',
+          headers: { authorization: `Bearer ${creatorToken}` },
+        });
+        expect(creatorAfterDelete.statusCode).toBe(200);
+        expect(creatorAfterDelete.json().bannerMediaAssetId).toBeNull();
+        expect(creatorAfterDelete.json().bannerUrl).toBeNull();
+      } finally {
+        (mediaService as any).storage = prevStorage;
+      }
     });
   });
 });

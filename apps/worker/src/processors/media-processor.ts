@@ -14,12 +14,17 @@ import {
   buildProcessedDestinationKeys,
   isValidPlainTextBuffer,
   resolveImageCompressionProfile,
+  resolveMediaPurposePolicy,
   resolveMimePolicy,
+  validateImageGeometryForPurpose,
 } from '@creatorconnect/utils';
 import type { Job } from 'bullmq';
 import type { Logger } from 'pino';
 import { createWorkerS3Client } from '../config.js';
-import { ImageCompressionService } from './image-compression.service.js';
+import {
+  DEFAULT_LIMIT_INPUT_PIXELS,
+  ImageCompressionService,
+} from './image-compression.service.js';
 import {
   type IMalwareScanner,
   MockMalwareScanner,
@@ -83,6 +88,7 @@ export class MediaProcessor {
   private async markRejected(assetId: string, purpose?: MediaUploadPurpose, reason?: string) {
     const isStructuredPurpose =
       purpose === 'PROFILE_AVATAR' ||
+      purpose === 'PROFILE_BANNER' ||
       purpose === 'PORTFOLIO_IMAGE' ||
       purpose === 'CHAT_ATTACHMENT' ||
       purpose === 'COMMUNITY_MEDIA';
@@ -257,6 +263,21 @@ export class MediaProcessor {
           );
         }
 
+        const purposePolicy = resolveMediaPurposePolicy(purpose);
+        const purposeGeometry = purposePolicy.imageGeometry;
+        if (purposeGeometry) {
+          const rawMeta = await sharp(buffer, {
+            limitInputPixels: DEFAULT_LIMIT_INPUT_PIXELS,
+          }).metadata();
+          const swapsAxes = (rawMeta.orientation ?? 1) >= 5;
+          const srcWidth = swapsAxes ? rawMeta.height : rawMeta.width;
+          const srcHeight = swapsAxes ? rawMeta.width : rawMeta.height;
+          const geometryCheck = validateImageGeometryForPurpose(purpose, srcWidth, srcHeight);
+          if (!geometryCheck.valid) {
+            throw new Error(geometryCheck.reason || 'Image dimensions or aspect ratio invalid.');
+          }
+        }
+
         const compressed = await this.compressionService.compressToBudget(buffer, {
           mimeType,
           purpose,
@@ -278,9 +299,10 @@ export class MediaProcessor {
         publicDestinationKey = destination.originalKey;
 
         if (destination.thumbKey) {
-          // Generate 256x256 square WebP thumbnail (metadata-free)
+          const thumbWidth = purposeGeometry?.thumbWidth ?? 256;
+          const thumbHeight = purposeGeometry?.thumbHeight ?? 256;
           const thumbBuffer = await sharp(compressed.buffer)
-            .resize(256, 256, { fit: 'cover' })
+            .resize(thumbWidth, thumbHeight, { fit: 'cover', position: 'centre' })
             .webp({ quality: 80 })
             .toBuffer();
           thumbnailKey = destination.thumbKey;
@@ -295,13 +317,16 @@ export class MediaProcessor {
         }
 
         if (destination.previewKey) {
-          // Generate preview card (512x512 for PROFILE_AVATAR, 640x360 for PORTFOLIO_IMAGE / GENERAL)
-          const previewDimensions =
-            purpose === 'PROFILE_AVATAR'
+          const previewDimensions = purposeGeometry
+            ? { width: purposeGeometry.targetWidth, height: purposeGeometry.targetHeight }
+            : purpose === 'PROFILE_AVATAR'
               ? { width: 512, height: 512 }
               : { width: 640, height: 360 };
           const previewBuffer = await sharp(compressed.buffer)
-            .resize(previewDimensions.width, previewDimensions.height, { fit: 'cover' })
+            .resize(previewDimensions.width, previewDimensions.height, {
+              fit: 'cover',
+              position: 'centre',
+            })
             .webp({ quality: 85 })
             .toBuffer();
           previewKey = destination.previewKey;
@@ -359,15 +384,16 @@ export class MediaProcessor {
         }
       }
 
-      // 6. Transactionally mark READY / ACTIVE (and atomically promote PROFILE_AVATAR with CAS)
-      let supersededAvatar: {
+      // 6. Transactionally mark READY / ACTIVE (and atomically promote singleton user media with CAS)
+      let supersededUserMedia: {
         id: string;
         storageKey: string;
         thumbnailKey: string | null;
         previewKey: string | null;
       } | null = null;
 
-      if (purpose === 'PROFILE_AVATAR' && typeof (this.prisma as any).$transaction === 'function') {
+      const isSingletonUserMedia = purpose === 'PROFILE_AVATAR' || purpose === 'PROFILE_BANNER';
+      if (isSingletonUserMedia && typeof (this.prisma as any).$transaction === 'function') {
         await this.prisma.$transaction(async (tx) => {
           const updatedCount = await tx.mediaAsset.updateMany({
             where: {
@@ -394,9 +420,14 @@ export class MediaProcessor {
           if (updatedCount.count === 0) return;
 
           const lockedUsers = await tx.$queryRaw<
-            Array<{ id: string; status: string; avatar_media_id: string | null }>
+            Array<{
+              id: string;
+              status: string;
+              avatar_media_id: string | null;
+              banner_media_asset_id: string | null;
+            }>
           >`
-            SELECT id, status::text, avatar_media_id
+            SELECT id, status::text, avatar_media_id, banner_media_asset_id
             FROM users
             WHERE id = ${userId}::uuid
             FOR UPDATE
@@ -411,10 +442,13 @@ export class MediaProcessor {
             select: { createdAt: true },
           });
 
-          let shouldReplaceAvatar = true;
-          if (userRow.avatar_media_id && userRow.avatar_media_id !== assetId) {
-            const existingAvatar = await tx.mediaAsset.findUnique({
-              where: { id: userRow.avatar_media_id },
+          const existingMediaId =
+            purpose === 'PROFILE_BANNER' ? userRow.banner_media_asset_id : userRow.avatar_media_id;
+
+          let shouldReplaceMedia = true;
+          if (existingMediaId && existingMediaId !== assetId) {
+            const existingAsset = await tx.mediaAsset.findUnique({
+              where: { id: existingMediaId },
               select: {
                 id: true,
                 createdAt: true,
@@ -424,24 +458,24 @@ export class MediaProcessor {
               },
             });
             if (
-              existingAvatar &&
+              existingAsset &&
               currentNewAsset &&
-              existingAvatar.createdAt.getTime() > currentNewAsset.createdAt.getTime()
+              existingAsset.createdAt.getTime() > currentNewAsset.createdAt.getTime()
             ) {
-              // Concurrent newer avatar upload already won — never overwrite newer update
-              shouldReplaceAvatar = false;
-            } else if (existingAvatar) {
-              supersededAvatar = existingAvatar;
+              // Concurrent newer upload already won — never overwrite newer update
+              shouldReplaceMedia = false;
+            } else if (existingAsset) {
+              supersededUserMedia = existingAsset;
             }
           }
 
-          if (shouldReplaceAvatar) {
+          if (shouldReplaceMedia) {
             await tx.user.update({
               where: { id: userId },
-              data: {
-                avatarMediaId: assetId,
-                avatarUrl: null,
-              },
+              data:
+                purpose === 'PROFILE_BANNER'
+                  ? { bannerMediaAssetId: assetId }
+                  : { avatarMediaId: assetId, avatarUrl: null },
             });
           }
         });
@@ -471,9 +505,9 @@ export class MediaProcessor {
         .send(new DeleteObjectCommand({ Bucket: this.bucket, Key: storageKey }))
         .catch(() => {});
 
-      // 8. Post-commit cleanup of replaced older avatar S3 objects & DB status
-      if (supersededAvatar) {
-        const old = supersededAvatar as {
+      // 8. Post-commit cleanup of replaced older avatar/banner S3 objects & DB status
+      if (supersededUserMedia) {
+        const old = supersededUserMedia as {
           id: string;
           storageKey: string;
           thumbnailKey: string | null;

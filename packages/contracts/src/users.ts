@@ -10,6 +10,7 @@ export const UpdateProfileRequestSchema = Type.Object({
   lastName: Type.Optional(Type.String({ minLength: 1, maxLength: 100 })),
   avatarUrl: Type.Optional(HttpUrlSchema),
   avatarMediaId: Type.Optional(Type.Union([UuidSchema, Type.Null()])),
+  bannerMediaAssetId: Type.Optional(Type.Union([UuidSchema, Type.Null()])),
 });
 export type UpdateProfileRequest = Static<typeof UpdateProfileRequestSchema>;
 

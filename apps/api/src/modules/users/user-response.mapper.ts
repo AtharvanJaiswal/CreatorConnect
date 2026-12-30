@@ -6,7 +6,11 @@ import type { UserIdentity } from '@creatorconnect/auth';
  * Omits administrative RBAC claims for non-ADMIN users and attaches authoritative
  * backend-resolved adminRoles/adminPermissions only for ADMIN identities.
  */
-export function toUserResponse(user: UserIdentity, avatarUrl: string | null = null): UserResponse {
+export function toUserResponse(
+  user: UserIdentity,
+  avatarUrl: string | null = null,
+  banner?: { bannerUrl: string | null; bannerMediaAssetId: string | null },
+): UserResponse {
   const response: UserResponse = {
     id: user.id,
     supabaseAuthId: user.supabaseAuthId,
@@ -14,6 +18,12 @@ export function toUserResponse(user: UserIdentity, avatarUrl: string | null = nu
     firstName: user.firstName ?? null,
     lastName: user.lastName ?? null,
     avatarUrl,
+    ...(banner !== undefined
+      ? {
+          bannerUrl: banner.bannerUrl,
+          bannerMediaAssetId: banner.bannerMediaAssetId,
+        }
+      : {}),
     status: user.status,
     roles: user.roles,
     createdAt: new Date().toISOString(),

@@ -1,6 +1,7 @@
 export type PolicyMediaType = 'IMAGE' | 'AUDIO' | 'DOCUMENT';
 export type PolicyUploadPurpose =
   | 'PROFILE_AVATAR'
+  | 'PROFILE_BANNER'
   | 'PORTFOLIO_IMAGE'
   | 'DELIVERABLE'
   | 'CHAT_ATTACHMENT'
@@ -8,6 +9,19 @@ export type PolicyUploadPurpose =
   | 'COMMUNITY_MEDIA'
   | 'GENERAL';
 export type PurposeProcessingMode = 'SYNC_API_PROMOTE' | 'ASYNC_WORKER';
+
+export interface ImageGeometryPolicy {
+  minWidth: number;
+  minHeight: number;
+  maxWidth: number;
+  maxHeight: number;
+  minAspectRatio: number;
+  maxAspectRatio: number;
+  targetWidth: number;
+  targetHeight: number;
+  thumbWidth: number;
+  thumbHeight: number;
+}
 
 export interface MimePolicy {
   mediaType: PolicyMediaType;
@@ -21,6 +35,7 @@ export interface MediaPurposePolicy {
   allowedMediaTypes: readonly PolicyMediaType[];
   allowedMimeTypes?: readonly string[];
   maxBytesOverride?: number;
+  imageGeometry?: ImageGeometryPolicy;
   processingMode: PurposeProcessingMode;
   generateImageDerivatives: boolean;
   allowPortfolioAttachment: boolean;
@@ -163,6 +178,18 @@ export const IMAGE_COMPRESSION_PROFILES: Record<PolicyUploadPurpose, ImageCompre
     minQuality: 50,
     maxQuality: 88,
   },
+  PROFILE_BANNER: {
+    purpose: 'PROFILE_BANNER',
+    rawMaxBytes: 8 * 1024 * 1024, // 8 MiB strict banner upload limit
+    targetMaxBytes: 2 * 1024 * 1024, // 2 MiB budget prior to 1584x396 cover WebP
+    maxWidth: 4096,
+    maxHeight: 2048,
+    outputFormat: 'webp',
+    outputMimeType: 'image/webp',
+    outputExt: 'webp',
+    minQuality: 50,
+    maxQuality: 88,
+  },
   CHAT_ATTACHMENT: {
     purpose: 'CHAT_ATTACHMENT',
     rawMaxBytes: RAW_IMAGE_MAX_BYTES,
@@ -246,6 +273,27 @@ export const MEDIA_PURPOSE_POLICY_REGISTRY: Record<PolicyUploadPurpose, MediaPur
     generateImageDerivatives: true,
     allowPortfolioAttachment: false,
   },
+  PROFILE_BANNER: {
+    purpose: 'PROFILE_BANNER',
+    allowedMediaTypes: ['IMAGE'],
+    allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+    maxBytesOverride: 8 * 1024 * 1024, // 8 MiB
+    imageGeometry: {
+      minWidth: 800,
+      minHeight: 200,
+      maxWidth: 4096,
+      maxHeight: 2048,
+      minAspectRatio: 2.0,
+      maxAspectRatio: 6.0,
+      targetWidth: 1584,
+      targetHeight: 396,
+      thumbWidth: 792,
+      thumbHeight: 198,
+    },
+    processingMode: 'ASYNC_WORKER',
+    generateImageDerivatives: true,
+    allowPortfolioAttachment: false,
+  },
   PORTFOLIO_IMAGE: {
     purpose: 'PORTFOLIO_IMAGE',
     allowedMediaTypes: ['IMAGE', 'AUDIO', 'DOCUMENT'],
@@ -306,6 +354,54 @@ export function resolveImageCompressionProfile(
   return IMAGE_COMPRESSION_PROFILES[purpose || 'GENERAL'];
 }
 
+export interface ImageGeometryValidationResult {
+  valid: boolean;
+  reason?: string;
+}
+
+/**
+ * Validates pixel dimensions and aspect ratio declaratively against the purpose's
+ * imageGeometry bounds (e.g. LinkedIn-style 4:1 PROFILE_BANNER).
+ */
+export function validateImageGeometryForPurpose(
+  purpose: PolicyUploadPurpose | undefined,
+  width: number | null | undefined,
+  height: number | null | undefined,
+): ImageGeometryValidationResult {
+  const geometry = resolveMediaPurposePolicy(purpose).imageGeometry;
+  if (!geometry) {
+    return { valid: true };
+  }
+
+  if (!width || !height || width <= 0 || height <= 0) {
+    return { valid: false, reason: 'Unable to determine valid image dimensions.' };
+  }
+
+  if (width < geometry.minWidth || height < geometry.minHeight) {
+    return {
+      valid: false,
+      reason: `Image dimensions (${width}x${height}) are below minimum required ${geometry.minWidth}x${geometry.minHeight} px.`,
+    };
+  }
+
+  if (width > geometry.maxWidth || height > geometry.maxHeight) {
+    return {
+      valid: false,
+      reason: `Image dimensions (${width}x${height}) exceed maximum allowed ${geometry.maxWidth}x${geometry.maxHeight} px.`,
+    };
+  }
+
+  const ratio = width / height;
+  if (ratio < geometry.minAspectRatio || ratio > geometry.maxAspectRatio) {
+    return {
+      valid: false,
+      reason: `Image aspect ratio (${ratio.toFixed(2)}:1) must be between ${geometry.minAspectRatio.toFixed(1)}:1 and ${geometry.maxAspectRatio.toFixed(1)}:1.`,
+    };
+  }
+
+  return { valid: true };
+}
+
 /**
  * Sanitizes a user-supplied filename into a safe S3 leaf filename with canonical extension.
  */
@@ -347,6 +443,9 @@ export function buildQuarantineObjectKey(params: {
   if (params.purpose === 'PROFILE_AVATAR') {
     return `quarantine/${params.userId}/avatar/${params.assetId}.${params.canonicalExt}`;
   }
+  if (params.purpose === 'PROFILE_BANNER') {
+    return `quarantine/${params.userId}/banner/${params.assetId}.${params.canonicalExt}`;
+  }
   if (params.purpose === 'PORTFOLIO_IMAGE') {
     return `quarantine/${params.userId}/portfolio/${params.assetId}.${params.canonicalExt}`;
   }
@@ -385,6 +484,16 @@ export function buildProcessedDestinationKeys(params: {
       originalKey: params.wasCompressed ? `${base}/original.${ext}` : `${base}/original`,
       thumbKey: `${base}/thumb.webp`,
       previewKey: `${base}/preview.webp`,
+      reencodeRasterImage: params.mediaType === 'IMAGE',
+    };
+  }
+
+  if (params.purpose === 'PROFILE_BANNER') {
+    const base = `profiles/${params.userId}/banner/${params.assetId}`;
+    return {
+      originalKey: `${base}/original.${ext}`,
+      thumbKey: `${base}/thumb.webp`,
+      previewKey: `${base}/banner.webp`,
       reencodeRasterImage: params.mediaType === 'IMAGE',
     };
   }

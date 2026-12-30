@@ -53,7 +53,34 @@ export class UsersService {
     return record.avatarUrl || null;
   }
 
-  private async resolveEffectiveAvatarUrl(userId: string): Promise<string | null> {
+  private async mapEffectiveBanner(record: {
+    bannerMediaAssetId?: string | null;
+    bannerMedia?: {
+      id: string;
+      status: string;
+      storageKey: string;
+      previewKey: string | null;
+    } | null;
+  }): Promise<{ bannerUrl: string | null; bannerMediaAssetId: string | null }> {
+    const bannerMediaAssetId = record.bannerMediaAssetId ?? null;
+    if (record.bannerMedia && record.bannerMedia.status === 'ACTIVE') {
+      const readKey = record.bannerMedia.previewKey || record.bannerMedia.storageKey;
+      try {
+        const bannerUrl = await this.mediaSvc.getSignedReadUrl(readKey, 900, true);
+        return { bannerUrl, bannerMediaAssetId: record.bannerMedia.id };
+      } catch {
+        return { bannerUrl: null, bannerMediaAssetId };
+      }
+    }
+
+    return { bannerUrl: null, bannerMediaAssetId };
+  }
+
+  private async resolveEffectiveMediaUrls(userId: string): Promise<{
+    avatarUrl: string | null;
+    bannerUrl: string | null;
+    bannerMediaAssetId: string | null;
+  }> {
     const prisma = getPrismaClient();
     const record = await prisma.user.findUnique({
       where: { id: userId },
@@ -67,11 +94,28 @@ export class UsersService {
             storageKey: true,
           },
         },
+        bannerMediaAssetId: true,
+        bannerMedia: {
+          select: {
+            id: true,
+            status: true,
+            storageKey: true,
+            previewKey: true,
+          },
+        },
       },
     });
-    if (!record) return null;
+    if (!record) return { avatarUrl: null, bannerUrl: null, bannerMediaAssetId: null };
 
-    return this.mapEffectiveAvatarUrl(record);
+    const [avatarUrl, banner] = await Promise.all([
+      this.mapEffectiveAvatarUrl(record),
+      this.mapEffectiveBanner(record),
+    ]);
+    return {
+      avatarUrl,
+      bannerUrl: banner.bannerUrl,
+      bannerMediaAssetId: banner.bannerMediaAssetId,
+    };
   }
 
   public async getProfile(userId: string, hydratedUser?: UserIdentity): Promise<UserResponse> {
@@ -92,13 +136,25 @@ export class UsersService {
               storageKey: true,
             },
           },
+          bannerMediaAssetId: true,
+          bannerMedia: {
+            select: {
+              id: true,
+              status: true,
+              storageKey: true,
+              previewKey: true,
+            },
+          },
         },
       });
       if (!record) {
         throw new IdentityNotSyncedError('User profile not found.');
       }
 
-      const avatarUrl = await this.mapEffectiveAvatarUrl(record);
+      const [avatarUrl, banner] = await Promise.all([
+        this.mapEffectiveAvatarUrl(record),
+        this.mapEffectiveBanner(record),
+      ]);
       return toUserResponse(
         {
           ...hydratedUser,
@@ -106,6 +162,7 @@ export class UsersService {
           lastName: record.lastName,
         },
         avatarUrl,
+        banner,
       );
     }
 
@@ -127,6 +184,14 @@ export class UsersService {
             id: true,
             status: true,
             storageKey: true,
+          },
+        },
+        bannerMedia: {
+          select: {
+            id: true,
+            status: true,
+            storageKey: true,
+            previewKey: true,
           },
         },
       },
@@ -154,7 +219,10 @@ export class UsersService {
       }
     }
 
-    const avatarUrl = await this.mapEffectiveAvatarUrl(record);
+    const [avatarUrl, banner] = await Promise.all([
+      this.mapEffectiveAvatarUrl(record),
+      this.mapEffectiveBanner(record),
+    ]);
     return toUserResponse(
       {
         id: record.id,
@@ -168,6 +236,7 @@ export class UsersService {
         adminPermissions,
       },
       avatarUrl,
+      banner,
     );
   }
 
@@ -177,6 +246,7 @@ export class UsersService {
       lastName?: string;
       avatarUrl?: string | null;
       avatarMediaId?: string | null;
+      bannerMediaAssetId?: string | null;
     } = {};
 
     if (input.firstName !== undefined) updateData.firstName = input.firstName;
@@ -215,13 +285,44 @@ export class UsersService {
       updateData.avatarUrl = input.avatarUrl;
     }
 
+    if (input.bannerMediaAssetId !== undefined) {
+      if (input.bannerMediaAssetId === null) {
+        updateData.bannerMediaAssetId = null;
+      } else {
+        const prisma = getPrismaClient();
+        const bannerAsset = await prisma.mediaAsset.findUnique({
+          where: { id: input.bannerMediaAssetId },
+        });
+        if (!bannerAsset) {
+          throw new NotFoundError('Referenced banner media asset not found.');
+        }
+        if (bannerAsset.userId !== userId) {
+          throw new ForbiddenError('Cannot use another user media asset as your banner.');
+        }
+        if (bannerAsset.purpose !== 'PROFILE_BANNER') {
+          throw new BadRequestError(
+            'Only PROFILE_BANNER media assets can be used as profile banner.',
+          );
+        }
+        if (bannerAsset.status !== 'ACTIVE') {
+          throw new InvalidMediaStateError(
+            `Banner media must be ACTIVE before binding (current state: ${bannerAsset.status}).`,
+          );
+        }
+        updateData.bannerMediaAssetId = bannerAsset.id;
+      }
+    }
+
     const updated = await this.userRepo.updateProfile(userId, updateData);
 
     // Invalidate cached identity to keep profile up to date
     await this.cache.invalidateUser(userId, updated.supabaseAuthId);
 
-    const avatarUrl = await this.resolveEffectiveAvatarUrl(userId);
-    return toUserResponse(updated, avatarUrl);
+    const media = await this.resolveEffectiveMediaUrls(userId);
+    return toUserResponse(updated, media.avatarUrl, {
+      bannerUrl: media.bannerUrl,
+      bannerMediaAssetId: media.bannerMediaAssetId,
+    });
   }
 
   /**

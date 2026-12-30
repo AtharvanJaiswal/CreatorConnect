@@ -14,11 +14,20 @@ import {
   PublicBrandProfileResponseSchema,
   ProfileCompletionBreakdownSchema,
   BrandAuditLogResponseSchema,
+  InitiateProfileBannerUploadInputSchema,
+  InitiateMediaUploadResponseSchema,
+  CompleteMediaUploadInputSchema,
+  MediaIdParamsSchema,
+  MediaAssetResponseSchema,
+  DeleteProfileBannerResponseSchema,
   type UpdateCreatorProfileInput,
   type UpdateProfessionalProfileInput,
   type UpdateBrandProfileInput,
   type UpdatePodcasterProfileInput,
   type UpdateUserSkillsInput,
+  type InitiateProfileBannerUploadInput,
+  type CompleteMediaUploadInput,
+  type MediaIdParams,
 } from '@creatorconnect/contracts';
 import { Type } from '@sinclair/typebox';
 import { IdParamSchema, type IdParam, ProblemDetailsSchema } from '@creatorconnect/validation';
@@ -487,6 +496,117 @@ export const profilesRoutes: FastifyPluginAsync<ProfilesRoutesOptions> = async (
     },
     async (request, reply) => {
       const result = await service.getMeProfiles(request.user.id);
+      return reply.status(200).send(result);
+    },
+  );
+
+  // ==============================================================================
+  // Profile Banner Image Routes (LinkedIn-style 4:1 private S3 banner)
+  // ==============================================================================
+
+  // POST /api/v1/profiles/banner/upload-url
+  fastify.post<{ Body: InitiateProfileBannerUploadInput }>(
+    '/api/v1/profiles/banner/upload-url',
+    {
+      preHandler: [
+        fastify.authenticate,
+        fastify.rateLimit({
+          endpoint: 'profile-banner-upload-url',
+          max: 20,
+          windowSeconds: 60,
+          onRedisFailure: 'fail-closed',
+        }),
+      ],
+      schema: {
+        description:
+          'Initiates an image-only LinkedIn-style profile banner upload (JPEG/PNG/WebP, max 8 MiB) into private S3 quarantine',
+        tags: ['Profiles', 'Media'],
+        security: [{ bearerAuth: [] }],
+        body: InitiateProfileBannerUploadInputSchema,
+        response: {
+          200: InitiateMediaUploadResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          429: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const result = await service.initiateBannerUpload(request.user.id, request.body);
+      return reply.status(200).send(result);
+    },
+  );
+
+  // POST /api/v1/profiles/banner/:mediaId/confirm
+  fastify.post<{ Params: MediaIdParams; Body: CompleteMediaUploadInput | undefined }>(
+    '/api/v1/profiles/banner/:mediaId/confirm',
+    {
+      preHandler: [
+        fastify.authenticate,
+        fastify.rateLimit({
+          endpoint: 'profile-banner-confirm',
+          max: 30,
+          windowSeconds: 60,
+          onRedisFailure: 'bounded-fallback',
+        }),
+      ],
+      schema: {
+        description:
+          'Confirms uploaded S3 profile banner object metadata and queues worker 4:1 crop/scan promotion',
+        tags: ['Profiles', 'Media'],
+        security: [{ bearerAuth: [] }],
+        params: MediaIdParamsSchema,
+        body: CompleteMediaUploadInputSchema,
+        response: {
+          200: MediaAssetResponseSchema,
+          400: ProblemDetailsSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          404: ProblemDetailsSchema,
+          410: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const result = await service.confirmBannerUpload(
+        request.user.id,
+        request.params.mediaId,
+        request.body || {},
+      );
+      return reply.status(200).send(result);
+    },
+  );
+
+  // DELETE /api/v1/profiles/banner
+  fastify.delete(
+    '/api/v1/profiles/banner',
+    {
+      preHandler: [
+        fastify.authenticate,
+        fastify.rateLimit({
+          endpoint: 'profile-banner-delete',
+          max: 30,
+          windowSeconds: 60,
+          onRedisFailure: 'bounded-fallback',
+        }),
+      ],
+      schema: {
+        description:
+          'Detaches the authenticated user profile banner and soft-deletes the underlying media asset',
+        tags: ['Profiles', 'Media'],
+        security: [{ bearerAuth: [] }],
+        response: {
+          200: DeleteProfileBannerResponseSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          404: ProblemDetailsSchema,
+          409: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const result = await service.removeBanner(request.user.id);
       return reply.status(200).send(result);
     },
   );

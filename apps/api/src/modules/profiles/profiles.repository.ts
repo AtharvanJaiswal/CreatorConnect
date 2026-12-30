@@ -1,8 +1,37 @@
 import { getPrismaClient, type Category, type Skill, type Prisma } from '@creatorconnect/database';
 import { generateUuidV7 } from '@creatorconnect/utils';
 
+const USER_PROFILE_MEDIA_SELECT = {
+  id: true,
+  status: true,
+  bannerMediaAssetId: true,
+  bannerMedia: {
+    select: {
+      id: true,
+      status: true,
+      storageKey: true,
+      previewKey: true,
+      thumbnailKey: true,
+    },
+  },
+} as const;
+
 export class ProfilesRepository {
   constructor(private prisma = getPrismaClient()) {}
+
+  async findUserBannerState(userId: string) {
+    return this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, bannerMediaAssetId: true },
+    });
+  }
+
+  async findMediaAssetSummary(mediaId: string) {
+    return this.prisma.mediaAsset.findUnique({
+      where: { id: mediaId },
+      select: { id: true, userId: true, purpose: true, status: true },
+    });
+  }
 
   // ==============================================================================
   // Creator Profile
@@ -15,19 +44,19 @@ export class ProfilesRepository {
         categories: {
           include: { category: true },
         },
-        user: true,
+        user: { select: USER_PROFILE_MEDIA_SELECT },
       },
     });
   }
 
-  async findCreatorProfileByUserId(userId: string, includeUserStatus = false) {
+  async findCreatorProfileByUserId(userId: string) {
     return this.prisma.creatorProfile.findUnique({
       where: { userId },
       include: {
         categories: {
           include: { category: true },
         },
-        ...(includeUserStatus ? { user: { select: { status: true } } } : {}),
+        user: { select: USER_PROFILE_MEDIA_SELECT },
       },
     });
   }
@@ -64,7 +93,7 @@ export class ProfilesRepository {
         where: { id: profile.id },
         include: {
           categories: { include: { category: true } },
-          user: true,
+          user: { select: USER_PROFILE_MEDIA_SELECT },
         },
       });
     });
@@ -77,14 +106,14 @@ export class ProfilesRepository {
   async findProfessionalProfileById(id: string) {
     return this.prisma.professionalProfile.findUnique({
       where: { id },
-      include: { user: true },
+      include: { user: { select: USER_PROFILE_MEDIA_SELECT } },
     });
   }
 
-  async findProfessionalProfileByUserId(userId: string, includeUserStatus = false) {
+  async findProfessionalProfileByUserId(userId: string) {
     return this.prisma.professionalProfile.findUnique({
       where: { userId },
-      ...(includeUserStatus ? { include: { user: { select: { status: true } } } } : {}),
+      include: { user: { select: USER_PROFILE_MEDIA_SELECT } },
     });
   }
 
@@ -97,7 +126,7 @@ export class ProfilesRepository {
       where: { userId },
       update: data,
       create: createData,
-      include: { user: true },
+      include: { user: { select: USER_PROFILE_MEDIA_SELECT } },
     });
   }
 
@@ -108,14 +137,14 @@ export class ProfilesRepository {
   async findBrandProfileById(id: string) {
     return this.prisma.brandProfile.findUnique({
       where: { id },
-      include: { user: true },
+      include: { user: { select: USER_PROFILE_MEDIA_SELECT } },
     });
   }
 
-  async findBrandProfileByUserId(userId: string, includeUserStatus = false) {
+  async findBrandProfileByUserId(userId: string) {
     return this.prisma.brandProfile.findUnique({
       where: { userId },
-      ...(includeUserStatus ? { include: { user: { select: { status: true } } } } : {}),
+      include: { user: { select: USER_PROFILE_MEDIA_SELECT } },
     });
   }
 
@@ -129,7 +158,7 @@ export class ProfilesRepository {
         where: { userId },
         update: data,
         create: createData,
-        include: { user: true },
+        include: { user: { select: USER_PROFILE_MEDIA_SELECT } },
       });
 
       const auditId = generateUuidV7();
@@ -171,6 +200,9 @@ export class ProfilesRepository {
             avatarMedia: {
               select: { id: true, status: true, storageKey: true },
             },
+            bannerMedia: {
+              select: { id: true, status: true, storageKey: true, previewKey: true },
+            },
             userSkills: { include: { skill: true } },
             portfolioItems: {
               where: { deletedAt: null, visibility: 'PUBLIC' },
@@ -196,6 +228,9 @@ export class ProfilesRepository {
             include: {
               avatarMedia: {
                 select: { id: true, status: true, storageKey: true },
+              },
+              bannerMedia: {
+                select: { id: true, status: true, storageKey: true, previewKey: true },
               },
               userSkills: { include: { skill: true } },
               portfolioItems: {
@@ -224,6 +259,9 @@ export class ProfilesRepository {
           avatarMedia: {
             select: { id: true, status: true, storageKey: true },
           },
+          bannerMedia: {
+            select: { id: true, status: true, storageKey: true, previewKey: true },
+          },
         },
       },
     };
@@ -247,14 +285,14 @@ export class ProfilesRepository {
   async findPodcasterProfileById(id: string) {
     return this.prisma.podcasterProfile.findUnique({
       where: { id },
-      include: { user: true },
+      include: { user: { select: USER_PROFILE_MEDIA_SELECT } },
     });
   }
 
-  async findPodcasterProfileByUserId(userId: string, includeUserStatus = false) {
+  async findPodcasterProfileByUserId(userId: string) {
     return this.prisma.podcasterProfile.findUnique({
       where: { userId },
-      ...(includeUserStatus ? { include: { user: { select: { status: true } } } } : {}),
+      include: { user: { select: USER_PROFILE_MEDIA_SELECT } },
     });
   }
 
@@ -267,7 +305,7 @@ export class ProfilesRepository {
       where: { userId },
       update: data,
       create: createData,
-      include: { user: true },
+      include: { user: { select: USER_PROFILE_MEDIA_SELECT } },
     });
   }
 

@@ -13,6 +13,7 @@ export type MediaAssetWithParents = Prisma.MediaAssetGetPayload<{
         id: true;
         status: true;
         avatarMediaId: true;
+        bannerMediaAssetId: true;
         creatorProfile: { select: { deletedAt: true } };
       };
     };
@@ -115,6 +116,7 @@ export class MediaRepository {
             id: true,
             status: true,
             avatarMediaId: true,
+            bannerMediaAssetId: true,
             creatorProfile: { select: { deletedAt: true } },
           },
         },
@@ -260,10 +262,14 @@ export class MediaRepository {
     auditId: string,
   ): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
-      // Clear active avatar reference ONLY if this exact asset is the current avatar
+      // Clear active avatar/banner reference ONLY if this exact asset is the current one
       await tx.user.updateMany({
         where: { id: userId, avatarMediaId: assetId },
         data: { avatarMediaId: null, avatarUrl: null },
+      });
+      await tx.user.updateMany({
+        where: { id: userId, bannerMediaAssetId: assetId },
+        data: { bannerMediaAssetId: null },
       });
 
       await tx.mediaAsset.update({
