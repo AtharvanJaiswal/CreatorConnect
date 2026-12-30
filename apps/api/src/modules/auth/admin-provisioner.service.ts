@@ -424,7 +424,7 @@ export class AdminProvisionerService {
 
       if (bySub && byEmail && bySub.id !== byEmail.id) {
         throw new IdentityEmailConflictError(
-          `Email '${normalizedEmail}' conflicts with another existing CreatorConnect account.`,
+          `Email '${normalizedEmail}' conflicts with another existing CreatorPeep account.`,
         );
       }
 

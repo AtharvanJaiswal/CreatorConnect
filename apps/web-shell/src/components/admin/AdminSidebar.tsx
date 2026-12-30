@@ -283,10 +283,10 @@ function SidebarNavContent({
           {...(onNavigate ? { onClick: onNavigate } : {})}
           className="flex items-center gap-3 min-w-0"
         >
-          <CcLogoSquare size="sm" className="rounded-lg bg-[#14110F] text-[#FFD64A] shrink-0" />
+          <CcLogoSquare size="sm" className="rounded-lg shrink-0" />
           <div className="flex flex-col min-w-0">
             <span className="font-extrabold text-sm tracking-tight text-[#14110F] font-sans-body truncate">
-              CreatorConnect
+              CreatorPeep
             </span>
             <span className="text-[10px] font-bold uppercase tracking-wider text-[#6F675E]">
               Admin Console

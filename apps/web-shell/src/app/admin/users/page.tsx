@@ -532,7 +532,7 @@ export default function AdminUsersPage() {
                           <div>
                             <div className="font-bold text-[#14110F]">{fullName}</div>
                             <div className="text-[11px] text-[#6F675E]">
-                              {row.categorySubtitle || 'CreatorConnect Member'}
+                              {row.categorySubtitle || 'CreatorPeep Member'}
                             </div>
                           </div>
                         </div>

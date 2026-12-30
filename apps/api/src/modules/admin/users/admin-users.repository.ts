@@ -80,7 +80,7 @@ export function extractSocialProfileFields(user: any): {
     user.brandProfile?.industry ||
     user.podcasterProfile?.podcastName ||
     firstCategory ||
-    (user.roles?.includes('ADMIN') ? 'Platform Staff' : 'CreatorConnect Member');
+    (user.roles?.includes('ADMIN') ? 'Platform Staff' : 'CreatorPeep Member');
 
   const rawPlan = typeof meta.membershipPlan === 'string' ? meta.membershipPlan.toUpperCase() : '';
   const membershipHint: AdminUserMembershipPlan | null =

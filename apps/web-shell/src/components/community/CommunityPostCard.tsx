@@ -101,7 +101,7 @@ export const CommunityPostCard = React.memo(function CommunityPostCard({
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
               <span className="text-[12.5px] font-black text-[#14110F] truncate">
-                {post.author?.name || 'CreatorConnect Member'}
+                {post.author?.name || 'CreatorPeep Member'}
               </span>
               {post.author?.isVerified ? (
                 <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[#FFD64A] border border-[#14110F] text-[9.5px] font-black text-[#14110F]">

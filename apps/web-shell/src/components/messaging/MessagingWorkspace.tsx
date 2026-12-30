@@ -503,7 +503,7 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
       id: r.id,
       kind: 'message_request',
       senderName: r.senderProfile?.displayName || `User ${r.senderId.slice(0, 8)}`,
-      senderSubtitle: r.senderProfile?.role || 'CreatorConnect Member',
+      senderSubtitle: r.senderProfile?.role || 'CreatorPeep Member',
       senderAvatarUrl: r.senderProfile?.avatarUrl,
       isVerified: Boolean(r.senderProfile?.isVerified),
       previewText: r.initialMessage || 'Sent you a message request.',
@@ -900,7 +900,7 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
                   <Shield className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>
                     <strong>SafeChat Active:</strong> Keep agreements and payments inside
-                    CreatorConnect. Contact details in the first 3 messages are shielded.
+                    CreatorPeep. Contact details in the first 3 messages are shielded.
                   </span>
                 </div>
               ) : null}
@@ -945,7 +945,7 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
                         <div className="text-[12px] text-[#6F675E] mt-0.5">
                           {activePeer?.profile?.role ||
                             activeChatRequest?.senderProfile?.role ||
-                            'CreatorConnect Member'}
+                            'CreatorPeep Member'}
                         </div>
                       </div>
                     ) : null}

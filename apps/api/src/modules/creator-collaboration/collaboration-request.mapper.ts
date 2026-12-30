@@ -122,7 +122,7 @@ export interface InterestRelationSource {
 
 export function mapCollabAuthorSummary(user: UserSummarySource): CollabAuthorSummary {
   const displayName =
-    [user.firstName, user.lastName].filter(Boolean).join(' ').trim() || 'CreatorConnect User';
+    [user.firstName, user.lastName].filter(Boolean).join(' ').trim() || 'CreatorPeep User';
   const roles = (user.userRoles || []).map((r) => r.role.name);
   const cp = user.creatorProfile && !user.creatorProfile.deletedAt ? user.creatorProfile : null;
   const pp =

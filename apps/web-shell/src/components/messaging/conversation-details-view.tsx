@@ -361,7 +361,7 @@ export function ConversationDetailsView({
 
             {/* Compliance Footer */}
             <div className="p-3 bg-[#FAF2EE] rounded-xl text-[11px] text-[#6F675E] flex items-center justify-between gap-2 border border-[#EFE9DF]">
-              <span className="font-semibold text-[#14110F]">CreatorConnect Media Vault</span>
+              <span className="font-semibold text-[#14110F]">CreatorPeep Media Vault</span>
               <span>
                 25 MB max per file • Presigned download URLs (15m expiry) • Audited access
               </span>
@@ -408,7 +408,7 @@ export function ConversationDetailsView({
                 Anti-Circumvention Protection
               </span>
               <p className="text-[11px]">
-                Keep all communications, deliverables, and payments on CreatorConnect to preserve
+                Keep all communications, deliverables, and payments on CreatorPeep to preserve
                 escrow protection and platform dispute mediation.
               </p>
             </div>
@@ -459,7 +459,7 @@ export function ConversationDetailsView({
               </div>
               <p className="text-[11px] text-[#6F675E] leading-relaxed">
                 Flag policy violations, off-platform solicitations, harassment, or malicious files
-                directly to the CreatorConnect Trust &amp; Safety team.
+                directly to the CreatorPeep Trust &amp; Safety team.
               </p>
               {onOpenReport && (
                 <button

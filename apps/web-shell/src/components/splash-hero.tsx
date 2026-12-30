@@ -50,14 +50,14 @@ export function SplashHero({ onDismiss }: { onDismiss?: () => void }) {
         </Link>
       </div>
 
-      {/* Center Brand Identity (A01 Splash — CreatorConnect) */}
+      {/* Center Brand Identity (A01 Splash — CreatorPeep) */}
       <div className="flex flex-col items-center justify-center text-center z-10 my-auto py-12">
         <div className="mb-6 transform hover:scale-105 transition-transform duration-300">
-          <CcLogoSquare size="xl" className="shadow-2xl bg-[#14110F]" />
+          <CcLogoSquare size="xl" className="shadow-2xl" />
         </div>
 
         <h1 className="font-heading font-black text-3xl sm:text-5xl tracking-[-0.03em] text-[#14110F] uppercase mb-1">
-          CREATORCONNECT
+          CREATORPEEP
         </h1>
 
         <p className="font-serif italic text-xl sm:text-2xl text-[#14110F]/90">create together</p>

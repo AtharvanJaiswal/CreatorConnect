@@ -126,8 +126,8 @@ export function CreatorUserNavbar() {
           href={homeHref}
           className="inline-flex items-center gap-2 sm:gap-2.5 font-black text-[14px] sm:text-[15px] tracking-[-0.02em] text-[#14110F] min-w-0"
         >
-          <CcLogoSquare size="sm" className="bg-[#14110F] text-[#FFD64A] shrink-0" />
-          <span className="truncate">CreatorConnect</span>
+          <CcLogoSquare size="sm" className="shrink-0" />
+          <span className="truncate">CreatorPeep</span>
         </Link>
 
         <nav

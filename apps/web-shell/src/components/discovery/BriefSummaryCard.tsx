@@ -61,7 +61,7 @@ export function BriefSummaryCard({
 
         <div className="text-[12px] text-[#6F675E] mt-1">
           {[brandName, location, deliverableSummary].filter(Boolean).join(' · ') ||
-            'CreatorConnect Brief'}
+            'CreatorPeep Brief'}
         </div>
       </div>
 

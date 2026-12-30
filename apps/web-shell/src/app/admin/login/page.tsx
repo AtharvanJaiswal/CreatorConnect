@@ -102,7 +102,7 @@ export default function AdminLoginPage() {
 
         <div className="mt-8 pt-6 border-t border-[#EFE9DF] text-center">
           <p className="text-[11px] text-[#A39A8F]">
-            CreatorConnect Platform Administration • Restricted Access Only
+            CreatorPeep Platform Administration • Restricted Access Only
           </p>
         </div>
       </div>

@@ -193,8 +193,8 @@ export async function buildApp(opts: FastifyServerOptions = {}): Promise<Fastify
   await app.register(swagger, {
     openapi: {
       info: {
-        title: 'CreatorConnect API',
-        description: 'CreatorConnect Core REST API documentation',
+        title: 'CreatorPeep API',
+        description: 'CreatorPeep Core REST API documentation',
         version: '0.1.0',
       },
       servers: [

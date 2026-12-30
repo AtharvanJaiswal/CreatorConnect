@@ -849,7 +849,7 @@ export class EntitlementBlockedError extends AppError {
       ...(params.limit !== undefined ? { limit: params.limit } : {}),
       upgradePrompt:
         params.upgradePrompt ||
-        'Upgrade your CreatorConnect plan to unlock higher limits and pro tools.',
+        'Upgrade your CreatorPeep plan to unlock higher limits and pro tools.',
     };
   }
 }

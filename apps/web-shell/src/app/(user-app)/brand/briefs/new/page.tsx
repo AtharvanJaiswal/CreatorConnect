@@ -238,7 +238,7 @@ export default function NewBrandBriefPage() {
           Post Paid Brief (G11–G15)
         </h1>
         <p className="text-[13px] text-[#6F675E]">
-          Publish an open creator brief backed by live CreatorConnect categories and escrow.
+          Publish an open creator brief backed by live CreatorPeep categories and escrow.
         </p>
       </div>
 

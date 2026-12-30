@@ -92,8 +92,8 @@ export function ChatContextRail({ conversation, currentUserId }: ChatContextRail
         </div>
 
         <p className="text-xs text-[#6F675E] leading-relaxed">
-          Communications in this channel are covered under CreatorConnect's escrow dispute
-          resolution and indemnity policies.
+          Communications in this channel are covered under CreatorPeep's escrow dispute resolution
+          and indemnity policies.
         </p>
 
         {conversation.assignmentId && (
@@ -131,7 +131,7 @@ export function ChatContextRail({ conversation, currentUserId }: ChatContextRail
           <li className="flex items-start gap-1.5">
             <span className="font-bold text-[#14110F]">•</span>
             <span>
-              <strong>Off-Platform Protection:</strong> Direct wire attempts outside CreatorConnect
+              <strong>Off-Platform Protection:</strong> Direct wire attempts outside CreatorPeep
               forfeit escrow protection.
             </span>
           </li>

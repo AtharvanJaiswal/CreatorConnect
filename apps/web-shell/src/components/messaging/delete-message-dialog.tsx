@@ -85,7 +85,7 @@ export function DeleteMessageDialog({
 
         <div className="space-y-3">
           <p className="text-sm text-[#6F675E] leading-relaxed">
-            Under CreatorConnect Rule 4.2, you can permanently retract recent messages. The content
+            Under CreatorPeep Rule 4.2, you can permanently retract recent messages. The content
             will be replaced with{' '}
             <span className="font-semibold text-[#14110F] italic">[This message was deleted]</span>{' '}
             across all participants.

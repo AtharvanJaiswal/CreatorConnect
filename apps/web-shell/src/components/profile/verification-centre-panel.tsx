@@ -549,7 +549,7 @@ export function VerificationCentrePanel({
                 </div>
                 <p className="text-[#6F675E] text-[11px] leading-relaxed">
                   Identity documents pass through SHA-256 byte verification, isolated malware
-                  scanning, and are stored in cold encrypted buckets. CreatorConnect never shares
+                  scanning, and are stored in cold encrypted buckets. CreatorPeep never shares
                   identity numbers with brands or third parties.
                 </p>
               </div>
@@ -621,7 +621,7 @@ export function VerificationCentrePanel({
                   </h3>
                   <p className="text-xs text-[#6F675E]">
                     Aadhaar Card, Indian Passport, or Voter ID. Full name and birthdate must match
-                    your CreatorConnect account name.
+                    your CreatorPeep account name.
                   </p>
                 </div>
 
@@ -978,7 +978,7 @@ export function VerificationCentrePanel({
                 <div className="font-bold text-[#14110F]">Resubmission Policy</div>
                 <p>
                   Resubmission is permitted after 30 days (Eligible on November 24, 2024). In the
-                  meantime, your standard CreatorConnect creator profile remains active and
+                  meantime, your standard CreatorPeep creator profile remains active and
                   discoverable.
                 </p>
               </div>

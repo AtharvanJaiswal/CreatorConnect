@@ -33,24 +33,32 @@ export function CcLogoSquare({
   className?: string;
 }) {
   const sizeMap = {
-    sm: 'h-8 w-8 rounded-lg p-1.5',
-    md: 'h-10 w-10 rounded-xl p-2',
-    lg: 'h-14 w-14 rounded-2xl p-3',
-    xl: 'h-20 w-20 rounded-3xl p-4 shadow-xl',
+    sm: 'h-8 w-8 rounded-xl',
+    md: 'h-10 w-10 rounded-2xl',
+    lg: 'h-14 w-14 rounded-2xl',
+    xl: 'h-20 w-20 rounded-3xl shadow-xl',
   };
 
-  const glyphMap = {
-    sm: 'h-5 w-5',
-    md: 'h-6 w-6',
-    lg: 'h-8 w-8',
-    xl: 'h-12 w-12',
+  const dimensionMap = {
+    sm: 32,
+    md: 40,
+    lg: 56,
+    xl: 80,
   };
+
+  const px = dimensionMap[size];
 
   return (
     <div
-      className={`bg-[#121212] flex items-center justify-center shrink-0 text-[#FFCE38] ${sizeMap[size]} ${className}`}
+      className={`overflow-hidden flex items-center justify-center shrink-0 bg-[#FAF6EF] border border-[#E7E0D5]/70 ${sizeMap[size]} ${className}`}
     >
-      <CcChainGlyph className={`${glyphMap[size]} text-[#FFCE38]`} />
+      <img
+        src="/images/creatorpeep-logo.png"
+        alt="CreatorPeep"
+        width={px}
+        height={px}
+        className="h-full w-full object-cover"
+      />
     </div>
   );
 }
@@ -63,16 +71,30 @@ export function CcLogoCircle({
   className?: string;
 }) {
   const sizeMap = {
-    sm: 'h-8 w-8 text-xs',
-    md: 'h-11 w-11 text-sm',
-    lg: 'h-14 w-14 text-base',
+    sm: 'h-8 w-8',
+    md: 'h-11 w-11',
+    lg: 'h-14 w-14',
   };
+
+  const dimensionMap = {
+    sm: 32,
+    md: 44,
+    lg: 56,
+  };
+
+  const px = dimensionMap[size];
 
   return (
     <div
-      className={`bg-[#FFCE38] text-[#121212] font-black rounded-full flex items-center justify-center shrink-0 tracking-tighter shadow-sm font-sans ${sizeMap[size]} ${className}`}
+      className={`overflow-hidden rounded-full flex items-center justify-center shrink-0 bg-[#FAF6EF] shadow-sm ${sizeMap[size]} ${className}`}
     >
-      CC
+      <img
+        src="/images/creatorpeep-logo.png"
+        alt="CreatorPeep"
+        width={px}
+        height={px}
+        className="h-full w-full object-cover"
+      />
     </div>
   );
 }

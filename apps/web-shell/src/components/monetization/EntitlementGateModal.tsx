@@ -45,7 +45,7 @@ export function EntitlementGateModal({
     <ProfileModal isOpen={isOpen} onClose={handleClose} title="Plan Limit Reached">
       <div className="space-y-4">
         <p className="text-[12.5px] text-[#6B635A] m-0">
-          Upgrade your CreatorConnect plan to unlock higher quotas and pro tools.
+          Upgrade your CreatorPeep plan to unlock higher quotas and pro tools.
         </p>
         <div className="flex items-center gap-2">
           <StatusPill tone="gold">DLG-87 · {activePayload.code}</StatusPill>

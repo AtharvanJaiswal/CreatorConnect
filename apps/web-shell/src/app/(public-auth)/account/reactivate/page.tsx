@@ -86,7 +86,7 @@ export default function ReactivateAccountPage() {
 
       <h1 className="text-[24px] font-black text-[#14110F]">Reactivate Account</h1>
       <p className="text-[13px] text-[#6F675E] mt-1.5 mb-5">
-        Confirm your identity to restore your CreatorConnect profile and active workspace.
+        Confirm your identity to restore your CreatorPeep profile and active workspace.
       </p>
 
       {errorMsg ? (

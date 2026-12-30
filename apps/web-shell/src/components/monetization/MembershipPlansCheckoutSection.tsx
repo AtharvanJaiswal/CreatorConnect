@@ -188,7 +188,7 @@ export function MembershipPlansCheckoutSection({
         key: res.razorpayKeyId,
         amount: res.finalPayablePaise,
         currency: res.currency,
-        name: 'CreatorConnect',
+        name: 'CreatorPeep',
         description: `${selectedPlan?.name ?? 'Subscription'} (${selectedVersion.billingCycle})`,
         ...(res.razorpayOrderId ? { order_id: res.razorpayOrderId } : {}),
         ...(res.razorpaySubscriptionId ? { subscription_id: res.razorpaySubscriptionId } : {}),

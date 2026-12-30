@@ -86,7 +86,7 @@ function LoginInner() {
   return (
     <SplitAuthLayout
       heroBgClass="bg-[#FFD64A]"
-      heroFooter="CreatorConnect Web v1.0"
+      heroFooter="CreatorPeep Web v1.0"
       heroContent={
         <div className="cc-anim-float relative bg-[#14110F] text-[#FAF6EF] rounded-[20px] p-5 overflow-hidden max-w-sm">
           <div
@@ -109,7 +109,7 @@ function LoginInner() {
       <h1 className="text-[26px] sm:text-[28px] font-black tracking-[-0.02em] text-[#14110F]">
         Welcome <em className="font-auth-serif-italic text-[30px]">back</em>
       </h1>
-      <p className="text-[13px] text-[#6F675E] mt-1 mb-5">Log in to continue to CreatorConnect.</p>
+      <p className="text-[13px] text-[#6F675E] mt-1 mb-5">Log in to continue to CreatorPeep.</p>
 
       {errorMsg ? (
         <div

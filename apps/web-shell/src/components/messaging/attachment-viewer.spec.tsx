@@ -55,7 +55,7 @@ describe('AttachmentViewer (Stitch I05 Specification)', () => {
     expect(html).not.toContain('ACTIVE MEDIA SCAN');
 
     // Media Vault Security Footnote
-    expect(html).toContain('CreatorConnect Media Vault');
+    expect(html).toContain('CreatorPeep Media Vault');
     expect(html).not.toContain('Anti-Malware Active');
     expect(html).toContain('Presigned Asset Link (15m expiry)');
     expect(html).toContain('Access Audit Logged');

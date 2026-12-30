@@ -1,0 +1,21 @@
+{
+  "name": "CreatorPeep",
+  "short_name": "CreatorPeep",
+  "description": "Curated marketplace for creators, production professionals, podcasters, and brands.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF6EF",
+  "theme_color": "#FFD64A",
+  "icons": [
+    {
+      "src": "/icon.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/logo.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

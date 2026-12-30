@@ -615,14 +615,14 @@ export function DirectMessageModal({
   onSuccess: (message: string) => void;
 }) {
   const isBulk = Boolean(bulkUserIds && bulkUserIds.length > 0 && !targetUser);
-  const [subject, setSubject] = useState('Official notice from CreatorConnect Operations');
+  const [subject, setSubject] = useState('Official notice from CreatorPeep Operations');
   const [message, setMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
-      setSubject('Official notice from CreatorConnect Operations');
+      setSubject('Official notice from CreatorPeep Operations');
       setMessage('');
       setError(null);
     }

@@ -517,7 +517,7 @@ export function SocialAccountsPanel({
                   </div>
                   <p className="text-[#6F675E]">
                     Verified social accounts elevate your discovery ranking by confirming authentic
-                    ownership. CreatorConnect strictly requests read-only public identity data and
+                    ownership. CreatorPeep strictly requests read-only public identity data and
                     never accesses your private messages, contacts, or draft campaigns.
                   </p>
                 </div>
@@ -720,7 +720,7 @@ export function SocialAccountsPanel({
                     <span>Data Privacy & Permitted Scopes</span>
                   </div>
                   <p className="text-xs text-[#6F675E] leading-relaxed">
-                    Read-only profile verification. CreatorConnect never accesses your private
+                    Read-only profile verification. CreatorPeep never accesses your private
                     messages, contacts, or drafts. You can revoke access at any time with one click.
                   </p>
                 </Card>
@@ -1054,7 +1054,7 @@ export function SocialAccountsPanel({
               </div>
 
               <p className="text-[11px] text-[#6F675E] border-t border-[#E7E0D5] pt-3">
-                CreatorConnect strictly accesses public creator profile data. We never request
+                CreatorPeep strictly accesses public creator profile data. We never request
                 publishing access, private messages, or ad account permissions.
               </p>
             </Card>
@@ -1175,7 +1175,7 @@ export function SocialAccountsPanel({
             <ul className="space-y-1.5 text-[#6F675E] list-disc list-inside">
               <li>Check that you are logged into the right account in your browser tab.</li>
               <li>Ensure third-party app permissions are allowed in your account settings.</li>
-              <li>Your CreatorConnect profile remains completely safe and untouched.</li>
+              <li>Your CreatorPeep profile remains completely safe and untouched.</li>
             </ul>
           </div>
 

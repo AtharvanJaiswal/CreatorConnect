@@ -190,7 +190,7 @@ export function MembershipStatusInvoicesSection({
     const handleDownloadSummary = (payment: SubscriptionPaymentDto) => {
       if (typeof window === 'undefined') return;
       const lines = [
-        'CreatorConnect Tax & Subscription Receipt',
+        'CreatorPeep Tax & Subscription Receipt',
         `Invoice: ${payment.invoiceNumber || payment.id}`,
         `Date: ${new Date(payment.paidAt || payment.createdAt).toISOString()}`,
         `Gross: ${formatInrFromPaise(payment.grossAmountPaise)}`,

@@ -11,7 +11,7 @@ export function Footer() {
             <Link href="/" className="flex items-center gap-2">
               <CcLogoSquare size="sm" />
               <span className="font-heading font-extrabold text-base text-[#121212]">
-                CREATOR<span className="font-serif italic font-normal text-[#5C564E]">connect</span>
+                CREATOR<span className="font-serif italic font-normal text-[#5C564E]">peep</span>
               </span>
             </Link>
             <p className="text-xs leading-relaxed text-[#7C756B]">
@@ -87,7 +87,7 @@ export function Footer() {
         </div>
 
         <div className="mt-8 border-t border-[#EAE3D5] pt-8 flex flex-col sm:flex-row items-center justify-between text-[11px] text-[#8C8479]">
-          <p>© {new Date().getFullYear()} CreatorConnect Network Inc. All rights reserved.</p>
+          <p>© {new Date().getFullYear()} CreatorPeep Network Inc. All rights reserved.</p>
           <div className="flex items-center gap-4 mt-4 sm:mt-0">
             <span>Version 0.3.0-dev</span>
             <span>•</span>

@@ -252,7 +252,7 @@ function DiscoverContent() {
       {loading ? (
         <div className="bg-white border border-[#E7E0D5] rounded-[22px] p-12 flex items-center justify-center gap-3 text-sm font-semibold text-[#6F675E]">
           <Loader2 className="w-5 h-5 animate-spin text-[#FFD64A]" />
-          <span>Searching CreatorConnect directory…</span>
+          <span>Searching CreatorPeep directory…</span>
         </div>
       ) : items.length === 0 ? (
         <div className="bg-white border border-[#E7E0D5] rounded-[22px] p-10 text-center space-y-3">

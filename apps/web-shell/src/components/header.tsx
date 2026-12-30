@@ -34,7 +34,7 @@ export function Header() {
           <Link href="/" className="flex items-center gap-2.5">
             <CcLogoSquare size="sm" />
             <span className="font-heading font-black text-lg tracking-tight text-[#14110F]">
-              CREATOR<span className="font-serif italic font-normal text-[#6F675E]">connect</span>
+              CREATOR<span className="font-serif italic font-normal text-[#6F675E]">peep</span>
             </span>
           </Link>
 

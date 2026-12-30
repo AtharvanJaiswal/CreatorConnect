@@ -218,9 +218,7 @@ export function ConversationPreviewPane({
       {/* Safety & Isolation Footer */}
       <footer className="mt-8 pt-4 border-t border-[#E7E0D5] flex items-center gap-2 text-xs text-[#6F675E]">
         <ShieldCheck className="w-4 h-4 text-[#2E7D32] shrink-0" />
-        <span>
-          Protected by CreatorConnect anti-enumeration and tenant participant authorization.
-        </span>
+        <span>Protected by CreatorPeep anti-enumeration and tenant participant authorization.</span>
       </footer>
     </section>
   );

@@ -314,7 +314,7 @@ export default function AdminNotificationsPage() {
                 <div className="w-5 h-5 rounded-md bg-[#14110F] text-[#FFD64A] text-[9px] font-black flex items-center justify-center">
                   CC
                 </div>
-                <span className="text-[10px] font-bold text-[#14110F]">CreatorConnect</span>
+                <span className="text-[10px] font-bold text-[#14110F]">CreatorPeep</span>
                 <span className="text-[9px] text-[#A39A8F] ml-auto">Now</span>
               </div>
               <h5 className="text-xs font-bold text-[#14110F] leading-tight">

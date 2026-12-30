@@ -42,7 +42,7 @@ export default function SignupRolePage() {
       <div className="mt-6">
         <h1 className="text-[28px] sm:text-[32px] font-black tracking-[-0.025em] leading-[1.12] text-[#14110F]">
           How will you use{' '}
-          <em className="font-auth-serif-italic text-[32px] sm:text-[36px]">CreatorConnect?</em>
+          <em className="font-auth-serif-italic text-[32px] sm:text-[36px]">CreatorPeep?</em>
         </h1>
         <p className="text-[13.5px] text-[#6F675E] mt-2 mb-5">
           You can add more roles later from your profile.

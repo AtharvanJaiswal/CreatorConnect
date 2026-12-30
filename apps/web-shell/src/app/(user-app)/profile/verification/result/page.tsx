@@ -88,7 +88,7 @@ export default function VerificationResultPage() {
             You&apos;re Level 2 Verified!
           </h2>
           <p className="text-[13px] text-[#6F675E] mb-5">
-            Your Verified badge is live across CreatorConnect and daily message requests are now
+            Your Verified badge is live across CreatorPeep and daily message requests are now
             20/day.
           </p>
           <AuthButton variant="primary" onClick={() => router.push('/dashboard')}>

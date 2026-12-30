@@ -19,11 +19,8 @@ export function AuthBrandHeader({
           dark ? 'text-[#FAF6EF]' : 'text-[#14110F]'
         }`}
       >
-        <CcLogoSquare
-          size="sm"
-          className={dark ? 'bg-[#FFD64A] text-[#14110F]' : 'bg-[#14110F] text-[#FAF6EF]'}
-        />
-        <span>CreatorConnect</span>
+        <CcLogoSquare size="sm" />
+        <span>CreatorPeep</span>
       </Link>
       {rightSlot ? <div>{rightSlot}</div> : null}
     </div>

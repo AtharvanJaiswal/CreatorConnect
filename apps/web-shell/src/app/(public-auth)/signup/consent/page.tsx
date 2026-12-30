@@ -107,7 +107,7 @@ export default function SignupAgeConsentPage() {
               className="mt-0.5 accent-[#14110F]"
             />
             <span className="font-semibold text-[#14110F]">
-              I accept the CreatorConnect Terms of Service *
+              I accept the CreatorPeep Terms of Service *
             </span>
           </label>
 

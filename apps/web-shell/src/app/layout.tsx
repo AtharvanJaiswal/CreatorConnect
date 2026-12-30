@@ -7,8 +7,44 @@ import { AuthProvider } from '../providers/auth-provider';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'CreatorConnect — Admin Operations Console',
-  description: 'Enterprise administration, moderation, and ledger management portal.',
+  title: {
+    default: 'CreatorPeep — Creator & Brand Collaboration Platform',
+    template: '%s — CreatorPeep',
+  },
+  description:
+    'Curated marketplace for creators, production professionals, podcasters, and brands.',
+  applicationName: 'CreatorPeep',
+  manifest: '/manifest.webmanifest',
+  icons: {
+    icon: [
+      { url: '/icon.png', type: 'image/png' },
+      { url: '/favicon.ico', sizes: 'any' },
+    ],
+    shortcut: '/favicon.ico',
+    apple: '/apple-touch-icon.png',
+  },
+  openGraph: {
+    title: 'CreatorPeep — Create Together',
+    description:
+      'Curated marketplace for creators, production professionals, podcasters, and brands.',
+    siteName: 'CreatorPeep',
+    type: 'website',
+    images: [
+      {
+        url: '/og-image.png',
+        width: 1200,
+        height: 630,
+        alt: 'CreatorPeep',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'CreatorPeep — Create Together',
+    description:
+      'Curated marketplace for creators, production professionals, podcasters, and brands.',
+    images: ['/og-image.png'],
+  },
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {

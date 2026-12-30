@@ -138,7 +138,7 @@ export function ReportAbuseDialog({
                 <p className="font-bold text-sm">Thank you for reporting this issue.</p>
                 <p className="mt-1">
                   Our Trust &amp; Safety team has logged this incident and will review it in
-                  accordance with CreatorConnect Community Guidelines.
+                  accordance with CreatorPeep Community Guidelines.
                 </p>
                 <p className="font-mono text-[11px] mt-2 text-[#2E7D32]">
                   Report Reference: {submittedReport.id}

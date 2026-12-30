@@ -33,7 +33,7 @@ export const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (fastify,
       ],
       schema: {
         description:
-          'Synchronizes external Supabase identity to internal CreatorConnect profile and assigns initial persona role',
+          'Synchronizes external Supabase identity to internal CreatorPeep profile and assigns initial persona role',
         tags: ['Auth'],
         headers: {
           type: 'object',

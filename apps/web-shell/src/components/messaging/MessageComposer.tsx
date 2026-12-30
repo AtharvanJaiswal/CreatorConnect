@@ -92,14 +92,14 @@ export function MessageComposer({
       } else if (category === 'PORTFOLIO') {
         setText((prev) =>
           prev.trim()
-            ? `${prev.trim()} — Sharing my verified portfolio samples on CreatorConnect`
-            : 'Sharing my verified portfolio showcase from CreatorConnect.',
+            ? `${prev.trim()} — Sharing my verified portfolio samples on CreatorPeep`
+            : 'Sharing my verified portfolio showcase from CreatorPeep.',
         );
       } else if (category === 'MILESTONE') {
         setText((prev) =>
           prev.trim()
             ? `${prev.trim()} — Milestone deliverables & escrow terms ready for review.`
-            : 'Proposing Milestone 1 deliverables under CreatorConnect Escrow protection.',
+            : 'Proposing Milestone 1 deliverables under CreatorPeep Escrow protection.',
         );
       } else if (category === 'VENUE') {
         setText((prev) =>

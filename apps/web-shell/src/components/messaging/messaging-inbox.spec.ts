@@ -163,7 +163,7 @@ describe('Messaging Inbox Components (Stitch I01 UI)', () => {
       expect(html).toContain('#42');
       expect(html).toContain('User user-cur (You)');
       expect(html).toContain('User user-pee');
-      expect(html).toContain('Protected by CreatorConnect anti-enumeration');
+      expect(html).toContain('Protected by CreatorPeep anti-enumeration');
     });
   });
 });

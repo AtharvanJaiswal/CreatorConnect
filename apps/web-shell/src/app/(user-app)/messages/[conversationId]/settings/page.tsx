@@ -279,7 +279,7 @@ export default function ConversationSettingsPage() {
                 ) : null}
               </h1>
               <p className="text-[12.5px] text-[#6F675E] mt-0.5">
-                {peer?.profile?.role || 'CreatorConnect Member'}
+                {peer?.profile?.role || 'CreatorPeep Member'}
                 {peer?.profile?.location ? ` · ${peer.profile.location}` : ''}
               </p>
 
@@ -437,7 +437,7 @@ export default function ConversationSettingsPage() {
               </div>
 
               <p className="mt-auto pt-4 text-[11px] text-[#A39A8F] font-semibold">
-                Protected under CreatorConnect SafeChat moderation policy.
+                Protected under CreatorPeep SafeChat moderation policy.
               </p>
             </section>
           </div>

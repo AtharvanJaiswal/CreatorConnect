@@ -89,7 +89,7 @@ export default function SavedProfilesPage() {
           </Link>
         }
         title="Saved Profiles"
-        subtitle="Your bookmarked collaborators across CreatorConnect."
+        subtitle="Your bookmarked collaborators across CreatorPeep."
         actions={
           <Link
             href="/discover"

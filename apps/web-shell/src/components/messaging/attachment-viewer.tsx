@@ -227,7 +227,7 @@ export function AttachmentViewer({
                     Verifying asset credentials & presigned URL...
                   </p>
                   <p className="text-xs text-white/50">
-                    Audited access via CreatorConnect Media Vault
+                    Audited access via CreatorPeep Media Vault
                   </p>
                 </div>
               )}
@@ -402,7 +402,7 @@ export function AttachmentViewer({
           <div className="w-full p-3.5 bg-white rounded-2xl border border-[#EFE9DF] text-[11px] text-[#6F675E] flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 font-semibold text-[#14110F]">
               <ShieldCheck className="w-4 h-4 text-[#2E7D32]" />
-              <span>CreatorConnect Media Vault</span>
+              <span>CreatorPeep Media Vault</span>
             </div>
             <div>
               Presigned Asset Link ({Math.round((downloadInfo?.expiresInSeconds ?? 900) / 60)}m

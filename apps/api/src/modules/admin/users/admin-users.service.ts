@@ -265,7 +265,7 @@ export class AdminUsersService {
             userId: targetUserId,
             type: 'SYSTEM_ANNOUNCEMENT',
             title: 'Account Suspended',
-            body: `Your CreatorConnect account has been suspended. Reason: ${input.reason}`,
+            body: `Your CreatorPeep account has been suspended. Reason: ${input.reason}`,
             data: {
               action: 'SUSPENDED',
               reason: input.reason,

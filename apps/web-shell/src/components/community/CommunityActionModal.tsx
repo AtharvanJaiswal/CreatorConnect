@@ -165,7 +165,7 @@ export function CommunityActionModal({
     'DLG-73': {
       title: 'Convert to Public Assignment?',
       description:
-        'Turns your opportunity post into an official CreatorConnect assignment using the same title and brief.',
+        'Turns your opportunity post into an official CreatorPeep assignment using the same title and brief.',
     },
     'DLG-74': {
       title: 'Weekly Brand Promotion Limit Reached',
@@ -500,7 +500,7 @@ export function CommunityActionModal({
                 <span>{opportunityTitle}</span>
               </div>
               <p className="text-[11.5px] text-[#6F675E] mt-1">
-                Creates a live CreatorConnect assignment so creators can submit proposals cleanly.
+                Creates a live CreatorPeep assignment so creators can submit proposals cleanly.
               </p>
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -601,7 +601,7 @@ export function CommunityActionModal({
                 onChange={(e) => setRulesChecked(e.target.checked)}
                 className="accent-[#14110F]"
               />
-              <span>I agree to uphold the CreatorConnect Community Guidelines.</span>
+              <span>I agree to uphold the CreatorPeep Community Guidelines.</span>
             </label>
             <div className="flex justify-end gap-2">
               <AuthButton type="button" variant="outline" size="sm" onClick={onClose}>

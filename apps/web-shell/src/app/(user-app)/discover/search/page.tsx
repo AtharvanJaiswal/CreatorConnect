@@ -75,7 +75,7 @@ export default function DiscoverSearchPage() {
             <span>Back to Discovery</span>
           </Link>
         }
-        title="Search CreatorConnect"
+        title="Search CreatorPeep"
         subtitle="Type at least 2 characters for live niches, deliverable skills, cities, and verified profiles."
         actions={
           <>

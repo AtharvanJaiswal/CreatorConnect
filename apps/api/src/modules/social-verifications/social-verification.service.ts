@@ -169,7 +169,7 @@ export class SocialVerificationService {
     });
     if (conflict) {
       throw new ConflictError(
-        `This ${params.platform} account (@${conflict.handle}) is already verified by another CreatorConnect creator.`,
+        `This ${params.platform} account (@${conflict.handle}) is already verified by another CreatorPeep creator.`,
       );
     }
   }
@@ -593,7 +593,7 @@ export class SocialVerificationService {
     } else if (check.requiresManualReview) {
       nextStatus = 'PENDING_REVIEW';
       decisionReason =
-        'Submitted to the CreatorConnect moderation queue (ADM-17 / ADM-18) for verification review.';
+        'Submitted to the CreatorPeep moderation queue (ADM-17 / ADM-18) for verification review.';
       responseMessage = `Your ${input.platform} verification for @${check.handle} is queued for admin review.`;
     } else {
       throw new BadRequestError(
@@ -1087,7 +1087,7 @@ export class SocialVerificationService {
             ? `${existing.platform} Account Verified`
             : `${existing.platform} Verification Needs Attention`,
           body: isApprove
-            ? `Your ${existing.platform} account (@${existing.submittedHandle}) is now verified on CreatorConnect.`
+            ? `Your ${existing.platform} account (@${existing.submittedHandle}) is now verified on CreatorPeep.`
             : `Your ${existing.platform} verification (@${existing.submittedHandle}) was rejected: ${finalReason}`,
           data: {
             verificationId,

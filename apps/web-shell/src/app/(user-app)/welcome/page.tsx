@@ -71,8 +71,8 @@ export default function WelcomeOnboardingHomePage() {
           Get Ready to Collaborate
         </h1>
         <p className="text-[13.5px] text-[#6F675E] mt-1">
-          Complete your profile foundation so CreatorConnect can match you with verified
-          collaborators and paid briefs.
+          Complete your profile foundation so CreatorPeep can match you with verified collaborators
+          and paid briefs.
         </p>
       </div>
 

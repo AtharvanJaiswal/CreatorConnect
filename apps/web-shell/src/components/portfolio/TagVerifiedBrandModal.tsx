@@ -55,7 +55,7 @@ export function TagVerifiedBrandModal({
       isOpen={isOpen}
       onClose={onClose}
       title="Tag Verified Brand"
-      description="Search verified brand partners from CreatorConnect discovery."
+      description="Search verified brand partners from CreatorPeep discovery."
     >
       <div className="space-y-3">
         <div className="relative">

@@ -14,7 +14,7 @@ export class AuthService {
   }
 
   /**
-   * Synchronizes external Supabase identity to internal CreatorConnect User model.
+   * Synchronizes external Supabase identity to internal CreatorPeep User model.
    * Enforces:
    * 1. Sub is canonical external identity
    * 2. Email collision safety (no automatic merge)
@@ -60,7 +60,7 @@ export class AuthService {
         };
       }
       throw new IdentityEmailConflictError(
-        `Email '${normalizedEmail}' is already registered to another CreatorConnect identity. Account merge is prohibited.`,
+        `Email '${normalizedEmail}' is already registered to another CreatorPeep identity. Account merge is prohibited.`,
       );
     }
 
@@ -112,7 +112,7 @@ export class AuthService {
         const existingByEmail = await this.userRepo.findByEmail(normalizedEmail);
         if (existingByEmail && existingByEmail.supabaseAuthId !== sub) {
           throw new IdentityEmailConflictError(
-            `Email '${normalizedEmail}' is already registered to another CreatorConnect identity. Account merge is prohibited.`,
+            `Email '${normalizedEmail}' is already registered to another CreatorPeep identity. Account merge is prohibited.`,
           );
         }
       }

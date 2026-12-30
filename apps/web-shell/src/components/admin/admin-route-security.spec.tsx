@@ -47,7 +47,7 @@ describe('Admin-Only Architecture & Security Audits', () => {
   describe('1. Public Allowlist & Security Header Enforcement', () => {
     it('renders the public SplashPage on / without redirecting to /admin/login', () => {
       const html = renderToStaticMarkup(<SplashPage />);
-      expect(html).toContain('CREATORCONNECT');
+      expect(html).toContain('CREATORPEEP');
       expect(html).toContain('/welcome/1');
       expect(html).not.toContain('/admin/login');
     });

@@ -161,8 +161,8 @@ function GoogleAuthHandoffInner() {
     phase === 'error'
       ? 'We could not complete Google authentication.'
       : phase === 'exchanging'
-        ? 'Verifying your session and syncing your CreatorConnect account.'
-        : "You'll be returned to CreatorConnect once you've signed in.";
+        ? 'Verifying your session and syncing your CreatorPeep account.'
+        : "You'll be returned to CreatorPeep once you've signed in.";
 
   return (
     <CenteredAuthStage cardMaxWidthClass="max-w-[380px]">

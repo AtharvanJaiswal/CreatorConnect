@@ -814,7 +814,7 @@ export class PayoutsService {
         mode: prepared.staged.mode,
         idempotencyKey: prepared.staged.idempotencyKey,
         referenceId: prepared.staged.id,
-        narration: 'CreatorConnect Payout',
+        narration: 'CreatorPeep Payout',
       });
 
       const finalStatus =

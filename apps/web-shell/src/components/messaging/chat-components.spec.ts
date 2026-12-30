@@ -282,7 +282,7 @@ describe('Stitch I04 Chat Components Unit Tests', () => {
       );
 
       expect(html).toContain('Delete Message?');
-      expect(html).toContain('CreatorConnect Rule 4.2');
+      expect(html).toContain('CreatorPeep Rule 4.2');
       expect(html).toContain('Delete for Everyone');
       expect(html).toContain('Keep Message');
     });

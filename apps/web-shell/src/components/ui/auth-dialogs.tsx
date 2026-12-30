@@ -59,7 +59,7 @@ export function AccountExistsDialog({
           </h3>
 
           <p className="text-sm text-[#6F675E] leading-relaxed mb-6">
-            An active CreatorConnect account is already registered with{' '}
+            An active CreatorPeep account is already registered with{' '}
             <strong className="text-[#14110F]">{phoneNumber || '+91 ••••• •••••'}</strong>. How
             would you like to proceed?
           </p>
@@ -245,7 +245,7 @@ export function GoogleHandoffDialog({
 
           <p className="text-sm text-[#6F675E] leading-relaxed mb-6">
             Signed in with <strong className="text-[#14110F]">{googleEmail || 'Google'}</strong>.
-            Connect this authentication provider to your verified CreatorConnect profile.
+            Connect this authentication provider to your verified CreatorPeep profile.
           </p>
 
           <div className="space-y-2.5">
@@ -382,8 +382,8 @@ export function AccountBlockedSheet({
           </h3>
 
           <p className="text-sm text-[#6F675E] leading-relaxed mb-6">
-            Access to this CreatorConnect account has been paused in accordance with our community
-            and payment security standards.
+            Access to this CreatorPeep account has been paused in accordance with our community and
+            payment security standards.
           </p>
 
           <div className="rounded-2xl bg-[#FAF6EF] border border-[#E7E0D5] p-4 text-xs space-y-2 mb-6">

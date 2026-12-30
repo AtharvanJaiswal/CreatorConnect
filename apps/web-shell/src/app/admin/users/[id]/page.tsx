@@ -517,7 +517,7 @@ export default function AdminUserDetailPage({ params }: { params: Promise<{ id: 
         }
       >
         <p className="text-xs text-[#6F675E] leading-relaxed">
-          Full user credential impersonation is restricted by CreatorConnect zero-trust RBAC policy.
+          Full user credential impersonation is restricted by CreatorPeep zero-trust RBAC policy.
           All profile, social proof, portfolio, financial ledger, and moderation records for{' '}
           <strong className="text-[#14110F]">{displayName}</strong> are directly inspectable from
           the 9 administrative workspace tabs on this screen.

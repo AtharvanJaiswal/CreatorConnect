@@ -58,7 +58,7 @@ const GATE_COPY: Record<
   },
   UNDER_18: {
     title: '18+ Age Requirement',
-    description: 'CreatorConnect is strictly for users 18 years and older. Nothing was saved.',
+    description: 'CreatorPeep is strictly for users 18 years and older. Nothing was saved.',
     ctaLabel: 'Close',
     secondaryLabel: '',
     defaultHref: '/',

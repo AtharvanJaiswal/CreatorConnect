@@ -105,7 +105,7 @@ export default function CommunityEventsPage() {
             <em className="font-auth-serif-italic font-normal text-[#C98A16]">Meetups</em>
           </h1>
           <p className="text-[13px] text-[#6F675E]">
-            In-person workshops, photowalks, and studio mixers across CreatorConnect city hubs.
+            In-person workshops, photowalks, and studio mixers across CreatorPeep city hubs.
           </p>
         </div>
 

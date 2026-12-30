@@ -91,7 +91,7 @@ export default function AccountBlockedPage() {
       <p className="text-[13px] text-[#6F675E] mt-1.5 mb-4">
         {isDeactivated
           ? 'Your account is currently paused. You can reactivate it at any time.'
-          : 'Access to your workspace is currently restricted under CreatorConnect safety rules.'}
+          : 'Access to your workspace is currently restricted under CreatorPeep safety rules.'}
       </p>
 
       <div className="rounded-[16px] bg-[#FAF6EF] border border-[#E7E0D5] p-4 space-y-2 text-[12.5px] mb-5">

@@ -202,7 +202,7 @@ export default function SupportChatPage() {
                 <span>Support Chat</span>
               </h1>
               <p className="text-[11.5px] text-[#6F675E] mt-0.5">
-                Direct escalation channel with CreatorConnect Ops &amp; Trust admins.
+                Direct escalation channel with CreatorPeep Ops &amp; Trust admins.
               </p>
             </div>
 
