@@ -968,30 +968,30 @@ test.describe('CreatorConnect Admin Console — Phase 4.1.2 Real-Backend E2E Sui
     });
   });
 
-  test.describe('Journey 5: Planned Referrals Honesty & Safety', () => {
-    test('5.1 /admin/referrals shows Planned Feature notice without mock figures or referral API calls', async ({
+  test.describe('Journey 5: Referrals Domain Separation & Honesty', () => {
+    test('5.1 /admin/referrals reflects live inactive referral state without mock currency or percentage figures', async ({
       page,
     }) => {
-      const referralRequests: string[] = [];
-      page.on('request', (req) => {
-        if (req.url().includes('/referrals')) {
-          referralRequests.push(req.url());
+      const referralApiResponses: Array<{ url: string; status: number }> = [];
+      page.on('response', (res) => {
+        if (res.url().includes('/api/v1/admin/referrals')) {
+          referralApiResponses.push({ url: res.url(), status: res.status() });
         }
       });
 
       await injectBrowserToken(page, superAdminToken);
       await page.goto('/admin/referrals', { waitUntil: 'networkidle' });
 
-      await expect(page.getByText('Planned Feature')).toBeVisible();
+      await expect(page.getByText('Disabled in Backend')).toBeVisible();
       await expect(
-        page.getByRole('heading', { name: 'Backend Implementation Not Yet Available' }),
+        page.getByRole('heading', { name: 'Referral Reward Engine Not Yet Activated' }),
       ).toBeVisible();
+      await expect(page.getByText('Inactive')).toBeVisible();
       await expect(page.locator('table')).toHaveCount(0);
 
       const mainText = (await page.locator('main').textContent()) || '';
       expect(mainText).not.toMatch(/\$[\d,]+|₹[\d,]+|\d+(\.\d+)?%/);
-      // Only the Next.js page navigation itself is expected; zero /api/v1/* referral calls
-      expect(referralRequests.filter((u) => u.includes('/api/'))).toEqual([]);
+      expect(referralApiResponses.some((r) => r.status === 200)).toBe(true);
     });
   });
 

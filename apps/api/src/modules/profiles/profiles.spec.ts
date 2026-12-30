@@ -692,7 +692,10 @@ describe('Profiles Domain Integration Tests', () => {
         );
 
         // Seed quarantined object in mock storage & confirm upload
-        mockStorage.putMockObject(initiated.storageKey, pngHeader, 'image/png');
+        mockStorage.objects.set(initiated.storageKey, {
+          buffer: pngHeader,
+          contentType: 'image/png',
+        });
         const confirmRes = await app.inject({
           method: 'POST',
           url: `/api/v1/profiles/banner/${initiated.assetId}/confirm`,

@@ -864,8 +864,9 @@ describe('Module J: Managed Communities, Concurrency, Security & Outbox Integrat
       url: '/api/v1/communities/lucknow-creators/posts',
       headers: { authorization: `Bearer ${creatorAToken}` },
       payload: {
-        content: 'Trying to hijack someone else media asset',
-        postType: 'GENERAL',
+        title: 'Unauthorized media test post',
+        body: 'Trying to attach another member active community media asset.',
+        type: 'DISCUSSION',
         mediaAssetId: initiated.assetId,
       },
     });
@@ -877,8 +878,9 @@ describe('Module J: Managed Communities, Concurrency, Security & Outbox Integrat
       url: '/api/v1/communities/lucknow-creators/posts',
       headers: { authorization: `Bearer ${outsiderToken}` },
       payload: {
-        content: 'Meetup photo from Lucknow hub!',
-        postType: 'GENERAL',
+        title: 'Lucknow hub meetup recap',
+        body: 'Meetup photo from Lucknow hub with real community members!',
+        type: 'DISCUSSION',
         mediaAssetId: initiated.assetId,
       },
     });
