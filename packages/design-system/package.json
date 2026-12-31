@@ -35,6 +35,6 @@
     "@types/node": "^20.14.12",
     "tailwindcss": "^3.4.10",
     "typescript": "^5.5.4",
-    "vitest": "^3.2.7"
+    "vitest": "^4.1.11"
   }
 }
