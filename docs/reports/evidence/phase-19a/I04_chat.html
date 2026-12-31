@@ -697,22 +697,39 @@
 
     const newBubble = document.createElement('div');
     newBubble.className = 'flex items-start gap-space-sm max-w-[80%] self-end flex-row-reverse group animate-fadeIn';
-    newBubble.innerHTML = `
-      <div class="w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center font-button-lg text-caption flex-shrink-0 mt-1">AV</div>
-      <div class="flex flex-col items-end gap-1">
-        <div class="flex items-baseline gap-space-xs">
-          <span class="font-caption text-caption text-on-surface-variant">${timeNow}</span>
-          <span class="font-button-lg text-body-sm text-on-surface">You</span>
-        </div>
-        <div class="bg-primary-container text-on-primary-container p-space-md rounded-2xl rounded-tr-sm font-body-md shadow-sm">
-          ${escapeHtml(val)}
-        </div>
-        <div class="flex items-center gap-1 text-on-surface-variant font-caption text-caption">
-          <span>Sent</span>
-          <span class="material-symbols-outlined text-[14px]">done</span>
-        </div>
-      </div>
-    `;
+
+    const avatar = document.createElement('div');
+    avatar.className = 'w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center font-button-lg text-caption flex-shrink-0 mt-1';
+    avatar.textContent = 'AV';
+
+    const bodyCol = document.createElement('div');
+    bodyCol.className = 'flex flex-col items-end gap-1';
+
+    const metaRow = document.createElement('div');
+    metaRow.className = 'flex items-baseline gap-space-xs';
+    const timeEl = document.createElement('span');
+    timeEl.className = 'font-caption text-caption text-on-surface-variant';
+    timeEl.textContent = timeNow;
+    const senderEl = document.createElement('span');
+    senderEl.className = 'font-button-lg text-body-sm text-on-surface';
+    senderEl.textContent = 'You';
+    metaRow.replaceChildren(timeEl, senderEl);
+
+    const textBox = document.createElement('div');
+    textBox.className = 'bg-primary-container text-on-primary-container p-space-md rounded-2xl rounded-tr-sm font-body-md shadow-sm';
+    textBox.textContent = val;
+
+    const statusRow = document.createElement('div');
+    statusRow.className = 'flex items-center gap-1 text-on-surface-variant font-caption text-caption';
+    const sentLabel = document.createElement('span');
+    sentLabel.textContent = 'Sent';
+    const doneIcon = document.createElement('span');
+    doneIcon.className = 'material-symbols-outlined text-[14px]';
+    doneIcon.textContent = 'done';
+    statusRow.replaceChildren(sentLabel, doneIcon);
+
+    bodyCol.replaceChildren(metaRow, textBox, statusRow);
+    newBubble.replaceChildren(avatar, bodyCol);
 
     tray.appendChild(newBubble);
     input.value = '';
@@ -754,14 +771,28 @@
 
     const proposalBubble = document.createElement('div');
     proposalBubble.className = 'flex items-start gap-space-sm max-w-[85%] self-end flex-row-reverse';
-    proposalBubble.innerHTML = `
-      <div class="w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center font-button-lg text-caption flex-shrink-0 mt-1">AV</div>
-      <div class="bg-surface-container-low p-space-md rounded-2xl shadow-sm text-on-surface font-body-md w-full">
-        <span class="font-label text-label uppercase tracking-widest text-primary font-bold">You sent a Project Proposal</span>
-        <h4 class="font-headline-md text-headline-md mt-1">${escapeHtml(title)}</h4>
-        <p class="font-caption text-caption text-on-surface-variant mt-1">Amount: ₹${fee} INR • Awaiting Rohan's review</p>
-      </div>
-    `;
+
+    const propAvatar = document.createElement('div');
+    propAvatar.className = 'w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center font-button-lg text-caption flex-shrink-0 mt-1';
+    propAvatar.textContent = 'AV';
+
+    const propCard = document.createElement('div');
+    propCard.className = 'bg-surface-container-low p-space-md rounded-2xl shadow-sm text-on-surface font-body-md w-full';
+
+    const propLabel = document.createElement('span');
+    propLabel.className = 'font-label text-label uppercase tracking-widest text-primary font-bold';
+    propLabel.textContent = 'You sent a Project Proposal';
+
+    const propTitle = document.createElement('h4');
+    propTitle.className = 'font-headline-md text-headline-md mt-1';
+    propTitle.textContent = String(title ?? '');
+
+    const propMeta = document.createElement('p');
+    propMeta.className = 'font-caption text-caption text-on-surface-variant mt-1';
+    propMeta.textContent = `Amount: ₹${String(fee ?? '')} INR • Awaiting Rohan's review`;
+
+    propCard.replaceChildren(propLabel, propTitle, propMeta);
+    proposalBubble.replaceChildren(propAvatar, propCard);
     tray.appendChild(proposalBubble);
     document.getElementById('chatStream').scrollTop = document.getElementById('chatStream').scrollHeight;
     showToast('Project proposal transmitted to Rohan K.');

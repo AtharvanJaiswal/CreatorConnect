@@ -1468,7 +1468,31 @@
     function addAudit(action, target, detail) {
       const tbody = document.getElementById('auditBody');
       const tr = document.createElement('tr');
-      tr.innerHTML = `<td class="cell-sub">Just now</td><td><strong>super_admin</strong></td><td><span class="pill p-yellow">${action}</span></td><td><code>${target}</code></td><td>${detail}</td>`;
+
+      const tdTime = document.createElement('td');
+      tdTime.className = 'cell-sub';
+      tdTime.textContent = 'Just now';
+
+      const tdActor = document.createElement('td');
+      const strong = document.createElement('strong');
+      strong.textContent = 'super_admin';
+      tdActor.appendChild(strong);
+
+      const tdAction = document.createElement('td');
+      const pill = document.createElement('span');
+      pill.className = 'pill p-yellow';
+      pill.textContent = String(action ?? '');
+      tdAction.appendChild(pill);
+
+      const tdTarget = document.createElement('td');
+      const code = document.createElement('code');
+      code.textContent = String(target ?? '');
+      tdTarget.appendChild(code);
+
+      const tdDetail = document.createElement('td');
+      tdDetail.textContent = String(detail ?? '');
+
+      tr.replaceChildren(tdTime, tdActor, tdAction, tdTarget, tdDetail);
       tbody.prepend(tr);
     }
 

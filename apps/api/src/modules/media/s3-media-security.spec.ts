@@ -810,6 +810,23 @@ describe('S3 Media Upload, Privacy, Authorization & Security Suite', () => {
         }
         expect(putRes.ok).toBe(true);
 
+        // Verify local S3 test server rejects untrusted CORS origins rather than reflecting them with credentials
+        const evilCors = await fetch(s3Server.endpoint, {
+          method: 'OPTIONS',
+          headers: { Origin: 'https://evil.example.com' },
+        });
+        expect(evilCors.status).toBe(204);
+        expect(evilCors.headers.get('access-control-allow-origin')).toBeNull();
+        expect(evilCors.headers.get('access-control-allow-credentials')).toBeNull();
+
+        const localCors = await fetch(s3Server.endpoint, {
+          method: 'OPTIONS',
+          headers: { Origin: 'http://localhost:3000' },
+        });
+        expect(localCors.status).toBe(204);
+        expect(localCors.headers.get('access-control-allow-origin')).toBe('http://localhost:3000');
+        expect(localCors.headers.get('access-control-allow-credentials')).toBe('true');
+
         const completeRes = await app.inject({
           method: 'POST',
           url: `/api/v1/media/uploads/${initiated.uploadId}/complete`,

@@ -101,7 +101,7 @@ describe('RestoreSanitizerService — Backup Restoration & Re-Sanitization Harne
     const mockRedisClient = {
       scan: async (_cursor: string, _match: string, pattern: string) => {
         // Simple glob prefix matcher (e.g. "user:id:*")
-        const prefix = pattern.replace('*', '');
+        const prefix = pattern.replace(/\*/g, '');
         const matched = Array.from(store.keys()).filter((k) => k.startsWith(prefix));
         return ['0', matched];
       },

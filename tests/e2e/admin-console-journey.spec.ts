@@ -1031,9 +1031,15 @@ test.describe('CreatorConnect Admin Console — Phase 4.1.2 Real-Backend E2E Sui
       const cspConsoleErrors: string[] = [];
       const observedNonces: string[] = [];
 
+      const disallowedFontHosts = new Set(['fonts.googleapis.com', 'fonts.gstatic.com']);
       page.on('request', (req) => {
-        if (req.url().includes('fonts.googleapis.com') || req.url().includes('fonts.gstatic.com')) {
-          externalFontRequests.push(req.url());
+        try {
+          const parsed = new URL(req.url());
+          if (disallowedFontHosts.has(parsed.hostname)) {
+            externalFontRequests.push(req.url());
+          }
+        } catch {
+          // Ignore non-URL or internal browser requests
         }
       });
       page.on('console', (msg) => {

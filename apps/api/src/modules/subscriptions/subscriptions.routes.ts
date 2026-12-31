@@ -73,6 +73,16 @@ export const subscriptionsRoutes: FastifyPluginAsync<SubscriptionsRoutesOptions>
   fastify.get<{ Querystring: PlansQuery }>(
     '/api/v1/subscriptions/plans',
     {
+      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+      preHandler: [
+        fastify.rateLimit({
+          endpoint: 'subscription-plans',
+          max: 60,
+          windowSeconds: 60,
+          onRedisFailure: 'bounded-fallback',
+          fallbackMax: 30,
+        }),
+      ],
       schema: {
         description:
           'Lists ACTIVE subscription plans, versions, and entitlements dynamically from DB',
@@ -108,7 +118,17 @@ export const subscriptionsRoutes: FastifyPluginAsync<SubscriptionsRoutesOptions>
   fastify.get(
     '/api/v1/subscriptions/me',
     {
-      preHandler: [fastify.authenticate],
+      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+      preHandler: [
+        fastify.authenticate,
+        fastify.rateLimit({
+          endpoint: 'subscriptions-me',
+          max: 60,
+          windowSeconds: 60,
+          onRedisFailure: 'bounded-fallback',
+          fallbackMax: 30,
+        }),
+      ],
       schema: {
         description: 'Returns active subscription, subscription history, and billing invoices',
         tags: ['Subscriptions'],
@@ -132,7 +152,17 @@ export const subscriptionsRoutes: FastifyPluginAsync<SubscriptionsRoutesOptions>
   fastify.get(
     '/api/v1/coupons',
     {
-      preHandler: [fastify.authenticate],
+      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+      preHandler: [
+        fastify.authenticate,
+        fastify.rateLimit({
+          endpoint: 'coupons-list',
+          max: 60,
+          windowSeconds: 60,
+          onRedisFailure: 'bounded-fallback',
+          fallbackMax: 30,
+        }),
+      ],
       schema: {
         description:
           'Lists active, non-expired, non-exhausted promo coupons eligible for the caller role',
@@ -153,7 +183,17 @@ export const subscriptionsRoutes: FastifyPluginAsync<SubscriptionsRoutesOptions>
   fastify.post<{ Body: CouponPreviewInput }>(
     '/api/v1/coupons/preview',
     {
-      preHandler: [fastify.authenticate],
+      config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+      preHandler: [
+        fastify.authenticate,
+        fastify.rateLimit({
+          endpoint: 'coupon-preview',
+          max: 30,
+          windowSeconds: 60,
+          onRedisFailure: 'bounded-fallback',
+          fallbackMax: 15,
+        }),
+      ],
       schema: {
         description:
           'Validates a promotional coupon code against a plan version and previews final payable paise',
@@ -181,6 +221,7 @@ export const subscriptionsRoutes: FastifyPluginAsync<SubscriptionsRoutesOptions>
   fastify.post<{ Body: CreateSubscriptionCheckoutInput }>(
     '/api/v1/subscriptions/checkout',
     {
+      config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
       preHandler: [
         fastify.authenticate,
         fastify.rateLimit({

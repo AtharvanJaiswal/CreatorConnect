@@ -16,6 +16,21 @@ export interface LocalS3TestServer {
   close: () => Promise<void>;
 }
 
+const ALLOWED_TEST_ORIGINS = new Set<string>([
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
+  'http://localhost:3002',
+  'http://127.0.0.1:3002',
+]);
+
+export function isAllowedTestOrigin(origin: string | undefined): string | null {
+  if (!origin) return null;
+  if (ALLOWED_TEST_ORIGINS.has(origin)) return origin;
+  const configured = process.env.TEST_ALLOWED_ORIGIN?.trim();
+  if (configured && origin === configured) return origin;
+  return null;
+}
+
 /**
  * Ephemeral local S3-compatible HTTP server for testing real AWS SDK v3 SigV4
  * presigned PUT/GET URLs, HeadObject, CopyObject, DeleteObject, and browser CORS XHR
@@ -25,9 +40,14 @@ export async function startLocalS3TestServer(port = 0): Promise<LocalS3TestServe
   const objects = new Map<string, StoredS3Object>();
 
   const server = http.createServer((req, res) => {
-    const origin = req.headers.origin || '*';
-    res.setHeader('Access-Control-Allow-Origin', origin);
-    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    const allowedOrigin = isAllowedTestOrigin(
+      typeof req.headers.origin === 'string' ? req.headers.origin : undefined,
+    );
+    if (allowedOrigin) {
+      res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Vary', 'Origin');
+    }
     res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, PUT, POST, DELETE, OPTIONS');
     res.setHeader(
       'Access-Control-Allow-Headers',
