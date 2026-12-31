@@ -60,8 +60,24 @@ class G04MyBriefsScreen extends ConsumerWidget {
     );
   }
 
+  ModuleGAssignmentStatus _effectiveStatus(
+    AssignmentEntity brief,
+    Set<String> completedAssignmentIds,
+  ) {
+    if (completedAssignmentIds.contains(brief.id)) {
+      return ModuleGAssignmentStatus.completed;
+    }
+    return brief.status;
+  }
+
   Widget _buildAuthorizedBody(BuildContext context, WidgetRef ref) {
     final state = ref.watch(brandMyBriefsProvider);
+    final clientProjects =
+        ref.watch(myProjectsProvider('client')).valueOrNull ?? const [];
+    final completedAssignmentIds = clientProjects
+        .where((p) => p.status == ModuleGProjectStatus.completed)
+        .map((p) => p.assignmentId)
+        .toSet();
     final roleContext = ref.watch(moduleGRoleContextProvider).valueOrNull;
     final canCreate = roleContext?.canCreateBrandAssignment ?? false;
 
@@ -97,7 +113,12 @@ class G04MyBriefsScreen extends ConsumerWidget {
             separatorBuilder: (_, __) => const SizedBox(width: 6),
             itemBuilder: (_, idx) {
               final status = _statusTabs[idx];
-              final count = state.countForStatus(status);
+              final count = state.briefs
+                  .where(
+                    (b) =>
+                        _effectiveStatus(b, completedAssignmentIds) == status,
+                  )
+                  .length;
               return ModuleGChip(
                 label: '${status.label} ($count)',
                 selected: state.selectedStatus == status,
@@ -111,9 +132,17 @@ class G04MyBriefsScreen extends ConsumerWidget {
         Expanded(
           child: RefreshIndicator(
             color: ModuleGColors.ink,
-            onRefresh: () =>
-                ref.read(brandMyBriefsProvider.notifier).loadBriefs(),
-            child: _buildContent(context, ref, state, canCreate),
+            onRefresh: () async {
+              ref.invalidate(myProjectsProvider('client'));
+              await ref.read(brandMyBriefsProvider.notifier).loadBriefs();
+            },
+            child: _buildContent(
+              context,
+              ref,
+              state,
+              canCreate,
+              completedAssignmentIds,
+            ),
           ),
         ),
       ],
@@ -134,6 +163,7 @@ class G04MyBriefsScreen extends ConsumerWidget {
     WidgetRef ref,
     BrandMyBriefsState state,
     bool canCreate,
+    Set<String> completedAssignmentIds,
   ) {
     if (state.isLoading && state.briefs.isEmpty) {
       return const ModuleGLoadingSkeleton(count: 3);
@@ -145,7 +175,13 @@ class G04MyBriefsScreen extends ConsumerWidget {
       );
     }
 
-    final filtered = state.filteredBriefs;
+    final filtered = state.briefs
+        .where(
+          (b) =>
+              _effectiveStatus(b, completedAssignmentIds) ==
+              state.selectedStatus,
+        )
+        .toList();
     if (filtered.isEmpty) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -176,7 +212,10 @@ class G04MyBriefsScreen extends ConsumerWidget {
       itemCount: filtered.length,
       itemBuilder: (context, index) {
         final brief = filtered[index];
-        return _BrandBriefCard(brief: brief);
+        return _BrandBriefCard(
+          brief: brief,
+          effectiveStatus: _effectiveStatus(brief, completedAssignmentIds),
+        );
       },
     );
   }
@@ -184,8 +223,12 @@ class G04MyBriefsScreen extends ConsumerWidget {
 
 class _BrandBriefCard extends ConsumerWidget {
   final AssignmentEntity brief;
+  final ModuleGAssignmentStatus effectiveStatus;
 
-  const _BrandBriefCard({required this.brief});
+  const _BrandBriefCard({
+    required this.brief,
+    required this.effectiveStatus,
+  });
 
   ModuleGTagTone _statusTone(ModuleGAssignmentStatus status) {
     return switch (status) {
@@ -258,8 +301,8 @@ class _BrandBriefCard extends ConsumerWidget {
           Row(
             children: [
               ModuleGTag(
-                label: brief.status.label.toUpperCase(),
-                tone: _statusTone(brief.status),
+                label: effectiveStatus.label.toUpperCase(),
+                tone: _statusTone(effectiveStatus),
               ),
               const SizedBox(width: 6),
               ModuleGTag(
@@ -277,7 +320,9 @@ class _BrandBriefCard extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
+          CopyableReferenceChip(referenceCode: brief.referenceCode),
+          const SizedBox(height: 8),
           Text(
             brief.title,
             style: ModuleGTypography.cardTitle(),

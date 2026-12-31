@@ -217,6 +217,7 @@ class ModuleGRemoteDataSource {
     required bool isRemote,
     String? location,
     List<AssignmentRequirementEntity> requirements = const [],
+    String? idempotencyKey,
   }) async {
     final payload = <String, dynamic>{
       'title': title.trim(),
@@ -233,7 +234,13 @@ class ModuleGRemoteDataSource {
       if (requirements.isNotEmpty)
         'requirements': requirements.map((r) => r.toCreateJson()).toList(),
     };
-    final res = await _dio.post('/api/v1/assignments', data: payload);
+    final res = await _dio.post(
+      '/api/v1/assignments',
+      data: payload,
+      options: idempotencyKey != null && idempotencyKey.isNotEmpty
+          ? Options(headers: {'Idempotency-Key': idempotencyKey})
+          : null,
+    );
     final created = AssignmentEntity.fromJson(
       Map<String, dynamic>.from(res.data as Map),
     );

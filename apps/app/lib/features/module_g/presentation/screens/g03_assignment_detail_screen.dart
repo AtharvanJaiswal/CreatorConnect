@@ -245,6 +245,11 @@ class G03AssignmentDetailScreen extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 14),
+                CopyableReferenceChip(
+                  referenceCode: assignment.referenceCode,
+                  onDark: true,
+                ),
+                const SizedBox(height: 8),
                 Text(
                   assignment.title,
                   style: const TextStyle(

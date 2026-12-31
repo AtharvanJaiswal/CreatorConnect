@@ -157,11 +157,83 @@ class _G12ReviewDeliveryScreenState
             'app-${widget.deliverable.id}-${DateTime.now().microsecondsSinceEpoch}',
       );
       final updatedProject = await ds.getProjectById(widget.project.id);
+      EscrowBalanceEntity? escrow;
+      try {
+        escrow = await ds.getProjectEscrowBalance(widget.project.id);
+      } catch (_) {}
+
       ref.invalidate(projectDetailProvider(widget.project.id));
+      ref.invalidate(projectEscrowProvider(widget.project.id));
       ref.invalidate(myProjectsProvider);
+      ref.invalidate(assignmentDetailProvider(widget.project.assignmentId));
+      ref.invalidate(brandMyBriefsProvider);
+      ref.invalidate(moduleGMyApplicationsProvider);
       if (!mounted) return;
 
-      if (updatedProject.status == ModuleGProjectStatus.completed) {
+      final isCompleted =
+          updatedProject.status == ModuleGProjectStatus.completed ||
+              updatedProject.status == ModuleGProjectStatus.approved;
+      if (isCompleted && escrow != null && escrow.balanceMinor > 0) {
+        final releaseNow = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            backgroundColor: ModuleGColors.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(22),
+            ),
+            title: const Text(
+              'Release Escrow to Complete?',
+              style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17),
+            ),
+            content: Text(
+              'All deliverables are approved. Release ${escrow!.balanceFormatted} held in escrow to the creator now?',
+              style: const TextStyle(fontSize: 13, height: 1.4),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Later'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: ModuleGColors.primary,
+                  foregroundColor: ModuleGColors.ink,
+                ),
+                child: const Text('Release & Complete'),
+              ),
+            ],
+          ),
+        );
+        if (releaseNow == true && mounted) {
+          final rel = await ds.releaseProjectEscrow(widget.project.id);
+          final userId =
+              ref.read(moduleGRoleContextProvider).valueOrNull?.userId;
+          await ref
+              .read(moduleGLocalDataSourceProvider)
+              .saveSimulatedPaymentReceipt(
+            widget.project.id,
+            {
+              'id':
+                  'rel-${widget.project.id}-${DateTime.now().millisecondsSinceEpoch}',
+              'kind': 'ESCROW_RELEASED',
+              'status': 'TEST_PAYMENT_SUCCEEDED',
+              'amount': rel.releasedAmountMinor,
+              'currency': rel.currency,
+              'isSimulated': true,
+              'recordedAt': DateTime.now().toUtc().toIso8601String(),
+            },
+            userId: userId,
+          );
+          ref.invalidate(projectEscrowProvider(widget.project.id));
+          ref.invalidate(projectSimulatedReceiptsProvider(widget.project.id));
+          ref.invalidate(projectDetailProvider(widget.project.id));
+          ref.invalidate(myProjectsProvider);
+        }
+      }
+
+      if (!mounted) return;
+      if (isCompleted) {
         Navigator.of(context).pushReplacement(
           MaterialPageRoute<void>(
             builder: (_) => G13ProjectCompletedScreen(

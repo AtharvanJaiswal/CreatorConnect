@@ -54,6 +54,8 @@ class _G09ApplicantDetailScreenState
       await ref
           .read(assignmentApplicantsProvider(widget.assignmentId).notifier)
           .shortlist(app.id);
+      ref.invalidate(assignmentDetailProvider(widget.assignmentId));
+      ref.invalidate(brandMyBriefsProvider);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -97,6 +99,8 @@ class _G09ApplicantDetailScreenState
       await ref
           .read(assignmentApplicantsProvider(widget.assignmentId).notifier)
           .reject(app.id, reason: reason.isEmpty ? null : reason);
+      ref.invalidate(assignmentDetailProvider(widget.assignmentId));
+      ref.invalidate(brandMyBriefsProvider);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -168,6 +172,8 @@ class _G09ApplicantDetailScreenState
       ref.invalidate(assignmentDetailProvider(assignment.id));
       ref.invalidate(brandMyBriefsProvider);
       ref.invalidate(assignmentApplicantsProvider(assignment.id));
+      ref.invalidate(myProjectsProvider);
+      ref.invalidate(moduleGMyApplicationsProvider);
 
       // Check if project already exists for this accepted application before prompting creation.
       final existingProjects = await ds.listProjects(role: 'client');
@@ -307,10 +313,16 @@ class _G09ApplicantDetailScreenState
     final resolvedApp = app;
     final profile = resolvedApp.applicantProfile;
     final creatorName = profile?.displayName ?? 'Creator Applicant';
-    final canSelect = resolvedApp.status == ModuleGApplicationStatus.shortlisted ||
-        resolvedApp.status == ModuleGApplicationStatus.submitted ||
-        resolvedApp.status == ModuleGApplicationStatus.underReview ||
-        resolvedApp.status == ModuleGApplicationStatus.accepted;
+    final hasHiredCreator = applicantsState.hasHiredCreator;
+    final isBriefOpen =
+        resolvedAssignment.status == ModuleGAssignmentStatus.published;
+    final canHireApplicant = !hasHiredCreator &&
+        isBriefOpen &&
+        (resolvedApp.status == ModuleGApplicationStatus.shortlisted ||
+            resolvedApp.status == ModuleGApplicationStatus.submitted ||
+            resolvedApp.status == ModuleGApplicationStatus.underReview);
+    final isAccepted = resolvedApp.status == ModuleGApplicationStatus.accepted;
+    final canSelectOrOpen = isAccepted || canHireApplicant;
 
     return Scaffold(
       backgroundColor: ModuleGColors.bgPrimary,
@@ -321,7 +333,7 @@ class _G09ApplicantDetailScreenState
               leadingText: 'Proposal',
               italicAccent: 'Detail',
               actions: [
-                if (resolvedApp.status.canReject)
+                if (resolvedApp.status.canReject && !hasHiredCreator && isBriefOpen)
                   TextButton(
                     onPressed:
                         _acting ? null : () => _reject(resolvedApp, creatorName),
@@ -340,6 +352,32 @@ class _G09ApplicantDetailScreenState
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
                 children: [
+                  if (!isAccepted && (hasHiredCreator || !isBriefOpen))
+                    ModuleGCard(
+                      highlight: true,
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.info_outline_rounded,
+                            size: 18,
+                            color: ModuleGColors.warning,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              hasHiredCreator
+                                  ? 'A creator has already been selected for this assignment. Selection actions are locked.'
+                                  : 'This assignment is no longer accepting selections (${resolvedAssignment.status.label}).',
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: ModuleGColors.ink,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   // Profile Summary Card
                   ModuleGCard(
                     child: Column(
@@ -511,7 +549,9 @@ class _G09ApplicantDetailScreenState
               ),
               child: Row(
                 children: [
-                  if (resolvedApp.status.canShortlist) ...[
+                  if (resolvedApp.status.canShortlist &&
+                      !hasHiredCreator &&
+                      isBriefOpen) ...[
                     ModuleGPillButton(
                       label: 'Shortlist',
                       style: ModuleGButtonStyle.outline,
@@ -537,13 +577,19 @@ class _G09ApplicantDetailScreenState
                   const SizedBox(width: 8),
                   Expanded(
                     child: ModuleGPillButton(
-                      label: resolvedApp.status ==
-                              ModuleGApplicationStatus.accepted
+                      label: isAccepted
                           ? 'Open Project →'
-                          : 'Select & Start →',
+                          : (!canHireApplicant
+                              ? (resolvedApp.status ==
+                                          ModuleGApplicationStatus.rejected ||
+                                      resolvedApp.status ==
+                                          ModuleGApplicationStatus.withdrawn
+                                  ? resolvedApp.status.label
+                                  : 'Already Filled')
+                              : 'Select & Start →'),
                       style: ModuleGButtonStyle.primary,
                       isLoading: _acting,
-                      onPressed: (canSelect && !_acting)
+                      onPressed: (canSelectOrOpen && !_acting)
                           ? () => _selectCreator(
                                 resolvedApp,
                                 resolvedAssignment,

@@ -551,6 +551,10 @@ class G10ProjectWorkspaceScreen extends ConsumerWidget {
       ref.invalidate(projectEscrowProvider(project.id));
       ref.invalidate(projectSimulatedReceiptsProvider(project.id));
       ref.invalidate(projectDetailProvider(project.id));
+      ref.invalidate(myProjectsProvider);
+      ref.invalidate(assignmentDetailProvider(project.assignmentId));
+      ref.invalidate(brandMyBriefsProvider);
+      ref.invalidate(moduleGMyApplicationsProvider);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -793,6 +797,20 @@ class G10ProjectWorkspaceScreen extends ConsumerWidget {
   ) {
     final openDispute = disputes.isNotEmpty ? disputes.first : null;
     final pendingCancel = cancellations.where((c) => c.status == 'PENDING');
+    final receipts =
+        ref.watch(projectSimulatedReceiptsProvider(project.id)).valueOrNull ??
+            const <Map<String, dynamic>>[];
+    final hasReleasedReceipt = receipts.any(
+      (r) => r['kind'] == 'ESCROW_RELEASED',
+    );
+    final isEscrowRequired = project.totalAmountMinor > 0;
+    final escrowBalance = escrow?.balanceMinor ?? 0;
+    final isEscrowChecked = escrow != null;
+    final isEscrowFunded = !isEscrowRequired ||
+        escrowBalance > 0 ||
+        hasReleasedReceipt ||
+        project.status == ModuleGProjectStatus.completed ||
+        project.status == ModuleGProjectStatus.approved;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
@@ -820,6 +838,11 @@ class G10ProjectWorkspaceScreen extends ConsumerWidget {
                         color: ModuleGColors.ink,
                       ),
                     ),
+                  ),
+                  const SizedBox(width: 8),
+                  CopyableReferenceChip(
+                    referenceCode: project.assignmentReferenceCode,
+                    onDark: true,
                   ),
                   const Spacer(),
                   Text(
@@ -1019,7 +1042,124 @@ class G10ProjectWorkspaceScreen extends ConsumerWidget {
             ),
           ),
 
-        if (project.status == ModuleGProjectStatus.completed)
+        if (project.status != ModuleGProjectStatus.cancelled &&
+            project.status != ModuleGProjectStatus.disputed &&
+            project.status != ModuleGProjectStatus.completed &&
+            project.status != ModuleGProjectStatus.approved) ...[
+          if (!isEscrowChecked)
+            ModuleGCard(
+              child: Row(
+                children: [
+                  const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Checking escrow funding status…',
+                      style: ModuleGTypography.metadata(),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else if (!isEscrowFunded)
+            Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: ModuleGColors.warningBg,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: ModuleGColors.warningBorder,
+                  width: 1.5,
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.account_balance_wallet_outlined,
+                        size: 18,
+                        color: ModuleGColors.warning,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          isClient
+                              ? 'Fund Escrow Before Work Starts'
+                              : 'Waiting for brand to fund escrow',
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w900,
+                            color: ModuleGColors.ink,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    isClient
+                        ? 'Deposit ${project.totalAmountFormatted} into escrow so the creator can start working and submit deliverables.'
+                        : 'Deliverable submission is locked until the brand funds ${project.totalAmountFormatted} into project escrow.',
+                    style: ModuleGTypography.body().copyWith(fontSize: 12.5),
+                  ),
+                  if (isClient) ...[
+                    const SizedBox(height: 10),
+                    ModuleGPillButton(
+                      label: 'Fund Escrow to Start Project →',
+                      style: ModuleGButtonStyle.primary,
+                      compact: true,
+                      fullWidth: true,
+                      onPressed: () =>
+                          _openFundEscrowSheet(context, ref, project, escrow),
+                    ),
+                  ],
+                ],
+              ),
+            )
+          else if (escrowBalance > 0)
+            Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              decoration: BoxDecoration(
+                color: ModuleGColors.successBg,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: ModuleGColors.checkedRowBorder,
+                  width: 1.5,
+                ),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.verified_user_outlined,
+                    size: 18,
+                    color: ModuleGColors.success,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '${escrow.balanceFormatted} Secured in Escrow — Safe to start work',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: ModuleGColors.ink,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+
+        if (project.status == ModuleGProjectStatus.completed ||
+            project.status == ModuleGProjectStatus.approved)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: ModuleGPillButton(
@@ -1074,6 +1214,8 @@ class G10ProjectWorkspaceScreen extends ConsumerWidget {
                     d.status == ModuleGDeliverableStatus.revisionRequested) &&
                 project.status != ModuleGProjectStatus.disputed &&
                 project.status != ModuleGProjectStatus.cancelled;
+            final talentBlockedByUnfundedEscrow =
+                canTalentDeliver && isEscrowChecked && !isEscrowFunded;
             final canClientReview = isClient &&
                 (d.status == ModuleGDeliverableStatus.submitted ||
                     d.status == ModuleGDeliverableStatus.inReview) &&
@@ -1141,35 +1283,41 @@ class G10ProjectWorkspaceScreen extends ConsumerWidget {
                     const SizedBox(height: 10),
                     ModuleGPillButton(
                       label: canTalentDeliver
-                          ? (d.status ==
-                                  ModuleGDeliverableStatus.revisionRequested
-                              ? 'Resubmit Work →'
-                              : 'Deliver Work →')
+                          ? (talentBlockedByUnfundedEscrow
+                              ? 'Waiting for Escrow Funding'
+                              : (d.status ==
+                                      ModuleGDeliverableStatus.revisionRequested
+                                  ? 'Resubmit Work →'
+                                  : 'Deliver Work →'))
                           : 'Review Delivery →',
-                      style: ModuleGButtonStyle.primary,
+                      style: talentBlockedByUnfundedEscrow
+                          ? ModuleGButtonStyle.outline
+                          : ModuleGButtonStyle.primary,
                       compact: true,
                       fullWidth: true,
-                      onPressed: () {
-                        if (canTalentDeliver) {
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => G11DeliverWorkScreen(
-                                project: project,
-                                deliverable: d,
-                              ),
-                            ),
-                          );
-                        } else {
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => G12ReviewDeliveryScreen(
-                                project: project,
-                                deliverable: d,
-                              ),
-                            ),
-                          );
-                        }
-                      },
+                      onPressed: talentBlockedByUnfundedEscrow
+                          ? null
+                          : () {
+                              if (canTalentDeliver) {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => G11DeliverWorkScreen(
+                                      project: project,
+                                      deliverable: d,
+                                    ),
+                                  ),
+                                );
+                              } else {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => G12ReviewDeliveryScreen(
+                                      project: project,
+                                      deliverable: d,
+                                    ),
+                                  ),
+                                );
+                              }
+                            },
                     ),
                   ],
                 ],

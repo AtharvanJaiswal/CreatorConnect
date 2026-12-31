@@ -110,8 +110,6 @@ class _G11DeliverWorkScreenState extends ConsumerState<G11DeliverWorkScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const ModuleGTag(label: 'DLG-31', tone: ModuleGTagTone.dark),
-              const SizedBox(height: 8),
               Text(
                 'Attach Deliverable File',
                 style: ModuleGTypography.cardTitle(),
@@ -299,6 +297,7 @@ class _G11DeliverWorkScreenState extends ConsumerState<G11DeliverWorkScreen> {
           );
       ref.invalidate(projectDetailProvider(widget.project.id));
       ref.invalidate(myProjectsProvider);
+      ref.invalidate(assignmentDetailProvider(widget.project.assignmentId));
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(

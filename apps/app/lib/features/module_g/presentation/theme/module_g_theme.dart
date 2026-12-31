@@ -15,12 +15,12 @@ abstract final class ModuleGColors {
   static const Color divider = Color(0xFFEFE9DF);
   static const Color disabled = Color(0xFFD8D1C6);
   static const Color success = Color(0xFF2E9E6B);
-  static const Color successBg = Color(0xFFE8F5EE);
-  static const Color warning = Color(0xFFB97A12);
-  static const Color warningBg = Color(0xFFFBF2DE);
+  static const Color successBg = Color(0xFFE6F4EC);
+  static const Color warning = Color(0xFFC98A16);
+  static const Color warningBg = Color(0xFFFBF1DC);
   static const Color warningBorder = Color(0xFFEBD09B);
   static const Color error = Color(0xFFD8483C);
-  static const Color errorBg = Color(0xFFFBEAE8);
+  static const Color errorBg = Color(0xFFFBE9E7);
   static const Color dangerBorder = Color(0xFFF2C4BF);
   static const Color tintWarm = Color(0xFFF8F3EA);
   static const Color tintYellow = Color(0xFFFFF8DF);

@@ -9,8 +9,6 @@ import {
   Copy,
   Download,
   ExternalLink,
-  Eye,
-  EyeOff,
   Landmark,
   Lock,
   RefreshCw,
@@ -40,7 +38,7 @@ import { AdminModal } from '../../../components/admin/ui/AdminModal';
 import { AdminInput, AdminSelect } from '../../../components/admin/ui/AdminInput';
 import { AdminErrorBanner } from '../../../components/admin/ui/AdminErrorBanner';
 import { PermissionGate } from '../../../components/admin/ui/PermissionGate';
-import { apiClient } from '../../../lib/api-client';
+import { apiClient, ApiError } from '../../../lib/api-client';
 import { parseAdminApiError, type AdminErrorState } from '../../../lib/admin-error';
 import { useAuth } from '../../../providers/auth-provider';
 import { formatInrFromPaise } from '../../../lib/monetization/money-math';
@@ -109,7 +107,7 @@ export default function AdminPayoutsPage() {
     useState<AdminPayoutAccountDetailResponse | null>(null);
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
   const [detailError, setDetailError] = useState<AdminErrorState | null>(null);
-  const [showSensitive, setShowSensitive] = useState(true);
+  const [detailEndpointUnavailable, setDetailEndpointUnavailable] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const detailRequestSeqRef = useRef(0);
 
@@ -119,8 +117,8 @@ export default function AdminPayoutsPage() {
     setSelectedAccountDetail(null);
     setIsLoadingDetail(false);
     setDetailError(null);
+    setDetailEndpointUnavailable(false);
     setCopiedField(null);
-    setShowSensitive(true);
   }, []);
 
   const openAccountDetails = useCallback(async (account: PayoutAccountResponse) => {
@@ -128,7 +126,7 @@ export default function AdminPayoutsPage() {
     setSelectedAccount(account);
     setSelectedAccountDetail(null);
     setDetailError(null);
-    setShowSensitive(true);
+    setDetailEndpointUnavailable(false);
     setCopiedField(null);
     setIsLoadingDetail(true);
 
@@ -138,9 +136,14 @@ export default function AdminPayoutsPage() {
       setSelectedAccountDetail(detail);
     } catch (err) {
       if (detailRequestSeqRef.current !== reqSeq) return;
-      setDetailError(
-        parseAdminApiError(err, 'Unable to load full decrypted bank/UPI details for this account.'),
-      );
+      if (err instanceof ApiError && (err.status === 404 || err.status === 405)) {
+        // Backend /accounts/:id/details endpoint is not yet registered; fall back cleanly to list fields.
+        setDetailEndpointUnavailable(true);
+      } else {
+        setDetailError(
+          parseAdminApiError(err, 'Unable to load extended bank/UPI details for this account.'),
+        );
+      }
     } finally {
       if (detailRequestSeqRef.current === reqSeq) {
         setIsLoadingDetail(false);
@@ -226,10 +229,16 @@ export default function AdminPayoutsPage() {
     if (!q) return accounts;
     return accounts.filter(
       (a) =>
+        a.id.toLowerCase().includes(q) ||
+        a.userId.toLowerCase().includes(q) ||
         a.accountHolderName.toLowerCase().includes(q) ||
         (a.creatorEmail || '').toLowerCase().includes(q) ||
+        (a.creatorName || '').toLowerCase().includes(q) ||
         (a.maskedAccountNumber || '').toLowerCase().includes(q) ||
-        (a.maskedVpa || '').toLowerCase().includes(q),
+        (a.ifscCode || '').toLowerCase().includes(q) ||
+        (a.maskedVpa || '').toLowerCase().includes(q) ||
+        (a.razorpayContactId || '').toLowerCase().includes(q) ||
+        (a.razorpayFundAccountId || '').toLowerCase().includes(q),
     );
   }, [accounts, search]);
 
@@ -536,23 +545,23 @@ export default function AdminPayoutsPage() {
     },
     {
       key: 'masked',
-      header: 'Masked Destination',
+      header: 'Account / UPI Destination',
       render: (row) => (
         <div className="flex flex-col font-mono-code text-xs group">
           {row.accountType === 'BANK_ACCOUNT' ? (
             <>
               <span className="font-bold text-[#14110F] group-hover:underline underline-offset-2">
-                {row.maskedAccountNumber || 'XXXX'}
+                {row.maskedAccountNumber || 'Not provided'}
               </span>
               <span className="text-[10px] text-[#6F675E]">
-                IFSC: {row.ifscCode || 'Masked'}
+                IFSC: {row.ifscCode || 'Not provided'}
                 {row.maskedPanNumber ? ` · PAN: ${row.maskedPanNumber}` : ''}
               </span>
             </>
           ) : (
             <>
               <span className="font-bold text-[#14110F] group-hover:underline underline-offset-2">
-                {row.maskedVpa || '***'}
+                {row.maskedVpa || 'Not provided'}
               </span>
               {row.maskedPanNumber && (
                 <span className="text-[10px] text-[#6F675E]">PAN: {row.maskedPanNumber}</span>
@@ -975,24 +984,11 @@ export default function AdminPayoutsPage() {
             (() => {
               const activeRecord = selectedAccountDetail || selectedAccount;
               const creatorId = selectedAccountDetail?.creatorUserId || selectedAccount.userId;
-              const displayAccountNumber =
-                showSensitive && selectedAccountDetail?.accountNumber
-                  ? selectedAccountDetail.accountNumber
-                  : selectedAccount.maskedAccountNumber || 'Not available';
-              const displayIfsc =
-                showSensitive && selectedAccountDetail?.ifscCode
-                  ? selectedAccountDetail.ifscCode
-                  : selectedAccount.ifscCode || 'Masked';
-              const displayVpa =
-                showSensitive && selectedAccountDetail?.vpa
-                  ? selectedAccountDetail.vpa
-                  : selectedAccount.maskedVpa || 'Not available';
-              const displayPan =
-                selectedAccountDetail?.panNumber || selectedAccount.maskedPanNumber
-                  ? showSensitive && selectedAccountDetail?.panNumber
-                    ? selectedAccountDetail.panNumber
-                    : selectedAccount.maskedPanNumber || 'Masked'
-                  : null;
+              const rawAccountNumber =
+                selectedAccountDetail?.accountNumber ?? selectedAccount.maskedAccountNumber;
+              const rawIfsc = selectedAccountDetail?.ifscCode ?? selectedAccount.ifscCode;
+              const rawVpa = selectedAccountDetail?.vpa ?? selectedAccount.maskedVpa;
+              const rawPan = selectedAccountDetail?.panNumber ?? selectedAccount.maskedPanNumber;
 
               const renderCopyValue = (
                 fieldKey: string,
@@ -1042,10 +1038,25 @@ export default function AdminPayoutsPage() {
                     />
                   )}
 
+                  {detailEndpointUnavailable && (
+                    <div className="rounded-2xl border border-[#EBD09B] bg-[#FBF1DC] px-4 py-3 text-xs text-[#7A5B00]">
+                      <p className="font-bold">Showing Exact Backend Payout Account Values</p>
+                      <p className="mt-0.5">
+                        This backend environment returns pre-masked values on{' '}
+                        <code className="font-mono-code">GET /api/v1/admin/payouts/accounts</code>{' '}
+                        (no unmasked <code className="font-mono-code">/details</code> endpoint
+                        registered): <code className="font-mono-code">maskedAccountNumber</code>,{' '}
+                        <code className="font-mono-code">ifscCode</code>,{' '}
+                        <code className="font-mono-code">maskedVpa</code>,{' '}
+                        <code className="font-mono-code">maskedPanNumber</code>.
+                      </p>
+                    </div>
+                  )}
+
                   {isLoadingDetail && (
                     <div className="rounded-2xl border border-[#E7E0D5] bg-[#FAF6EF] px-4 py-3 text-xs font-semibold text-[#6F675E] flex items-center gap-2">
                       <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#14110F]" />
-                      <span>Decrypting KYC payout details securely...</span>
+                      <span>Loading full account details...</span>
                     </div>
                   )}
 
@@ -1059,11 +1070,15 @@ export default function AdminPayoutsPage() {
                         </h3>
                       </div>
                       <div className="flex items-center gap-2">
-                        {activeRecord.isPrimary && (
-                          <AdminBadge variant="info" size="sm">
-                            Primary
-                          </AdminBadge>
-                        )}
+                        <AdminBadge variant={activeRecord.isPrimary ? 'info' : 'neutral'} size="sm">
+                          {activeRecord.isPrimary ? 'Primary Account' : 'Secondary Account'}
+                        </AdminBadge>
+                        <AdminBadge
+                          variant={activeRecord.isActive ? 'success' : 'danger'}
+                          size="sm"
+                        >
+                          {activeRecord.isActive ? 'Active' : 'Inactive'}
+                        </AdminBadge>
                         <AdminBadge
                           variant={getStatusVariant(activeRecord.verificationStatus)}
                           size="sm"
@@ -1127,21 +1142,6 @@ export default function AdminPayoutsPage() {
                           Bank / UPI Destination ({activeRecord.accountType})
                         </h3>
                       </div>
-
-                      <AdminButton
-                        size="sm"
-                        variant="outline"
-                        icon={
-                          showSensitive ? (
-                            <EyeOff className="w-3.5 h-3.5" />
-                          ) : (
-                            <Eye className="w-3.5 h-3.5" />
-                          )
-                        }
-                        onClick={() => setShowSensitive((prev) => !prev)}
-                      >
-                        {showSensitive ? 'Hide Numbers' : 'Show Numbers'}
-                      </AdminButton>
                     </div>
 
                     <div>
@@ -1160,23 +1160,17 @@ export default function AdminPayoutsPage() {
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="sm:col-span-2">
                           <p className="text-[11px] font-semibold text-[#6F675E] mb-1">
-                            Full Account Number
+                            Bank Account Number
                           </p>
                           {renderCopyValue(
                             'accountNumber',
-                            showSensitive ? selectedAccountDetail?.accountNumber : null,
-                            displayAccountNumber,
+                            rawAccountNumber,
+                            rawAccountNumber || 'Not provided',
                           )}
                         </div>
                         <div>
                           <p className="text-[11px] font-semibold text-[#6F675E] mb-1">IFSC Code</p>
-                          {renderCopyValue(
-                            'ifscCode',
-                            showSensitive
-                              ? selectedAccountDetail?.ifscCode || selectedAccount.ifscCode
-                              : null,
-                            displayIfsc,
-                          )}
+                          {renderCopyValue('ifscCode', rawIfsc, rawIfsc || 'Not provided')}
                         </div>
                         <div>
                           <p className="text-[11px] font-semibold text-[#6F675E] mb-1">Bank Name</p>
@@ -1191,23 +1185,15 @@ export default function AdminPayoutsPage() {
                     ) : (
                       <div>
                         <p className="text-[11px] font-semibold text-[#6F675E] mb-1">
-                          Full UPI ID / VPA
+                          UPI ID / VPA
                         </p>
-                        {renderCopyValue(
-                          'vpa',
-                          showSensitive ? selectedAccountDetail?.vpa : null,
-                          displayVpa,
-                        )}
+                        {renderCopyValue('vpa', rawVpa, rawVpa || 'Not provided')}
                       </div>
                     )}
 
                     <div>
                       <p className="text-[11px] font-semibold text-[#6F675E] mb-1">PAN Number</p>
-                      {renderCopyValue(
-                        'panNumber',
-                        showSensitive ? selectedAccountDetail?.panNumber : null,
-                        displayPan || 'Not provided',
-                      )}
+                      {renderCopyValue('panNumber', rawPan, rawPan || 'Not provided')}
                     </div>
                   </div>
 
@@ -1251,13 +1237,22 @@ export default function AdminPayoutsPage() {
                         )}
                       </div>
                       <div>
+                        <p className="text-[11px] font-semibold text-[#6F675E] mb-1">Updated At</p>
+                        {renderCopyValue(
+                          'updatedAt',
+                          null,
+                          new Date(activeRecord.updatedAt).toLocaleString(),
+                          false,
+                        )}
+                      </div>
+                      <div>
                         <p className="text-[11px] font-semibold text-[#6F675E] mb-1">Verified At</p>
                         {renderCopyValue(
                           'verifiedAt',
                           null,
                           selectedAccountDetail?.verifiedAt
                             ? new Date(selectedAccountDetail.verifiedAt).toLocaleString()
-                            : 'Not verified yet',
+                            : 'Not provided by list endpoint',
                           false,
                         )}
                       </div>

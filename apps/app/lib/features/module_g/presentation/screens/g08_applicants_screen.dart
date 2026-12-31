@@ -128,8 +128,10 @@ class _AuthorizedApplicantsView extends ConsumerWidget {
     final resolvedAssignment = assignment;
 
     final tabIndex = switch (state.tabFilter) {
-      'SHORTLISTED' => 1,
-      'NEW' => 2,
+      'APPLIED' || 'NEW' => 1,
+      'SHORTLISTED' => 2,
+      'SELECTED' => 3,
+      'REJECTED' => 4,
       _ => 0,
     };
 
@@ -149,23 +151,35 @@ class _AuthorizedApplicantsView extends ConsumerWidget {
                 ),
               ],
             ),
-            ModuleGSegmentedTabs(
-              labels: [
-                'All (${state.totalCount})',
-                'Shortlisted (${state.shortlistedCount})',
-                'New',
-              ],
-              selectedIndex: tabIndex,
-              onChanged: (i) {
-                final tab = switch (i) {
-                  1 => 'SHORTLISTED',
-                  2 => 'NEW',
-                  _ => 'ALL',
-                };
-                ref
-                    .read(assignmentApplicantsProvider(assignmentId).notifier)
-                    .setTab(tab);
-              },
+            SizedBox(
+              height: 40,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                children: [
+                  for (final entry in [
+                    ('ALL', 'All (${state.totalCount})'),
+                    ('APPLIED', 'Applied (${state.appliedCount})'),
+                    ('SHORTLISTED', 'Shortlisted (${state.shortlistedCount})'),
+                    ('SELECTED', 'Selected (${state.acceptedCount})'),
+                    ('REJECTED', 'Rejected (${state.rejectedCount})'),
+                  ].asMap().entries) ...[
+                    ModuleGChip(
+                      label: entry.value.$2,
+                      selected: tabIndex == entry.key,
+                      onTap: () {
+                        ref
+                            .read(
+                              assignmentApplicantsProvider(assignmentId)
+                                  .notifier,
+                            )
+                            .setTab(entry.value.$1);
+                      },
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                ],
+              ),
             ),
             const SizedBox(height: 10),
             Expanded(
@@ -218,6 +232,10 @@ class _AuthorizedApplicantsView extends ConsumerWidget {
       );
     }
 
+    final hasHiredCreator = state.hasHiredCreator ||
+        (resolvedAssignment != null &&
+            resolvedAssignment.status != ModuleGAssignmentStatus.published);
+
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(16, 2, 16, 24),
       itemCount: visible.length,
@@ -227,6 +245,7 @@ class _AuthorizedApplicantsView extends ConsumerWidget {
           application: app,
           assignmentId: assignmentId,
           assignment: resolvedAssignment,
+          hasHiredCreator: hasHiredCreator,
         );
       },
     );
@@ -237,11 +256,13 @@ class _ApplicantCard extends ConsumerStatefulWidget {
   final ModuleGApplicationEntity application;
   final String assignmentId;
   final AssignmentEntity? assignment;
+  final bool hasHiredCreator;
 
   const _ApplicantCard({
     required this.application,
     required this.assignmentId,
     this.assignment,
+    this.hasHiredCreator = false,
   });
 
   @override
@@ -268,6 +289,8 @@ class _ApplicantCardState extends ConsumerState<_ApplicantCard> {
       await ref
           .read(assignmentApplicantsProvider(widget.assignmentId).notifier)
           .shortlist(widget.application.id);
+      ref.invalidate(assignmentDetailProvider(widget.assignmentId));
+      ref.invalidate(brandMyBriefsProvider);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -405,7 +428,8 @@ class _ApplicantCardState extends ConsumerState<_ApplicantCard> {
                 ],
               ),
               const Spacer(),
-              if (widget.application.status.canShortlist) ...[
+              if (widget.application.status.canShortlist &&
+                  !widget.hasHiredCreator) ...[
                 ModuleGPillButton(
                   label: 'Shortlist',
                   style: ModuleGButtonStyle.outline,

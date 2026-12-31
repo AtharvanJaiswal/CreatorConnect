@@ -8,6 +8,7 @@ import '../theme/module_g_theme.dart';
 import '../widgets/authorized_assignment_guard.dart';
 import '../widgets/module_g_widgets.dart';
 import 'g06_preview_publish_screen.dart';
+import 'g07_manage_assignment_screen.dart';
 
 /// Immutable snapshot passed from G05 Composer to G06 Preview & Publish.
 @immutable
@@ -115,6 +116,7 @@ class _G05CreateBriefScreenState extends ConsumerState<G05CreateBriefScreen> {
 
   bool _isDirty = false;
   bool _loadedDraft = false;
+  bool _navigatingToPreview = false;
   String? _validationError;
 
   static const List<String> _deliverableChips = [
@@ -358,7 +360,36 @@ class _G05CreateBriefScreenState extends ConsumerState<G05CreateBriefScreen> {
     return lines.join('\n');
   }
 
-  void _goToPreview(UserRoleContext? roleContext) {
+  void _resetAllFormFields() {
+    _loadedDraft = false;
+    for (final ctrl in [
+      _titleCtrl,
+      _budgetMinCtrl,
+      _budgetMaxCtrl,
+      _locationCtrl,
+      _descriptionCtrl,
+      _customReqCtrl,
+      _giftingNoteCtrl,
+      _languageCtrl,
+    ]) {
+      ctrl.clear();
+    }
+    _selectedCategoryId = null;
+    _selectedCategoryName = null;
+    _budgetType = ModuleGBudgetType.range;
+    _deadline = DateTime.now().add(const Duration(days: 7));
+    _isRemote = true;
+    _hasProductGifting = false;
+    _selectedDeliverableTypes.clear();
+    _requirements.clear();
+    _selectedUsageRights.clear();
+    _selectedCreatorTier = null;
+    _isDirty = false;
+    _validationError = null;
+  }
+
+  Future<void> _goToPreview(UserRoleContext? roleContext) async {
+    if (_navigatingToPreview) return;
     final title = _titleCtrl.text.trim();
     final desc = _descriptionCtrl.text.trim();
     final minRupees = int.tryParse(_budgetMinCtrl.text.trim());
@@ -389,7 +420,10 @@ class _G05CreateBriefScreenState extends ConsumerState<G05CreateBriefScreen> {
       return;
     }
 
-    setState(() => _validationError = null);
+    setState(() {
+      _validationError = null;
+      _navigatingToPreview = true;
+    });
 
     final composerData = BrandBriefComposerData(
       title: title,
@@ -406,11 +440,25 @@ class _G05CreateBriefScreenState extends ConsumerState<G05CreateBriefScreen> {
       additionalTermsSummary: _buildAdditionalTermsSummary(),
     );
 
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
+    final created = await Navigator.of(context).push<AssignmentEntity>(
+      MaterialPageRoute<AssignmentEntity>(
         builder: (_) => G06PreviewPublishScreen(draft: composerData),
       ),
     );
+    if (!mounted) return;
+    if (created != null) {
+      _resetAllFormFields();
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => G07ManageAssignmentScreen(
+            assignmentId: created.id,
+            initialAssignment: created,
+          ),
+        ),
+      );
+      return;
+    }
+    setState(() => _navigatingToPreview = false);
   }
 
   @override
@@ -1024,7 +1072,10 @@ class _G05CreateBriefScreenState extends ConsumerState<G05CreateBriefScreen> {
                   label: 'Preview & Publish →',
                   style: ModuleGButtonStyle.primary,
                   fullWidth: true,
-                  onPressed: () => _goToPreview(roleContext),
+                  isLoading: _navigatingToPreview,
+                  onPressed: _navigatingToPreview
+                      ? null
+                      : () => _goToPreview(roleContext),
                 ),
               ),
             ],

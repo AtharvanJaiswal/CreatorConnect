@@ -195,6 +195,10 @@ class _AuthorizedManageView extends ConsumerWidget {
         ? assignment.applicantsCount
         : applicantsState.totalCount;
 
+    final effectiveStatus =
+        linkedProject?.status == ModuleGProjectStatus.completed
+            ? ModuleGAssignmentStatus.completed
+            : assignment.status;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       children: [
@@ -214,13 +218,18 @@ class _AuthorizedManageView extends ConsumerWidget {
                       borderRadius: BorderRadius.circular(7),
                     ),
                     child: Text(
-                      assignment.status.label.toUpperCase(),
+                      effectiveStatus.label.toUpperCase(),
                       style: const TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w900,
                         color: ModuleGColors.ink,
                       ),
                     ),
+                  ),
+                  const SizedBox(width: 8),
+                  CopyableReferenceChip(
+                    referenceCode: assignment.referenceCode,
+                    onDark: true,
                   ),
                   const Spacer(),
                   Text(

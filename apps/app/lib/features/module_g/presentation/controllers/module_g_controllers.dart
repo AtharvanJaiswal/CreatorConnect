@@ -512,6 +512,13 @@ class AssignmentApplicantsState {
   });
 
   int get totalCount => applicants.length;
+  int get appliedCount => applicants
+      .where(
+        (a) =>
+            a.status == ModuleGApplicationStatus.submitted ||
+            a.status == ModuleGApplicationStatus.underReview,
+      )
+      .length;
   int get shortlistedCount => applicants
       .where((a) => a.status == ModuleGApplicationStatus.shortlisted)
       .length;
@@ -519,17 +526,29 @@ class AssignmentApplicantsState {
       .where((a) => a.status == ModuleGApplicationStatus.accepted)
       .length;
   int get rejectedCount => applicants
-      .where((a) => a.status == ModuleGApplicationStatus.rejected)
+      .where(
+        (a) =>
+            a.status == ModuleGApplicationStatus.rejected ||
+            a.status == ModuleGApplicationStatus.withdrawn,
+      )
       .length;
+  bool get hasHiredCreator => acceptedCount > 0;
 
   List<ModuleGApplicationEntity> get visibleApplicants {
     var list = applicants.where((a) {
       if (tabFilter == 'SHORTLISTED') {
         return a.status == ModuleGApplicationStatus.shortlisted;
       }
-      if (tabFilter == 'NEW') {
+      if (tabFilter == 'APPLIED' || tabFilter == 'NEW') {
         return a.status == ModuleGApplicationStatus.submitted ||
             a.status == ModuleGApplicationStatus.underReview;
+      }
+      if (tabFilter == 'SELECTED') {
+        return a.status == ModuleGApplicationStatus.accepted;
+      }
+      if (tabFilter == 'REJECTED') {
+        return a.status == ModuleGApplicationStatus.rejected ||
+            a.status == ModuleGApplicationStatus.withdrawn;
       }
       return true;
     }).toList();

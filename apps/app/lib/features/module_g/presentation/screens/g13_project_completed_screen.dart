@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/config/feature_flags.dart';
+import '../../../../core/errors/app_error_handler.dart';
 import '../../../reviews/domain/entities/review_entities.dart';
 import '../../../reviews/presentation/controllers/reviews_controllers.dart';
 import '../../../reviews/presentation/screens/k01_write_review_screen.dart';
@@ -204,7 +205,19 @@ class G13ProjectCompletedScreen extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('PROJECT SUMMARY', style: ModuleGTypography.sectionLabel()),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'PROJECT SUMMARY',
+                      style: ModuleGTypography.sectionLabel(),
+                    ),
+                  ),
+                  CopyableReferenceChip(
+                    referenceCode: project.assignmentReferenceCode,
+                  ),
+                ],
+              ),
               const SizedBox(height: 10),
               _SummaryRow(
                 label: 'Agreed Fee',
@@ -224,6 +237,74 @@ class G13ProjectCompletedScreen extends ConsumerWidget {
                     ? escrow.balanceFormatted
                     : 'Checking escrow…',
               ),
+              if (isClient &&
+                  escrow != null &&
+                  escrow.balanceMinor > 0 &&
+                  project.status != ModuleGProjectStatus.cancelled &&
+                  project.status != ModuleGProjectStatus.disputed) ...[
+                const SizedBox(height: 12),
+                ModuleGPillButton(
+                  label: 'Release Escrow (${escrow.balanceFormatted}) →',
+                  style: ModuleGButtonStyle.primary,
+                  fullWidth: true,
+                  onPressed: () async {
+                    try {
+                      final res = await ref
+                          .read(moduleGRemoteDataSourceProvider)
+                          .releaseProjectEscrow(project.id);
+                      await ref
+                          .read(moduleGLocalDataSourceProvider)
+                          .saveSimulatedPaymentReceipt(
+                        project.id,
+                        {
+                          'id':
+                              'rel-${project.id}-${DateTime.now().millisecondsSinceEpoch}',
+                          'kind': 'ESCROW_RELEASED',
+                          'status': 'TEST_PAYMENT_SUCCEEDED',
+                          'amount': res.releasedAmountMinor,
+                          'currency': res.currency,
+                          'isSimulated': true,
+                          'recordedAt': DateTime.now().toUtc().toIso8601String(),
+                        },
+                        userId: currentUserId,
+                      );
+                      ref.invalidate(projectEscrowProvider(project.id));
+                      ref.invalidate(
+                        projectSimulatedReceiptsProvider(project.id),
+                      );
+                      ref.invalidate(projectDetailProvider(project.id));
+                      ref.invalidate(myProjectsProvider);
+                      ref.invalidate(
+                        assignmentDetailProvider(project.assignmentId),
+                      );
+                      ref.invalidate(brandMyBriefsProvider);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              'Escrow released (${ModuleGMoney.formatMinorUnits(res.releasedAmountMinor, currency: res.currency)}).',
+                            ),
+                          ),
+                        );
+                      }
+                    } catch (e) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              AppErrorHandler.friendlyMessage(
+                                e,
+                                operation: 'module_g.releaseEscrow',
+                              ),
+                            ),
+                            backgroundColor: ModuleGColors.error,
+                          ),
+                        );
+                      }
+                    }
+                  },
+                ),
+              ],
             ],
           ),
         ),

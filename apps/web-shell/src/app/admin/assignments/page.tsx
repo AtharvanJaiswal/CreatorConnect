@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ChevronRight, RefreshCw, Search } from 'lucide-react';
+import { Check, ChevronRight, Copy, RefreshCw, Search } from 'lucide-react';
 import { AdminCard } from '../../../components/admin/ui/AdminCard';
 import { AdminTable, Column } from '../../../components/admin/ui/AdminTable';
 import { AdminBadge } from '../../../components/admin/ui/AdminBadge';
@@ -14,7 +14,11 @@ import { PermissionGate } from '../../../components/admin/ui/PermissionGate';
 import { AdminErrorBanner } from '../../../components/admin/ui/AdminErrorBanner';
 import { apiClient } from '../../../lib/api-client';
 import { parseAdminApiError, type AdminErrorState } from '../../../lib/admin-error';
-import { formatInrMinor, type AdminProjectListRow } from '../../../lib/admin-assignments-service';
+import {
+  formatAssignmentReferenceCode,
+  formatInrMinor,
+  type AdminProjectListRow,
+} from '../../../lib/admin-assignments-service';
 
 interface AdminProjectsListEnvelope {
   items: AdminProjectListRow[];
@@ -43,13 +47,23 @@ export default function AdminAssignmentsPage() {
   const [modReason, setModReason] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [copiedRowId, setCopiedRowId] = useState<string | null>(null);
 
   const fetchProjects = useCallback(async () => {
     setIsLoading(true);
     setFetchError(null);
     try {
-      const params: Record<string, string | number> = { page, limit };
-      if (search.trim()) params.search = search.trim();
+      const q = search.trim();
+      const looksLikeRefOrIdOrEmail =
+        q.toUpperCase().startsWith('ASG-') ||
+        q.startsWith('#ASG-') ||
+        q.includes('@') ||
+        /^[0-9a-f-]{8,}$/i.test(q);
+      const params: Record<string, string | number> = {
+        page: looksLikeRefOrIdOrEmail ? 1 : page,
+        limit: looksLikeRefOrIdOrEmail ? 100 : limit,
+      };
+      if (q && !looksLikeRefOrIdOrEmail) params.search = q;
       if (statusFilter !== 'ALL') params.status = statusFilter;
 
       const data = await apiClient.get<AdminProjectsListEnvelope>('/api/v1/admin/projects', {
@@ -74,6 +88,44 @@ export default function AdminAssignmentsPage() {
   useEffect(() => {
     fetchProjects();
   }, [fetchProjects]);
+
+  const handleCopyRef = useCallback(async (row: AdminProjectListRow) => {
+    const code = formatAssignmentReferenceCode(
+      row.assignmentId || row.id,
+      row.createdAt,
+      row.assignmentCode,
+    );
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedRowId(row.id);
+      window.setTimeout(() => {
+        setCopiedRowId((prev) => (prev === row.id ? null : prev));
+      }, 1800);
+    } catch {
+      // Ignore clipboard error silently
+    }
+  }, []);
+
+  const visibleProjects = useMemo(() => {
+    const q = search.trim().toLowerCase().replace(/^#/, '');
+    if (!q) return projects;
+    return projects.filter((row) => {
+      const refCode = formatAssignmentReferenceCode(
+        row.assignmentId || row.id,
+        row.createdAt,
+        row.assignmentCode,
+      ).toLowerCase();
+      return (
+        refCode.includes(q) ||
+        row.id.toLowerCase().includes(q) ||
+        (row.assignmentId || '').toLowerCase().includes(q) ||
+        (row.assignmentCode || '').toLowerCase().includes(q) ||
+        row.title.toLowerCase().includes(q) ||
+        (row.clientEmail || '').toLowerCase().includes(q) ||
+        (row.talentEmail || '').toLowerCase().includes(q)
+      );
+    });
+  }, [projects, search]);
 
   const handleOpenModeration = (p: AdminProjectListRow) => {
     setSelectedProject(p);
@@ -109,21 +161,47 @@ export default function AdminAssignmentsPage() {
   const columns: Column<AdminProjectListRow>[] = [
     {
       key: 'title',
-      header: 'Brief Title & Scope',
-      render: (row) => (
-        <div className="flex flex-col max-w-md">
-          <Link
-            href={`/admin/assignments/${row.id}`}
-            onClick={(e) => e.stopPropagation()}
-            className="font-bold text-[#14110F] hover:underline line-clamp-1"
-          >
-            {row.title}
-          </Link>
-          <span className="text-xs text-[#6F675E] font-mono-code truncate">
-            {row.clientEmail || row.clientId} · {row.talentEmail || row.talentId}
-          </span>
-        </div>
-      ),
+      header: 'Brief Title & Reference ID',
+      render: (row) => {
+        const refCode = formatAssignmentReferenceCode(
+          row.assignmentId || row.id,
+          row.createdAt,
+          row.assignmentCode,
+        );
+        const isCopied = copiedRowId === row.id;
+        return (
+          <div className="flex flex-col max-w-md gap-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void handleCopyRef(row);
+                }}
+                title="Copy reference code"
+                className="inline-flex items-center gap-1 rounded-md border border-[#E7E0D5] bg-[#FAF6EF] hover:bg-[#FFD64A] px-1.5 py-0.5 font-mono-code text-[10px] font-bold text-[#14110F] transition-colors"
+              >
+                <span>#{refCode}</span>
+                {isCopied ? (
+                  <Check className="w-2.5 h-2.5 text-[#2E9E6B]" />
+                ) : (
+                  <Copy className="w-2.5 h-2.5 text-[#6F675E]" />
+                )}
+              </button>
+              <Link
+                href={`/admin/assignments/${row.id}`}
+                onClick={(e) => e.stopPropagation()}
+                className="font-bold text-[#14110F] hover:underline line-clamp-1"
+              >
+                {row.title}
+              </Link>
+            </div>
+            <span className="text-xs text-[#6F675E] font-mono-code truncate">
+              {row.clientEmail || row.clientId} · {row.talentEmail || row.talentId}
+            </span>
+          </div>
+        );
+      },
     },
     {
       key: 'budget',
@@ -242,7 +320,7 @@ export default function AdminAssignmentsPage() {
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
             <div className="sm:col-span-8">
               <AdminInput
-                placeholder="Search by project title, ID, brand email, or creator email..."
+                placeholder="Search by ASG code, project title, UUID, brand or creator email..."
                 value={search}
                 onChange={(e) => {
                   setSearch(e.target.value);
@@ -277,7 +355,7 @@ export default function AdminAssignmentsPage() {
         {/* Table */}
         <AdminTable
           columns={columns}
-          data={projects}
+          data={visibleProjects}
           isLoading={isLoading}
           onRowClick={(row) => router.push(`/admin/assignments/${row.id}`)}
           pagination={{

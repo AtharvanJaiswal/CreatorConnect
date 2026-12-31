@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../../../core/animations/app_animations.dart';
 import '../../../../core/widgets/safe_image.dart';
 import '../../domain/entities/module_g_entities.dart';
@@ -435,6 +436,69 @@ class ModuleGVerifiedBadge extends StatelessWidget {
   }
 }
 
+/// Compact one-tap copyable Assignment Reference Code chip (#ASG-YYYY-XXXXX).
+class CopyableReferenceChip extends StatelessWidget {
+  final String referenceCode;
+  final bool onDark;
+
+  const CopyableReferenceChip({
+    super.key,
+    required this.referenceCode,
+    this.onDark = false,
+  });
+
+  Future<void> _copy(BuildContext context) async {
+    await Clipboard.setData(ClipboardData(text: referenceCode));
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Copied #$referenceCode'),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = onDark
+        ? Colors.white.withValues(alpha: 0.12)
+        : ModuleGColors.bgSecondary;
+    final fg = onDark ? ModuleGColors.bgPrimary : ModuleGColors.ink;
+    final border = onDark
+        ? Colors.white.withValues(alpha: 0.22)
+        : ModuleGColors.border;
+
+    return InkWell(
+      onTap: () => _copy(context),
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '#$referenceCode',
+              style: ModuleGTypography.mono(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                color: fg,
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(Icons.copy_rounded, size: 11, color: fg),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class ModuleGChip extends StatelessWidget {
   final String label;
   final bool selected;
@@ -863,7 +927,7 @@ class AssignmentCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
 
-          // Type + Category + Mode Tags
+          // Type + Category + Mode + Reference ID Tags
           Wrap(
             spacing: 6,
             runSpacing: 6,
@@ -879,6 +943,8 @@ class AssignmentCard extends StatelessWidget {
                 label: assignment.isRemote ? 'Remote' : 'On-Site',
                 tone: ModuleGTagTone.gray,
               ),
+              if (assignment.id.isNotEmpty && assignment.id != 'preview-draft')
+                CopyableReferenceChip(referenceCode: assignment.referenceCode),
             ],
           ),
           const SizedBox(height: 10),

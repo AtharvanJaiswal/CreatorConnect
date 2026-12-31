@@ -168,6 +168,7 @@ class _FakeModuleGRemoteDataSource extends ModuleGRemoteDataSource {
     required bool isRemote,
     String? location,
     List<AssignmentRequirementEntity> requirements = const [],
+    String? idempotencyKey,
   }) async {
     createAssignmentCalls++;
     final created = AssignmentEntity(
@@ -829,8 +830,13 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('SIMULATED ESCROW & PAYMENTS'), findsOneWidget);
+      expect(find.text('Fund Escrow Before Work Starts'), findsOneWidget);
       expect(find.text('Review Delivery →'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('SIMULATED ESCROW & PAYMENTS'),
+        200,
+      );
+      expect(find.text('SIMULATED ESCROW & PAYMENTS'), findsOneWidget);
 
       // G12 Brand Review Delivery
       await tester.pumpWidget(
@@ -1262,6 +1268,125 @@ void main() {
 
       expect(find.text('NEXT STEP: INITIALIZE PROJECT'), findsOneWidget);
       expect(find.text('Initialize Project Workspace →'), findsOneWidget);
+    });
+
+    testWidgets(
+        'G10 gates creator deliverable submission until escrow is funded',
+        (tester) async {
+      final project = _sampleProject(status: ModuleGProjectStatus.inProgress);
+      final creatorRemote = _FakeModuleGRemoteDataSource(
+        roleContext: const UserRoleContext(
+          userId: 'u-creator',
+          roles: ['CREATOR'],
+          hasCreatorProfile: true,
+        ),
+        projects: [project],
+      )..escrowBalanceMinor = 0;
+
+      await tester.pumpWidget(
+        _wrapWithOverrides(
+          G10ProjectWorkspaceScreen(
+            projectId: project.id,
+            initialProject: project,
+          ),
+          remote: creatorRemote,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Waiting for brand to fund escrow'), findsOneWidget);
+      expect(find.text('Waiting for Escrow Funding'), findsOneWidget);
+      expect(find.text('Deliver Work →'), findsNothing);
+
+      final fundedRemote = _FakeModuleGRemoteDataSource(
+        roleContext: const UserRoleContext(
+          userId: 'u-creator',
+          roles: ['CREATOR'],
+          hasCreatorProfile: true,
+        ),
+        projects: [project],
+      )..escrowBalanceMinor = 1500000;
+
+      await tester.pumpWidget(
+        _wrapWithOverrides(
+          G10ProjectWorkspaceScreen(
+            projectId: project.id,
+            initialProject: project,
+          ),
+          remote: fundedRemote,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Secured in Escrow'), findsOneWidget);
+      expect(find.text('Deliver Work →'), findsOneWidget);
+    });
+
+    testWidgets(
+        'G08 and G09 lock selection/shortlist actions once another creator is hired',
+        (tester) async {
+      final assignment = _sampleAssignment(
+        status: ModuleGAssignmentStatus.inProgress,
+      );
+      final hired = ModuleGApplicationEntity(
+        id: 'app-hired',
+        assignmentId: assignment.id,
+        applicantId: 'u-creator-1',
+        coverLetter: 'Selected creator pitch.',
+        proposedRateMinor: 1500000,
+        currency: 'INR',
+        status: ModuleGApplicationStatus.accepted,
+        version: 2,
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+        applicantProfile: const ApplicantProfileSummary(
+          userId: 'u-creator-1',
+          displayName: 'Hired Creator',
+        ),
+      );
+      final otherSubmitted = ModuleGApplicationEntity(
+        id: 'app-other',
+        assignmentId: assignment.id,
+        applicantId: 'u-creator-2',
+        coverLetter: 'Another pitch.',
+        proposedRateMinor: 1200000,
+        currency: 'INR',
+        status: ModuleGApplicationStatus.submitted,
+        version: 1,
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+        applicantProfile: const ApplicantProfileSummary(
+          userId: 'u-creator-2',
+          displayName: 'Other Creator',
+        ),
+      );
+
+      final remote = _FakeModuleGRemoteDataSource(
+        roleContext: const UserRoleContext(
+          userId: 'u-brand',
+          roles: ['BRAND'],
+          brandProfileId: 'bp-1',
+        ),
+        assignments: [assignment],
+        assignmentApplicants: [hired, otherSubmitted],
+      );
+
+      await tester.pumpWidget(
+        _wrapWithOverrides(
+          G09ApplicantDetailScreen(
+            assignmentId: assignment.id,
+            applicationId: otherSubmitted.id,
+            initialApplication: otherSubmitted,
+            initialAssignment: assignment,
+          ),
+          remote: remote,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Already Filled'), findsOneWidget);
+      expect(find.text('Shortlist'), findsNothing);
+      expect(find.text('Reject'), findsNothing);
     });
   });
 }

@@ -292,6 +292,7 @@ class AssignmentBrandSummary {
 @immutable
 class AssignmentEntity {
   final String id;
+  final String? assignmentCode;
   final String brandId;
   final String? categoryId;
   final String? categoryName;
@@ -318,6 +319,7 @@ class AssignmentEntity {
 
   const AssignmentEntity({
     required this.id,
+    this.assignmentCode,
     required this.brandId,
     this.categoryId,
     this.categoryName,
@@ -339,6 +341,26 @@ class AssignmentEntity {
     this.applicantsCount,
     this.hasApplied,
   });
+
+  static String formatReferenceCode({
+    required String id,
+    DateTime? createdAt,
+    String? explicitCode,
+  }) {
+    final provided = (explicitCode ?? '').trim();
+    if (provided.isNotEmpty) return provided;
+    final clean = id.replaceAll('-', '').toUpperCase();
+    if (clean.isEmpty) return 'ASG-PENDING';
+    final shortPart = clean.padRight(5, '0').substring(0, 5);
+    final year = (createdAt ?? DateTime.now()).toUtc().year;
+    return 'ASG-$year-$shortPart';
+  }
+
+  String get referenceCode => formatReferenceCode(
+        id: id,
+        createdAt: createdAt,
+        explicitCode: assignmentCode,
+      );
 
   String get budgetFormatted => ModuleGMoney.formatBudget(
         minMinor: budgetMinMinor,
@@ -369,6 +391,7 @@ class AssignmentEntity {
   }
 
   AssignmentEntity copyWith({
+    String? assignmentCode,
     String? categoryName,
     AssignmentBrandSummary? brand,
     int? applicantsCount,
@@ -383,6 +406,7 @@ class AssignmentEntity {
   }) {
     return AssignmentEntity(
       id: id,
+      assignmentCode: assignmentCode ?? this.assignmentCode,
       brandId: brandId,
       categoryId: categoryId,
       categoryName: categoryName ?? this.categoryName,
@@ -410,6 +434,8 @@ class AssignmentEntity {
     final reqsRaw = json['requirements'] as List<dynamic>? ?? const [];
     return AssignmentEntity(
       id: (json['id'] ?? '').toString(),
+      assignmentCode: (json['assignmentCode'] ?? json['referenceCode'])
+          ?.toString(),
       brandId: (json['brandId'] ?? '').toString(),
       categoryId: json['categoryId'] as String?,
       title: (json['title'] ?? '').toString(),
@@ -883,6 +909,7 @@ class DeliverableAttachmentEntity {
 class ModuleGProjectEntity {
   final String id;
   final String assignmentId;
+  final String? assignmentCode;
   final String applicationId;
   final String clientId;
   final String talentId;
@@ -906,6 +933,7 @@ class ModuleGProjectEntity {
   const ModuleGProjectEntity({
     required this.id,
     required this.assignmentId,
+    this.assignmentCode,
     required this.applicationId,
     required this.clientId,
     required this.talentId,
@@ -930,11 +958,19 @@ class ModuleGProjectEntity {
   String get totalAmountFormatted =>
       ModuleGMoney.formatMinorUnits(totalAmountMinor, currency: currency);
 
+  String get assignmentReferenceCode => AssignmentEntity.formatReferenceCode(
+        id: assignmentId.isNotEmpty ? assignmentId : id,
+        createdAt: createdAt,
+        explicitCode: assignmentCode,
+      );
+
   factory ModuleGProjectEntity.fromJson(Map<String, dynamic> json) {
     final delivsRaw = json['deliverables'] as List<dynamic>? ?? const [];
     return ModuleGProjectEntity(
       id: (json['id'] ?? '').toString(),
       assignmentId: (json['assignmentId'] ?? '').toString(),
+      assignmentCode: (json['assignmentCode'] ?? json['referenceCode'])
+          ?.toString(),
       applicationId: (json['applicationId'] ?? '').toString(),
       clientId: (json['clientId'] ?? '').toString(),
       talentId: (json['talentId'] ?? '').toString(),

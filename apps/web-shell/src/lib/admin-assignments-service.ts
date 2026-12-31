@@ -11,8 +11,29 @@ import type {
 import { apiClient } from './api-client';
 
 export interface AdminProjectListRow extends AdminProjectListItem {
+  assignmentId?: string | null;
+  assignmentCode?: string | null;
   applicationsCount?: number | null;
   category?: string | null;
+}
+
+export function formatAssignmentReferenceCode(
+  id: string | null | undefined,
+  createdAt?: string | null,
+  explicitCode?: string | null,
+): string {
+  const provided = (explicitCode ?? '').trim();
+  if (provided) return provided;
+  const rawId = (id ?? '').trim();
+  if (!rawId) return 'ASG-PENDING';
+  const compact = rawId.replace(/-/g, '').toUpperCase();
+  const shortPart = compact.slice(0, 5).padEnd(5, '0');
+  const parsedDate = createdAt ? new Date(createdAt) : null;
+  const year =
+    parsedDate && !Number.isNaN(parsedDate.getTime())
+      ? parsedDate.getUTCFullYear()
+      : new Date().getUTCFullYear();
+  return `ASG-${year}-${shortPart}`;
 }
 
 export interface AdminProjectApplicantItem {
@@ -130,6 +151,7 @@ export interface AdminProjectParticipant {
 
 export interface AdminProjectAssignmentMeta {
   id: string;
+  assignmentCode?: string | null;
   title: string;
   description?: string | null;
   category?: string | null;
@@ -171,6 +193,8 @@ export interface AdminProjectAuditEntry {
 
 export interface AdminProjectDetailData {
   id: string;
+  assignmentId?: string | null;
+  assignmentCode?: string | null;
   title: string;
   description: string | null;
   status: string;
@@ -507,6 +531,8 @@ export async function fetchProjectDetailWorkspace(
 
   return {
     id: raw.id,
+    assignmentId: raw.assignmentId ?? raw.assignment?.id ?? null,
+    assignmentCode: raw.assignmentCode ?? raw.assignment?.assignmentCode ?? null,
     title: raw.title,
     description: raw.description ?? null,
     status: raw.status,

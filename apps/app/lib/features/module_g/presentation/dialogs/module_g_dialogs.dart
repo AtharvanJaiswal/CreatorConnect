@@ -34,29 +34,6 @@ abstract final class ModuleGDialogs {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isDestructive
-                        ? ModuleGColors.error
-                        : ModuleGColors.ink,
-                    borderRadius: BorderRadius.circular(7),
-                  ),
-                  child: Text(
-                    code,
-                    style: ModuleGTypography.mono(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      color: isDestructive
-                          ? Colors.white
-                          : ModuleGColors.primary,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
                 Text(
                   title,
                   textAlign: TextAlign.center,
@@ -177,7 +154,7 @@ abstract final class ModuleGDialogs {
       code: 'DLG-37',
       title: 'Close Brief to New Applicants?',
       message:
-          'Closes this brief and removes it from Discovery (G01). $countText',
+          'Closes this brief and removes it from Discovery. $countText',
       cancelLabel: 'Keep Open',
       confirmLabel: 'Close Brief',
       isDarkConfirm: true,
@@ -258,11 +235,9 @@ abstract final class ModuleGDialogs {
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
-                const ModuleGTag(label: 'DLG-42', tone: ModuleGTagTone.red),
-                const SizedBox(height: 8),
-                Text(
-                  'Reject $creatorName?',
+                  const SizedBox(height: 4),
+                  Text(
+                    'Reject $creatorName?',
                   style: ModuleGTypography.cardTitle(),
                 ),
                 const SizedBox(height: 4),
@@ -382,9 +357,7 @@ abstract final class ModuleGDialogs {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  const ModuleGTag(label: 'DLG-44', tone: ModuleGTagTone.dark),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 4),
                   Text(
                     'Request Changes',
                     style: ModuleGTypography.cardTitle(),

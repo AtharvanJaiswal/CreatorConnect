@@ -24,9 +24,12 @@ class G06PreviewPublishScreen extends ConsumerStatefulWidget {
 class _G06PreviewPublishScreenState
     extends ConsumerState<G06PreviewPublishScreen> {
   bool _isPublishing = false;
+  late final String _attemptIdempotencyKey =
+      'asg-${DateTime.now().microsecondsSinceEpoch}-${widget.draft.title.hashCode}';
 
   Future<void> _handlePublish() async {
     if (_isPublishing) return;
+    setState(() => _isPublishing = true);
     final previewAssignment = widget.draft.toPreviewAssignment(
       ref.read(moduleGRoleContextProvider).valueOrNull,
     );
@@ -34,9 +37,12 @@ class _G06PreviewPublishScreenState
       context,
       locationLabel: previewAssignment.locationLabel,
     );
-    if (!confirmed || !mounted) return;
+    if (!confirmed) {
+      if (mounted) setState(() => _isPublishing = false);
+      return;
+    }
+    if (!mounted) return;
 
-    setState(() => _isPublishing = true);
     try {
       final minMinor = ModuleGMoney.rupeesToMinorUnits(
         widget.draft.budgetMinRupees,
@@ -59,6 +65,7 @@ class _G06PreviewPublishScreenState
           isRemote: widget.draft.isRemote,
           location: widget.draft.location,
           requirements: widget.draft.requirements,
+          idempotencyKey: _attemptIdempotencyKey,
         );
       } on DioException catch (e) {
         // Timeout recovery: check GET /api/v1/assignments/mine before allowing retry to prevent duplicate brief creation.
@@ -97,14 +104,18 @@ class _G06PreviewPublishScreenState
           behavior: SnackBarBehavior.floating,
         ),
       );
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(
-          builder: (_) => G07ManageAssignmentScreen(
-            assignmentId: created!.id,
-            initialAssignment: created,
+      if (Navigator.of(context).canPop()) {
+        Navigator.of(context).pop<AssignmentEntity>(created);
+      } else {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute<void>(
+            builder: (_) => G07ManageAssignmentScreen(
+              assignmentId: created!.id,
+              initialAssignment: created,
+            ),
           ),
-        ),
-      );
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _isPublishing = false);
@@ -128,9 +139,9 @@ class _G06PreviewPublishScreenState
     final roleContext = ref.watch(moduleGRoleContextProvider).valueOrNull;
     final preview = widget.draft.toPreviewAssignment(roleContext);
 
-    final titleValid = widget.draft.title.trim().length >= 5 &&
+    final titleValid = widget.draft.title.trim().isNotEmpty &&
         widget.draft.title.trim().length <= 200;
-    final descValid = widget.draft.description.trim().length >= 20;
+    final descValid = widget.draft.description.trim().isNotEmpty;
     final budgetValid = widget.draft.budgetMinRupees > 0 &&
         widget.draft.budgetMaxRupees >= widget.draft.budgetMinRupees;
     final deadlineValid = widget.draft.deadline.isAfter(DateTime.now());
@@ -179,7 +190,7 @@ class _G06PreviewPublishScreenState
                   ),
                   const SizedBox(height: 8),
                   _RuleCheckTile(
-                    label: 'Brief title provided (5–200 chars)',
+                    label: 'Brief title provided (1–200 chars)',
                     passed: titleValid,
                   ),
                   const SizedBox(height: 6),

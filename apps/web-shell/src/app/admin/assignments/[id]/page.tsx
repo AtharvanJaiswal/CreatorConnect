@@ -3,6 +3,7 @@
 import React, { use, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
+  Check,
   ArrowLeft,
   ArrowUpRight,
   Briefcase,
@@ -32,6 +33,7 @@ import { hasAnyAdminPermission, type AdminUserLike } from '../../../../lib/admin
 import {
   computeProjectStageProgress,
   fetchProjectDetailWorkspace,
+  formatAssignmentReferenceCode,
   formatDateShort,
   formatDateTimeShort,
   formatInrMinor,
@@ -130,10 +132,22 @@ export default function AdminAssignmentDetailPage({ params }: { params: Promise<
     void loadWorkspace();
   }, [loadWorkspace]);
 
+  const assignmentRefCode = useMemo(
+    () =>
+      detail
+        ? formatAssignmentReferenceCode(
+            detail.assignmentId || detail.assignment?.id || detail.id,
+            detail.assignment?.createdAt || detail.createdAt,
+            detail.assignmentCode || detail.assignment?.assignmentCode,
+          )
+        : '',
+    [detail],
+  );
+
   const handleCopyId = async () => {
     if (!detail) return;
     try {
-      await navigator.clipboard.writeText(detail.id);
+      await navigator.clipboard.writeText(assignmentRefCode || detail.id);
       setCopiedId(true);
       setTimeout(() => setCopiedId(false), 2000);
     } catch {
@@ -305,6 +319,19 @@ export default function AdminAssignmentDetailPage({ params }: { params: Promise<
                   <h1 className="text-xl sm:text-2xl font-extrabold text-[#14110F] tracking-tight">
                     {detail.title}
                   </h1>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyId()}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#E7E0D5] bg-[#FAF6EF] hover:bg-[#FFD64A] px-2.5 py-1 font-mono-code text-xs font-bold text-[#14110F] transition-colors"
+                    title="Copy reference code"
+                  >
+                    <span>#{assignmentRefCode}</span>
+                    {copiedId ? (
+                      <Check className="w-3 h-3 text-[#2E9E6B]" />
+                    ) : (
+                      <Copy className="w-3 h-3 text-[#6F675E]" />
+                    )}
+                  </button>
                   <AdminBadge variant={getStatusBadgeVariant(detail.status)} size="sm" dot>
                     {detail.status}
                   </AdminBadge>
