@@ -1,18 +1,83 @@
-import { type PrismaClient, getPrismaClient, UserStatus, RoleType } from '@creatorconnect/database';
-import { generateUuidV7 } from '@creatorconnect/utils';
+import {
+  buildBroadcastAudienceWhere,
+  computeBroadcastDeliveryRate,
+  getPrismaClient,
+  normalizeBroadcastAudience,
+  normalizeBroadcastChannels,
+  type PrismaClient,
+} from '@creatorconnect/database';
+import { generateUuidV7, validateExternalMediaLink } from '@creatorconnect/utils';
 import type {
+  BroadcastCampaignDetailResponse,
   CampaignListQuery,
   CampaignListResponse,
-  NotificationCampaignResponse,
   CreateNotificationCampaignRequest,
+  EstimateAudienceResponse,
+  NotificationCampaignResponse,
 } from '@creatorconnect/contracts';
 import { NotFoundError, BadRequestError } from '../../../errors/app-error.js';
+import {
+  notificationsService,
+  type NotificationsService,
+} from '../../notifications/notifications.service.js';
 
 export class AdminNotificationsService {
   private prisma: PrismaClient;
+  private notificationsSvc: NotificationsService;
 
-  constructor(prismaClient?: PrismaClient) {
+  constructor(prismaClient?: PrismaClient, notificationsSvc?: NotificationsService) {
     this.prisma = prismaClient || getPrismaClient();
+    this.notificationsSvc = notificationsSvc || notificationsService;
+  }
+
+  private sanitizeDeepLink(raw?: string | null): string | null {
+    if (!raw) return null;
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+      return trimmed.slice(0, 512);
+    }
+    const checked = validateExternalMediaLink(trimmed, {
+      allowHttp: process.env.NODE_ENV !== 'production',
+    });
+    if (!checked.valid) {
+      throw new BadRequestError(`Invalid deepLink: ${checked.error}`);
+    }
+    return checked.normalizedUrl.slice(0, 512);
+  }
+
+  private formatCampaign(c: any): NotificationCampaignResponse {
+    const channels: string[] = Array.isArray(c.channels) ? c.channels : ['PUSH'];
+    const hasPush = channels.includes('PUSH');
+    const hasInApp = channels.includes('IN_APP');
+    const channelSummary = hasPush && hasInApp ? 'BOTH' : channels[0] || 'PUSH';
+    const deliveredCount = Number(c.deliveredCount ?? 0);
+    const estimatedRecipients = Number(c.estimatedRecipients ?? 0);
+
+    return {
+      id: c.id,
+      title: c.title,
+      message: c.message,
+      body: c.message,
+      targetType: c.targetType,
+      targetAudience: c.targetType,
+      targetCity: c.targetCity ?? null,
+      deepLink: c.deepLink ?? null,
+      channel: channelSummary,
+      channels,
+      status: c.status,
+      scheduledAt: c.scheduledAt ? c.scheduledAt.toISOString() : null,
+      dispatchedAt: c.dispatchedAt ? c.dispatchedAt.toISOString() : null,
+      estimatedRecipients,
+      estimatedAudience: estimatedRecipients,
+      sentCount: Number(c.sentCount ?? 0),
+      deliveredCount,
+      failedCount: Number(c.failedCount ?? 0),
+      deliveryRate: computeBroadcastDeliveryRate(deliveredCount, estimatedRecipients),
+      createdById: c.createdById,
+      createdAt: c.createdAt.toISOString(),
+      updatedAt: c.updatedAt.toISOString(),
+    };
   }
 
   public async listCampaigns(query: CampaignListQuery): Promise<CampaignListResponse> {
@@ -35,24 +100,8 @@ export class AdminNotificationsService {
       }),
     ]);
 
-    const items: NotificationCampaignResponse[] = campaigns.map((c) => ({
-      id: c.id,
-      title: c.title,
-      message: c.message,
-      targetType: c.targetType,
-      channels: c.channels,
-      status: c.status,
-      scheduledAt: c.scheduledAt ? c.scheduledAt.toISOString() : null,
-      estimatedRecipients: c.estimatedRecipients,
-      sentCount: c.sentCount,
-      failedCount: c.failedCount,
-      createdById: c.createdById,
-      createdAt: c.createdAt.toISOString(),
-      updatedAt: c.updatedAt.toISOString(),
-    }));
-
     return {
-      items,
+      items: campaigns.map((c) => this.formatCampaign(c)),
       total,
       page,
       limit,
@@ -60,52 +109,87 @@ export class AdminNotificationsService {
     };
   }
 
-  public async estimateRecipients(targetType: string): Promise<number> {
-    switch (targetType) {
-      case 'CREATORS':
-      case 'CREATORS_ONLY':
-        return await this.prisma.user.count({
-          where: {
-            status: UserStatus.ACTIVE,
-            userRoles: { some: { role: { name: RoleType.CREATOR } } },
-          },
-        });
-      case 'BRANDS':
-      case 'BRANDS_ONLY':
-        return await this.prisma.user.count({
-          where: {
-            status: UserStatus.ACTIVE,
-            userRoles: { some: { role: { name: RoleType.BRAND } } },
-          },
-        });
-      case 'ALL_USERS':
-      case 'ACTIVE_USERS':
-      default:
-        return await this.prisma.user.count({
-          where: { status: UserStatus.ACTIVE },
-        });
-    }
+  public async estimateAudience(params: {
+    targetType?: string | undefined;
+    targetAudience?: string | undefined;
+    targetCity?: string | undefined;
+    channel?: string | undefined;
+  }): Promise<EstimateAudienceResponse> {
+    const normalizedAudience = normalizeBroadcastAudience(
+      params.targetAudience || params.targetType || 'ALL_USERS',
+    );
+    const where = buildBroadcastAudienceWhere(normalizedAudience, params.targetCity);
+
+    const [userCount, deviceCount] = await Promise.all([
+      this.prisma.user.count({ where }),
+      this.prisma.deviceToken.count({
+        where: {
+          isActive: true,
+          user: where,
+        },
+      }),
+    ]);
+
+    const channelUpper = (params.channel || 'PUSH').trim().toUpperCase();
+    const estimatedCount = channelUpper === 'PUSH' ? deviceCount : userCount;
+
+    return {
+      targetType: normalizedAudience,
+      targetAudience: normalizedAudience,
+      estimatedCount,
+      userCount,
+      deviceCount,
+    };
+  }
+
+  public async estimateRecipients(targetType: string, targetCity?: string): Promise<number> {
+    const res = await this.estimateAudience({ targetType, targetCity });
+    return res.userCount;
   }
 
   public async createCampaign(
     input: CreateNotificationCampaignRequest,
     adminUserId: string,
   ): Promise<NotificationCampaignResponse> {
-    const estimated = await this.estimateRecipients(input.targetType);
+    const messageBody = (input.message || input.body || '').trim();
+    if (messageBody.length < 1) {
+      throw new BadRequestError('Notification message body is required.');
+    }
 
-    const isScheduled = input.scheduledAt && new Date(input.scheduledAt) > new Date();
-    const initialStatus = isScheduled ? 'SCHEDULED' : 'DRAFT';
+    const targetAudience = normalizeBroadcastAudience(
+      input.targetAudience || input.targetType || 'ALL_USERS',
+    );
+    const cleanCity = input.targetCity?.trim() || null;
+    if (targetAudience === 'CITY' && !cleanCity) {
+      throw new BadRequestError('targetCity is required when targetAudience is CITY.');
+    }
+
+    const deepLink = this.sanitizeDeepLink(input.deepLink);
+    const channels = normalizeBroadcastChannels(input.channels, input.channel);
+    const estimate = await this.estimateAudience({
+      targetAudience,
+      targetCity: cleanCity ?? undefined,
+      channel: channels.includes('PUSH') && !channels.includes('IN_APP') ? 'PUSH' : 'BOTH',
+    });
+
+    const now = new Date();
+    const scheduledDate = input.scheduledAt ? new Date(input.scheduledAt) : null;
+    const isScheduled = Boolean(scheduledDate && scheduledDate > now);
+    const initialStatus = isScheduled ? 'SCHEDULED' : 'QUEUED';
 
     const campaign = await this.prisma.notificationCampaign.create({
       data: {
         id: generateUuidV7(),
-        title: input.title,
-        message: input.message,
-        targetType: input.targetType,
-        channels: input.channels,
+        title: input.title.trim(),
+        message: messageBody,
+        targetType: targetAudience,
+        targetCity: cleanCity,
+        deepLink,
+        channels,
         status: initialStatus,
-        scheduledAt: input.scheduledAt ? new Date(input.scheduledAt) : null,
-        estimatedRecipients: estimated,
+        scheduledAt: scheduledDate,
+        dispatchedAt: isScheduled ? null : now,
+        estimatedRecipients: estimate.userCount,
         createdById: adminUserId,
         idempotencyKey: input.idempotencyKey || null,
       },
@@ -115,32 +199,62 @@ export class AdminNotificationsService {
       data: {
         id: generateUuidV7(),
         userId: adminUserId,
-        action: 'NOTIFICATION_CAMPAIGN_CREATED',
+        action: 'NOTIFICATION_CAMPAIGN_DISPATCHED',
         entity: 'NotificationCampaign',
         entityId: campaign.id,
         metadata: {
           title: campaign.title,
           targetType: campaign.targetType,
+          targetCity: campaign.targetCity,
+          channels: campaign.channels,
           status: campaign.status,
-          estimatedRecipients: estimated,
+          estimatedUsers: estimate.userCount,
+          estimatedDevices: estimate.deviceCount,
         },
       },
     });
 
+    const delayMs =
+      isScheduled && scheduledDate ? Math.max(0, scheduledDate.getTime() - now.getTime()) : 0;
+
+    await this.notificationsSvc.enqueueJob(
+      'dispatch-broadcast-campaign',
+      { campaignId: campaign.id },
+      {
+        jobId: `broadcast:${campaign.id}`,
+        ...(delayMs > 0 ? { delay: delayMs } : {}),
+      },
+    );
+
+    return this.formatCampaign(campaign);
+  }
+
+  public async getCampaignDetail(campaignId: string): Promise<BroadcastCampaignDetailResponse> {
+    const campaign = await this.prisma.notificationCampaign.findUnique({
+      where: { id: campaignId },
+    });
+
+    if (!campaign) {
+      throw new NotFoundError(`Notification campaign not found: ${campaignId}`);
+    }
+
+    const groupedFailures = await this.prisma.broadcastDeliveryLog.groupBy({
+      by: ['errorCode'],
+      where: {
+        campaignId,
+        status: 'FAILED',
+      },
+      _count: { id: true },
+    });
+
+    const failureBreakdown = groupedFailures.map((row) => ({
+      errorCode: row.errorCode || 'UNKNOWN_ERROR',
+      count: row._count.id,
+    }));
+
     return {
-      id: campaign.id,
-      title: campaign.title,
-      message: campaign.message,
-      targetType: campaign.targetType,
-      channels: campaign.channels,
-      status: campaign.status,
-      scheduledAt: campaign.scheduledAt ? campaign.scheduledAt.toISOString() : null,
-      estimatedRecipients: campaign.estimatedRecipients,
-      sentCount: campaign.sentCount,
-      failedCount: campaign.failedCount,
-      createdById: campaign.createdById,
-      createdAt: campaign.createdAt.toISOString(),
-      updatedAt: campaign.updatedAt.toISOString(),
+      ...this.formatCampaign(campaign),
+      failureBreakdown,
     };
   }
 
@@ -156,47 +270,43 @@ export class AdminNotificationsService {
       throw new NotFoundError(`Notification campaign not found: ${campaignId}`);
     }
 
-    if (campaign.status === 'SENT') {
-      throw new BadRequestError('Campaign has already been executed and sent.');
+    if (
+      campaign.status === 'SENT' ||
+      campaign.status === 'COMPLETED' ||
+      campaign.status === 'PROCESSING'
+    ) {
+      throw new BadRequestError(`Campaign has already been ${campaign.status.toLowerCase()}.`);
     }
 
     const updated = await this.prisma.notificationCampaign.update({
       where: { id: campaignId },
       data: {
-        status: 'SENT',
-        sentCount: campaign.estimatedRecipients,
+        status: 'QUEUED',
+        dispatchedAt: new Date(),
       },
     });
+
+    await this.notificationsSvc.enqueueJob(
+      'dispatch-broadcast-campaign',
+      { campaignId: updated.id },
+      { jobId: `broadcast:${updated.id}:manual` },
+    );
 
     await this.prisma.auditLog.create({
       data: {
         id: generateUuidV7(),
         userId: adminUserId,
-        action: 'NOTIFICATION_CAMPAIGN_SENT',
+        action: 'NOTIFICATION_CAMPAIGN_QUEUED',
         entity: 'NotificationCampaign',
         entityId: campaignId,
         metadata: {
-          sentCount: updated.sentCount,
           targetType: updated.targetType,
+          channels: updated.channels,
         },
       },
     });
 
-    return {
-      id: updated.id,
-      title: updated.title,
-      message: updated.message,
-      targetType: updated.targetType,
-      channels: updated.channels,
-      status: updated.status,
-      scheduledAt: updated.scheduledAt ? updated.scheduledAt.toISOString() : null,
-      estimatedRecipients: updated.estimatedRecipients,
-      sentCount: updated.sentCount,
-      failedCount: updated.failedCount,
-      createdById: updated.createdById,
-      createdAt: updated.createdAt.toISOString(),
-      updatedAt: updated.updatedAt.toISOString(),
-    };
+    return this.formatCampaign(updated);
   }
 
   public async cancelCampaign(
@@ -211,7 +321,7 @@ export class AdminNotificationsService {
       throw new NotFoundError(`Notification campaign not found: ${campaignId}`);
     }
 
-    if (campaign.status === 'SENT') {
+    if (campaign.status === 'SENT' || campaign.status === 'COMPLETED') {
       throw new BadRequestError('Cannot cancel a campaign that has already been sent.');
     }
 
@@ -230,21 +340,7 @@ export class AdminNotificationsService {
       },
     });
 
-    return {
-      id: updated.id,
-      title: updated.title,
-      message: updated.message,
-      targetType: updated.targetType,
-      channels: updated.channels,
-      status: updated.status,
-      scheduledAt: updated.scheduledAt ? updated.scheduledAt.toISOString() : null,
-      estimatedRecipients: updated.estimatedRecipients,
-      sentCount: updated.sentCount,
-      failedCount: updated.failedCount,
-      createdById: updated.createdById,
-      createdAt: updated.createdAt.toISOString(),
-      updatedAt: updated.updatedAt.toISOString(),
-    };
+    return this.formatCampaign(updated);
   }
 }
 

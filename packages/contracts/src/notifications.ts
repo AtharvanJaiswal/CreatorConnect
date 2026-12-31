@@ -56,6 +56,8 @@ export const NotificationTypeSchema = Type.Union([
   Type.Literal('COLLAB_REQUEST_CLOSED'),
   Type.Literal('COLLAB_REQUEST_CANCELLED'),
   Type.Literal('FOLLOW'),
+  Type.Literal('FOLLOW_REQUEST'),
+  Type.Literal('FOLLOW_ACCEPTED'),
   Type.Literal('CHAT_MESSAGE'),
   Type.Literal('CHAT_MENTION'),
   Type.Literal('COMMUNITY_LIKE'),
@@ -65,6 +67,14 @@ export const NotificationTypeSchema = Type.Union([
   Type.Literal('COLLAB_REQUEST'),
   Type.Literal('COLLAB_ACCEPTED'),
   Type.Literal('PAYOUT_UPDATED'),
+  Type.Literal('PAYOUT_COMPLETED'),
+  Type.Literal('PAYOUT_FAILED'),
+  Type.Literal('ACCOUNT_VERIFIED'),
+  Type.Literal('KYC_VERIFIED'),
+  Type.Literal('KYC_REJECTED'),
+  Type.Literal('APPLICATION_SUBMITTED'),
+  Type.Literal('APPLICATION_SHORTLISTED'),
+  Type.Literal('BROADCAST_ANNOUNCEMENT'),
   Type.Literal('SYSTEM_ALERT'),
 ]);
 export type NotificationType = Static<typeof NotificationTypeSchema>;

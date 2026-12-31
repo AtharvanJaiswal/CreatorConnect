@@ -70,6 +70,10 @@ export class NotificationAggregationService {
       recipientId: intent.recipientId,
       actorId: intent.actorId,
       entityId: targetEntityId,
+      assignmentId:
+        (intent.data && typeof intent.data.assignmentId === 'string'
+          ? intent.data.assignmentId
+          : null) || targetEntityId,
       conversationId: intent.conversationId || intent.entityId,
       communityId: intent.entityId,
     };

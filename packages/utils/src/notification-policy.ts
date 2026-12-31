@@ -120,6 +120,106 @@ export const NOTIFICATION_POLICY_MAP = {
     priority: 'HIGH',
     defaultTitle: 'Payout Update',
   },
+  PAYOUT_COMPLETED: {
+    category: 'payouts',
+    defaultPush: true,
+    defaultInApp: true,
+    aggregationWindowSec: 0,
+    collapseKeyTemplate: 'payout:${entityId}',
+    deepLinkTemplate: '/membership',
+    priority: 'HIGH',
+    defaultTitle: 'Payout Completed',
+  },
+  PAYOUT_FAILED: {
+    category: 'payouts',
+    defaultPush: true,
+    defaultInApp: true,
+    aggregationWindowSec: 0,
+    collapseKeyTemplate: 'payout:${entityId}',
+    deepLinkTemplate: '/membership',
+    priority: 'CRITICAL',
+    defaultTitle: 'Payout Failed',
+  },
+  ACCOUNT_VERIFIED: {
+    category: 'system',
+    defaultPush: true,
+    defaultInApp: true,
+    aggregationWindowSec: 0,
+    collapseKeyTemplate: 'account_verified:${recipientId}',
+    deepLinkTemplate: '/profile',
+    priority: 'HIGH',
+    defaultTitle: 'Account Verified',
+  },
+  KYC_VERIFIED: {
+    category: 'payouts',
+    defaultPush: true,
+    defaultInApp: true,
+    aggregationWindowSec: 0,
+    collapseKeyTemplate: 'kyc:${entityId}',
+    deepLinkTemplate: '/membership',
+    priority: 'HIGH',
+    defaultTitle: 'KYC Verified',
+  },
+  KYC_REJECTED: {
+    category: 'payouts',
+    defaultPush: true,
+    defaultInApp: true,
+    aggregationWindowSec: 0,
+    collapseKeyTemplate: 'kyc:${entityId}',
+    deepLinkTemplate: '/membership',
+    priority: 'CRITICAL',
+    defaultTitle: 'Action Needed: KYC Rejected',
+  },
+  FOLLOW_REQUEST: {
+    category: 'follows',
+    defaultPush: true,
+    defaultInApp: true,
+    aggregationWindowSec: 300,
+    collapseKeyTemplate: 'follow_request:${recipientId}',
+    deepLinkTemplate: '/profile/${actorId}',
+    priority: 'NORMAL',
+    defaultTitle: 'Follow Request',
+  },
+  FOLLOW_ACCEPTED: {
+    category: 'follows',
+    defaultPush: true,
+    defaultInApp: true,
+    aggregationWindowSec: 0,
+    collapseKeyTemplate: 'follow_accepted:${actorId}',
+    deepLinkTemplate: '/profile/${actorId}',
+    priority: 'NORMAL',
+    defaultTitle: 'Follow Request Accepted',
+  },
+  APPLICATION_SUBMITTED: {
+    category: 'collabs',
+    defaultPush: true,
+    defaultInApp: true,
+    aggregationWindowSec: 300,
+    collapseKeyTemplate: 'assignment:${assignmentId}',
+    deepLinkTemplate: '/brand/briefs/${assignmentId}/applicants',
+    priority: 'HIGH',
+    defaultTitle: 'New Application Received',
+  },
+  APPLICATION_SHORTLISTED: {
+    category: 'collabs',
+    defaultPush: true,
+    defaultInApp: true,
+    aggregationWindowSec: 0,
+    collapseKeyTemplate: 'assignment:${assignmentId}',
+    deepLinkTemplate: '/assignments/applications',
+    priority: 'HIGH',
+    defaultTitle: "You've Been Shortlisted!",
+  },
+  BROADCAST_ANNOUNCEMENT: {
+    category: 'system',
+    defaultPush: true,
+    defaultInApp: true,
+    aggregationWindowSec: 0,
+    collapseKeyTemplate: null,
+    deepLinkTemplate: '/notifications',
+    priority: 'HIGH',
+    defaultTitle: 'CreatorPeep Announcement',
+  },
   SYSTEM_ALERT: {
     category: 'system',
     defaultPush: true,
@@ -546,6 +646,60 @@ export function formatNotificationCopy(params: {
         title: params.title || policy.defaultTitle,
         body: `${subjectSuffix} started following you.`,
       };
+    case 'FOLLOW_REQUEST':
+      return {
+        title: params.title || policy.defaultTitle,
+        body: `${subjectSuffix} requested to follow you.`,
+      };
+    case 'FOLLOW_ACCEPTED':
+      return {
+        title: params.title || policy.defaultTitle,
+        body: `${actor} accepted your follow request.`,
+      };
+    case 'ACCOUNT_VERIFIED':
+      return {
+        title: params.title || policy.defaultTitle,
+        body: params.body || 'Your CreatorPeep account is now verified.',
+      };
+    case 'KYC_VERIFIED':
+      return {
+        title: params.title || policy.defaultTitle,
+        body: params.body || 'Your KYC verification is approved — withdrawals unlocked.',
+      };
+    case 'KYC_REJECTED':
+      return {
+        title: params.title || policy.defaultTitle,
+        body: params.body || 'Action needed: KYC verification could not be approved.',
+      };
+    case 'APPLICATION_SUBMITTED':
+      return {
+        title: params.title || policy.defaultTitle,
+        body: params.entityTitle
+          ? `${subjectSuffix} applied to "${params.entityTitle}".`
+          : `${subjectSuffix} submitted a new application.`,
+      };
+    case 'APPLICATION_SHORTLISTED':
+      return {
+        title: params.title || policy.defaultTitle,
+        body: params.entityTitle
+          ? `You've been shortlisted for ${params.entityTitle}!`
+          : params.body || "You've been shortlisted for a campaign brief!",
+      };
+    case 'PAYOUT_COMPLETED':
+      return {
+        title: params.title || policy.defaultTitle,
+        body: params.body || 'Your creator payout has been completed.',
+      };
+    case 'PAYOUT_FAILED':
+      return {
+        title: params.title || policy.defaultTitle,
+        body: params.body || 'Action needed: your payout could not be processed.',
+      };
+    case 'BROADCAST_ANNOUNCEMENT':
+      return {
+        title: params.title || policy.defaultTitle,
+        body: params.body || params.preview || 'New platform announcement from CreatorPeep.',
+      };
     case 'COMMUNITY_LIKE':
       return {
         title: params.title || policy.defaultTitle,
@@ -659,4 +813,9 @@ export function chunkTokensForFcm<T>(items: readonly T[], maxBatchSize = 500): T
 export function computeNotificationRetryDelayMs(attempt: number): number {
   const safeAttempt = Math.max(0, Math.floor(attempt));
   return Math.min(1000 * Math.pow(2, safeAttempt), 60_000);
+}
+
+export function computeBroadcastRetryDelayMs(attempt: number): number {
+  const safeAttempt = Math.max(0, Math.floor(attempt));
+  return Math.min(1000 * Math.pow(2, safeAttempt), 30_000);
 }

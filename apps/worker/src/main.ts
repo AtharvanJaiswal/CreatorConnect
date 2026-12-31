@@ -15,6 +15,7 @@ import { PushDispatcher } from './notifications/push-dispatcher.js';
 import { NotificationPreferenceService } from './notifications/notification-preference.service.js';
 import { NotificationAggregationService } from './notifications/notification-aggregation.service.js';
 import { NotificationProcessor } from './notifications/notification-processor.js';
+import { BroadcastDispatcherService } from './notifications/broadcast-dispatcher.service.js';
 import type { NotificationIntentPayload } from '@creatorconnect/contracts';
 import { computeNotificationRetryDelayMs } from '@creatorconnect/utils';
 import {
@@ -116,6 +117,14 @@ export async function createWorkerRuntime(
     logger,
   });
 
+  const broadcastDispatcher = new BroadcastDispatcherService({
+    prisma,
+    pushProvider,
+    getRedisClient: getBridgeRedis,
+    getRealtimeEmitter: () => bridge.emitter,
+    logger,
+  });
+
   const notificationHandler = new NotificationEventHandler({
     prisma,
     logger,
@@ -197,6 +206,17 @@ export async function createWorkerRuntime(
           return { success: false, invalidPayload: true };
         }
         return notificationProcessor.processIntent(raw as NotificationIntentPayload);
+      }
+      if (job.name === 'dispatch-broadcast-campaign') {
+        const raw = job.data as { campaignId?: unknown } | null | undefined;
+        if (!raw || typeof raw.campaignId !== 'string' || raw.campaignId.trim().length === 0) {
+          logger.warn(
+            { jobId: job.id },
+            'Invalid dispatch-broadcast-campaign job payload; skipping',
+          );
+          return { success: false, invalidPayload: true };
+        }
+        return broadcastDispatcher.dispatchCampaign(raw.campaignId);
       }
       return { success: true };
     };

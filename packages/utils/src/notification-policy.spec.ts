@@ -62,6 +62,25 @@ describe('notification-policy & idempotency utilities', () => {
     expect(renderPolicyTemplate('/messages/${conversationId}', {}, '/notifications')).toBe(
       '/notifications',
     );
+
+    expect(resolveNotificationPolicy('ACCOUNT_VERIFIED').deepLinkTemplate).toBe('/profile');
+    expect(resolveNotificationPolicy('KYC_VERIFIED').deepLinkTemplate).toBe('/membership');
+    expect(resolveNotificationPolicy('APPLICATION_SHORTLISTED').deepLinkTemplate).toBe(
+      '/assignments/applications',
+    );
+    expect(
+      formatNotificationCopy({
+        type: 'FOLLOW_REQUEST',
+        actorName: 'Aarav',
+        actorCount: 1,
+      }).body,
+    ).toBe('Aarav requested to follow you.');
+    expect(
+      formatNotificationCopy({
+        type: 'APPLICATION_SHORTLISTED',
+        entityTitle: 'Summer Reel Shoot',
+      }).body,
+    ).toBe("You've been shortlisted for Summer Reel Shoot!");
   });
 
   it('handles overnight midnight-wrapping quiet hours accurately', () => {

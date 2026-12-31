@@ -21,6 +21,7 @@ import {
   entitlementService,
   type EntitlementService,
 } from '../entitlements/entitlements.service.js';
+import { notificationsService } from '../notifications/notifications.service.js';
 
 export class ApplicationsService {
   constructor(
@@ -109,6 +110,23 @@ export class ApplicationsService {
       });
 
       const fullApp = (await this.repo.findById(application.id))!;
+      const applicantName = fullApp.applicant
+        ? [fullApp.applicant.firstName, fullApp.applicant.lastName].filter(Boolean).join(' ').trim()
+        : undefined;
+      if (fullApp.assignment?.brand?.userId) {
+        void notificationsService.enqueueSafe({
+          recipientId: fullApp.assignment.brand.userId,
+          actorId: applicantUserId,
+          actorName: applicantName || null,
+          type: 'APPLICATION_SUBMITTED',
+          entityType: 'Assignment',
+          entityId: assignmentId,
+          entityTitle: fullApp.assignment.title,
+          deepLink: `/brand/briefs/${assignmentId}/applicants`,
+          bucketTimestamp: fullApp.id,
+          data: { assignmentId, applicationId: fullApp.id },
+        });
+      }
       return this.mapApplication(fullApp);
     } catch (err: any) {
       if (err.code === 'P2002') {
@@ -245,6 +263,35 @@ export class ApplicationsService {
     });
 
     const updated = (await this.repo.findById(applicationId))!;
+    if (targetStatus === 'SHORTLISTED') {
+      void notificationsService.enqueueSafe({
+        recipientId: updated.applicantId,
+        actorId: callerUserId,
+        type: 'APPLICATION_SHORTLISTED',
+        title: "You've Been Shortlisted!",
+        body: `You've been shortlisted for ${updated.assignment.title}!`,
+        entityType: 'Assignment',
+        entityId: updated.assignmentId,
+        entityTitle: updated.assignment.title,
+        deepLink: '/assignments/applications',
+        bucketTimestamp: `${applicationId}:SHORTLISTED`,
+        data: { assignmentId: updated.assignmentId, applicationId },
+      });
+    } else if (targetStatus === 'REJECTED') {
+      void notificationsService.enqueueSafe({
+        recipientId: updated.applicantId,
+        actorId: callerUserId,
+        type: 'APPLICATION_REJECTED',
+        title: 'Application Update',
+        body: `Your application for ${updated.assignment.title} was not selected this time.`,
+        entityType: 'Assignment',
+        entityId: updated.assignmentId,
+        entityTitle: updated.assignment.title,
+        deepLink: '/assignments/applications',
+        bucketTimestamp: `${applicationId}:REJECTED`,
+        data: { assignmentId: updated.assignmentId, applicationId },
+      });
+    }
     return this.mapApplication(updated);
   }
 
@@ -308,7 +355,7 @@ export class ApplicationsService {
     applicationId: string,
     payload: AcceptApplicationInput,
   ): Promise<ApplicationResponse> {
-    return await this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       // 1. Lock parent assignment first within transaction using SELECT ... FOR UPDATE (F-08 / F-09)
       const lockedAssignments = await tx.$queryRaw<
         Array<{
@@ -411,9 +458,10 @@ export class ApplicationsService {
             in: ['SUBMITTED', 'UNDER_REVIEW', 'SHORTLISTED'],
           },
         },
-        select: { id: true, status: true, version: true },
+        select: { id: true, applicantId: true, status: true, version: true },
       });
 
+      const rejectedApplicantIds: Array<{ applicationId: string; applicantId: string }> = [];
       for (const compApp of competingApps) {
         const rejectRes = await tx.application.updateMany({
           where: {
@@ -429,6 +477,10 @@ export class ApplicationsService {
         });
 
         if (rejectRes.count === 1) {
+          rejectedApplicantIds.push({
+            applicationId: compApp.id,
+            applicantId: compApp.applicantId,
+          });
           await tx.applicationStatusHistory.create({
             data: {
               id: generateUuidV7(),
@@ -463,8 +515,41 @@ export class ApplicationsService {
         },
       });
 
-      return this.mapApplication(updated as any);
+      return { updated, rejectedApplicantIds };
     });
+
+    const acceptedTitle = result.updated.assignment?.title || 'your application';
+    void notificationsService.enqueueSafe({
+      recipientId: result.updated.applicantId,
+      actorId: brandUserId,
+      type: 'APPLICATION_ACCEPTED',
+      title: 'Application Accepted!',
+      body: `Congratulations! Your application for ${acceptedTitle} was accepted.`,
+      entityType: 'Assignment',
+      entityId: assignmentId,
+      entityTitle: acceptedTitle,
+      deepLink: '/assignments/applications',
+      bucketTimestamp: `${applicationId}:ACCEPTED`,
+      data: { assignmentId, applicationId },
+    });
+
+    for (const rej of result.rejectedApplicantIds) {
+      void notificationsService.enqueueSafe({
+        recipientId: rej.applicantId,
+        actorId: brandUserId,
+        type: 'APPLICATION_REJECTED',
+        title: 'Application Update',
+        body: `The position for ${acceptedTitle} has been filled.`,
+        entityType: 'Assignment',
+        entityId: assignmentId,
+        entityTitle: acceptedTitle,
+        deepLink: '/assignments/applications',
+        bucketTimestamp: `${rej.applicationId}:POSITION_FILLED`,
+        data: { assignmentId, applicationId: rej.applicationId },
+      });
+    }
+
+    return this.mapApplication(result.updated as any);
   }
 
   private mapApplication(app: any): ApplicationResponse {
