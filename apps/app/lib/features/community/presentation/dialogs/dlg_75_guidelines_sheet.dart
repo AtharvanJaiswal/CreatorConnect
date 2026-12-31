@@ -90,7 +90,7 @@ class Dlg75GuidelinesSheet extends StatelessWidget {
                 ),
                 _buildRuleItem(
                   '3. Respectful Craft',
-                  'CreatorConnect is an inclusive, professional environment across all tiers.',
+                  'CreatorPeep is an inclusive, professional environment across all tiers.',
                 ),
                 const SizedBox(height: 10),
                 Container(

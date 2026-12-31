@@ -5,6 +5,7 @@
 list(APPEND FLUTTER_PLUGIN_LIST
   app_links
   file_selector_windows
+  firebase_core
   permission_handler_windows
   share_plus
   speech_to_text_windows
@@ -12,8 +13,8 @@ list(APPEND FLUTTER_PLUGIN_LIST
 )
 
 list(APPEND FLUTTER_FFI_PLUGIN_LIST
+  flutter_local_notifications_windows
   jni
-  pdfium_flutter
 )
 
 set(PLUGIN_BUNDLED_LIBRARIES)

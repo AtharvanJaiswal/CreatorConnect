@@ -260,6 +260,7 @@ export type PublicPortfolioItem = Static<typeof PublicPortfolioItemSchema>;
 
 export const PublicCreatorProfileResponseSchema = Type.Object({
   id: UuidSchema,
+  userId: Type.Optional(UuidSchema),
   displayName: Type.String(),
   avatarUrl: Type.Union([Type.String(), Type.Null()]),
   bannerUrl: Type.Optional(Type.Union([Type.String(), Type.Null()])),
@@ -272,6 +273,9 @@ export const PublicCreatorProfileResponseSchema = Type.Object({
   startingRate: Type.Union([MinorUnitsSchema, Type.Null()]),
   currency: CurrencyCodeSchema,
   isVerified: Type.Boolean(),
+  followersCount: Type.Optional(Type.Integer()),
+  followingCount: Type.Optional(Type.Integer()),
+  isFollowing: Type.Optional(Type.Boolean()),
   socialLinks: Type.Union([Type.Array(SocialLinkItemSchema), Type.Null()]),
   categories: Type.Array(
     Type.Object({
@@ -289,6 +293,7 @@ export type PublicCreatorProfileResponse = Static<typeof PublicCreatorProfileRes
 
 export const PublicBrandProfileResponseSchema = Type.Object({
   id: UuidSchema,
+  userId: Type.Optional(UuidSchema),
   companyName: Type.String(),
   avatarUrl: Type.Union([Type.String(), Type.Null()]),
   bannerUrl: Type.Optional(Type.Union([Type.String(), Type.Null()])),
@@ -298,6 +303,9 @@ export const PublicBrandProfileResponseSchema = Type.Object({
   companySize: Type.Union([Type.String(), Type.Null()]),
   bio: Type.Union([Type.String(), Type.Null()]),
   isVerified: Type.Boolean(),
+  followersCount: Type.Optional(Type.Integer()),
+  followingCount: Type.Optional(Type.Integer()),
+  isFollowing: Type.Optional(Type.Boolean()),
   createdAt: IsoDateTimeSchema,
   updatedAt: IsoDateTimeSchema,
 });

@@ -127,7 +127,7 @@ class _ManageRolesScreenState extends ConsumerState<ManageRolesScreen> {
                           padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
                           children: [
                             const Text(
-                              'CreatorConnect supports multiple creative profiles under one login. Switch your active workspace or edit role-specific details.',
+                              'CreatorPeep supports multiple creative profiles under one login. Switch your active workspace or edit role-specific details.',
                               style: TextStyle(
                                 fontSize: 13.5,
                                 color: StudioColors.textSecondary,

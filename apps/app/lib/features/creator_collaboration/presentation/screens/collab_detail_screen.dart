@@ -412,7 +412,7 @@ class _CollabDetailScreenState extends ConsumerState<CollabDetailScreen> {
                                       ? req.author.locationLabel
                                       : (req.author.roles.isNotEmpty
                                             ? req.author.roles.join(' · ')
-                                            : 'CreatorConnect Collaborator'),
+                                            : 'CreatorPeep Collaborator'),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(

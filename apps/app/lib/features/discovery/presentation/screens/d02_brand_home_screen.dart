@@ -9,6 +9,7 @@ import '../../../creator_collaboration/presentation/controllers/creator_collab_c
 import '../../../creator_collaboration/presentation/screens/collab_detail_screen.dart';
 import '../../../creator_collaboration/presentation/widgets/creator_collab_card.dart';
 import '../../../module_g/presentation/screens/g10_project_workspace_screen.dart';
+import '../../../notifications/presentation/widgets/notification_bell_badge.dart';
 import '../../domain/entities/discovery_entities.dart';
 import '../controllers/module_d_controllers.dart';
 import '../dialogs/pop_dialogs.dart';
@@ -192,45 +193,10 @@ class _D02BrandHomeScreenState extends ConsumerState<D02BrandHomeScreen> {
                         ),
                       ),
                       const SizedBox(width: 6),
-                      InkWell(
+                      NotificationBellBadge(
+                        size: 40,
+                        overrideCount: unreadCount,
                         onTap: widget.onNavigateToNotifications,
-                        borderRadius: BorderRadius.circular(999),
-                        child: Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                color: AppColors.surface,
-                                shape: BoxShape.circle,
-                                border: Border.all(color: AppColors.border, width: 1.5),
-                              ),
-                              child: const Icon(
-                                Icons.notifications_none_rounded,
-                                size: 18,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
-                            if (unreadCount > 0)
-                              Positioned(
-                                top: 6,
-                                right: 6,
-                                child: Container(
-                                  width: 8,
-                                  height: 8,
-                                  decoration: BoxDecoration(
-                                    color: AppColors.error,
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: AppColors.surface,
-                                      width: 1.5,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
                       ),
                       const SizedBox(width: 6),
                       ElevatedButton(
@@ -886,7 +852,7 @@ class _D02BrandHomeScreenState extends ConsumerState<D02BrandHomeScreen> {
       return;
     }
     final nextSet = Set<String>.from(ref.read(requestedConnectionIdsProvider))
-      ..add(creator.id);
+      ..add(creator.effectiveUserId);
     ref.read(requestedConnectionIdsProvider.notifier).state = nextSet;
     D16ConnectSentOverlay.show(
       context,
@@ -1222,9 +1188,9 @@ class _VerifiedTalentRowCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final requested = ref
-        .watch(requestedConnectionIdsProvider)
-        .contains(profile.id);
+    final requestedIds = ref.watch(requestedConnectionIdsProvider);
+    final requested = requestedIds.contains(profile.effectiveUserId) ||
+        requestedIds.contains(profile.id);
     final isSelf = isCurrentUserId(profile.effectiveUserId);
     final meta = <String>[
       if (profile.niche.isNotEmpty) profile.niche,

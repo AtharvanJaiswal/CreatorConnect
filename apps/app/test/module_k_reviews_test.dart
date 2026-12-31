@@ -279,16 +279,18 @@ void main() {
       expect(populated.ratingDistribution[5], 1);
     });
 
-    test('ReviewValidation matches backend DTO bounds (rating 1..5, feedback 10..2000, report 10..1000)', () {
+    test('ReviewValidation matches backend DTO bounds (rating 1..5, feedback 1..2000, report 1..1000)', () {
       expect(ReviewValidation.validateRating(null), isNotNull);
       expect(ReviewValidation.validateRating(0), isNotNull);
       expect(ReviewValidation.validateRating(5), isNull);
 
-      expect(ReviewValidation.validateFeedback('short'), isNotNull);
+      expect(ReviewValidation.validateFeedback('   '), isNotNull);
+      expect(ReviewValidation.validateFeedback('short'), isNull);
       expect(ReviewValidation.validateFeedback('x' * 2001), isNotNull);
       expect(ReviewValidation.validateFeedback('Great creative direction and prompt approval.'), isNull);
 
-      expect(ReviewValidation.validateReportDetails('spam'), isNotNull);
+      expect(ReviewValidation.validateReportDetails('  '), isNotNull);
+      expect(ReviewValidation.validateReportDetails('spam'), isNull);
       expect(ReviewValidation.validateReportDetails('x' * 1001), isNotNull);
       expect(ReviewValidation.validateReportDetails('Contains external spam phone numbers.'), isNull);
     });

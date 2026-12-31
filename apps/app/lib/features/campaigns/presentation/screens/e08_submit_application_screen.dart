@@ -59,9 +59,9 @@ class _E08SubmitApplicationScreenState extends ConsumerState<E08SubmitApplicatio
       );
       return;
     }
-    if (cover.length < 20) {
+    if (cover.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please include at least 20 characters in your cover pitch.')),
+        const SnackBar(content: Text('Cover pitch cannot be empty.')),
       );
       return;
     }

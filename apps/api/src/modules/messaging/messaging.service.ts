@@ -69,20 +69,92 @@ export class MessagingService {
     private presenceSvc: PresenceService = presenceService,
   ) {}
 
+  private async resolveAvatarUrlMap(userIds: string[]): Promise<Map<string, string | null>> {
+    const uniqueIds = Array.from(new Set(userIds.filter(Boolean)));
+    const result = new Map<string, string | null>();
+    if (uniqueIds.length === 0) return result;
+
+    try {
+      const users = await this.prisma.user.findMany({
+        where: { id: { in: uniqueIds }, avatarMediaId: { not: null } },
+        select: {
+          id: true,
+          avatarUrl: true,
+          avatarMedia: {
+            select: {
+              status: true,
+              storageKey: true,
+            },
+          },
+        },
+      });
+
+      await Promise.all(
+        users.map(async (u) => {
+          if (u.avatarMedia && u.avatarMedia.status === 'ACTIVE' && u.avatarMedia.storageKey) {
+            try {
+              const signed = await this.storage.getDownloadUrl(
+                u.avatarMedia.storageKey,
+                PRESIGNED_READ_TTL_SECONDS,
+                true,
+              );
+              result.set(u.id, signed);
+              return;
+            } catch {
+              // Fallback to stored avatarUrl if signing fails
+            }
+          }
+          if (u.avatarUrl) {
+            result.set(u.id, u.avatarUrl);
+          }
+        }),
+      );
+    } catch {
+      // Safe fallback: preserve existing avatarUrl fields if user lookup fails
+    }
+
+    return result;
+  }
+
+  private async enrichConversationsWithAvatarUrls(
+    conversations: DirectConversationResponse[],
+  ): Promise<DirectConversationResponse[]> {
+    if (conversations.length === 0) return conversations;
+    const participantUserIds = conversations.flatMap((c) => c.participants.map((p) => p.userId));
+    const avatarMap = await this.resolveAvatarUrlMap(participantUserIds);
+    if (avatarMap.size === 0) return conversations;
+
+    return conversations.map((c) => ({
+      ...c,
+      participants: c.participants.map((p) => {
+        if (!p.profile || !avatarMap.has(p.userId)) return p;
+        const resolved = avatarMap.get(p.userId) ?? p.profile.avatarUrl;
+        return {
+          ...p,
+          profile: {
+            ...p.profile,
+            avatarUrl: resolved,
+          },
+        };
+      }),
+    }));
+  }
+
   private async enrichConversationsWithPresence(
     viewerUserId: string,
     conversations: DirectConversationResponse[],
     preloadedPeers?: ReadonlyMap<string, PreloadedPeerPresenceUser>,
   ): Promise<DirectConversationResponse[]> {
     if (conversations.length === 0) return conversations;
-    const acceptedConversations = conversations.filter(
+    const withAvatars = await this.enrichConversationsWithAvatarUrls(conversations);
+    const acceptedConversations = withAvatars.filter(
       (c) => c.requestStatus === 'ACCEPTED' || !c.requestStatus,
     );
     const peerIds = acceptedConversations
       .map((c) => c.participants.find((p) => p.userId !== viewerUserId && !p.leftAt)?.userId)
       .filter((id): id is string => Boolean(id));
     if (peerIds.length === 0) {
-      return conversations.map((c) => ({ ...c, peerPresence: null }));
+      return withAvatars.map((c) => ({ ...c, peerPresence: null }));
     }
 
     const presenceMap = await this.presenceSvc
@@ -92,7 +164,7 @@ export class MessagingService {
       })
       .catch(() => new Map<string, PresenceStatus>());
 
-    return conversations.map((c) => {
+    return withAvatars.map((c) => {
       const peer = c.participants.find((p) => p.userId !== viewerUserId && !p.leftAt);
       const peerPresence = peer ? (presenceMap.get(peer.userId) ?? null) : null;
       return {
@@ -486,7 +558,14 @@ export class MessagingService {
     query?: RecipientSearchQuery,
   ): Promise<RecipientSearchResponse> {
     const items = await this.repo.searchRecipients(viewerUserId, query?.query || '', query?.limit);
-    return { items };
+    const avatarMap = await this.resolveAvatarUrlMap(items.map((i) => i.id));
+    if (avatarMap.size === 0) return { items };
+    return {
+      items: items.map((i) => ({
+        ...i,
+        avatarUrl: avatarMap.get(i.id) ?? i.avatarUrl,
+      })),
+    };
   }
 
   /**
@@ -711,9 +790,19 @@ export class MessagingService {
     if (query?.cursor !== undefined) params.cursor = query.cursor;
 
     const result = await this.repo.listMessageRequests(params);
+    const peerIds = result.items.flatMap((item: any) => [item.senderId, item.recipientId]);
+    const avatarMap = await this.resolveAvatarUrlMap(peerIds);
 
     return {
-      items: result.items.map((item) => this.formatMessageRequest(item)),
+      items: result.items.map((item: any) => {
+        const formatted = this.formatMessageRequest(item);
+        const targetId = item.senderId === userId ? item.recipientId : item.senderId;
+        const resolvedAvatar = avatarMap.get(targetId);
+        if (formatted.senderProfile && resolvedAvatar !== undefined) {
+          formatted.senderProfile.avatarUrl = resolvedAvatar;
+        }
+        return formatted;
+      }),
       nextCursor: result.nextCursor,
       hasMore: result.hasMore,
     };
@@ -727,9 +816,12 @@ export class MessagingService {
     recipientId: string,
   ): Promise<AcceptMessageRequestResponse> {
     const result = await this.repo.acceptMessageRequest(id, recipientId);
+    const [enrichedConv] = await this.enrichConversationsWithPresence(recipientId, [
+      result.conversation,
+    ]);
     return {
       request: this.formatMessageRequest(result.request),
-      conversation: result.conversation,
+      conversation: enrichedConv || result.conversation,
     };
   }
 

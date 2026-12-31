@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../auth/data/datasources/auth_local_datasource.dart';
+import '../../../auth/data/datasources/auth_remote_datasource.dart';
 import '../../../auth/domain/entities/user_role.dart';
 import '../../data/datasources/module_d_remote_datasource.dart';
 import '../../../profile/data/repositories/profile_repository_impl.dart';
@@ -330,13 +331,28 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
 
   Future<void> _syncOverviewOnly() async {
     if (!mounted) return;
-    final ctx = await _loadProfileContext(state.role);
+    var effectiveRole = state.role;
+    try {
+      final repo = _profileRepository;
+      if (repo != null && repo.authoritativeRoles.isNotEmpty) {
+        final active = await repo.resolveActiveRole(
+          fallback: UserRole.fromString(state.role),
+        );
+        effectiveRole = active.apiValue;
+      }
+    } catch (_) {}
+
+    final ctx = await _loadProfileContext(effectiveRole);
     if (!mounted) return;
-    final persona = DashboardCategoryCatalog.personaForRole(state.role);
+
+    final roleChanged = effectiveRole != state.role;
+    final unlockedFullDashboard = !state.isProfileComplete && ctx.isLevel1;
+    final persona = DashboardCategoryCatalog.personaForRole(effectiveRole);
     final updatedGreeting = ctx.displayName.isNotEmpty
         ? '${persona.defaultGreetingPrefix}, ${ctx.displayName} 👋'
         : state.greeting;
     state = state.copyWith(
+      role: effectiveRole,
       displayName: ctx.displayName,
       handle: ctx.handle,
       avatarUrl: ctx.avatarUrl,
@@ -360,6 +376,10 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
       completionSections: ctx.completionSections,
       availableRoles: ctx.availableRoles,
     );
+
+    if ((roleChanged || unlockedFullDashboard) && !state.isLoading) {
+      unawaited(loadDashboard(effectiveRole, ctx.userId));
+    }
   }
 
   String? _currentAuthUserId() {
@@ -382,17 +402,24 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
     String? resolvedRole;
     try {
       final repo = _profileRepository;
-      if (repo != null && repo.authoritativeRoles.isNotEmpty) {
-        final active = await repo.resolveActiveRole(
-          fallback: repo.authoritativeRoles.first,
-        );
-        resolvedRole = active.apiValue;
+      if (repo != null) {
+        if (!repo.hasFetchedFromBackend &&
+            AuthRemoteDataSource().hasActiveSession) {
+          await repo.getBasicInfo().catchError((_) => const BasicInfoData());
+        }
+        if (repo.authoritativeRoles.isNotEmpty) {
+          final active = await repo.resolveActiveRole(
+            fallback: repo.authoritativeRoles.first,
+          );
+          resolvedRole = active.apiValue;
+        }
       }
     } catch (_) {}
 
+    final uid = _currentAuthUserId() ?? _profileRepository?.activeBackendUserId;
     if (resolvedRole == null || resolvedRole.isEmpty) {
       try {
-        resolvedRole = await _localDataSource.getSelectedRole();
+        resolvedRole = await _localDataSource.getSelectedRole(userId: uid);
       } catch (_) {}
     }
 
@@ -403,17 +430,18 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
       } catch (_) {}
     }
 
-    await loadDashboard(resolvedRole);
+    await loadDashboard(resolvedRole, uid);
   }
 
   Future<String> _resolveEffectiveRole(String? targetRole) async {
     final repo = _profileRepository;
     final allowedRoles = repo?.authoritativeRoles ?? const <UserRole>[];
+    final uid = _currentAuthUserId() ?? repo?.activeBackendUserId;
 
     String? roleToUse = targetRole;
     if (roleToUse == null || roleToUse.isEmpty) {
       try {
-        roleToUse = await _localDataSource.getSelectedRole();
+        roleToUse = await _localDataSource.getSelectedRole(userId: uid);
       } catch (_) {}
     }
     if (roleToUse == null || roleToUse.isEmpty) {
@@ -596,7 +624,8 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
   }
 
   Future<void> loadDashboard([String? targetRole, String? userId]) async {
-    final requestedRole = await _resolveEffectiveRole(targetRole);
+    var requestedRole = await _resolveEffectiveRole(targetRole);
+    if (!mounted) return;
     final currentUid = userId ?? _currentAuthUserId();
     final accountChanged =
         state.userId != null && currentUid != null && state.userId != currentUid;
@@ -615,7 +644,24 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
       hasRealDashboardCache: accountChanged ? false : null,
     );
 
-    final profileCtx = await _loadProfileContext(requestedRole);
+    var profileCtx = await _loadProfileContext(requestedRole);
+    if (!mounted) return;
+
+    // Clamp requestedRole to authoritative backend roles once profile sync completes
+    // so a Creator can never receive a Brand setup/dashboard or vice versa.
+    if (profileCtx.availableRoles.isNotEmpty &&
+        requestedRole != 'EMPTY' &&
+        !profileCtx.availableRoles.contains(requestedRole)) {
+      String clampedRole = profileCtx.availableRoles.first;
+      try {
+        if (_profileRepository != null) {
+          clampedRole = (await _profileRepository.resolveActiveRole()).apiValue;
+        }
+      } catch (_) {}
+      requestedRole = clampedRole;
+      state = state.copyWith(role: requestedRole);
+      profileCtx = await _loadProfileContext(requestedRole);
+    }
 
     try {
       final results = await Future.wait<dynamic>([
@@ -643,13 +689,19 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
       final rawFeatured = data['featuredCreators'] as List<dynamic>? ?? const [];
 
       final apiRole = (data['role'] as String?)?.toUpperCase();
-      // Preserve PROFESSIONAL / PODCASTER / EMPTY persona even when backend falls back to 'CREATOR'.
-      final resolvedRole =
+      // Preserve PROFESSIONAL / PODCASTER / EMPTY persona even when backend falls back to 'CREATOR',
+      // and never allow API echo to switch to a role the user does not hold.
+      var resolvedRole =
           (requestedRole == 'PROFESSIONAL' ||
               requestedRole == 'PODCASTER' ||
               requestedRole == 'EMPTY')
           ? requestedRole
           : (apiRole ?? requestedRole);
+      if (profileCtx.availableRoles.isNotEmpty &&
+          resolvedRole != 'EMPTY' &&
+          !profileCtx.availableRoles.contains(resolvedRole)) {
+        resolvedRole = requestedRole;
+      }
 
       if (resolvedRole != 'EMPTY') {
         try {
@@ -1251,20 +1303,7 @@ class NotificationCenterNotifier
 
     _markingAll = true;
     final updated = state.items
-        .map(
-          (it) => NotificationItemModel(
-            id: it.id,
-            title: it.title,
-            body: it.body,
-            timeAgo: it.timeAgo,
-            type: it.type,
-            rawType: it.rawType,
-            isUnread: false,
-            actionUrl: it.actionUrl,
-            data: it.data,
-            createdAt: it.createdAt,
-          ),
-        )
+        .map((it) => it.copyWith(isUnread: false))
         .toList();
     state = state.copyWith(items: updated, serverUnreadCount: 0);
 
@@ -1284,23 +1323,9 @@ class NotificationCenterNotifier
     _markingIds.add(id);
     final previous = state;
     final prevUnread = state.unreadCount;
-    final updated = state.items.map((it) {
-      if (it.id == id) {
-        return NotificationItemModel(
-          id: it.id,
-          title: it.title,
-          body: it.body,
-          timeAgo: it.timeAgo,
-          type: it.type,
-          rawType: it.rawType,
-          isUnread: false,
-          actionUrl: it.actionUrl,
-          data: it.data,
-          createdAt: it.createdAt,
-        );
-      }
-      return it;
-    }).toList();
+    final updated = state.items
+        .map((it) => it.id == id ? it.copyWith(isUnread: false) : it)
+        .toList();
     state = state.copyWith(
       items: updated,
       serverUnreadCount: (prevUnread - 1).clamp(0, 9999),
@@ -1312,6 +1337,51 @@ class NotificationCenterNotifier
       state = previous;
     }
     return ok;
+  }
+
+  /// Inserts or updates a notification received over Socket.IO (`notification:new`
+  /// / `notification:updated`) or foreground FCM arrival and increments badge cleanly.
+  void ingestRealtimeNotification(
+    Map<String, dynamic> raw, {
+    bool isUpdateOnly = false,
+  }) {
+    final incoming = NotificationItemModel.fromJson(raw);
+    if (incoming.id.isEmpty) return;
+
+    final existingIdx = state.items.indexWhere(
+      (it) =>
+          it.id == incoming.id ||
+          (incoming.groupKey != null &&
+              incoming.groupKey!.isNotEmpty &&
+              it.groupKey == incoming.groupKey),
+    );
+
+    final nextItems = List<NotificationItemModel>.from(state.items);
+    final rawUnread = raw['unreadCount'];
+    int nextUnread = rawUnread is num
+        ? rawUnread.toInt().clamp(0, 9999)
+        : state.unreadCount;
+
+    if (existingIdx >= 0) {
+      final prevWasUnread = nextItems[existingIdx].isUnread;
+      nextItems.removeAt(existingIdx);
+      nextItems.insert(0, incoming);
+      if (rawUnread is! num && !prevWasUnread && incoming.isUnread) {
+        nextUnread = (nextUnread + 1).clamp(0, 9999);
+      } else if (rawUnread is! num && prevWasUnread && !incoming.isUnread) {
+        nextUnread = (nextUnread - 1).clamp(0, 9999);
+      }
+    } else if (!isUpdateOnly) {
+      nextItems.insert(0, incoming);
+      if (rawUnread is! num && incoming.isUnread) {
+        nextUnread = (nextUnread + 1).clamp(0, 9999);
+      }
+    }
+
+    state = state.copyWith(
+      items: nextItems,
+      serverUnreadCount: nextUnread,
+    );
   }
 }
 
@@ -1330,6 +1400,167 @@ final requestedConnectionIdsProvider = StateProvider<Set<String>>(
   (ref) => <String>{},
 );
 
+@immutable
+class FollowOverrideEntry {
+  final bool isFollowing;
+  final int? followersCount;
+  final int? followingCount;
+
+  const FollowOverrideEntry({
+    required this.isFollowing,
+    this.followersCount,
+    this.followingCount,
+  });
+}
+
+@immutable
+class FollowToggleResult {
+  final bool ok;
+  final bool isFollowing;
+  final int? followersCount;
+  final int? followingCount;
+  final String? errorMessage;
+
+  const FollowToggleResult({
+    required this.ok,
+    required this.isFollowing,
+    this.followersCount,
+    this.followingCount,
+    this.errorMessage,
+  });
+}
+
+class FollowStateNotifier
+    extends StateNotifier<Map<String, FollowOverrideEntry>> {
+  final ModuleDRemoteDataSource _dataSource;
+  final Ref _ref;
+  final Set<String> _inFlightUserIds = <String>{};
+
+  FollowStateNotifier(this._dataSource, this._ref) : super(const {});
+
+  bool isUpdating(String userId) => _inFlightUserIds.contains(userId.trim());
+
+  Future<FollowToggleResult> toggleFollow({
+    required String targetUserId,
+    required bool currentFollowing,
+    int? currentFollowersCount,
+    int? currentFollowingCount,
+  }) async {
+    final cleanId = targetUserId.trim();
+    if (cleanId.isEmpty) {
+      return FollowToggleResult(
+        ok: false,
+        isFollowing: currentFollowing,
+        followersCount: currentFollowersCount,
+        followingCount: currentFollowingCount,
+        errorMessage: 'Invalid user identifier.',
+      );
+    }
+    if (isCurrentUserId(cleanId)) {
+      return FollowToggleResult(
+        ok: false,
+        isFollowing: currentFollowing,
+        followersCount: currentFollowersCount,
+        followingCount: currentFollowingCount,
+        errorMessage: 'You cannot follow yourself.',
+      );
+    }
+    if (_inFlightUserIds.contains(cleanId)) {
+      return FollowToggleResult(
+        ok: false,
+        isFollowing: currentFollowing,
+        followersCount: currentFollowersCount,
+        followingCount: currentFollowingCount,
+      );
+    }
+
+    _inFlightUserIds.add(cleanId);
+    final previousMap = Map<String, FollowOverrideEntry>.from(state);
+    final prevEntry = previousMap[cleanId];
+    final nextFollowing = !currentFollowing;
+    final optimisticFollowers = currentFollowersCount != null
+        ? (currentFollowersCount + (nextFollowing ? 1 : -1)).clamp(0, 1 << 30)
+        : null;
+
+    state = {
+      ...state,
+      cleanId: FollowOverrideEntry(
+        isFollowing: nextFollowing,
+        followersCount: optimisticFollowers,
+        followingCount: currentFollowingCount,
+      ),
+    };
+
+    try {
+      final result = nextFollowing
+          ? await _dataSource.followUser(cleanId)
+          : await _dataSource.unfollowUser(cleanId);
+      if (!mounted) {
+        return FollowToggleResult(
+          ok: true,
+          isFollowing: result.following,
+          followersCount: result.followersCount ?? optimisticFollowers,
+          followingCount: result.followingCount ?? currentFollowingCount,
+        );
+      }
+
+      final settledFollowers = result.followersCount ?? optimisticFollowers;
+      final settledFollowing = result.followingCount ?? currentFollowingCount;
+      state = {
+        ...state,
+        cleanId: FollowOverrideEntry(
+          isFollowing: result.following,
+          followersCount: settledFollowers,
+          followingCount: settledFollowing,
+        ),
+      };
+      if (_ref.exists(recommendationsProvider)) {
+        _ref.invalidate(recommendationsProvider);
+      }
+      if (_ref.exists(homeDashboardProvider)) {
+        _ref.invalidate(homeDashboardProvider);
+      }
+
+      return FollowToggleResult(
+        ok: true,
+        isFollowing: result.following,
+        followersCount: settledFollowers,
+        followingCount: settledFollowing,
+      );
+    } catch (e) {
+      if (mounted) {
+        final rolledBack = Map<String, FollowOverrideEntry>.from(state);
+        if (prevEntry != null) {
+          rolledBack[cleanId] = prevEntry;
+        } else {
+          rolledBack.remove(cleanId);
+        }
+        state = rolledBack;
+      }
+      final msg = e.toString().trim();
+      return FollowToggleResult(
+        ok: false,
+        isFollowing: currentFollowing,
+        followersCount: currentFollowersCount,
+        followingCount: currentFollowingCount,
+        errorMessage: msg.isNotEmpty
+            ? msg
+            : 'Could not update follow status. Please try again.',
+      );
+    } finally {
+      _inFlightUserIds.remove(cleanId);
+    }
+  }
+}
+
+final followStateProvider = StateNotifierProvider<
+  FollowStateNotifier,
+  Map<String, FollowOverrideEntry>
+>((ref) {
+  final ds = ref.watch(moduleDDataSourceProvider);
+  return FollowStateNotifier(ds, ref);
+});
+
 final savedCreatorIdsProvider = StateProvider<Set<String>>(
   (ref) => <String>{},
 );
@@ -1344,10 +1575,19 @@ final blockSyncRevisionProvider = StateProvider<int>((ref) => 0);
 
 bool isCurrentUserId(String? targetId) {
   if (targetId == null || targetId.trim().isEmpty) return false;
-  if (targetId == 'self' || targetId == 'me') return true;
+  final trimmed = targetId.trim();
+  if (trimmed == 'self' || trimmed == 'me') return true;
+  final cachedBackendId =
+      ProfileRepositoryImpl.instance.activeBackendUserId ??
+      AuthLocalDataSource.cachedBackendUserId;
+  if (cachedBackendId != null &&
+      cachedBackendId.isNotEmpty &&
+      cachedBackendId == trimmed) {
+    return true;
+  }
   try {
     final current = Supabase.instance.client.auth.currentUser?.id;
-    return current != null && current.isNotEmpty && current == targetId.trim();
+    return current != null && current.isNotEmpty && current == trimmed;
   } catch (_) {
     return false;
   }
@@ -1355,8 +1595,9 @@ bool isCurrentUserId(String? targetId) {
 
 class ConnectionQuotaNotifier extends StateNotifier<int> {
   final ModuleDRemoteDataSource _dataSource;
+  final Ref _ref;
 
-  ConnectionQuotaNotifier(this._dataSource)
+  ConnectionQuotaNotifier(this._dataSource, this._ref)
     : super(ModuleDRemoteDataSource.dailyConnectionsRemaining) {
     _init();
   }
@@ -1372,7 +1613,14 @@ class ConnectionQuotaNotifier extends StateNotifier<int> {
     String targetUserId, {
     String? note,
   }) async {
-    if (isCurrentUserId(targetUserId)) {
+    final cleanTargetId = targetUserId.trim();
+    if (cleanTargetId.isEmpty) {
+      return const ConnectionRequestResult(
+        success: false,
+        errorMessage: 'Invalid user identifier.',
+      );
+    }
+    if (isCurrentUserId(cleanTargetId)) {
       return const ConnectionRequestResult(
         success: false,
         errorMessage: 'You cannot send a connection request to yourself.',
@@ -1387,7 +1635,7 @@ class ConnectionQuotaNotifier extends StateNotifier<int> {
       );
     }
     final result = await _dataSource.sendConnectionRequestWithResult(
-      targetUserId,
+      cleanTargetId,
       note: note,
     );
     if (!mounted) return result;
@@ -1395,6 +1643,15 @@ class ConnectionQuotaNotifier extends StateNotifier<int> {
       state = result.remainingQuota!;
     } else if (result.success) {
       state = ModuleDRemoteDataSource.dailyConnectionsRemaining;
+    }
+    if (result.success) {
+      final currentRequested = _ref.read(requestedConnectionIdsProvider);
+      if (!currentRequested.contains(cleanTargetId)) {
+        _ref.read(requestedConnectionIdsProvider.notifier).state = {
+          ...currentRequested,
+          cleanTargetId,
+        };
+      }
     }
     return result;
   }
@@ -1415,7 +1672,7 @@ class ConnectionQuotaNotifier extends StateNotifier<int> {
 final connectionQuotaProvider =
     StateNotifierProvider<ConnectionQuotaNotifier, int>((ref) {
       final ds = ref.watch(moduleDDataSourceProvider);
-      return ConnectionQuotaNotifier(ds);
+      return ConnectionQuotaNotifier(ds, ref);
     });
 
 // -----------------------------------------------------------------------------

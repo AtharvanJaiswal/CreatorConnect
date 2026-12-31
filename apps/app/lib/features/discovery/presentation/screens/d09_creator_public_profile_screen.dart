@@ -157,8 +157,21 @@ class _D09CreatorPublicProfileScreenState
     } catch (_) {}
     final isOwnProfile = widget.profileId == 'self' ||
         widget.profileId == 'me' ||
+        isCurrentUserId(targetUserId) ||
         (authUserId.isNotEmpty &&
             (profile.userId == authUserId || profile.id == authUserId));
+    final followOverride = ref.watch(followStateProvider)[targetUserId];
+    final effectiveIsFollowing =
+        followOverride?.isFollowing ?? profile.isFollowing;
+    final effectiveFollowersCount =
+        followOverride?.followersCount ?? profile.followersCountValue;
+    final effectiveFollowingCount =
+        followOverride?.followingCount ?? profile.followingCountValue;
+    final effectiveFollowersText = effectiveFollowersCount != null
+        ? (effectiveFollowersCount >= 1000
+            ? ProfileCardModel.formatFollowersCompact(effectiveFollowersCount)
+            : '$effectiveFollowersCount')
+        : (profile.hasFollowerCount ? profile.followersCount : '0');
 
     final hasCover = profile.coverUrl.trim().isNotEmpty;
     final subtitle = <String>[
@@ -465,11 +478,27 @@ class _D09CreatorPublicProfileScreenState
                             if (!isOwnProfile) ...[
                               const SizedBox(width: 8),
                               FollowButton(
-                                state: FollowButtonState.unavailable,
-                                isSupported: false,
+                                state: effectiveIsFollowing
+                                    ? FollowButtonState.following
+                                    : FollowButtonState.follow,
+                                isSupported: true,
                                 isOwnProfile: isOwnProfile,
                                 targetName: profile.name,
                                 compact: true,
+                                onFollow: () => _handleFollowToggle(
+                                  context,
+                                  targetUserId: targetUserId,
+                                  isFollowing: false,
+                                  followersCount: effectiveFollowersCount ?? 0,
+                                  followingCount: effectiveFollowingCount,
+                                ),
+                                onUnfollow: () => _handleFollowToggle(
+                                  context,
+                                  targetUserId: targetUserId,
+                                  isFollowing: true,
+                                  followersCount: effectiveFollowersCount ?? 0,
+                                  followingCount: effectiveFollowingCount,
+                                ),
                               ),
                             ],
                           ],
@@ -609,16 +638,26 @@ class _D09CreatorPublicProfileScreenState
                                 child: Row(
                                   children: [
                                     _BentoMetric(
-                                      value: profile.hasFollowerCount
-                                          ? profile.followersCount
-                                          : '—',
+                                      value: effectiveFollowersText,
                                       label: 'FOLLOWERS',
+                                      onTap: () => _openFollowListSheet(
+                                        context,
+                                        targetUserId: targetUserId,
+                                        title: 'Followers',
+                                        followers: true,
+                                      ),
                                     ),
-                                    if (profile.followingCountValue != null) ...[
+                                    if (effectiveFollowingCount != null) ...[
                                       _BentoDivider(),
                                       _BentoMetric(
-                                        value: '${profile.followingCountValue}',
+                                        value: '$effectiveFollowingCount',
                                         label: 'FOLLOWING',
+                                        onTap: () => _openFollowListSheet(
+                                          context,
+                                          targetUserId: targetUserId,
+                                          title: 'Following',
+                                          followers: false,
+                                        ),
                                       ),
                                     ],
                                     _BentoDivider(),
@@ -1336,6 +1375,55 @@ class _D09CreatorPublicProfileScreenState
       );
     }
   }
+
+  Future<void> _handleFollowToggle(
+    BuildContext context, {
+    required String targetUserId,
+    required bool isFollowing,
+    int? followersCount,
+    int? followingCount,
+  }) async {
+    final res = await ref.read(followStateProvider.notifier).toggleFollow(
+          targetUserId: targetUserId,
+          currentFollowing: isFollowing,
+          currentFollowersCount: followersCount,
+          currentFollowingCount: followingCount,
+        );
+    if (!context.mounted) return;
+    if (!res.ok && (res.errorMessage?.isNotEmpty ?? false)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res.errorMessage!),
+          backgroundColor: AppColors.error,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  void _openFollowListSheet(
+    BuildContext context, {
+    required String targetUserId,
+    required String title,
+    required bool followers,
+  }) {
+    final ds = ref.read(moduleDDataSourceProvider);
+    FollowUsersSheet.show(
+      context,
+      title: title,
+      loadPage: (cursor) => followers
+          ? ds.getFollowers(targetUserId, cursor: cursor)
+          : ds.getFollowing(targetUserId, cursor: cursor),
+      onSelectUser: (user) {
+        if (user.userId.isEmpty) return;
+        Navigator.pushNamed(
+          context,
+          '/profile/detail',
+          arguments: {'id': user.userId, 'role': user.role},
+        );
+      },
+    );
+  }
 }
 
 class _CircleHeaderButton extends StatelessWidget {
@@ -1369,38 +1457,49 @@ class _CircleHeaderButton extends StatelessWidget {
 class _BentoMetric extends StatelessWidget {
   final String value;
   final String label;
+  final VoidCallback? onTap;
 
-  const _BentoMetric({required this.value, required this.label});
+  const _BentoMetric({required this.value, required this.label, this.onTap});
 
   @override
   Widget build(BuildContext context) {
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontWeight: FontWeight.w900,
+            fontSize: 13.5,
+            color: AppColors.textPrimary,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontSize: 9,
+            fontWeight: FontWeight.w800,
+            color: AppColors.textMuted,
+          ),
+        ),
+      ],
+    );
     return Expanded(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontWeight: FontWeight.w900,
-              fontSize: 13.5,
-              color: AppColors.textPrimary,
+      child: onTap == null
+          ? content
+          : InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(10),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: content,
+              ),
             ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 9,
-              fontWeight: FontWeight.w800,
-              color: AppColors.textMuted,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

@@ -5,6 +5,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:creatorconnect/core/widgets/safe_image.dart';
+import 'package:creatorconnect/core/widgets/user_avatar.dart';
+import 'package:creatorconnect/features/reviews/domain/entities/review_entities.dart';
 import 'package:creatorconnect/features/campaigns/domain/entities/campaign_entities.dart';
 import 'package:creatorconnect/features/campaigns/domain/repositories/campaign_repository.dart';
 import 'package:creatorconnect/features/community/presentation/widgets/floating_plus_nav_bar.dart';
@@ -804,6 +806,41 @@ void main() {
     expect(find.text('PS'), findsOneWidget);
     expect(find.text('KS'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('UserAvatar falls back cleanly to initials and ? for null/undefined/empty', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Row(
+            children: [
+              UserAvatar(imageUrl: 'null', name: 'Nikhil Kumar', radius: 20),
+              UserAvatar(imageUrl: 'undefined', name: '', radius: 20),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('NK'), findsOneWidget);
+    expect(find.text('?'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('Plain-text content validators accept short non-empty inputs (1+ char)', () {
+    const collabInput = CreateCollabRequestInput(
+      title: 'A',
+      summary: 'B',
+      collaborationGoal: 'C',
+      workMode: CollabWorkMode.remote,
+      roles: [CollabRoleInput(roleTitle: 'D')],
+    );
+    expect(collabInput.validate(), isNull);
+    expect(ReviewValidation.validateFeedback('Ok'), isNull);
+    expect(ReviewValidation.validateReportDetails('Spam'), isNull);
   });
 }
 

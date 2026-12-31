@@ -255,7 +255,7 @@ class SettingsRepositoryImpl implements SettingsRepository {
         DeviceSessionModel(
           id: 'current-session',
           deviceName: 'This Device',
-          clientName: 'CreatorConnect App',
+          clientName: 'CreatorPeep App',
           location: 'Active session',
           lastActive: 'Active Now',
           isCurrent: true,

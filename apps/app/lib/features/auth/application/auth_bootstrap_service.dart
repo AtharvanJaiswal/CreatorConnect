@@ -16,6 +16,8 @@ import '../../brand_matchmaking/presentation/controllers/matchmaking_controller.
 import '../../discovery/data/datasources/module_d_remote_datasource.dart';
 import '../../discovery/presentation/controllers/module_d_controllers.dart';
 import '../../module_g/presentation/controllers/module_g_controllers.dart';
+import '../../notifications/application/push_notification_service.dart';
+import '../../notifications/presentation/controllers/notification_controller.dart';
 import '../../portfolio/presentation/controllers/portfolio_controllers.dart';
 import '../../reviews/presentation/controllers/reviews_controllers.dart';
 import '../../profile/data/datasources/profile_remote_datasource.dart';
@@ -392,6 +394,7 @@ class AuthSessionCoordinator {
       container.invalidate(publicProfileProvider);
       container.invalidate(recommendationsProvider);
       container.invalidate(requestedConnectionIdsProvider);
+      container.invalidate(followStateProvider);
       container.invalidate(savedCreatorIdsProvider);
       container.invalidate(discoverSearchQueryProvider);
       container.invalidate(ownerPortfolioProvider);
@@ -448,6 +451,7 @@ class AuthSessionCoordinator {
       container.invalidate(invitationsProvider);
       container.invalidate(applicationsListProvider);
       container.invalidate(applicationQuotaProvider);
+      container.invalidate(unifiedNotificationPrefsProvider);
     } catch (_) {}
   }
 
@@ -516,6 +520,17 @@ class AuthSessionCoordinator {
             (route) => false,
             arguments: lateResult.message,
           );
+        } else if (container != null && lateResult.isAuthenticatedOutcome) {
+          try {
+            container.invalidate(moduleGRoleContextProvider);
+            container.invalidate(profileOverviewProvider);
+            container
+                .read(homeDashboardProvider.notifier)
+                .loadDashboard(
+                  lateResult.activeRole?.apiValue,
+                  lateResult.backendUserId,
+                );
+          } catch (_) {}
         }
       });
     } finally {
@@ -535,6 +550,10 @@ class AuthSessionCoordinator {
     switch (result.outcome) {
       case AuthBootstrapOutcome.readyDashboard:
       case AuthBootstrapOutcome.needsProfileSetup:
+        final uid = result.backendUserId?.trim();
+        if (uid != null && uid.isNotEmpty) {
+          unawaited(PushNotificationService.instance.syncDeviceToken(userId: uid));
+        }
         invalidateSessionProviders(effectiveContainer);
         navigator.pushNamedAndRemoveUntil('/home', (route) => false);
         break;

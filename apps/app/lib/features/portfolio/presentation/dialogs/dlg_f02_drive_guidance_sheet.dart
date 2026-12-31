@@ -89,7 +89,7 @@ class DlgF02DriveGuidanceSheet extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     const Text(
-                      'CreatorConnect cannot verify permissions for external cloud storage links. Please ensure sharing is set to "Anyone with the link can view" in Google Drive / Dropbox so collaborators and brands can view your work.',
+                      'CreatorPeep cannot verify permissions for external cloud storage links. Please ensure sharing is set to "Anyone with the link can view" in Google Drive / Dropbox so collaborators and brands can view your work.',
                       style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary, height: 1.45),
                     ),
                   ],

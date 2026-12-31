@@ -101,6 +101,7 @@ export const discoveryModuleDRoutes: FastifyPluginAsync = async (fastify) => {
     '/api/v1/discover',
     {
       preHandler: [
+        optionalAuthenticate,
         fastify.rateLimit({
           endpoint: 'discovery-search',
           max: 120,
@@ -120,7 +121,7 @@ export const discoveryModuleDRoutes: FastifyPluginAsync = async (fastify) => {
       },
     },
     async (request, reply) => {
-      const result = await discoveryModuleDService.discover(request.query);
+      const result = await discoveryModuleDService.discover(request.query, request.user?.id);
       return reply.status(200).send(result);
     },
   );
@@ -129,6 +130,7 @@ export const discoveryModuleDRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get<{ Querystring: AutocompleteQuery }>(
     '/api/v1/search/autocomplete',
     {
+      preHandler: [optionalAuthenticate],
       schema: {
         description:
           'Returns categorized autocomplete suggestions (niches, skills, locations, profiles)',
@@ -141,7 +143,7 @@ export const discoveryModuleDRoutes: FastifyPluginAsync = async (fastify) => {
       },
     },
     async (request, reply) => {
-      const result = await discoveryModuleDService.autocomplete(request.query.q);
+      const result = await discoveryModuleDService.autocomplete(request.query.q, request.user?.id);
       return reply.status(200).send(result);
     },
   );
@@ -150,6 +152,7 @@ export const discoveryModuleDRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get<{ Querystring: { role?: string } }>(
     '/api/v1/discover/recommendations',
     {
+      preHandler: [optionalAuthenticate],
       schema: {
         description: 'Rule-based matching recommendation engine with explicit match reason badges',
         tags: ['Discovery'],
@@ -164,7 +167,7 @@ export const discoveryModuleDRoutes: FastifyPluginAsync = async (fastify) => {
     },
     async (request, reply) => {
       const role = request.query.role || (request as any).user?.roles?.[0] || 'CREATOR';
-      const result = await discoveryModuleDService.getRecommendations(role);
+      const result = await discoveryModuleDService.getRecommendations(role, request.user?.id);
       return reply.status(200).send(result);
     },
   );

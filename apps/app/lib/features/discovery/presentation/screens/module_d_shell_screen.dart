@@ -1,7 +1,15 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/config/feature_flags.dart';
+import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../auth/domain/entities/user_role.dart';
+import '../../../chat/data/datasources/chat_socket_service.dart';
+import '../../../notifications/application/notification_router.dart';
+import '../../../notifications/application/push_notification_service.dart';
+import '../../../../main.dart';
 import '../controllers/module_d_controllers.dart';
 import 'd01_creator_home_screen.dart';
 import 'd02_brand_home_screen.dart';
@@ -56,15 +64,66 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
   final List<int> _tabHistory = <int>[0];
   int _currentIndex = 0;
   bool _hasVisitedCenterOrCommunity = false;
+  StreamSubscription<Map<String, dynamic>>? _notifNewSub;
+  StreamSubscription<Map<String, dynamic>>? _notifUpdatedSub;
 
   @override
   void initState() {
     super.initState();
-    Future.microtask(() {
-      if (mounted) {
-        ref.read(homeDashboardProvider.notifier).initDashboard();
-      }
+    Future.microtask(() async {
+      if (!mounted) return;
+      ref.read(homeDashboardProvider.notifier).initDashboard();
+      _bindRealtimeNotifications();
+      _syncPushAndFlushPending();
     });
+  }
+
+  Future<void> _bindRealtimeNotifications() async {
+    try {
+      final socket = ref.read(chatSocketServiceProvider);
+      _notifNewSub?.cancel();
+      _notifNewSub = socket.onNotificationNew.listen((data) {
+        if (!mounted) return;
+        ref
+            .read(notificationCenterProvider.notifier)
+            .ingestRealtimeNotification(data);
+      });
+      _notifUpdatedSub?.cancel();
+      _notifUpdatedSub = socket.onNotificationUpdated.listen((data) {
+        if (!mounted) return;
+        ref
+            .read(notificationCenterProvider.notifier)
+            .ingestRealtimeNotification(data, isUpdateOnly: true);
+      });
+
+      if (!socket.isConnected) {
+        final token = await ApiClient.getValidAccessToken();
+        if (token != null && token.isNotEmpty && mounted) {
+          socket.connect(token: token);
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _syncPushAndFlushPending() async {
+    try {
+      final uid = Supabase.instance.client.auth.currentUser?.id;
+      if (uid != null && uid.isNotEmpty) {
+        unawaited(PushNotificationService.instance.syncDeviceToken(userId: uid));
+      }
+    } catch (_) {}
+    if (!mounted) return;
+    NotificationRouter.flushPendingIfReady(
+      CreatorConnectApp.navigatorKey,
+      ref: ref,
+    );
+  }
+
+  @override
+  void dispose() {
+    _notifNewSub?.cancel();
+    _notifUpdatedSub?.cancel();
+    super.dispose();
   }
 
   void _selectTab(int index, {bool isBrandMode = false}) {
@@ -101,9 +160,11 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
     final dashboardState = ref.watch(homeDashboardProvider);
     final notifState = ref.watch(notificationCenterProvider);
     final roleContext = ref.watch(moduleGRoleContextProvider).valueOrNull;
+    final bool hasBrandRole = roleContext != null
+        ? roleContext.hasBrandRole
+        : dashboardState.availableRoles.any((r) => r.toUpperCase() == 'BRAND');
     final bool isBrandMode =
-        (roleContext?.hasBrandRole ?? false) &&
-        dashboardState.role.toUpperCase() == 'BRAND';
+        hasBrandRole && dashboardState.role.toUpperCase() == 'BRAND';
 
     return ModuleDShellScope(
       hasFloatingPlus: true,
@@ -315,6 +376,7 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
     if (dashboardState.role == 'EMPTY' || !dashboardState.isProfileComplete) {
       return D03EmptyHomeScreen(
         displayName: dashboardState.displayName,
+        avatarUrl: dashboardState.avatarUrl,
         previewProfiles: dashboardState.recommendedProfiles,
         onOpenProfile: (id) => _navigateToProfile(context, id),
         completionPercentage: dashboardState.completionPercentage,
@@ -332,6 +394,7 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
               .retryProfileAndDashboard();
         },
         onContinueProfileSetup: () async {
+          final navigator = Navigator.of(context);
           final nextKey = dashboardState.nextActionKey;
           String route = '/profile';
           switch (nextKey) {
@@ -373,13 +436,23 @@ class _ModuleDShellScreenState extends ConsumerState<ModuleDShellScreen> {
               route = '/profile/social-accounts';
               break;
             case 'verification':
-              route = '/profile/verification-centre';
-              break;
+              await navigator.pushNamed(
+                '/profile/verification-centre',
+                arguments: UserRole.fromString(dashboardState.role),
+              );
+              if (mounted) {
+                ref.invalidate(moduleGRoleContextProvider);
+                ref
+                    .read(homeDashboardProvider.notifier)
+                    .loadDashboard(dashboardState.role);
+              }
+              return;
             default:
               route = '/profile';
           }
-          await Navigator.pushNamed(context, route);
+          await navigator.pushNamed(route);
           if (mounted) {
+            ref.invalidate(moduleGRoleContextProvider);
             ref
                 .read(homeDashboardProvider.notifier)
                 .loadDashboard(dashboardState.role);

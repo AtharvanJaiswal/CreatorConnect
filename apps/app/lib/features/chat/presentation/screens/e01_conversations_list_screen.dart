@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/animations/app_animations.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
-import '../../../../core/widgets/safe_image.dart';
+import '../../../../core/widgets/user_avatar.dart';
 import '../../../auth/data/datasources/auth_local_datasource.dart';
 import '../../domain/entities/chat_entities.dart';
 import '../bottom_sheets/dlg_send_message_request_sheet.dart';
@@ -726,14 +726,17 @@ class _E01ConversationsListScreenState
                 children: [
                   Row(
                     children: [
-                      CreatorAvatarImage(
+                      UserAvatar(
                         imageUrl: req.senderAvatar,
                         name: req.senderName,
-                        size: 40,
+                        radius: 20,
                         backgroundColor: AppColors.backgroundSecondary,
-                        foregroundColor: AppColors.textPrimary,
-                        borderColor: AppColors.border,
-                        borderWidth: 1,
+                        textStyle: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.textPrimary,
+                        ),
+                        border: Border.all(color: AppColors.border, width: 1),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -865,14 +868,17 @@ class _E01ConversationsListScreenState
             ),
             Row(
               children: [
-                CreatorAvatarImage(
+                UserAvatar(
                   imageUrl: req.senderAvatar,
                   name: req.senderName,
-                  size: 44,
+                  radius: 22,
                   backgroundColor: AppColors.backgroundSecondary,
-                  foregroundColor: AppColors.textPrimary,
-                  borderColor: AppColors.border,
-                  borderWidth: 1,
+                  textStyle: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.textPrimary,
+                  ),
+                  border: Border.all(color: AppColors.border, width: 1),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -1168,9 +1174,13 @@ class _NewMessageRecipientPickerSheetState
             await AuthLocalDataSource().getAuthoritativeBackendUserId() ??
             await AuthLocalDataSource().getCurrentUserId() ??
             '';
-        final filtered = list
-            .where((r) => r['id']?.toString() != currentUserId)
-            .toList();
+        final filtered = list.where((r) {
+          final id = r['id']?.toString();
+          final role = r['role']?.toString().toUpperCase() ?? '';
+          if (id != null && id == currentUserId) return false;
+          if (role == 'ADMIN' || role == 'SUPER_ADMIN') return false;
+          return true;
+        }).toList();
         if (mounted) {
           setState(() {
             _results = filtered;
@@ -1309,14 +1319,17 @@ class _NewMessageRecipientPickerSheetState
 
                               return ListTile(
                                 contentPadding: const EdgeInsets.symmetric(vertical: 4),
-                                leading: CreatorAvatarImage(
+                                leading: UserAvatar(
                                   imageUrl: avatarUrl,
                                   name: name,
-                                  size: 40,
+                                  radius: 20,
                                   backgroundColor: AppColors.backgroundSecondary,
-                                  foregroundColor: AppColors.textPrimary,
-                                  borderColor: AppColors.border,
-                                  borderWidth: 1,
+                                  textStyle: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w900,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                  border: Border.all(color: AppColors.border, width: 1),
                                 ),
                                 title: Row(
                                   children: [

@@ -51,6 +51,10 @@ class ChatSocketService {
       StreamController<Map<String, dynamic>>.broadcast();
   final _messageRequestEventController =
       StreamController<Map<String, dynamic>>.broadcast();
+  final _notificationNewController =
+      StreamController<Map<String, dynamic>>.broadcast();
+  final _notificationUpdatedController =
+      StreamController<Map<String, dynamic>>.broadcast();
 
   Stream<bool> get onConnectionChange => _connectionStateController.stream;
   Stream<Map<String, dynamic>> get onMessageCreated =>
@@ -72,6 +76,10 @@ class ChatSocketService {
       _presenceUpdatedController.stream;
   Stream<Map<String, dynamic>> get onMessageRequestEvent =>
       _messageRequestEventController.stream;
+  Stream<Map<String, dynamic>> get onNotificationNew =>
+      _notificationNewController.stream;
+  Stream<Map<String, dynamic>> get onNotificationUpdated =>
+      _notificationUpdatedController.stream;
 
   bool get isConnected => _socket?.connected ?? false;
   String? get currentRoom => _joinedRooms.isEmpty ? null : _joinedRooms.last;
@@ -198,6 +206,18 @@ class ChatSocketService {
       _socket!.on('presence:updated', (data) {
         if (data is Map) {
           _presenceUpdatedController.add(Map<String, dynamic>.from(data));
+        }
+      });
+
+      _socket!.on('notification:new', (data) {
+        if (data is Map) {
+          _notificationNewController.add(Map<String, dynamic>.from(data));
+        }
+      });
+
+      _socket!.on('notification:updated', (data) {
+        if (data is Map) {
+          _notificationUpdatedController.add(Map<String, dynamic>.from(data));
         }
       });
 
@@ -515,6 +535,8 @@ class ChatSocketService {
     _conversationBlockedController.close();
     _presenceUpdatedController.close();
     _messageRequestEventController.close();
+    _notificationNewController.close();
+    _notificationUpdatedController.close();
   }
 }
 

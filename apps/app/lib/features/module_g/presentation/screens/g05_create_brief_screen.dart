@@ -370,8 +370,8 @@ class _G05CreateBriefScreenState extends ConsumerState<G05CreateBriefScreen> {
     if (roleContext != null && !roleContext.canCreateBrandAssignment) {
       error =
           'Only BRAND accounts with a completed Brand Profile can publish paid briefs.';
-    } else if (title.length < 5 || title.length > 200) {
-      error = 'Brief title must be between 5 and 200 characters.';
+    } else if (title.isEmpty || title.length > 200) {
+      error = 'Brief title is required (max 200 characters).';
     } else if (minRupees == null || minRupees <= 0) {
       error = 'Enter a valid positive budget amount in ₹.';
     } else if (maxRupees == null || maxRupees < minRupees) {
@@ -380,8 +380,8 @@ class _G05CreateBriefScreenState extends ConsumerState<G05CreateBriefScreen> {
       error = 'Enter a city/location for an on-site brief or enable Remote.';
     } else if (!_deadline.isAfter(DateTime.now())) {
       error = 'Deadline must be in the future.';
-    } else if (desc.length < 20) {
-      error = 'Brief description must be at least 20 characters (50+ recommended).';
+    } else if (desc.isEmpty) {
+      error = 'Brief description is required.';
     }
 
     if (error != null) {
@@ -973,7 +973,7 @@ class _G05CreateBriefScreenState extends ConsumerState<G05CreateBriefScreen> {
                       trailing: ValueListenableBuilder<TextEditingValue>(
                         valueListenable: _descriptionCtrl,
                         builder: (_, val, __) => Text(
-                          '${val.text.trim().length} chars (50+ recommended)',
+                          '${val.text.trim().length} chars',
                           style: ModuleGTypography.mono(fontSize: 10),
                         ),
                       ),

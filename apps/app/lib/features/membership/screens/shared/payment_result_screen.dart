@@ -18,7 +18,7 @@ class PaymentResultScreen extends ConsumerWidget {
     final planName =
         state.confirmedSubscription?.planName ??
         state.plan?.name ??
-        'CreatorConnect Plan';
+        'CreatorPeep Plan';
     final checkout = state.lastCheckout;
     final amountPaise = checkout?.finalPayablePaise ?? state.netPayablePaise;
     final currency = checkout?.currency ?? 'INR';

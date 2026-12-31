@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/user_avatar.dart';
 import '../../domain/entities/creator_match.dart';
 import '../../domain/entities/search_requirements.dart';
 import '../controllers/matchmaking_controller.dart';
@@ -171,6 +172,17 @@ class _Ai10CompareCreatorsScreenState
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
+                                      UserAvatar(
+                                        imageUrl: m.avatarUrl,
+                                        name: m.name,
+                                        radius: 16,
+                                        backgroundColor: AppColors.tintLavender,
+                                        border: Border.all(
+                                          color: AppColors.border,
+                                          width: 1.2,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
                                       Text(
                                         m.name,
                                         maxLines: 1,

@@ -76,6 +76,7 @@ enum ReleaseFrequency {
 
 class BasicInfoData {
   final String? photoUrl;
+  final String? bannerUrl;
   final String displayName;
   final String bio;
   final String city;
@@ -85,6 +86,7 @@ class BasicInfoData {
 
   const BasicInfoData({
     this.photoUrl,
+    this.bannerUrl,
     this.displayName = '',
     this.bio = '',
     this.city = '',
@@ -95,6 +97,7 @@ class BasicInfoData {
 
   BasicInfoData copyWith({
     String? photoUrl,
+    String? bannerUrl,
     String? displayName,
     String? bio,
     String? city,
@@ -104,6 +107,7 @@ class BasicInfoData {
   }) {
     return BasicInfoData(
       photoUrl: photoUrl ?? this.photoUrl,
+      bannerUrl: bannerUrl ?? this.bannerUrl,
       displayName: displayName ?? this.displayName,
       bio: bio ?? this.bio,
       city: city ?? this.city,
@@ -115,6 +119,7 @@ class BasicInfoData {
 
   Map<String, dynamic> toJson() => {
     'photoUrl': photoUrl,
+    'bannerUrl': bannerUrl,
     'displayName': displayName,
     'bio': bio,
     'city': city,
@@ -125,6 +130,7 @@ class BasicInfoData {
 
   factory BasicInfoData.fromJson(Map<String, dynamic> json) => BasicInfoData(
     photoUrl: json['photoUrl'] as String?,
+    bannerUrl: json['bannerUrl'] as String?,
     displayName: json['displayName'] as String? ?? '',
     bio: json['bio'] as String? ?? '',
     city: json['city'] as String? ?? '',

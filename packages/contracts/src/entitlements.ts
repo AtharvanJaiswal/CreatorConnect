@@ -102,7 +102,7 @@ export const UpdateFreeDefaultEntitlementsInputSchema = Type.Object({
     }),
     { minItems: 1 },
   ),
-  reason: Type.Optional(Type.String({ minLength: 3, maxLength: 500 })),
+  reason: Type.Optional(Type.String({ minLength: 1, maxLength: 500 })),
 });
 export type UpdateFreeDefaultEntitlementsInput = Static<
   typeof UpdateFreeDefaultEntitlementsInputSchema
@@ -111,7 +111,7 @@ export type UpdateFreeDefaultEntitlementsInput = Static<
 export const UpsertUserEntitlementOverrideInputSchema = Type.Object({
   featureKey: Type.String({ minLength: 2, maxLength: 64 }),
   value: Type.String({ minLength: 1, maxLength: 128 }),
-  reason: Type.String({ minLength: 3, maxLength: 500 }),
+  reason: Type.String({ minLength: 1, maxLength: 500 }),
   expiresAt: Type.Optional(Type.Union([IsoDateTimeSchema, Type.Null()])),
 });
 export type UpsertUserEntitlementOverrideInput = Static<

@@ -1,5 +1,10 @@
+import 'dart:async';
+import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../portfolio/data/datasources/media_upload_remote_datasource.dart';
+import '../../../portfolio/domain/entities/portfolio_entities.dart';
+import '../../../profile/domain/services/avatar_image_preprocessor.dart';
 import '../../domain/entities/community_entities.dart';
 
 class CommunityRemoteDataSource {
@@ -315,6 +320,107 @@ class CommunityRemoteDataSource {
     );
   }
 
+  Future<MediaAsset> uploadCommunityImage({
+    required Uint8List rawBytes,
+    String? originalName,
+    void Function(double progress, String status)? onProgress,
+    CancelToken? cancelToken,
+  }) async {
+    onProgress?.call(0.08, 'Preparing image...');
+    final prepared = await AvatarImagePreprocessor.prepare(
+      rawBytes,
+      originalName: originalName,
+      maxDimension: 1920,
+      maxBytes: 8 * 1024 * 1024,
+    );
+
+    final normalizedName = prepared.uploadFilename.replaceFirst(
+      'avatar_',
+      'community_',
+    );
+
+    onProgress?.call(0.18, 'Requesting secure upload...');
+    final initRes = await _dio.post(
+      '/api/v1/communities/media/upload-url',
+      data: {
+        'originalName': normalizedName,
+        'mimeType': prepared.mimeType,
+        'byteSize': prepared.bytes.length,
+      },
+      cancelToken: cancelToken,
+    );
+
+    if (initRes.statusCode != 200 || initRes.data is! Map) {
+      throw DioException(
+        requestOptions: initRes.requestOptions,
+        response: initRes,
+        error: 'Failed to prepare community image upload.',
+      );
+    }
+
+    final initData = Map<String, dynamic>.from(initRes.data as Map);
+    final assetId = (initData['assetId'] ?? initData['uploadId']) as String;
+    final uploadUrl = initData['uploadUrl'] as String;
+    final rawHeaders = initData['requiredHeaders'];
+    final requiredHeaders = rawHeaders is Map
+        ? rawHeaders.map((k, v) => MapEntry(k.toString(), v.toString()))
+        : null;
+
+    onProgress?.call(0.32, 'Uploading photo...');
+    final mediaDs = MediaUploadRemoteDataSource(apiDio: _dio);
+    await mediaDs.uploadBinaryBytes(
+      uploadUrl: uploadUrl,
+      bytes: prepared.bytes,
+      mimeType: prepared.mimeType,
+      requiredHeaders: requiredHeaders,
+      cancelToken: cancelToken,
+      onProgress: (sent, total) {
+        if (total > 0) {
+          onProgress?.call(0.32 + (sent / total) * 0.43, 'Uploading photo...');
+        }
+      },
+    );
+
+    onProgress?.call(0.80, 'Scanning & verifying photo...');
+    await _dio.post(
+      '/api/v1/communities/media/$assetId/confirm',
+      data: const <String, dynamic>{},
+      cancelToken: cancelToken,
+    );
+
+    final deadline = DateTime.now().add(const Duration(seconds: 30));
+    while (DateTime.now().isBefore(deadline)) {
+      if (cancelToken?.isCancelled == true) {
+        throw DioException.requestCancelled(
+          requestOptions: RequestOptions(path: '/api/v1/communities/media/$assetId'),
+          reason: 'Upload cancelled',
+        );
+      }
+      final pollRes = await _dio.get(
+        '/api/v1/communities/media/$assetId',
+        cancelToken: cancelToken,
+      );
+      if (pollRes.statusCode == 200 && pollRes.data is Map) {
+        final asset = MediaAsset.fromJson(
+          Map<String, dynamic>.from(pollRes.data as Map),
+        );
+        if (asset.status == MediaAssetStatus.active) {
+          onProgress?.call(1.0, 'Photo ready');
+          return asset;
+        }
+        if (asset.status == MediaAssetStatus.rejectedInvalid ||
+            asset.status == MediaAssetStatus.deleted) {
+          throw Exception(
+            'Image was rejected by safety verification. Try another photo.',
+          );
+        }
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 900));
+    }
+
+    throw TimeoutException('Timed out while verifying uploaded image.');
+  }
+
   Future<CommunityPostItem> createPost({
     required String title,
     required String body,
@@ -324,6 +430,7 @@ class CommunityRemoteDataSource {
     List<String>? tags,
     String? linkedAssignmentId,
     String? linkedEventId,
+    String? mediaAssetId,
   }) async {
     final payload = <String, dynamic>{
       'title': title.trim(),
@@ -337,6 +444,8 @@ class CommunityRemoteDataSource {
         'linkedAssignmentId': linkedAssignmentId,
       if (linkedEventId != null && linkedEventId.isNotEmpty)
         'linkedEventId': linkedEventId,
+      if (mediaAssetId != null && mediaAssetId.isNotEmpty)
+        'mediaAssetId': mediaAssetId,
     };
 
     final path = (communityId != null && communityId.isNotEmpty)

@@ -353,8 +353,8 @@ export class AdminUsersService {
     userAgent?: string,
   ): Promise<AdminUserListItem> {
     const trimmedReason = input.reason.trim();
-    if (trimmedReason.length < 20) {
-      throw new BadRequestError('Permanent ban reason must be at least 20 characters.');
+    if (trimmedReason.length < 1) {
+      throw new BadRequestError('Permanent ban reason cannot be empty.');
     }
 
     const existing = await this.adminUsersRepo.findEnrichedById(targetUserId);
@@ -594,8 +594,7 @@ export class AdminUsersService {
     if (!user) throw new NotFoundError(`User not found: ${targetUserId}`);
 
     const cleanNote = input.note.trim();
-    if (cleanNote.length < 3)
-      throw new BadRequestError('Admin note must be at least 3 characters.');
+    if (cleanNote.length < 1) throw new BadRequestError('Admin note cannot be empty.');
 
     await this.prisma.auditLog.create({
       data: {

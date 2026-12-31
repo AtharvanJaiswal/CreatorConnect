@@ -46,8 +46,8 @@ export type SupportMessageAuthorRole = Static<typeof SupportMessageAuthorRoleSch
 export const CreateSupportTicketInputSchema = Type.Object({
   category: SupportTicketCategorySchema,
   priority: Type.Optional(SupportTicketPrioritySchema),
-  subject: Type.String({ minLength: 5, maxLength: 200 }),
-  description: Type.String({ minLength: 5, maxLength: 5000 }),
+  subject: Type.String({ minLength: 1, maxLength: 200 }),
+  description: Type.String({ minLength: 1, maxLength: 5000 }),
   linkedAssignmentId: Type.Optional(UuidSchema),
   linkedProjectId: Type.Optional(UuidSchema),
   escrowAmount: Type.Optional(Type.Integer({ minimum: 0 })),

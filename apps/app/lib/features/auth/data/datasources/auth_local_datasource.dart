@@ -9,6 +9,11 @@ class AuthLocalDataSource {
   static const String _userStatusKey = 'cc_authenticated_user_status';
   static const String _backendRolesKey = 'cc_authenticated_user_roles';
 
+  /// Synchronous in-memory cache of the authenticated backend user UUID
+  /// populated on save/read so synchronous UI checks (e.g. `isCurrentUserId`)
+  /// can exclude the caller's own profile without an async lookup.
+  static String? cachedBackendUserId;
+
   static String _scopedRoleKey(String userId) => 'cc_saved_user_role_$userId';
 
   final SharedPreferences? _prefs;
@@ -106,6 +111,7 @@ class AuthLocalDataSource {
 
   /// Saves the authenticated user's authoritative PostgreSQL ID
   Future<void> saveCurrentUserId(String userId) async {
+    cachedBackendUserId = userId.trim().isNotEmpty ? userId.trim() : null;
     try {
       final prefs = await _getPrefs();
       await prefs.setString(_userIdKey, userId);
@@ -117,7 +123,10 @@ class AuthLocalDataSource {
     try {
       final prefs = await _getPrefs();
       final id = prefs.getString(_userIdKey);
-      if (id != null && id.isNotEmpty) return id;
+      if (id != null && id.isNotEmpty) {
+        cachedBackendUserId = id;
+        return id;
+      }
       try {
         return Supabase.instance.client.auth.currentUser?.id;
       } catch (_) {
@@ -133,7 +142,10 @@ class AuthLocalDataSource {
     try {
       final prefs = await _getPrefs();
       final id = prefs.getString(_userIdKey);
-      if (id != null && id.isNotEmpty) return id;
+      if (id != null && id.isNotEmpty) {
+        cachedBackendUserId = id;
+        return id;
+      }
       return null;
     } catch (_) {
       return null;

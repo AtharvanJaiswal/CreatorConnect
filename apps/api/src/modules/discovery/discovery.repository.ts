@@ -135,6 +135,7 @@ export class DiscoveryRepository {
     rateMin?: number | undefined;
     rateMax?: number | undefined;
     isVerified?: boolean | undefined;
+    excludeUserId?: string | undefined;
     cursor?: KeysetCursor | undefined;
     limit: number;
   }) {
@@ -142,6 +143,7 @@ export class DiscoveryRepository {
 
     const hasQuery = Boolean(params.query && params.query.trim().length > 0);
     const q = params.query ? params.query.trim() : '';
+    const excludeUserId = params.excludeUserId ?? null;
 
     if (hasQuery) {
       const cursorRank = params.cursor ? params.cursor.computedRank : null;
@@ -154,6 +156,7 @@ export class DiscoveryRepository {
           cp.is_remote, cp.starting_rate, cp.currency, cp.visibility, cp.is_verified,
           cp.social_links, cp.completion_score, cp.created_at, cp.updated_at,
           u.first_name, u.last_name, u.avatar_url,
+          am.storage_key AS avatar_storage_key,
           ROUND(
             (
               COALESCE(ts_rank(cp.search_vector, plainto_tsquery('english', ${q})), 0.0) * 0.7 +
@@ -163,11 +166,21 @@ export class DiscoveryRepository {
           )::float8 AS computed_rank
         FROM creator_profiles cp
         JOIN users u ON u.id = cp.user_id
+        LEFT JOIN media_assets am ON am.id = u.avatar_media_id AND am.status = 'ACTIVE'
         LEFT JOIN creator_profile_categories cpc ON cpc.creator_profile_id = cp.id
         LEFT JOIN user_skills us ON us.user_id = cp.user_id
         WHERE cp.visibility = 'PUBLIC'
           AND cp.deleted_at IS NULL
           AND u.status = 'ACTIVE'
+          AND (${excludeUserId}::uuid IS NULL OR u.id <> ${excludeUserId}::uuid)
+          AND NOT EXISTS (
+            SELECT 1 FROM admin_user_roles aur WHERE aur.user_id = u.id
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM user_roles ur
+            JOIN roles r ON r.id = ur.role_id
+            WHERE ur.user_id = u.id AND r.name = 'ADMIN'
+          )
           AND (${params.categoryId}::uuid IS NULL OR cpc.category_id = ${params.categoryId}::uuid)
           AND (${params.skillId}::uuid IS NULL OR us.skill_id = ${params.skillId}::uuid)
           AND (${params.locationCountry}::text IS NULL OR cp.location_country = ${params.locationCountry}::text)
@@ -213,7 +226,7 @@ export class DiscoveryRepository {
               AND cp.id < ${cursorId}::uuid
             )
           )
-        GROUP BY cp.id, u.id, u.first_name, u.last_name, u.avatar_url
+        GROUP BY cp.id, u.id, u.first_name, u.last_name, u.avatar_url, am.storage_key
         ORDER BY computed_rank DESC, cp.created_at DESC, cp.id DESC
         LIMIT ${params.limit + 1};
       `;
@@ -229,14 +242,25 @@ export class DiscoveryRepository {
         cp.is_remote, cp.starting_rate, cp.currency, cp.visibility, cp.is_verified,
         cp.social_links, cp.completion_score, cp.created_at, cp.updated_at,
         u.first_name, u.last_name, u.avatar_url,
+        am.storage_key AS avatar_storage_key,
         0.0::float8 AS computed_rank
       FROM creator_profiles cp
       JOIN users u ON u.id = cp.user_id
+      LEFT JOIN media_assets am ON am.id = u.avatar_media_id AND am.status = 'ACTIVE'
       LEFT JOIN creator_profile_categories cpc ON cpc.creator_profile_id = cp.id
       LEFT JOIN user_skills us ON us.user_id = cp.user_id
       WHERE cp.visibility = 'PUBLIC'
         AND cp.deleted_at IS NULL
         AND u.status = 'ACTIVE'
+        AND (${excludeUserId}::uuid IS NULL OR u.id <> ${excludeUserId}::uuid)
+        AND NOT EXISTS (
+          SELECT 1 FROM admin_user_roles aur WHERE aur.user_id = u.id
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM user_roles ur
+          JOIN roles r ON r.id = ur.role_id
+          WHERE ur.user_id = u.id AND r.name = 'ADMIN'
+        )
         AND (${params.categoryId}::uuid IS NULL OR cpc.category_id = ${params.categoryId}::uuid)
         AND (${params.skillId}::uuid IS NULL OR us.skill_id = ${params.skillId}::uuid)
         AND (${params.locationCountry}::text IS NULL OR cp.location_country = ${params.locationCountry}::text)
@@ -250,7 +274,7 @@ export class DiscoveryRepository {
           OR (cp.created_at < ${cursorCreatedAt}::timestamptz)
           OR (cp.created_at = ${cursorCreatedAt}::timestamptz AND cp.id < ${cursorId}::uuid)
         )
-      GROUP BY cp.id, u.id, u.first_name, u.last_name, u.avatar_url
+      GROUP BY cp.id, u.id, u.first_name, u.last_name, u.avatar_url, am.storage_key
       ORDER BY cp.created_at DESC, cp.id DESC
       LIMIT ${params.limit + 1};
     `;

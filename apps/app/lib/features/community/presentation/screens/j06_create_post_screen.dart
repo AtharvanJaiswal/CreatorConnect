@@ -1,9 +1,13 @@
+import 'dart:typed_data';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../campaigns/data/datasources/campaign_remote_datasource.dart';
 import '../../../campaigns/domain/entities/campaign_entities.dart';
+import '../../../profile/presentation/bottom_sheets/photo_source_sheet.dart';
 import '../../domain/entities/community_entities.dart';
 import '../controllers/community_controllers.dart';
 import '../dialogs/dlg_68_discard_draft_dialog.dart';
@@ -38,6 +42,12 @@ class _J06CreatePostScreenState extends ConsumerState<J06CreatePostScreen> {
   final List<String> _tags = [];
   bool _isSubmitting = false;
 
+  Uint8List? _selectedImageBytes;
+  String? _selectedImageName;
+  double? _imageUploadProgress;
+  String? _imageUploadStatus;
+  CancelToken? _uploadCancelToken;
+
   String? _linkedAssignmentId;
   List<CampaignBrief> _availableAssignments = [];
   bool _loadingAssignments = false;
@@ -62,6 +72,7 @@ class _J06CreatePostScreenState extends ConsumerState<J06CreatePostScreen> {
 
   @override
   void dispose() {
+    _uploadCancelToken?.cancel('Composer closed');
     _titleController.dispose();
     _bodyController.dispose();
     _tagInputController.dispose();
@@ -72,6 +83,7 @@ class _J06CreatePostScreenState extends ConsumerState<J06CreatePostScreen> {
       _titleController.text.trim().isNotEmpty ||
       _bodyController.text.trim().isNotEmpty ||
       _tags.isNotEmpty ||
+      _selectedImageBytes != null ||
       _linkedAssignmentId != null ||
       _linkedEventId != null;
 
@@ -304,15 +316,72 @@ class _J06CreatePostScreenState extends ConsumerState<J06CreatePostScreen> {
     );
   }
 
+  Future<void> _pickPostImage() async {
+    if (_isSubmitting) return;
+    final action = await PhotoSourceSheet.show(
+      context,
+      hasExistingPhoto: _selectedImageBytes != null,
+    );
+    if (action == null || !mounted) return;
+    if (action == PhotoSourceAction.remove) {
+      setState(() {
+        _selectedImageBytes = null;
+        _selectedImageName = null;
+      });
+      return;
+    }
+
+    final picked = await ImagePicker().pickImage(
+      source: action == PhotoSourceAction.camera
+          ? ImageSource.camera
+          : ImageSource.gallery,
+      maxWidth: 2560,
+      maxHeight: 2560,
+      imageQuality: 92,
+    );
+    if (picked == null || !mounted) return;
+
+    final bytes = await picked.readAsBytes();
+    if (!mounted) return;
+    setState(() {
+      _selectedImageBytes = bytes;
+      _selectedImageName = picked.name;
+    });
+  }
+
   Future<void> _publishPost() async {
     final title = _titleController.text.trim();
     final body = _bodyController.text.trim();
-    if (title.length < 3 || body.length < 10 || _isSubmitting) return;
+    if (title.isEmpty || body.isEmpty || _isSubmitting) return;
 
-    setState(() => _isSubmitting = true);
+    setState(() {
+      _isSubmitting = true;
+      _imageUploadProgress = null;
+      _imageUploadStatus = null;
+    });
 
     try {
       final ds = ref.read(communityRemoteDataSourceProvider);
+      String? uploadedMediaAssetId;
+      if (_selectedImageBytes != null) {
+        final cancelToken = CancelToken();
+        _uploadCancelToken = cancelToken;
+        final asset = await ds.uploadCommunityImage(
+          rawBytes: _selectedImageBytes!,
+          originalName: _selectedImageName,
+          cancelToken: cancelToken,
+          onProgress: (progress, status) {
+            if (mounted) {
+              setState(() {
+                _imageUploadProgress = progress;
+                _imageUploadStatus = status;
+              });
+            }
+          },
+        );
+        uploadedMediaAssetId = asset.id;
+      }
+
       final newPost = await ds.createPost(
         title: title,
         body: body,
@@ -326,6 +395,7 @@ class _J06CreatePostScreenState extends ConsumerState<J06CreatePostScreen> {
         linkedEventId: _selectedType == CommunityPostType.event
             ? _linkedEventId
             : null,
+        mediaAssetId: uploadedMediaAssetId,
       );
 
       // Sync target hub so returning to J01 shows the confirmed post immediately.
@@ -357,7 +427,11 @@ class _J06CreatePostScreenState extends ConsumerState<J06CreatePostScreen> {
     } catch (e) {
       if (mounted) {
         // Preserve entire draft on failure.
-        setState(() => _isSubmitting = false);
+        setState(() {
+          _isSubmitting = false;
+          _imageUploadProgress = null;
+          _imageUploadStatus = null;
+        });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -375,7 +449,7 @@ class _J06CreatePostScreenState extends ConsumerState<J06CreatePostScreen> {
   Widget build(BuildContext context) {
     final titleLen = _titleController.text.trim().length;
     final bodyLen = _bodyController.text.trim().length;
-    final isValid = titleLen >= 3 && titleLen <= 200 && bodyLen >= 10;
+    final isValid = titleLen >= 1 && titleLen <= 200 && bodyLen >= 1;
     final canPostAnnouncement = _targetCommunity?.canModerate ?? false;
 
     final postTypes = <(CommunityPostType, String)>[
@@ -578,9 +652,9 @@ class _J06CreatePostScreenState extends ConsumerState<J06CreatePostScreen> {
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
                       labelText: 'POST TITLE',
-                      helperText: titleLen > 0 && titleLen < 3
-                          ? 'Minimum 3 characters required'
-                          : 'Required · 3–200 characters',
+                      helperText: titleLen == 0
+                          ? 'Required · max 200 characters'
+                          : null,
                       labelStyle: const TextStyle(
                         fontWeight: FontWeight.w900,
                         fontSize: 11.5,
@@ -635,9 +709,9 @@ class _J06CreatePostScreenState extends ConsumerState<J06CreatePostScreen> {
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
                       labelText: 'POST CONTENT',
-                      helperText: bodyLen > 0 && bodyLen < 10
-                          ? 'Minimum 10 characters required ($bodyLen/10)'
-                          : 'Required · minimum 10 characters',
+                      helperText: bodyLen == 0
+                          ? 'Required'
+                          : null,
                       labelStyle: const TextStyle(
                         fontWeight: FontWeight.w900,
                         fontSize: 11.5,
@@ -865,34 +939,136 @@ class _J06CreatePostScreenState extends ConsumerState<J06CreatePostScreen> {
                   ],
                   const SizedBox(height: 16),
 
-                  // Media Gap Notice (truthful backend capability note)
+                  // Photo Attachment Card
                   Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
+                    padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFFF9E6),
+                      color: AppColors.surface,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: const Color(0xFFFFE082),
-                        width: 1.2,
-                      ),
+                      border: Border.all(color: AppColors.border, width: 1.4),
                     ),
-                    child: const Row(
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('⚠️ ', style: TextStyle(fontSize: 14)),
-                        Expanded(
-                          child: Text(
-                            'Media Notice: Photo/video attachments are not supported by the community post schema yet. Posts support text, tags, and linked assignments or events.',
+                        SizedBox(
+                          width: double.infinity,
+                          child: Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              const Text(
+                                'IMAGE ATTACHMENT (OPTIONAL)',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 11,
+                                  color: AppColors.textMuted,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: _isSubmitting ? null : _pickPostImage,
+                                icon: const Icon(
+                                  Icons.add_photo_alternate_outlined,
+                                  size: 17,
+                                ),
+                                label: Text(
+                                  _selectedImageBytes == null
+                                      ? 'Add Image'
+                                      : 'Replace Image',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppColors.textPrimary,
+                                  side: const BorderSide(color: AppColors.border),
+                                  minimumSize: const Size(0, 38),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (_selectedImageBytes != null) ...[
+                          const SizedBox(height: 12),
+                          SizedBox(
+                            height: 116,
+                            child: Stack(
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(14),
+                                  child: Image.memory(
+                                    _selectedImageBytes!,
+                                    width: 180,
+                                    height: 116,
+                                    fit: BoxFit.cover,
+                                  ),
+                                ),
+                                Positioned(
+                                  top: 6,
+                                  right: 6,
+                                  child: InkWell(
+                                    onTap: _isSubmitting
+                                        ? null
+                                        : () => setState(() {
+                                            _selectedImageBytes = null;
+                                            _selectedImageName = null;
+                                          }),
+                                    borderRadius: BorderRadius.circular(999),
+                                    child: Container(
+                                      width: 26,
+                                      height: 26,
+                                      decoration: BoxDecoration(
+                                        color: Colors.black.withValues(alpha: 0.72),
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: const Icon(
+                                        Icons.close_rounded,
+                                        size: 16,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ] else ...[
+                          const SizedBox(height: 4),
+                          const Text(
+                            'Attach a JPEG, PNG, or WebP photo to showcase behind-the-scenes, gear, or work.',
                             style: TextStyle(
                               fontSize: 12,
-                              color: Color(0xFF7A5900),
+                              color: AppColors.textSecondary,
                               height: 1.38,
                             ),
                           ),
-                        ),
+                        ],
+                        if (_isSubmitting && _imageUploadProgress != null) ...[
+                          const SizedBox(height: 10),
+                          LinearProgressIndicator(
+                            value: _imageUploadProgress!.clamp(0.0, 1.0),
+                            minHeight: 3,
+                            color: AppColors.primary,
+                            backgroundColor: AppColors.backgroundSecondary,
+                          ),
+                          if (_imageUploadStatus != null) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              _imageUploadStatus!,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ],
                       ],
                     ),
                   ),
@@ -918,7 +1094,7 @@ class _J06CreatePostScreenState extends ConsumerState<J06CreatePostScreen> {
                     children: [
                       const Expanded(
                         child: Text(
-                          'Community Guidelines · SOW §23',
+                          'Community Guidelines',
                           style: TextStyle(
                             fontSize: 12,
                             color: AppColors.textMuted,

@@ -67,6 +67,7 @@ class ProfileRepositoryImpl implements ProfileRepository {
   VerificationData _serverVerificationData = const VerificationData();
 
   bool _hasFetchedFromBackend = false;
+  bool _serverBrandHasVerificationMarker = false;
   Future<void>? _loadLocalFuture;
   Future<void>? _inFlightSync;
   final Set<String> _unsyncedSections = {};
@@ -124,6 +125,10 @@ class ProfileRepositoryImpl implements ProfileRepository {
   List<UserRole> get authoritativeRoles =>
       List.unmodifiable(_authoritativeRoles);
 
+  bool get hasFetchedFromBackend => _hasFetchedFromBackend;
+
+  String? get activeBackendUserId => _activeBackendUserId;
+
   bool hasServerProfileForRole(UserRole role) =>
       _serverExistingRoles.contains(role);
 
@@ -132,6 +137,8 @@ class ProfileRepositoryImpl implements ProfileRepository {
     _sharedInstance ??= ProfileRepositoryImpl._internal();
     return _sharedInstance!;
   }
+
+  static ProfileRepositoryImpl? get currentInstanceIfCreated => _sharedInstance;
 
   static void resetForTesting() {
     _sharedInstance = null;
@@ -149,6 +156,7 @@ class ProfileRepositoryImpl implements ProfileRepository {
 
   void _clearInMemoryState() {
     _hasFetchedFromBackend = false;
+    _serverBrandHasVerificationMarker = false;
     _fetchStatus = ProfileFetchStatus.idle;
     _loadOutcome = ProfileLoadOutcome.idle;
     _hasCachedProfileData = false;
@@ -615,9 +623,10 @@ class ProfileRepositoryImpl implements ProfileRepository {
     final cachedPod = await ds.getPodcastDetails();
     final cachedCompany = await ds.getCompanyDetails();
 
-    // Derive display name + avatar from /users/me first, then Supabase metadata
+    // Derive display name + avatar + banner from /users/me first, then Supabase metadata
     String serverName = _serverBasicInfo.displayName;
     String? serverAvatar = _serverBasicInfo.photoUrl;
+    String? serverBanner = _serverBasicInfo.bannerUrl;
 
     if (meUser != null) {
       final first = (meUser['firstName'] as String?)?.trim() ?? '';
@@ -629,6 +638,12 @@ class ProfileRepositoryImpl implements ProfileRepository {
         serverAvatar = av.trim();
       } else if (meUser.containsKey('avatarUrl') && av == null) {
         serverAvatar = null;
+      }
+      final bv = meUser['bannerUrl'] as String?;
+      if (bv != null && bv.trim().isNotEmpty) {
+        serverBanner = bv.trim();
+      } else if (meUser.containsKey('bannerUrl') && bv == null) {
+        serverBanner = null;
       }
     }
 
@@ -872,7 +887,9 @@ class ProfileRepositoryImpl implements ProfileRepository {
       _serverExistingRoles.add(UserRole.brand);
       final b = Map<String, dynamic>.from(me['brand'] as Map);
       final rawBio = (b['bio'] as String?) ?? '';
-      final cleanBrandBio = rawBio.startsWith('[VERIFICATION_PENDING]')
+      final hasVerificationMarker = rawBio.startsWith('[VERIFICATION_PENDING]');
+      _serverBrandHasVerificationMarker = hasVerificationMarker;
+      final cleanBrandBio = hasVerificationMarker
           ? (cachedCompany?.description ?? '')
           : rawBio;
       if (cleanBrandBio.trim().isNotEmpty &&
@@ -894,6 +911,7 @@ class ProfileRepositoryImpl implements ProfileRepository {
         await ds.saveCompanyDetails(_companyDetails);
       }
     } else {
+      _serverBrandHasVerificationMarker = false;
       _serverCompanyDetails = const CompanyDetailsData();
       if (!_unsyncedSections.contains('company')) {
         _companyDetails = const CompanyDetailsData();
@@ -903,6 +921,7 @@ class ProfileRepositoryImpl implements ProfileRepository {
     // --- Basic Info ---
     final hydratedBasic = BasicInfoData(
       photoUrl: serverAvatar,
+      bannerUrl: serverBanner,
       displayName: serverName,
       bio: serverBio,
       city: serverCity,
@@ -1214,8 +1233,12 @@ class ProfileRepositoryImpl implements ProfileRepository {
 
     if (role == UserRole.brand) {
       final isCompanyDone =
-          _serverCompanyDetails.companyName.isNotEmpty &&
-          _serverCompanyDetails.description.isNotEmpty;
+          _serverCompanyDetails.companyName.trim().isNotEmpty &&
+          (_serverCompanyDetails.description.trim().isNotEmpty ||
+              _serverBrandHasVerificationMarker ||
+              _serverVerificationData.state == VerificationState.underReview ||
+              _serverVerificationData.state == VerificationState.approved ||
+              _serverCompanyDetails.businessCategory.trim().isNotEmpty);
       final isVerificationDone =
           _serverVerificationData.state == VerificationState.approved;
 
@@ -1545,7 +1568,7 @@ class ProfileRepositoryImpl implements ProfileRepository {
           title: 'Category and skills',
           subtitle: isTaxonomyComplete
               ? '${_serverUserSkills.length} skills, ${_serverCategoryIds.length} categories'
-              : 'Add categories (15%) & skills (10%)',
+              : 'Add categories & skills',
           isRequired: true,
           isDone: isTaxonomyComplete,
         ),
@@ -1566,8 +1589,8 @@ class ProfileRepositoryImpl implements ProfileRepository {
           subtitle: hasSocial
               ? (connectedSummary.isNotEmpty
                     ? '$connectedSummary connected'
-                    : 'Social links verified (10%)')
-              : 'Connect a social account (+10%)',
+                    : 'Social links verified')
+              : 'Connect a social account',
           isRequired: false,
           isDone: hasSocial,
         ),
@@ -1650,6 +1673,37 @@ class ProfileRepositoryImpl implements ProfileRepository {
     try {
       await _remoteDataSource.syncWithSupabaseUserMetadata(avatarUrl: '');
     } catch (_) {}
+
+    _hasFetchedFromBackend = true;
+    _fetchStatus = ProfileFetchStatus.loaded;
+    stateRevision.value++;
+  }
+
+  @override
+  Future<void> syncUploadedBanner({required String bannerUrl}) async {
+    final clean = bannerUrl.trim();
+    final previousUrl = _basicInfo.bannerUrl;
+    if (previousUrl != null && previousUrl.trim() != clean) {
+      _evictImageFromCache(previousUrl);
+    }
+
+    _basicInfo = _basicInfo.copyWith(bannerUrl: clean);
+    _serverBasicInfo = _serverBasicInfo.copyWith(bannerUrl: clean);
+    await _scopedLocalDataSource.saveBasicInfo(_basicInfo);
+
+    _hasFetchedFromBackend = true;
+    _fetchStatus = ProfileFetchStatus.loaded;
+    stateRevision.value++;
+  }
+
+  @override
+  Future<void> clearUploadedBanner() async {
+    final previousUrl = _basicInfo.bannerUrl;
+    _evictImageFromCache(previousUrl);
+
+    _basicInfo = _basicInfo.copyWith(bannerUrl: '');
+    _serverBasicInfo = _serverBasicInfo.copyWith(bannerUrl: '');
+    await _scopedLocalDataSource.saveBasicInfo(_basicInfo);
 
     _hasFetchedFromBackend = true;
     _fetchStatus = ProfileFetchStatus.loaded;

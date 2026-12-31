@@ -102,7 +102,7 @@ export const OpenDisputeInputSchema = Type.Object({
   projectId: UuidSchema,
   deliverableId: Type.Optional(UuidSchema),
   reason: DisputeReasonSchema,
-  description: Type.String({ minLength: 10, maxLength: 5000 }),
+  description: Type.String({ minLength: 1, maxLength: 5000 }),
   evidenceMediaAssetIds: Type.Optional(Type.Array(UuidSchema)),
 });
 export type OpenDisputeInput = Static<typeof OpenDisputeInputSchema>;
@@ -126,7 +126,7 @@ export const ResolveDisputeInputSchema = Type.Object({
     Type.Literal('RESOLVED_FOR_CLIENT'),
     Type.Literal('RESOLVED_FOR_CREATOR'),
   ]),
-  resolutionReason: Type.String({ minLength: 5, maxLength: 5000 }),
+  resolutionReason: Type.String({ minLength: 1, maxLength: 5000 }),
   resolutionNotes: Type.Optional(Type.String({ maxLength: 5000 })),
   refundAmount: Type.Optional(MinorUnitsSchema),
 });
@@ -147,7 +147,7 @@ export const ProjectCancellationResponseSchema = Type.Object({
 export type ProjectCancellationResponse = Static<typeof ProjectCancellationResponseSchema>;
 
 export const RequestCancellationInputSchema = Type.Object({
-  reason: Type.String({ minLength: 5, maxLength: 5000 }),
+  reason: Type.String({ minLength: 1, maxLength: 5000 }),
 });
 export type RequestCancellationInput = Static<typeof RequestCancellationInputSchema>;
 

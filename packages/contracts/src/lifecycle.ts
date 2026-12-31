@@ -24,7 +24,7 @@ export type UserSelfReactivateRequest = Static<typeof UserSelfReactivateRequestS
 
 export const AdminUpdateUserStatusRequestSchema = Type.Object({
   status: AccountLifecycleStateSchema,
-  reason: Type.String({ minLength: 3, maxLength: 500 }),
+  reason: Type.String({ minLength: 1, maxLength: 500 }),
 });
 export type AdminUpdateUserStatusRequest = Static<typeof AdminUpdateUserStatusRequestSchema>;
 

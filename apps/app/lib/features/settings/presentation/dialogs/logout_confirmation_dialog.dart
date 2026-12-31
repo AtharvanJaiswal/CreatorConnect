@@ -43,7 +43,7 @@ class LogoutConfirmationDialog extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           const Text(
-            'Log Out of CreatorConnect?',
+            'Log Out of CreatorPeep?',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 18,

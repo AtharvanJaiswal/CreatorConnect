@@ -341,7 +341,7 @@ class SettingsHomeScreen extends ConsumerWidget {
                             leading: const StudioIconWell(
                               icon: Icons.info_outline_rounded,
                             ),
-                            title: 'About CreatorConnect',
+                            title: 'About CreatorPeep',
                             onTap: () => Navigator.pushNamed(
                               context,
                               '/settings/about',
@@ -371,7 +371,7 @@ class SettingsHomeScreen extends ConsumerWidget {
                             color: StudioColors.error,
                           ),
                           label: const Text(
-                            'Log Out of CreatorConnect',
+                            'Log Out of CreatorPeep',
                             style: TextStyle(
                               fontFamily: 'Archivo',
                               fontWeight: FontWeight.w800,

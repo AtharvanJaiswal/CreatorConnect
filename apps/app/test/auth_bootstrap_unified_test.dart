@@ -1281,6 +1281,193 @@ void main() {
         expect(find.byType(D03EmptyHomeScreen), findsNothing);
       },
     );
+
+    testWidgets(
+      'Creator with stale local BRAND role never sees Brand checklist or Brand dashboard and 100% Creator reaches D01CreatorHomeScreen',
+      (tester) async {
+        tester.view.physicalSize = const Size(1080, 2400);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        await AuthLocalDataSource().saveSelectedRole('BRAND');
+
+        final profileHttp = MockClient((req) async {
+          final p = req.url.path;
+          if (p.endsWith('/users/me')) {
+            return http.Response(
+              jsonEncode({
+                'id': 'u_creator_nikhil',
+                'roles': ['CREATOR'],
+                'firstName': 'Nikhil',
+                'lastName': 'kumar',
+              }),
+              200,
+            );
+          }
+          if (p.endsWith('/profiles/me')) {
+            return http.Response(
+              jsonEncode({
+                'user': {'id': 'u_creator_nikhil', 'fullName': 'Nikhil kumar'},
+                'creator': {
+                  'tagline': 'Lifestyle & Comedy Creator',
+                  'bio': 'Creating daily lifestyle and comedy reels across India.',
+                  'locationCity': 'Delhi',
+                  'startingRate': 15000,
+                },
+                'skills': [
+                  {'skillId': 'sk1', 'name': 'Reels', 'proficiency': 'EXPERT'},
+                ],
+              }),
+              200,
+            );
+          }
+          if (p.endsWith('/profiles/creator/completion')) {
+            return http.Response(
+              jsonEncode({
+                'completionScore': 100,
+                'isComplete': true,
+                'completedSections': [
+                  'tagline',
+                  'bio',
+                  'location',
+                  'rates',
+                  'categories',
+                  'skills',
+                  'socialLinks',
+                ],
+                'missingSections': [],
+                'sectionBreakdown': [
+                  {'section': 'tagline', 'isComplete': true},
+                  {'section': 'bio', 'isComplete': true},
+                  {'section': 'location', 'isComplete': true},
+                  {'section': 'rates', 'isComplete': true},
+                  {'section': 'categories', 'isComplete': true},
+                  {'section': 'skills', 'isComplete': true},
+                  {'section': 'socialLinks', 'isComplete': true},
+                ],
+                'validationTips': [],
+              }),
+              200,
+            );
+          }
+          if (p.endsWith('/profiles/verification/status')) {
+            return http.Response(
+              jsonEncode({'state': 'APPROVED', 'isVerified': true}),
+              200,
+            );
+          }
+          return http.Response(jsonEncode([]), 200);
+        });
+
+        final profileRepo = ProfileRepositoryImpl(
+          remoteDataSource: ProfileRemoteDataSource(httpClient: profileHttp),
+          retryDelays: const [],
+        );
+        ProfileRepositoryImpl.setMockInstanceForTesting(profileRepo);
+        await profileRepo.reloadFromBackend();
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              moduleDDataSourceProvider.overrideWithValue(
+                _FakeSlowDashboardDataSource(),
+              ),
+            ],
+            child: const MaterialApp(home: ModuleDShellScreen()),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(D01CreatorHomeScreen), findsOneWidget);
+        expect(find.byType(D03EmptyHomeScreen), findsNothing);
+        expect(find.text('Company details'), findsNothing);
+        expect(find.text('Business verification'), findsNothing);
+      },
+    );
+
+    test(
+      'Verified Brand with [VERIFICATION_PENDING] bio marker remains 100% Level 1 complete across fresh login',
+      () async {
+        final profileHttp = MockClient((req) async {
+          final p = req.url.path;
+          if (p.endsWith('/users/me')) {
+            return http.Response(
+              jsonEncode({
+                'id': 'u_brand_verified',
+                'roles': ['BRAND'],
+                'firstName': 'Acme',
+                'lastName': 'Studios',
+              }),
+              200,
+            );
+          }
+          if (p.endsWith('/profiles/me')) {
+            return http.Response(
+              jsonEncode({
+                'user': {'id': 'u_brand_verified', 'fullName': 'Acme Studios'},
+                'brand': {
+                  'companyName': 'Acme Studios Pvt Ltd',
+                  'industry': 'Media & Gaming',
+                  'companySize': '11-50',
+                  'websiteUrl': 'https://acme.example.com',
+                  'bio': '[VERIFICATION_PENDING] Acme Studios | Reg: CIN123 | Contact: Ops',
+                  'isVerified': true,
+                },
+              }),
+              200,
+            );
+          }
+          if (p.endsWith('/profiles/verification/status')) {
+            return http.Response(
+              jsonEncode({'state': 'APPROVED', 'isVerified': true}),
+              200,
+            );
+          }
+          return http.Response(jsonEncode([]), 200);
+        });
+
+        final profileRepo = ProfileRepositoryImpl(
+          remoteDataSource: ProfileRemoteDataSource(httpClient: profileHttp),
+          retryDelays: const [],
+        );
+        await profileRepo.reloadFromBackend();
+
+        final overview = await profileRepo.getProfileOverview(
+          role: UserRole.brand,
+        );
+        expect(overview.isLevel1, isTrue);
+        expect(overview.isLevel2, isTrue);
+        expect(overview.completionPercentage, 100);
+      },
+    );
+
+    testWidgets(
+      'Incomplete Brand on D03EmptyHomeScreen renders Brand onboarding copy instead of Creator copy',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: D03EmptyHomeScreen(
+              displayName: 'Acme Labs',
+              roleKey: 'BRAND',
+              completionPercentage: 0,
+              onContinueProfileSetup: () {},
+              onExploreDiscovery: () {},
+            ),
+          ),
+        );
+
+        expect(
+          find.text('Finish company setup to publish briefs and hire creators'),
+          findsOneWidget,
+        );
+        expect(find.text('Verified Creators'), findsOneWidget);
+        expect(find.text('Escrow Protection'), findsOneWidget);
+        expect(find.text('Personalized briefs unlock as your setup progresses'), findsNothing);
+      },
+    );
   });
 }
 

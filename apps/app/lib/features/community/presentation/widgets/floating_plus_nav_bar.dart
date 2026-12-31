@@ -583,6 +583,7 @@ class _NavDestinationItem extends StatelessWidget {
       button: true,
       selected: isSelected,
       label: label,
+      excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(14),

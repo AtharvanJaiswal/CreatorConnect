@@ -75,7 +75,7 @@ export class CommunityCoreRepository {
           select: { id: true, storageKey: true, status: true, deletedAt: true },
         },
         createdBy: {
-          select: { id: true, firstName: true, lastName: true },
+          select: { id: true, firstName: true, lastName: true, avatarUrl: true },
         },
       },
     });
@@ -202,7 +202,7 @@ export class CommunityCoreRepository {
           select: { id: true, storageKey: true, status: true, deletedAt: true },
         },
         createdBy: {
-          select: { id: true, firstName: true, lastName: true },
+          select: { id: true, firstName: true, lastName: true, avatarUrl: true },
         },
         ...(viewerUserId
           ? {
@@ -623,10 +623,8 @@ export class CommunityCoreRepository {
         }
       }
 
-      if (transition.requiresReason && (!input.reason || input.reason.trim().length < 3)) {
-        throw new BadRequestError(
-          `A moderation reason (>= 3 chars) is required for ${input.action}.`,
-        );
+      if (transition.requiresReason && (!input.reason || input.reason.trim().length < 1)) {
+        throw new BadRequestError(`A moderation reason is required for ${input.action}.`);
       }
 
       let membership = existing;

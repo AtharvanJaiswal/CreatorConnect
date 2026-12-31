@@ -13,9 +13,103 @@ import type {
 } from '@creatorconnect/contracts';
 import { redisCache } from '../../services/redis-cache.js';
 import { ForbiddenError, BadRequestError, NotFoundError } from '../../errors/app-error.js';
+import { mediaService } from '../media/media.service.js';
 
 export class DiscoveryModuleDService {
   constructor(private prisma = getPrismaClient()) {}
+
+  private async resolveUserAvatarUrl(user: {
+    avatarUrl?: string | null;
+    avatarMedia?: { status: string; storageKey: string } | null;
+  }): Promise<string | null> {
+    if (user.avatarMedia && user.avatarMedia.status === 'ACTIVE' && user.avatarMedia.storageKey) {
+      try {
+        return await mediaService.getSignedReadUrl(user.avatarMedia.storageKey, 900, true);
+      } catch {
+        return user.avatarUrl || null;
+      }
+    }
+    return user.avatarUrl || null;
+  }
+
+  private formatCompactCount(count: number): string {
+    if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`;
+    if (count >= 1_000) return `${(count / 1_000).toFixed(1)}K`;
+    return String(Math.max(0, count));
+  }
+
+  private async getFollowStatsMap(
+    userIds: string[],
+  ): Promise<{ followers: Map<string, number>; following: Map<string, number> }> {
+    const followers = new Map<string, number>();
+    const following = new Map<string, number>();
+    const userFollow = (this.prisma as any)?.userFollow;
+    if (userIds.length === 0 || !userFollow?.groupBy) return { followers, following };
+
+    const [followerRows, followingRows] = await Promise.all([
+      Promise.resolve(
+        userFollow.groupBy({
+          by: ['followingId'],
+          where: { followingId: { in: userIds } },
+          _count: { _all: true },
+        }),
+      ).catch(() => []),
+      Promise.resolve(
+        userFollow.groupBy({
+          by: ['followerId'],
+          where: { followerId: { in: userIds } },
+          _count: { _all: true },
+        }),
+      ).catch(() => []),
+    ]);
+
+    for (const row of followerRows as Array<{ followingId: string; _count: { _all: number } }>) {
+      followers.set(row.followingId, row._count?._all ?? 0);
+    }
+    for (const row of followingRows as Array<{ followerId: string; _count: { _all: number } }>) {
+      following.set(row.followerId, row._count?._all ?? 0);
+    }
+
+    return { followers, following };
+  }
+
+  private async attachCallerFollowing(
+    items: ModuleDProfileCard[],
+    callerId?: string,
+  ): Promise<ModuleDProfileCard[]> {
+    const userFollow = (this.prisma as any)?.userFollow;
+    if (!callerId || items.length === 0 || !userFollow?.findMany) return items;
+    const rows = await Promise.resolve(
+      userFollow.findMany({
+        where: {
+          followerId: callerId,
+          followingId: { in: items.map((i) => i.userId) },
+        },
+        select: { followingId: true },
+      }),
+    ).catch(() => []);
+    const followedSet = new Set((rows as Array<{ followingId: string }>).map((r) => r.followingId));
+    return items.map((item) => ({
+      ...item,
+      isFollowing: followedSet.has(item.userId),
+    }));
+  }
+
+  private async resolveUserBannerUrl(user: {
+    bannerMedia?: { status: string; storageKey: string; previewKey?: string | null } | null;
+  }): Promise<string> {
+    if (user.bannerMedia && user.bannerMedia.status === 'ACTIVE') {
+      const readKey = user.bannerMedia.previewKey || user.bannerMedia.storageKey;
+      if (readKey) {
+        try {
+          return (await mediaService.getSignedReadUrl(readKey, 900, true)) || '';
+        } catch {
+          return '';
+        }
+      }
+    }
+    return '';
+  }
 
   // --------------------------------------------------------------------------
   // 1. GET /api/v1/home/dashboard
@@ -35,7 +129,7 @@ export class DiscoveryModuleDService {
           .catch(() => null)
       : Promise.resolve(null);
 
-    const recommendationsPromise = this.getRealRecommendations(role, 4);
+    const recommendationsPromise = this.getRealRecommendations(role, 4, userId);
 
     if (role === 'BRAND') {
       const [user, recommendations, totalApplicants, activeBriefs, hiredCount, realBriefs] =
@@ -179,46 +273,62 @@ export class DiscoveryModuleDService {
   // --------------------------------------------------------------------------
   // 2. GET /api/v1/discover (with Redis 60s Caching)
   // --------------------------------------------------------------------------
-  async discover(query: DiscoverQuery): Promise<DiscoverResponse> {
-    const cacheKey = `discover:v1:${JSON.stringify(query)}`;
+  async discover(query: DiscoverQuery, callerId?: string): Promise<DiscoverResponse> {
+    const cacheKey = `discover:v2:${JSON.stringify(query)}`;
     const redisClient = redisCache.getClient();
 
     if (redisClient && redisCache.isRedisConnected()) {
       try {
         const cached = await redisClient.get(cacheKey);
         if (cached) {
-          return JSON.parse(cached);
+          const parsed = JSON.parse(cached) as DiscoverResponse;
+          const filteredItems = callerId
+            ? parsed.items.filter((i) => i.userId !== callerId && i.id !== callerId)
+            : parsed.items;
+          const enrichedItems = await this.attachCallerFollowing(filteredItems, callerId);
+          return {
+            ...parsed,
+            items: enrichedItems,
+            totalCount: enrichedItems.length,
+          };
         }
       } catch {
         // Fallback to query
       }
     }
 
-    const items = await this.getRealDiscoveryItems(query);
-    const totalCount = items.length;
-
-    const response: DiscoverResponse = {
-      items,
-      totalCount,
+    const allItems = await this.getRealDiscoveryItems(query);
+    const responseToCache: DiscoverResponse = {
+      items: allItems,
+      totalCount: allItems.length,
       nextCursor: null,
       hasMore: false,
     };
 
     if (redisClient && redisCache.isRedisConnected()) {
       try {
-        await redisClient.setex(cacheKey, 60, JSON.stringify(response));
+        await redisClient.setex(cacheKey, 60, JSON.stringify(responseToCache));
       } catch {
         // Silent fail
       }
     }
 
-    return response;
+    const filteredItems = callerId
+      ? allItems.filter((i) => i.userId !== callerId && i.id !== callerId)
+      : allItems;
+    const enrichedItems = await this.attachCallerFollowing(filteredItems, callerId);
+    return {
+      items: enrichedItems,
+      totalCount: enrichedItems.length,
+      nextCursor: null,
+      hasMore: false,
+    };
   }
 
   // --------------------------------------------------------------------------
   // 3. GET /api/v1/search/autocomplete?q={prefix}
   // --------------------------------------------------------------------------
-  async autocomplete(prefix: string): Promise<AutocompleteResponse> {
+  async autocomplete(prefix: string, callerId?: string): Promise<AutocompleteResponse> {
     const q = prefix.trim().toLowerCase();
     const allNiches = [
       'Fashion & Lifestyle',
@@ -258,14 +368,19 @@ export class DiscoveryModuleDService {
       .findMany({
         where: {
           status: 'ACTIVE',
+          ...(callerId ? { id: { not: callerId } } : {}),
+          adminUserRoles: { none: {} },
+          userRoles: { none: { role: { name: 'ADMIN' } } },
           OR: [
             { firstName: { contains: q, mode: 'insensitive' } },
             { lastName: { contains: q, mode: 'insensitive' } },
             { email: { contains: q, mode: 'insensitive' } },
+            { brandProfile: { companyName: { contains: q, mode: 'insensitive' } } },
           ],
         },
         take: 5,
         include: {
+          avatarMedia: { select: { status: true, storageKey: true } },
           creatorProfile: true,
           brandProfile: true,
           professionalProfile: true,
@@ -274,27 +389,30 @@ export class DiscoveryModuleDService {
       })
       .catch(() => []);
 
-    const profiles = userMatches.map((u) => {
-      const name =
-        [u.firstName, u.lastName].filter(Boolean).join(' ') ||
-        u.brandProfile?.companyName ||
-        (u.email?.split('@')[0] ?? 'User');
-      const handle = `@${u.email?.split('@')[0] ?? 'user'}`;
-      const role = u.brandProfile
-        ? 'BRAND'
-        : u.professionalProfile
-          ? 'PROFESSIONAL'
-          : u.podcasterProfile
-            ? 'PODCASTER'
-            : 'CREATOR';
-      return {
-        id: u.id,
-        name,
-        handle,
-        role,
-        avatarUrl: u.avatarUrl || '',
-      };
-    });
+    const profiles = await Promise.all(
+      userMatches.map(async (u) => {
+        const name =
+          [u.firstName, u.lastName].filter(Boolean).join(' ') ||
+          u.brandProfile?.companyName ||
+          (u.email?.split('@')[0] ?? 'User');
+        const handle = `@${u.email?.split('@')[0] ?? 'user'}`;
+        const role = u.brandProfile
+          ? 'BRAND'
+          : u.professionalProfile
+            ? 'PROFESSIONAL'
+            : u.podcasterProfile
+              ? 'PODCASTER'
+              : 'CREATOR';
+        const avatarUrl = (await this.resolveUserAvatarUrl(u)) || '';
+        return {
+          id: u.id,
+          name,
+          handle,
+          role,
+          avatarUrl,
+        };
+      }),
+    );
 
     return {
       niches,
@@ -307,8 +425,8 @@ export class DiscoveryModuleDService {
   // --------------------------------------------------------------------------
   // 4. GET /api/v1/discover/recommendations (Rule-based §13)
   // --------------------------------------------------------------------------
-  async getRecommendations(role = 'CREATOR'): Promise<RecommendationsResponse> {
-    const items = await this.getRealRecommendations(role, 8);
+  async getRecommendations(role = 'CREATOR', callerId?: string): Promise<RecommendationsResponse> {
+    const items = await this.getRealRecommendations(role, 8, callerId);
     return { items };
   }
 
@@ -324,6 +442,8 @@ export class DiscoveryModuleDService {
         status: 'ACTIVE',
       },
       include: {
+        avatarMedia: { select: { status: true, storageKey: true } },
+        bannerMedia: { select: { status: true, storageKey: true, previewKey: true } },
         creatorProfile: {
           include: {
             categories: { include: { category: true } },
@@ -390,20 +510,48 @@ export class DiscoveryModuleDService {
       .map((c: any) => c.category?.name)
       .filter(Boolean);
 
+    const userFollow = (this.prisma as any)?.userFollow;
+    const [resolvedAvatarUrl, resolvedBannerUrl, followersCount, followingCount, followEdge] =
+      await Promise.all([
+        this.resolveUserAvatarUrl(user),
+        this.resolveUserBannerUrl(user),
+        userFollow?.count
+          ? Promise.resolve(userFollow.count({ where: { followingId: user.id } })).catch(() => 0)
+          : Promise.resolve(0),
+        userFollow?.count
+          ? Promise.resolve(userFollow.count({ where: { followerId: user.id } })).catch(() => 0)
+          : Promise.resolve(0),
+        callerId && callerId !== user.id && userFollow?.findUnique
+          ? Promise.resolve(
+              userFollow.findUnique({
+                where: {
+                  followerId_followingId: {
+                    followerId: callerId,
+                    followingId: user.id,
+                  },
+                },
+                select: { id: true },
+              }),
+            ).catch(() => null)
+          : Promise.resolve(null),
+      ]);
+
     const res: PublicProfileResponse = {
       id: user.id,
       userId: user.id,
       name: displayName,
       handle,
       role: roleStr,
-      avatarUrl: user.avatarUrl ?? '',
-      coverUrl: '',
+      avatarUrl: resolvedAvatarUrl ?? '',
+      coverUrl: resolvedBannerUrl,
       isVerified: user.creatorProfile?.isVerified || user.brandProfile?.isVerified || false,
       city,
       state,
       bio,
-      followersCount: 0,
-      followersFormatted: '0',
+      followersCount,
+      followersFormatted: this.formatCompactCount(followersCount),
+      followingCount,
+      isFollowing: Boolean(followEdge),
       rating,
       reviewCount,
       collabsCompleted: 0,
@@ -441,6 +589,34 @@ export class DiscoveryModuleDService {
     requesterId: string,
     input: ConnectionRequestInput,
   ): Promise<ConnectionRequestResponse> {
+    if (requesterId === input.targetUserId) {
+      throw new BadRequestError('You cannot send a connection request to yourself.');
+    }
+
+    const [targetUser, block] = await Promise.all([
+      this.prisma.user
+        .findUnique({ where: { id: input.targetUserId }, select: { id: true, status: true } })
+        .catch(() => null),
+      this.prisma.userBlock
+        .findFirst({
+          where: {
+            OR: [
+              { blockerId: requesterId, blockedId: input.targetUserId },
+              { blockerId: input.targetUserId, blockedId: requesterId },
+            ],
+          },
+          select: { id: true },
+        })
+        .catch(() => null),
+    ]);
+
+    if (!targetUser || targetUser.status !== 'ACTIVE') {
+      throw new NotFoundError('Target user not found.');
+    }
+    if (block) {
+      throw new ForbiddenError('Cannot connect with a blocked user.');
+    }
+
     const today = new Date().toISOString().split('T')[0];
     const quotaKey = `quota:connections:${requesterId}:${today}`;
     const redisClient = redisCache.getClient();
@@ -565,17 +741,25 @@ export class DiscoveryModuleDService {
   // --------------------------------------------------------------------------
   // Helper: Curated / Real Profiles for Module D Discovery & Recommendations
   // --------------------------------------------------------------------------
-  private async getRealRecommendations(role: string, limit = 8): Promise<ModuleDProfileCard[]> {
+  private async getRealRecommendations(
+    role: string,
+    limit = 8,
+    callerId?: string,
+  ): Promise<ModuleDProfileCard[]> {
     const normalizedRole = role.toUpperCase();
     const cacheKey =
-      limit === 4 ? `recs:v1:${normalizedRole}` : `recs:v1:${normalizedRole}:${limit}`;
+      limit === 4 ? `recs:v2:${normalizedRole}` : `recs:v2:${normalizedRole}:${limit}`;
     const redisClient = redisCache.getClient();
 
     if (redisClient && redisCache.isRedisConnected()) {
       try {
         const cached = await redisClient.get(cacheKey);
         if (cached) {
-          return JSON.parse(cached) as ModuleDProfileCard[];
+          const parsed = JSON.parse(cached) as ModuleDProfileCard[];
+          const filtered = callerId
+            ? parsed.filter((i) => i.userId !== callerId && i.id !== callerId)
+            : parsed;
+          return this.attachCallerFollowing(filtered, callerId);
         }
       } catch {
         // Fallback to DB query on Redis read error
@@ -587,6 +771,8 @@ export class DiscoveryModuleDService {
       .findMany({
         where: {
           status: 'ACTIVE',
+          adminUserRoles: { none: {} },
+          userRoles: { none: { role: { name: 'ADMIN' } } },
           ...(isBrand
             ? {
                 OR: [
@@ -597,9 +783,10 @@ export class DiscoveryModuleDService {
               }
             : {}),
         },
-        take: limit,
+        take: limit + (callerId ? 1 : 0),
         orderBy: { createdAt: 'desc' },
         include: {
+          avatarMedia: { select: { status: true, storageKey: true } },
           creatorProfile: {
             include: {
               categories: { include: { category: true } },
@@ -616,18 +803,31 @@ export class DiscoveryModuleDService {
       })
       .catch(() => []);
 
-    const items = users.map((u) => this.mapUserToProfileCard(u));
+    const followStats = await this.getFollowStatsMap(users.map((u) => u.id));
+    const items = await Promise.all(
+      users.map((u) =>
+        this.mapUserToProfileCard(u, {
+          followersCount: followStats.followers.get(u.id) ?? 0,
+          followingCount: followStats.following.get(u.id) ?? 0,
+        }),
+      ),
+    );
 
     if (redisClient && redisCache.isRedisConnected()) {
       void redisClient.setex(cacheKey, 60, JSON.stringify(items)).catch(() => {});
     }
 
-    return items;
+    const filtered = callerId
+      ? items.filter((i) => i.userId !== callerId && i.id !== callerId)
+      : items;
+    return this.attachCallerFollowing(filtered.slice(0, limit), callerId);
   }
 
   private async getRealDiscoveryItems(query: DiscoverQuery): Promise<ModuleDProfileCard[]> {
     const where: any = {
       status: 'ACTIVE',
+      adminUserRoles: { none: {} },
+      userRoles: { none: { role: { name: 'ADMIN' } } },
     };
 
     if (query.role && query.role.toUpperCase() !== 'ALL') {
@@ -654,6 +854,7 @@ export class DiscoveryModuleDService {
         { firstName: { contains: s, mode: 'insensitive' } },
         { lastName: { contains: s, mode: 'insensitive' } },
         { email: { contains: s, mode: 'insensitive' } },
+        { brandProfile: { companyName: { contains: s, mode: 'insensitive' } } },
       ];
     }
 
@@ -663,6 +864,7 @@ export class DiscoveryModuleDService {
         take: 50,
         orderBy: { createdAt: 'desc' },
         include: {
+          avatarMedia: { select: { status: true, storageKey: true } },
           creatorProfile: {
             include: {
               categories: { include: { category: true } },
@@ -679,7 +881,15 @@ export class DiscoveryModuleDService {
       })
       .catch(() => []);
 
-    let items = users.map((u) => this.mapUserToProfileCard(u));
+    const followStats = await this.getFollowStatsMap(users.map((u) => u.id));
+    let items = await Promise.all(
+      users.map((u) =>
+        this.mapUserToProfileCard(u, {
+          followersCount: followStats.followers.get(u.id) ?? 0,
+          followingCount: followStats.following.get(u.id) ?? 0,
+        }),
+      ),
+    );
 
     if (query.verifiedOnly) {
       items = items.filter((i) => i.isVerified);
@@ -698,7 +908,10 @@ export class DiscoveryModuleDService {
     return items;
   }
 
-  private mapUserToProfileCard(u: any): ModuleDProfileCard {
+  private async mapUserToProfileCard(
+    u: any,
+    stats?: { followersCount: number; followingCount: number },
+  ): Promise<ModuleDProfileCard> {
     const isBrand = !!u.brandProfile;
     const isPro = !!u.professionalProfile;
     const isPodcaster = !!u.podcasterProfile;
@@ -729,13 +942,15 @@ export class DiscoveryModuleDService {
       .filter(Boolean)
       .slice(0, 2);
 
+    const resolvedAvatarUrl = (await this.resolveUserAvatarUrl(u)) || '';
+
     return {
       id: u.id,
       userId: u.id,
       name,
       handle,
       role,
-      avatarUrl: u.avatarUrl || '',
+      avatarUrl: resolvedAvatarUrl,
       category,
       city,
       state,
@@ -744,8 +959,10 @@ export class DiscoveryModuleDService {
       startingRate,
       rateRange,
       deliverableTags,
-      followersCount: 0,
-      followersFormatted: '0',
+      followersCount: stats?.followersCount ?? 0,
+      followersFormatted: this.formatCompactCount(stats?.followersCount ?? 0),
+      followingCount: stats?.followingCount ?? 0,
+      isFollowing: false,
       isVerified: u.creatorProfile?.isVerified || u.brandProfile?.isVerified || false,
       isOnline: true,
       bioSnippet: u.creatorProfile?.bio || u.brandProfile?.bio || '',

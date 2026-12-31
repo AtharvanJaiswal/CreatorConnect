@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/safe_image.dart';
+import '../../../../core/widgets/user_avatar.dart';
 import '../../../profile/domain/entities/profile_entities.dart';
 import '../../domain/entities/discovery_entities.dart';
 import '../widgets/offline_banner_widget.dart';
@@ -20,6 +21,7 @@ class D03EmptyHomeScreen extends StatelessWidget {
   final VoidCallback? onDismissBanner;
   final List<ProfileSectionItem> checklistSections;
   final String displayName;
+  final String? avatarUrl;
   final List<ProfileCardModel> previewProfiles;
   final ValueChanged<String>? onOpenProfile;
 
@@ -38,6 +40,7 @@ class D03EmptyHomeScreen extends StatelessWidget {
     this.onDismissBanner,
     this.checklistSections = const [],
     this.displayName = '',
+    this.avatarUrl,
     this.previewProfiles = const [],
     this.onOpenProfile,
   });
@@ -46,6 +49,7 @@ class D03EmptyHomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final safePct = completionPercentage.clamp(0, 100);
     final unavailable = fetchFailed || !isCompletionAvailable;
+    final isBrand = roleKey.toUpperCase() == 'BRAND';
     final completedCount = checklistSections.where((s) => s.isDone).length;
     final totalCount = checklistSections.length;
     final width = MediaQuery.sizeOf(context).width;
@@ -62,23 +66,36 @@ class D03EmptyHomeScreen extends StatelessWidget {
               // 1. Welcome Header (HTML D03)
               Row(
                 children: [
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: AppColors.tintSand,
-                      shape: BoxShape.circle,
+                  if (resolveSafeImageUrl(avatarUrl) != null ||
+                      displayName.trim().isNotEmpty)
+                    UserAvatar(
+                      imageUrl: avatarUrl,
+                      name: displayName,
+                      radius: 21,
+                      backgroundColor: AppColors.tintSand,
                       border: Border.all(
                         color: AppColors.textMuted,
                         width: 1.5,
                       ),
+                    )
+                  else
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: AppColors.tintSand,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: AppColors.textMuted,
+                          width: 1.5,
+                        ),
+                      ),
+                      child: const Icon(
+                        Icons.person_add_alt_1_rounded,
+                        size: 19,
+                        color: AppColors.textPrimary,
+                      ),
                     ),
-                    child: const Icon(
-                      Icons.person_add_alt_1_rounded,
-                      size: 19,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -87,7 +104,7 @@ class D03EmptyHomeScreen extends StatelessWidget {
                         Text(
                           displayName.trim().isNotEmpty
                               ? 'Welcome, ${displayName.trim()}'
-                              : 'Welcome to CreatorConnect',
+                              : 'Welcome to CreatorPeep',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTypography.headingMedium().copyWith(
@@ -96,9 +113,11 @@ class D03EmptyHomeScreen extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 2),
-                        const Text(
-                          'Finish setup to go live and receive briefs',
-                          style: TextStyle(
+                        Text(
+                          isBrand
+                              ? 'Finish company setup to publish briefs and hire creators'
+                              : 'Finish setup to go live and receive briefs',
+                          style: const TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w600,
                             color: AppColors.textMuted,
@@ -307,7 +326,7 @@ class D03EmptyHomeScreen extends StatelessWidget {
               const SizedBox(height: 14),
 
               // 3. Selected Categories + Set Preferences Action
-              if (selectedCategories.isNotEmpty || onPickCategories != null)
+              if (!isBrand && (selectedCategories.isNotEmpty || onPickCategories != null))
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
@@ -385,15 +404,19 @@ class D03EmptyHomeScreen extends StatelessWidget {
                 children: [
                   Expanded(
                     child: _ValueInfoCard(
-                      title: 'Verified Briefs',
-                      subtitle: 'Direct brand campaign applications',
+                      title: isBrand ? 'Verified Creators' : 'Verified Briefs',
+                      subtitle: isBrand
+                          ? 'Browse vetted talent across India'
+                          : 'Direct brand campaign applications',
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: _ValueInfoCard(
-                      title: 'Creator Network',
-                      subtitle: 'Connect with local studios & brands',
+                      title: isBrand ? 'Escrow Protection' : 'Creator Network',
+                      subtitle: isBrand
+                          ? 'Milestone-backed campaign payouts'
+                          : 'Connect with local studios & brands',
                     ),
                   ),
                 ],
@@ -517,20 +540,24 @@ class D03EmptyHomeScreen extends StatelessWidget {
                 ),
                 child: Column(
                   children: [
-                    const Text(
-                      'Personalized briefs unlock as your setup progresses',
+                    Text(
+                      isBrand
+                          ? 'Shortlist top creators as your brand setup completes'
+                          : 'Personalized briefs unlock as your setup progresses',
                       textAlign: TextAlign.center,
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w800,
                         color: AppColors.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 4),
-                    const Text(
-                      'Add your niche, bio, and city so verified brands can find and invite you.',
+                    Text(
+                      isBrand
+                          ? 'Save your company details so verified creators can discover and apply to your briefs.'
+                          : 'Add your niche, bio, and city so verified brands can find and invite you.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontSize: 11.5,
                         color: AppColors.textSecondary,
                         height: 1.4,

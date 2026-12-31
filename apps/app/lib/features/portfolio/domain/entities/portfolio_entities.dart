@@ -73,6 +73,7 @@ class MediaAsset {
   final String? url;
   final String? thumbnailUrl;
   final String? previewUrl;
+  final String? failureReason;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -93,6 +94,7 @@ class MediaAsset {
     this.url,
     this.thumbnailUrl,
     this.previewUrl,
+    this.failureReason,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -123,6 +125,7 @@ class MediaAsset {
       url: json['url'] as String?,
       thumbnailUrl: json['thumbnailUrl'] as String?,
       previewUrl: json['previewUrl'] as String?,
+      failureReason: json['failureReason'] as String?,
       createdAt: json['createdAt'] != null
           ? DateTime.tryParse(json['createdAt'].toString()) ?? DateTime.now()
           : DateTime.now(),

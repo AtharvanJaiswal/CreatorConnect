@@ -3,6 +3,11 @@ import { generateUuidV7, isValidExternalHttpUrl } from '@creatorconnect/utils';
 import type { UserIdentity } from '@creatorconnect/auth';
 import type {
   AdminPermission,
+  FollowActionResponse,
+  FollowListQuery,
+  FollowListResponse,
+  FollowStatusResponse,
+  FollowUserSummary,
   RoleType,
   UpdateProfileRequest,
   UserResponse,
@@ -395,10 +400,7 @@ export class UsersService {
   /**
    * Idempotently follows another active, non-blocked user and enqueues a FOLLOW notification.
    */
-  public async followUser(
-    followerId: string,
-    followingId: string,
-  ): Promise<{ following: boolean; followerId: string; followingId: string; created: boolean }> {
+  public async followUser(followerId: string, followingId: string): Promise<FollowActionResponse> {
     if (followerId === followingId) {
       throw new BadRequestError('You cannot follow yourself.');
     }
@@ -433,29 +435,47 @@ export class UsersService {
       select: { id: true },
     });
 
+    let created = false;
     if (!existing) {
-      await prisma.userFollow.create({
-        data: { id: generateUuidV7(), followerId, followingId },
-      });
+      try {
+        await prisma.userFollow.create({
+          data: { id: generateUuidV7(), followerId, followingId },
+        });
+        created = true;
+      } catch (err: any) {
+        if (err?.code !== 'P2002') {
+          throw err;
+        }
+      }
 
-      const actorName =
-        [actorUser?.firstName, actorUser?.lastName].filter(Boolean).join(' ').trim() || 'A creator';
-      void notificationsService.enqueueSafe({
-        recipientId: followingId,
-        actorId: followerId,
-        actorName,
-        type: 'FOLLOW',
-        entityType: 'User',
-        entityId: followingId,
-        bucketTimestamp: Math.floor(Date.now() / 60_000),
-      });
+      if (created) {
+        const actorName =
+          [actorUser?.firstName, actorUser?.lastName].filter(Boolean).join(' ').trim() ||
+          'A creator';
+        void notificationsService.enqueueSafe({
+          recipientId: followingId,
+          actorId: followerId,
+          actorName,
+          type: 'FOLLOW',
+          entityType: 'User',
+          entityId: followingId,
+          bucketTimestamp: Math.floor(Date.now() / 60_000),
+        });
+      }
     }
+
+    const [followersCount, followingCount] = await Promise.all([
+      prisma.userFollow.count({ where: { followingId } }),
+      prisma.userFollow.count({ where: { followerId: followingId } }),
+    ]);
 
     return {
       following: true,
       followerId,
       followingId,
-      created: !existing,
+      created,
+      followersCount,
+      followingCount,
     };
   }
 
@@ -465,12 +485,178 @@ export class UsersService {
   public async unfollowUser(
     followerId: string,
     followingId: string,
-  ): Promise<{ following: boolean; followerId: string; followingId: string }> {
+  ): Promise<FollowActionResponse> {
+    if (followerId === followingId) {
+      throw new BadRequestError('You cannot unfollow yourself.');
+    }
     const prisma = getPrismaClient();
     await prisma.userFollow.deleteMany({
       where: { followerId, followingId },
     });
-    return { following: false, followerId, followingId };
+
+    const [followersCount, followingCount] = await Promise.all([
+      prisma.userFollow.count({ where: { followingId } }),
+      prisma.userFollow.count({ where: { followerId: followingId } }),
+    ]);
+
+    return {
+      following: false,
+      followerId,
+      followingId,
+      followersCount,
+      followingCount,
+    };
+  }
+
+  /**
+   * Returns current follow status and follower/following counts for a user.
+   */
+  public async getFollowStatus(
+    targetUserId: string,
+    callerId?: string,
+  ): Promise<FollowStatusResponse> {
+    const prisma = getPrismaClient();
+    const target = await prisma.user.findUnique({
+      where: { id: targetUserId },
+      select: { id: true, status: true },
+    });
+    if (!target || target.status !== 'ACTIVE') {
+      throw new NotFoundError('Target user not found.');
+    }
+
+    const [followersCount, followingCount, edge] = await Promise.all([
+      prisma.userFollow.count({ where: { followingId: targetUserId } }),
+      prisma.userFollow.count({ where: { followerId: targetUserId } }),
+      callerId && callerId !== targetUserId
+        ? prisma.userFollow.findUnique({
+            where: {
+              followerId_followingId: {
+                followerId: callerId,
+                followingId: targetUserId,
+              },
+            },
+            select: { id: true },
+          })
+        : Promise.resolve(null),
+    ]);
+
+    return {
+      targetUserId,
+      following: Boolean(edge),
+      followersCount,
+      followingCount,
+    };
+  }
+
+  /**
+   * Lists a user's followers or following users with cursor pagination.
+   */
+  public async listFollowRelation(
+    targetUserId: string,
+    direction: 'followers' | 'following',
+    query: FollowListQuery,
+  ): Promise<FollowListResponse> {
+    const prisma = getPrismaClient();
+    const target = await prisma.user.findUnique({
+      where: { id: targetUserId },
+      select: { id: true, status: true },
+    });
+    if (!target || target.status !== 'ACTIVE') {
+      throw new NotFoundError('Target user not found.');
+    }
+
+    const limit = Math.min(Math.max(Number(query.limit) || 20, 1), 100);
+    const whereClause =
+      direction === 'followers'
+        ? { followingId: targetUserId, follower: { status: UserStatus.ACTIVE } }
+        : { followerId: targetUserId, following: { status: UserStatus.ACTIVE } };
+
+    const [totalCount, rows] = await Promise.all([
+      prisma.userFollow.count({ where: whereClause }),
+      prisma.userFollow.findMany({
+        where: whereClause,
+        take: limit + 1,
+        ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        include: {
+          ...(direction === 'followers'
+            ? {
+                follower: {
+                  select: {
+                    id: true,
+                    firstName: true,
+                    lastName: true,
+                    email: true,
+                    avatarUrl: true,
+                    avatarMedia: { select: { status: true, storageKey: true } },
+                    creatorProfile: { select: { isVerified: true } },
+                    brandProfile: { select: { companyName: true, isVerified: true } },
+                    professionalProfile: { select: { id: true } },
+                    podcasterProfile: { select: { id: true } },
+                  },
+                },
+              }
+            : {
+                following: {
+                  select: {
+                    id: true,
+                    firstName: true,
+                    lastName: true,
+                    email: true,
+                    avatarUrl: true,
+                    avatarMedia: { select: { status: true, storageKey: true } },
+                    creatorProfile: { select: { isVerified: true } },
+                    brandProfile: { select: { companyName: true, isVerified: true } },
+                    professionalProfile: { select: { id: true } },
+                    podcasterProfile: { select: { id: true } },
+                  },
+                },
+              }),
+        },
+      }),
+    ]);
+
+    const hasMore = rows.length > limit;
+    const sliced = hasMore ? rows.slice(0, limit) : rows;
+    const nextCursor = hasMore ? sliced[sliced.length - 1]!.id : null;
+
+    const items: FollowUserSummary[] = await Promise.all(
+      sliced.map(async (row: any) => {
+        const u = direction === 'followers' ? row.follower : row.following;
+        const emailPrefix = u.email ? (u.email.split('@')[0] ?? 'user') : 'user';
+        const fullName = [u.firstName, u.lastName].filter(Boolean).join(' ').trim();
+        const name = fullName || u.brandProfile?.companyName || emailPrefix;
+        const role = u.brandProfile
+          ? 'BRAND'
+          : u.professionalProfile
+            ? 'PROFESSIONAL'
+            : u.podcasterProfile
+              ? 'PODCASTER'
+              : 'CREATOR';
+        let avatarUrl: string | null = u.avatarUrl || null;
+        if (u.avatarMedia?.status === 'ACTIVE' && u.avatarMedia.storageKey) {
+          avatarUrl = await this.mediaSvc
+            .getSignedReadUrl(u.avatarMedia.storageKey, 300, true)
+            .catch(() => u.avatarUrl || null);
+        }
+        return {
+          userId: u.id,
+          name,
+          handle: `@${emailPrefix}`,
+          avatarUrl,
+          role,
+          isVerified: Boolean(u.creatorProfile?.isVerified || u.brandProfile?.isVerified),
+          followedAt: row.createdAt.toISOString(),
+        };
+      }),
+    );
+
+    return {
+      items,
+      nextCursor,
+      hasMore,
+      totalCount,
+    };
   }
 }
 

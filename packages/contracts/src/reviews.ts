@@ -62,7 +62,7 @@ export const CreateReviewBodySchema = Type.Object({
   communicationRating: Type.Optional(Type.Integer({ minimum: 1, maximum: 5 })),
   qualityRating: Type.Optional(Type.Integer({ minimum: 1, maximum: 5 })),
   adherenceRating: Type.Optional(Type.Integer({ minimum: 1, maximum: 5 })),
-  feedback: Type.String({ minLength: 10, maxLength: 2000 }),
+  feedback: Type.String({ minLength: 1, maxLength: 2000 }),
 });
 export type CreateReviewBody = Static<typeof CreateReviewBodySchema>;
 
@@ -71,13 +71,13 @@ export const UpdateReviewBodySchema = Type.Object({
   communicationRating: Type.Optional(Type.Integer({ minimum: 1, maximum: 5 })),
   qualityRating: Type.Optional(Type.Integer({ minimum: 1, maximum: 5 })),
   adherenceRating: Type.Optional(Type.Integer({ minimum: 1, maximum: 5 })),
-  feedback: Type.Optional(Type.String({ minLength: 10, maxLength: 2000 })),
+  feedback: Type.Optional(Type.String({ minLength: 1, maxLength: 2000 })),
 });
 export type UpdateReviewBody = Static<typeof UpdateReviewBodySchema>;
 
 export const ReportReviewBodySchema = Type.Object({
   reason: ReviewReportReasonSchema,
-  details: Type.String({ minLength: 10, maxLength: 1000 }),
+  details: Type.String({ minLength: 1, maxLength: 1000 }),
 });
 export type ReportReviewBody = Static<typeof ReportReviewBodySchema>;
 
@@ -95,7 +95,7 @@ export type ReviewReportResponse = Static<typeof ReviewReportResponseSchema>;
 
 export const ModerateReviewBodySchema = Type.Object({
   action: ReviewModerationActionTypeSchema,
-  reason: Type.String({ minLength: 5, maxLength: 500 }),
+  reason: Type.String({ minLength: 1, maxLength: 500 }),
   internalNotes: Type.Optional(Type.String({ maxLength: 1000 })),
 });
 export type ModerateReviewBody = Static<typeof ModerateReviewBodySchema>;

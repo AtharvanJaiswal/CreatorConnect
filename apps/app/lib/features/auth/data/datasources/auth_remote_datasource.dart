@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/config/env_config.dart';
@@ -268,6 +268,7 @@ class AuthRemoteDataSource {
       throw const AuthTransientConnectionException();
     } on SocketException catch (e, st) {
       if (allowHostFailover &&
+          !kReleaseMode &&
           !_hasCustomHttpClient &&
           EnvironmentConfig.currentEnv == AppEnvironment.local) {
         final prevHost = EnvironmentConfig.activeHost;
@@ -284,6 +285,7 @@ class AuthRemoteDataSource {
       throw const AuthTransientConnectionException();
     } on http.ClientException catch (e, st) {
       if (allowHostFailover &&
+          !kReleaseMode &&
           !_hasCustomHttpClient &&
           EnvironmentConfig.currentEnv == AppEnvironment.local) {
         final prevHost = EnvironmentConfig.activeHost;

@@ -143,8 +143,8 @@ class _J08HubsScreenState extends ConsumerState<J08HubsScreen> {
 
   Future<void> _followCityTopic(String city) async {
     final clean = city.trim();
-    if (clean.length < 2) {
-      _showToast('Enter at least 2 characters for a city name.', isError: true);
+    if (clean.isEmpty) {
+      _showToast('City name cannot be empty.', isError: true);
       return;
     }
     final res = await ref.read(followedHubsProvider.notifier).follow(clean);
@@ -1196,7 +1196,7 @@ class _HubQuotaMeterCard extends StatelessWidget {
           Text(
             remaining == 0
                 ? 'Quota full (5/5). Unfollow a hub before adding another.'
-                : '$remaining slot${remaining == 1 ? '' : 's'} remaining (SOW §3 client & backend cap).',
+                : '$remaining slot${remaining == 1 ? '' : 's'} remaining (max 5 city hubs).',
             style: const TextStyle(
               fontSize: 11,
               color: AppColors.textMuted,

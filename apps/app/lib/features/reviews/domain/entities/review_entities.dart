@@ -42,9 +42,9 @@ enum ReviewReportReason {
 @immutable
 class PeerReviewEntity {
   static const Duration editWindow = Duration(hours: 48);
-  static const int minFeedbackLength = 10;
+  static const int minFeedbackLength = 1;
   static const int maxFeedbackLength = 2000;
-  static const int minReportDetailsLength = 10;
+  static const int minReportDetailsLength = 1;
   static const int maxReportDetailsLength = 1000;
 
   final String id;
@@ -343,9 +343,6 @@ class ReviewValidation {
     if (trimmed.isEmpty) {
       return 'Please share written feedback about the collaboration.';
     }
-    if (trimmed.length < PeerReviewEntity.minFeedbackLength) {
-      return 'Feedback must be at least ${PeerReviewEntity.minFeedbackLength} characters.';
-    }
     if (trimmed.length > PeerReviewEntity.maxFeedbackLength) {
       return 'Feedback must be ${PeerReviewEntity.maxFeedbackLength} characters or fewer.';
     }
@@ -356,9 +353,6 @@ class ReviewValidation {
     final trimmed = raw.trim();
     if (trimmed.isEmpty) {
       return 'Please explain why you are reporting this review.';
-    }
-    if (trimmed.length < PeerReviewEntity.minReportDetailsLength) {
-      return 'Please include at least ${PeerReviewEntity.minReportDetailsLength} characters.';
     }
     if (trimmed.length > PeerReviewEntity.maxReportDetailsLength) {
       return 'Report details must be ${PeerReviewEntity.maxReportDetailsLength} characters or fewer.';

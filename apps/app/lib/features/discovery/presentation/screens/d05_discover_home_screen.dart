@@ -4,6 +4,7 @@ import '../../../../core/animations/app_animations.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/safe_image.dart';
+import '../../../../core/widgets/user_avatar.dart';
 import '../../../creator_collaboration/presentation/controllers/creator_collab_controllers.dart';
 import '../../../creator_collaboration/presentation/screens/collab_detail_screen.dart';
 import '../../../creator_collaboration/presentation/widgets/creator_collab_card.dart';
@@ -126,7 +127,12 @@ class _D05DiscoverHomeScreenState extends ConsumerState<D05DiscoverHomeScreen> {
 
     if (serverData != null && _serverResolvedQuery == normalizedQuery) {
       return serverData
-          .where((p) => !blockedIds.contains(p.effectiveUserId))
+          .where(
+            (p) =>
+                !blockedIds.contains(p.effectiveUserId) &&
+                !isCurrentUserId(p.effectiveUserId) &&
+                !p.isAdminOrStaff,
+          )
           .toList();
     }
 
@@ -138,6 +144,8 @@ class _D05DiscoverHomeScreenState extends ConsumerState<D05DiscoverHomeScreen> {
         .where(
           (p) =>
               !blockedIds.contains(p.effectiveUserId) &&
+              !isCurrentUserId(p.effectiveUserId) &&
+              !p.isAdminOrStaff &&
               _matchesActiveFilters(p, filterState) &&
               _matchesProfileQuery(p, normalizedQuery),
         )
@@ -512,14 +520,24 @@ class _D05DiscoverHomeScreenState extends ConsumerState<D05DiscoverHomeScreen> {
                                     Padding(
                                       padding: const EdgeInsets.only(right: 6),
                                       child: ActionChip(
-                                        avatar: Icon(
-                                          item.category.toLowerCase() ==
-                                                  'location'
-                                              ? Icons.location_on_outlined
-                                              : Icons.north_west_rounded,
-                                          size: 14,
-                                          color: AppColors.textSecondary,
-                                        ),
+                                        avatar:
+                                            item.category.toLowerCase() ==
+                                                'profile'
+                                            ? UserAvatar(
+                                                imageUrl: item.avatarUrl,
+                                                name: item.text,
+                                                radius: 10,
+                                                backgroundColor:
+                                                    AppColors.tintWarm,
+                                              )
+                                            : Icon(
+                                                item.category.toLowerCase() ==
+                                                        'location'
+                                                    ? Icons.location_on_outlined
+                                                    : Icons.north_west_rounded,
+                                                size: 14,
+                                                color: AppColors.textSecondary,
+                                              ),
                                         label: Text(
                                           item.text,
                                           style: const TextStyle(
@@ -887,7 +905,7 @@ class _D05DiscoverHomeScreenState extends ConsumerState<D05DiscoverHomeScreen> {
       return;
     }
     final next = Set<String>.from(ref.read(requestedConnectionIdsProvider))
-      ..add(profile.id);
+      ..add(profile.effectiveUserId);
     ref.read(requestedConnectionIdsProvider.notifier).state = next;
     D16ConnectSentOverlay.show(
       context,
@@ -1116,15 +1134,20 @@ class _BrandTalentCard extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  CreatorAvatarImage(
+                  UserAvatar(
                     imageUrl: profile.avatarUrl,
                     name: profile.name.isNotEmpty ? profile.name : 'Creator',
-                    size: 44,
-                    borderRadius: 999,
+                    radius: 22,
                     backgroundColor: const Color(0xFFEAE3D4),
-                    foregroundColor: AppColors.textPrimary,
-                    borderColor: const Color(0xFF2B2621),
-                    borderWidth: 1.0,
+                    textStyle: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w900,
+                      color: AppColors.textPrimary,
+                    ),
+                    border: Border.all(
+                      color: const Color(0xFF2B2621),
+                      width: 1.0,
+                    ),
                     showOnlineDot: profile.isAvailable,
                   ),
                 const SizedBox(width: 10),
@@ -1138,7 +1161,7 @@ class _BrandTalentCard extends StatelessWidget {
                             child: Text(
                               profile.name.isNotEmpty
                                   ? profile.name
-                                  : 'CreatorConnect Talent',
+                                  : 'CreatorPeep Talent',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: AppTypography.headingMedium().copyWith(

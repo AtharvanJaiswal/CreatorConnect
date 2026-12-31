@@ -143,7 +143,7 @@ class AppErrorHandler {
 
     final rawStr = error
         .toString()
-        .replaceFirst(RegExp(r'^Exception:\s*'), '')
+        .replaceFirst(RegExp(r'^(?:Exception|Bad state):\s*'), '')
         .trim();
     final lower = rawStr.toLowerCase();
     if (lower.contains('invalid login') ||
@@ -343,7 +343,7 @@ class AppErrorHandler {
 
     final text = error
         .toString()
-        .replaceFirst(RegExp(r'^Exception:\s*'), '')
+        .replaceFirst(RegExp(r'^(?:Exception|Bad state):\s*'), '')
         .trim();
     if (isConnectivityError(text)) {
       return OfflineException(

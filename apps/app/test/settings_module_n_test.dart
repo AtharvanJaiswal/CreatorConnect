@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:creatorconnect/features/notifications/data/datasources/notification_api_service.dart';
+import 'package:creatorconnect/features/notifications/domain/entities/notification_entities.dart';
+import 'package:creatorconnect/features/notifications/presentation/controllers/notification_controller.dart';
 import 'package:creatorconnect/features/settings/domain/entities/settings_entities.dart';
 import 'package:creatorconnect/features/settings/domain/repositories/settings_repository.dart';
 import 'package:creatorconnect/features/settings/presentation/controllers/settings_controllers.dart';
@@ -223,19 +226,37 @@ class MockSettingsRepository implements SettingsRepository {
   }
 }
 
+class _FakeNotificationApiService extends NotificationApiService {
+  NotificationSettingsModel settings = const NotificationSettingsModel();
+
+  @override
+  Future<NotificationSettingsModel> getPreferences() async => settings;
+
+  @override
+  Future<NotificationSettingsModel> updatePreferences(
+    NotificationSettingsModel next,
+  ) async {
+    settings = next;
+    return settings;
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late MockSettingsRepository mockRepo;
+  late _FakeNotificationApiService fakeNotifApi;
 
   setUp(() {
     mockRepo = MockSettingsRepository();
+    fakeNotifApi = _FakeNotificationApiService();
   });
 
   Widget buildTestApp(Widget child) {
     return ProviderScope(
       overrides: [
         settingsRepositoryProvider.overrideWithValue(mockRepo),
+        notificationApiServiceProvider.overrideWithValue(fakeNotifApi),
       ],
       child: MaterialApp(
         home: child,
@@ -304,7 +325,7 @@ void main() {
       await tester.pumpWidget(buildTestApp(const LogoutConfirmationDialog()));
       await tester.pumpAndSettle();
 
-      expect(find.text('Log Out of CreatorConnect?'), findsOneWidget);
+      expect(find.text('Log Out of CreatorPeep?'), findsOneWidget);
       expect(find.text('Cancel'), findsOneWidget);
       expect(find.text('Log Out'), findsOneWidget);
 
@@ -371,7 +392,7 @@ void main() {
       expect(find.text('Security & Login'), findsNothing);
       expect(find.text('Privacy & Visibility'), findsNothing);
       expect(find.text('Deactivate or Delete Account'), findsNothing);
-      expect(find.text('Log Out of CreatorConnect'), findsOneWidget);
+      expect(find.text('Log Out of CreatorPeep'), findsOneWidget);
     });
 
     testWidgets('N02 AccountDetailsScreen renders form fields', (tester) async {
@@ -384,18 +405,21 @@ void main() {
       expect(find.text('Save Changes'), findsOneWidget);
     });
 
-    testWidgets('N03 NotificationPreferencesScreen renders switches and saves', (tester) async {
+    testWidgets('N03 NotificationPreferencesScreen renders unified push + quiet hours and saves', (tester) async {
       await tester.pumpWidget(buildTestApp(const NotificationPreferencesScreen()));
       await tester.pumpAndSettle();
 
-      expect(find.text('Notifications'), findsOneWidget);
-      expect(find.text('Brief Selection / Hire'), findsOneWidget);
+      expect(find.text('Notification Preferences'), findsOneWidget);
+      expect(find.text('Allow Push Notifications'), findsOneWidget);
+      expect(find.text('Chats & Mentions'), findsOneWidget);
+      expect(find.text('Collabs & Payouts'), findsOneWidget);
+      expect(find.text('Enable Quiet Hours'), findsOneWidget);
       expect(find.text('Save Preferences'), findsOneWidget);
 
       await tester.ensureVisible(find.text('Save Preferences'));
       await tester.tap(find.text('Save Preferences'));
       await tester.pumpAndSettle();
-      expect(find.text('Notification preferences saved successfully'), findsOneWidget);
+      expect(find.text('Notification preferences saved.'), findsOneWidget);
     });
 
     testWidgets('N04 PrivacyVisibilityScreen renders privacy controls', (tester) async {

@@ -19,6 +19,7 @@ import '../../../module_g/presentation/screens/g03b_apply_pitch_screen.dart';
 import '../../../module_g/presentation/screens/g10_project_workspace_screen.dart';
 import '../../../module_g/presentation/theme/module_g_theme.dart';
 import '../../../module_g/presentation/widgets/module_g_widgets.dart';
+import '../../../notifications/presentation/widgets/notification_bell_badge.dart';
 import '../../domain/entities/dashboard_category_config.dart';
 import '../../domain/entities/discovery_entities.dart';
 import '../bottom_sheets/d15_profile_quick_view_sheet.dart';
@@ -172,7 +173,7 @@ class D01CreatorHomeScreen extends ConsumerWidget {
                       state: state,
                       persona: persona,
                       onTapEarned: () =>
-                          _showPayoutsUnavailableDialog(context, ref),
+                          Navigator.of(context).pushNamed('/membership/wallet'),
                     ),
                   ),
                 ),
@@ -777,7 +778,7 @@ class D01CreatorHomeScreen extends ConsumerWidget {
       return;
     }
     final updated = Set<String>.from(ref.read(requestedConnectionIdsProvider))
-      ..add(profile.id);
+      ..add(profile.effectiveUserId);
     ref.read(requestedConnectionIdsProvider.notifier).state = updated;
 
     D16ConnectSentOverlay.show(
@@ -994,11 +995,9 @@ class _D01HeaderBar extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          _CircleIconButton(
-            icon: Icons.notifications_none_rounded,
-            tooltip: 'Notifications',
-            showBadge: unreadCount > 0,
-            onPressed: onNavigateToNotifications,
+          NotificationBellBadge(
+            overrideCount: unreadCount,
+            onTap: onNavigateToNotifications,
           ),
           const SizedBox(width: 8),
           _CircleIconButton(
@@ -1015,13 +1014,11 @@ class _D01HeaderBar extends StatelessWidget {
 class _CircleIconButton extends StatelessWidget {
   final IconData icon;
   final String tooltip;
-  final bool showBadge;
   final VoidCallback onPressed;
 
   const _CircleIconButton({
     required this.icon,
     required this.tooltip,
-    this.showBadge = false,
     required this.onPressed,
   });
 
@@ -1040,25 +1037,8 @@ class _CircleIconButton extends StatelessWidget {
           customBorder: const CircleBorder(),
           child: Tooltip(
             message: tooltip,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Icon(icon, size: 19, color: AppColors.textPrimary),
-                if (showBadge)
-                  Positioned(
-                    top: 9,
-                    right: 9,
-                    child: Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: AppColors.error,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: AppColors.surface, width: 1.5),
-                      ),
-                    ),
-                  ),
-              ],
+            child: Center(
+              child: Icon(icon, size: 19, color: AppColors.textPrimary),
             ),
           ),
         ),

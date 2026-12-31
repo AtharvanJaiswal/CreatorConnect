@@ -109,9 +109,9 @@ class _G05EditBriefScreenState extends ConsumerState<G05EditBriefScreen> {
   Future<void> _saveChanges(int? applicantsCount) async {
     if (_isSaving) return;
     final title = _titleCtrl.text.trim();
-    if (title.length < 5 || title.length > 200) {
+    if (title.isEmpty || title.length > 200) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Title must be 5 to 200 characters.')),
+        const SnackBar(content: Text('Title is required (max 200 characters).')),
       );
       return;
     }

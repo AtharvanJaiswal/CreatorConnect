@@ -1,9 +1,12 @@
+import 'dart:async';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'features/auth/application/auth_bootstrap_service.dart';
 import 'features/auth/presentation/screens/auth_bootstrap_screen.dart';
+import 'features/notifications/application/push_notification_service.dart';
 import 'core/config/env_config.dart';
 import 'core/config/feature_flags.dart';
 import 'core/network/api_client.dart';
@@ -44,6 +47,7 @@ import 'features/profile/presentation/screens/user_profile_screen.dart';
 import 'features/campaigns/presentation/screens/e08_submit_application_screen.dart';
 import 'features/campaigns/presentation/screens/e11_application_detail_screen.dart';
 import 'features/campaigns/presentation/screens/e14_accept_applicant_screen.dart';
+import 'features/discovery/presentation/controllers/module_d_controllers.dart';
 import 'features/discovery/presentation/screens/module_d_shell_screen.dart';
 import 'features/discovery/presentation/screens/d04_notification_center_screen.dart';
 import 'features/discovery/presentation/screens/d06_search_results_screen.dart';
@@ -174,6 +178,13 @@ Future<void> main() async {
     debugPrint('Supabase initialization notice: $e');
   }
 
+  await PushNotificationService.tryInitializeFirebase();
+  try {
+    FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+  } catch (e) {
+    debugPrint('FCM background handler registration notice: $e');
+  }
+
   runApp(
     ProviderScope(
       overrides: [
@@ -287,6 +298,21 @@ class _CreatorConnectAppState extends State<CreatorConnectApp>
   bool _isFeatureLockedSheetOpen = false;
 
   void _setupAuthListeners() {
+    unawaited(
+      PushNotificationService.instance.initialize(
+        navigatorKey: CreatorConnectApp.navigatorKey,
+        onForegroundNotification: (payload) {
+          final ctx = CreatorConnectApp.navigatorKey.currentContext;
+          if (ctx == null || !ctx.mounted) return;
+          try {
+            ProviderScope.containerOf(ctx, listen: false)
+                .read(notificationCenterProvider.notifier)
+                .ingestRealtimeNotification(payload.toJson());
+          } catch (_) {}
+        },
+      ),
+    );
+
     // 0. Global Module L paywall listener on HTTP 403 ENTITLEMENT_REQUIRED / FEATURE_LOCKED / QUOTA_EXCEEDED
     ApiClient.onFeatureLocked = (payload) {
       if (_isFeatureLockedSheetOpen) return;
@@ -401,7 +427,7 @@ class _CreatorConnectAppState extends State<CreatorConnectApp>
   Widget build(BuildContext context) {
     return MaterialApp(
       navigatorKey: CreatorConnectApp.navigatorKey,
-      title: 'CreatorConnect',
+      title: 'CreatorPeep',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       builder: (context, child) {
@@ -1466,7 +1492,7 @@ class AppTemplateHomeScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  'D01–D16: Home (Creator & Brand), Discovery, Search & Autocomplete, Public Profiles, SOW §13 Rule Matching, Quotas & Popups.',
+                  'D01–D16: Home (Creator & Brand), Discovery, Search & Autocomplete, Public Profiles, Rule-Based Matching, Quotas & Popups.',
                   style: TextStyle(
                     fontSize: 13,
                     color: Color(0xFF6E685F),

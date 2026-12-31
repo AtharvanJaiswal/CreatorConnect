@@ -59,7 +59,7 @@
 		<false/>
 		<key>NSExceptionDomains</key>
 		<dict>
-			<key>cc-staging-alb-1828127537.ap-southeast-2.elb.amazonaws.com</key>
+			<key>cc-staging-alb-629838080.ap-south-1.elb.amazonaws.com</key>
 			<dict>
 				<key>NSExceptionAllowsInsecureHTTPLoads</key>
 				<true/>
@@ -78,6 +78,10 @@
 			</dict>
 		</dict>
 	</dict>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

@@ -286,8 +286,8 @@ export class ReviewsRepository {
           status: auditData.toStatus,
         },
         include: {
-          reviewer: { select: { id: true, firstName: true, lastName: true } },
-          reviewee: { select: { id: true, firstName: true, lastName: true } },
+          reviewer: { select: { id: true, firstName: true, lastName: true, avatarUrl: true } },
+          reviewee: { select: { id: true, firstName: true, lastName: true, avatarUrl: true } },
         },
       });
 

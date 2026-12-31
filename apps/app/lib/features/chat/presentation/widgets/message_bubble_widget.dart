@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/widgets/safe_image.dart';
+import '../../../../core/widgets/user_avatar.dart';
 import '../../data/services/chat_media_service.dart';
 import '../../domain/entities/chat_entities.dart';
 
@@ -203,14 +203,19 @@ class MessageBubbleWidget extends StatelessWidget {
         if (showAvatar)
           Padding(
             padding: const EdgeInsets.only(bottom: 2),
-            child: CreatorAvatarImage(
-              imageUrl: peerAvatar ?? message.senderAvatar,
+            child: UserAvatar(
+              imageUrl: (peerAvatar != null && peerAvatar!.trim().isNotEmpty)
+                  ? peerAvatar
+                  : message.senderAvatar,
               name: peerName ?? message.senderName,
-              size: 28,
+              radius: 14,
               backgroundColor: AppColors.backgroundSecondary,
-              foregroundColor: AppColors.textPrimary,
-              borderColor: AppColors.border,
-              borderWidth: 1,
+              textStyle: const TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w900,
+                color: AppColors.textPrimary,
+              ),
+              border: Border.all(color: AppColors.border, width: 1),
             ),
           )
         else
@@ -818,9 +823,10 @@ class MessageBubbleWidget extends StatelessWidget {
   }
 
   String _formatTime(DateTime dt) {
-    final hour = dt.hour > 12 ? dt.hour - 12 : (dt.hour == 0 ? 12 : dt.hour);
-    final minute = dt.minute.toString().padLeft(2, '0');
-    final period = dt.hour >= 12 ? 'PM' : 'AM';
+    final local = dt.toLocal();
+    final hour = local.hour > 12 ? local.hour - 12 : (local.hour == 0 ? 12 : local.hour);
+    final minute = local.minute.toString().padLeft(2, '0');
+    final period = local.hour >= 12 ? 'PM' : 'AM';
     return '$hour:$minute $period';
   }
 }

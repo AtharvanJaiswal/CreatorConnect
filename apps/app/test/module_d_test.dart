@@ -212,7 +212,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Daily Outreach Limit Reached'), findsOneWidget);
-      expect(find.text('Upgrade to Creator Pro (₹499/mo) →'), findsOneWidget);
+      expect(find.text('Upgrade to Creator Pro →'), findsOneWidget);
     });
 
     testWidgets('D01CreatorHomeScreen mounts and displays dashboard sections', (tester) async {

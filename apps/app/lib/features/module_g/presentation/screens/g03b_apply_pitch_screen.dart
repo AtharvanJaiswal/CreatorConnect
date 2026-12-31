@@ -120,10 +120,9 @@ class _G03BApplyPitchScreenState extends ConsumerState<G03BApplyPitchScreen> {
     }
 
     var pitch = _pitchCtrl.text.trim();
-    if (pitch.length < 40) {
+    if (pitch.isEmpty) {
       setState(() {
-        _formError =
-            'Please write at least 40 characters explaining your pitch.';
+        _formError = 'Pitch cannot be empty.';
       });
       return;
     }
@@ -364,11 +363,11 @@ class _G03BApplyPitchScreenState extends ConsumerState<G03BApplyPitchScreen> {
                           style: ModuleGTypography.fieldLabel(),
                         ),
                         Text(
-                          '${_pitchCtrl.text.trim().length} / 40+ chars',
+                          '${_pitchCtrl.text.trim().length} chars',
                           style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w800,
-                            color: _pitchCtrl.text.trim().length >= 40
+                            color: _pitchCtrl.text.trim().isNotEmpty
                                 ? ModuleGColors.success
                                 : ModuleGColors.textMuted,
                           ),

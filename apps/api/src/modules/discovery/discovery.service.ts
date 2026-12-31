@@ -20,6 +20,7 @@ import {
   type KeysetCursor,
 } from './discovery.repository.js';
 import { assignmentsService } from '../assignments/assignments.service.js';
+import { mediaService } from '../media/media.service.js';
 
 export interface RankedCursor {
   offset: number;
@@ -131,7 +132,7 @@ export class DiscoveryService {
       }
     }
 
-    // 2. Fetch candidate creator records from database
+    // 2. Fetch candidate creator records from database (excluding caller & admins)
     const fetchLimit = Math.max(limit * 4, 80);
     const rows = await this.repo.searchCreators({
       query: query.q,
@@ -144,6 +145,7 @@ export class DiscoveryService {
       rateMin: query.rateMin,
       rateMax: query.rateMax,
       isVerified: query.isVerified,
+      excludeUserId: requestingUserId,
       limit: fetchLimit,
     });
 
@@ -330,46 +332,61 @@ export class DiscoveryService {
       rowMap.set(r.id, r);
     }
 
-    const mappedItems: DiscoveredCreatorResponse[] = pageItems.map((res) => {
-      const raw = rowMap.get(res.candidate.creatorId);
-      const cats = catMap.get(res.candidate.creatorId) || [];
-      const skills = skillMap.get(res.candidate.userId) || [];
+    const mappedItems: DiscoveredCreatorResponse[] = await Promise.all(
+      pageItems.map(async (res) => {
+        const raw = rowMap.get(res.candidate.creatorId);
+        const cats = catMap.get(res.candidate.creatorId) || [];
+        const skills = skillMap.get(res.candidate.userId) || [];
 
-      return {
-        id: res.candidate.creatorId,
-        userId: res.candidate.userId,
-        displayName: res.candidate.displayName,
-        avatarUrl: raw?.avatar_url ?? null,
-        tagline: res.candidate.tagline ?? null,
-        bio: res.candidate.bio ?? null,
-        locationCountry: res.candidate.locationCountry ?? null,
-        locationCity: res.candidate.locationCity ?? null,
-        isRemote: res.candidate.isRemote,
-        startingRate: res.candidate.startingRate,
-        currency: res.candidate.currency,
-        visibility: raw?.visibility || 'PUBLIC',
-        isVerified: res.candidate.isVerified,
-        isAvailable: res.candidate.isAvailable,
-        completionScore: raw?.completion_score ?? 0,
-        averageRating: res.candidate.averageRating,
-        eligibleReviewCount: res.candidate.eligibleReviewCount,
-        completedProjectsCount: res.candidate.completedProjectsCount,
-        categories: cats,
-        skills,
-        matchScore: res.matchScore,
-        matchPercentage: res.matchPercentage,
-        matchExplanations: res.explanations.map((exp) => ({
-          type: exp.type,
-          summary: exp.summary,
-          ...(exp.detail ? { detail: exp.detail } : {}),
-          ...(exp.contributionPercent !== undefined
-            ? { contributionPercent: exp.contributionPercent }
-            : {}),
-        })),
-        createdAt: raw?.created_at.toISOString() || res.candidate.createdAt,
-        updatedAt: raw?.updated_at.toISOString() || res.candidate.createdAt,
-      };
-    });
+        let resolvedAvatarUrl: string | null = raw?.avatar_url ?? null;
+        if (raw?.avatar_storage_key) {
+          try {
+            resolvedAvatarUrl = await mediaService.getSignedReadUrl(
+              raw.avatar_storage_key,
+              900,
+              true,
+            );
+          } catch {
+            resolvedAvatarUrl = raw?.avatar_url ?? null;
+          }
+        }
+
+        return {
+          id: res.candidate.creatorId,
+          userId: res.candidate.userId,
+          displayName: res.candidate.displayName,
+          avatarUrl: resolvedAvatarUrl,
+          tagline: res.candidate.tagline ?? null,
+          bio: res.candidate.bio ?? null,
+          locationCountry: res.candidate.locationCountry ?? null,
+          locationCity: res.candidate.locationCity ?? null,
+          isRemote: res.candidate.isRemote,
+          startingRate: res.candidate.startingRate,
+          currency: res.candidate.currency,
+          visibility: raw?.visibility || 'PUBLIC',
+          isVerified: res.candidate.isVerified,
+          isAvailable: res.candidate.isAvailable,
+          completionScore: raw?.completion_score ?? 0,
+          averageRating: res.candidate.averageRating,
+          eligibleReviewCount: res.candidate.eligibleReviewCount,
+          completedProjectsCount: res.candidate.completedProjectsCount,
+          categories: cats,
+          skills,
+          matchScore: res.matchScore,
+          matchPercentage: res.matchPercentage,
+          matchExplanations: res.explanations.map((exp) => ({
+            type: exp.type,
+            summary: exp.summary,
+            ...(exp.detail ? { detail: exp.detail } : {}),
+            ...(exp.contributionPercent !== undefined
+              ? { contributionPercent: exp.contributionPercent }
+              : {}),
+          })),
+          createdAt: raw?.created_at.toISOString() || res.candidate.createdAt,
+          updatedAt: raw?.updated_at.toISOString() || res.candidate.createdAt,
+        };
+      }),
+    );
 
     return {
       items: mappedItems,

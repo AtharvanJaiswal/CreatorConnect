@@ -124,7 +124,7 @@ class _J05PostDetailScreenState extends ConsumerState<J05PostDetailScreen> {
                   controller: titleCtrl,
                   maxLength: 200,
                   decoration: const InputDecoration(
-                    labelText: 'Title (3–200 chars)',
+                    labelText: 'Title (max 200 chars)',
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -133,7 +133,7 @@ class _J05PostDetailScreenState extends ConsumerState<J05PostDetailScreen> {
                   minLines: 4,
                   maxLines: 8,
                   decoration: const InputDecoration(
-                    labelText: 'Body (min 10 chars)',
+                    labelText: 'Body',
                   ),
                 ),
                 if (errorMsg != null) ...[
@@ -156,11 +156,10 @@ class _J05PostDetailScreenState extends ConsumerState<J05PostDetailScreen> {
             ),
             ElevatedButton(
               onPressed: () {
-                if (titleCtrl.text.trim().length < 3 ||
-                    bodyCtrl.text.trim().length < 10) {
+                if (titleCtrl.text.trim().isEmpty ||
+                    bodyCtrl.text.trim().isEmpty) {
                   setLocalState(() {
-                    errorMsg =
-                        'Title needs at least 3 chars and content at least 10 chars.';
+                    errorMsg = 'Title and content cannot be empty.';
                   });
                   return;
                 }
@@ -769,6 +768,14 @@ class _J05PostDetailScreenState extends ConsumerState<J05PostDetailScreen> {
                           color: AppColors.textPrimary,
                         ),
                       ),
+
+                      if (post.resolvedMedia.isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        CommunityPostMediaGallery(
+                          media: post.resolvedMedia,
+                          isDetail: true,
+                        ),
+                      ],
 
                       // Hashtags
                       if (post.tags.isNotEmpty) ...[

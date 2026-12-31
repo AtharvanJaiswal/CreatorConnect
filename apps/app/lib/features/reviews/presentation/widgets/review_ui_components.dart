@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
-import '../../../../core/widgets/safe_image.dart';
+import '../../../../core/widgets/user_avatar.dart';
 import '../../data/datasources/reviews_remote_datasource.dart';
 import '../../domain/entities/review_entities.dart';
 import '../controllers/reviews_controllers.dart';
@@ -42,17 +42,6 @@ String formatReviewDate(DateTime dt) {
   return '${months[local.month - 1]} ${local.day.toString().padLeft(2, '0')}, ${local.year}';
 }
 
-String _initialsFor(String name) {
-  final parts = name
-      .trim()
-      .split(RegExp(r'\s+'))
-      .where((p) => p.isNotEmpty)
-      .toList();
-  if (parts.isEmpty) return '?';
-  if (parts.length == 1) return parts.first[0].toUpperCase();
-  return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
-}
-
 class ReviewAvatar extends StatelessWidget {
   final String? url;
   final String name;
@@ -67,45 +56,16 @@ class ReviewAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hasName = name.trim().isNotEmpty;
-    final fallback = Container(
-      width: size,
-      height: size,
-      color: ReviewPalette.bgSecondary,
-      alignment: Alignment.center,
-      child: hasName
-          ? Text(
-              _initialsFor(name),
-              style: TextStyle(
-                fontSize: size * 0.36,
-                fontWeight: FontWeight.w800,
-                color: ReviewPalette.ink,
-              ),
-            )
-          : Icon(
-              Icons.person_rounded,
-              size: (size * 0.5).clamp(14.0, 26.0),
-              color: ReviewPalette.ink,
-            ),
-    );
-
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(color: ReviewPalette.border, width: 1.2),
-      ),
-      child: ClipOval(
-        child: (url != null && url!.trim().isNotEmpty)
-            ? SafeImage(
-                url: url,
-                width: size,
-                height: size,
-                fit: BoxFit.cover,
-                errorWidget: fallback,
-              )
-            : fallback,
+    return UserAvatar(
+      imageUrl: url,
+      name: name,
+      radius: size / 2,
+      backgroundColor: ReviewPalette.bgSecondary,
+      border: Border.all(color: ReviewPalette.border, width: 1.2),
+      textStyle: TextStyle(
+        fontSize: size * 0.36,
+        fontWeight: FontWeight.w800,
+        color: ReviewPalette.ink,
       ),
     );
   }
@@ -596,7 +556,7 @@ class Dlg76ReviewSentSheet {
               Text(
                 isEdit
                     ? 'Your updated feedback for $counterpartyName has been saved.'
-                    : 'Thanks for keeping CreatorConnect honest. Your review for $counterpartyName is now published.',
+                    : 'Thanks for keeping CreatorPeep honest. Your review for $counterpartyName is now published.',
                 style: const TextStyle(
                   fontSize: 13.5,
                   color: ReviewPalette.textSecondary,
@@ -823,7 +783,7 @@ class _Dlg95ReportReviewSheetBodyState
                   buildCounter: (_, {required currentLength, required isFocused, maxLength}) =>
                       null,
                   decoration: InputDecoration(
-                    hintText: 'Share why this review violates policy (min 10 chars)...',
+                    hintText: 'Share why this review violates policy...',
                     filled: true,
                     fillColor: ReviewPalette.bg,
                     errorText: _errorMsg,

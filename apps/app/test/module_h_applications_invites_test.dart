@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:creatorconnect/features/applications_invites/domain/entities/application_entities.dart';
 import 'package:creatorconnect/features/applications_invites/domain/entities/invitation_entities.dart';
 import 'package:creatorconnect/features/applications_invites/data/repositories/applications_invites_repository.dart';
+import 'helpers/mock_applications_invites_repository.dart';
 import 'package:creatorconnect/features/applications_invites/presentation/screens/h01_apply_assignment_screen.dart';
 import 'package:creatorconnect/features/applications_invites/presentation/screens/h02_my_applications_screen.dart';
 import 'package:creatorconnect/features/applications_invites/presentation/screens/h03_application_detail_screen.dart';

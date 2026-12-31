@@ -496,7 +496,7 @@ export const CreateReportInputSchema = Type.Object({
   targetId: UuidSchema,
   conversationId: Type.Optional(UuidSchema),
   category: ReportCategorySchema,
-  details: Type.String({ minLength: 10, maxLength: 5000 }),
+  details: Type.String({ minLength: 1, maxLength: 5000 }),
   blockUser: Type.Optional(Type.Boolean()),
 });
 export type CreateReportInput = Static<typeof CreateReportInputSchema>;

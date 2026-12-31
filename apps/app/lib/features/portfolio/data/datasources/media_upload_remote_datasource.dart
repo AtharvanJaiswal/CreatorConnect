@@ -84,12 +84,12 @@ class MediaUploadRemoteDataSource {
     CancelToken? cancelToken,
   }) async {
     final headers = <String, dynamic>{
-      'Content-Type': mimeType,
-      'Content-Length': bytes.length.toString(),
-      if (requiredHeaders != null) ...requiredHeaders,
-    }..removeWhere(
-        (key, _) => key.toLowerCase() == 'authorization',
-      );
+      'content-type': mimeType,
+      'content-length': bytes.length.toString(),
+      if (requiredHeaders != null)
+        for (final entry in requiredHeaders.entries)
+          entry.key.toLowerCase(): entry.value,
+    }..removeWhere((key, _) => key == 'authorization');
 
     final response = await _rawDio.put(
       uploadUrl,
@@ -175,7 +175,12 @@ class MediaUploadRemoteDataSource {
         return asset;
       }
       if (asset.status == MediaAssetStatus.rejectedInvalid) {
-        throw StateError('Media processing failed: asset was rejected by server security scanner.');
+        final reason = asset.failureReason?.trim();
+        throw StateError(
+          (reason != null && reason.isNotEmpty)
+              ? reason
+              : 'Media processing failed: asset was rejected by server security scanner.',
+        );
       }
       if (asset.status == MediaAssetStatus.deleted) {
         throw StateError('Media processing failed: asset was marked deleted.');

@@ -323,14 +323,14 @@ describe('Phase 6 Increment 4: Reviews, Reputation Scoring & Platform Governance
       expect(res.statusCode).toBe(400);
     });
 
-    it('rejects feedback with less than 10 characters', async () => {
+    it('rejects empty feedback', async () => {
       const res = await app.inject({
         method: 'POST',
         url: `/api/v1/projects/${completedProjectId}/reviews`,
         headers: { authorization: `Bearer ${clientToken}` },
         payload: {
           rating: 5,
-          feedback: 'Too short',
+          feedback: '',
         },
       });
 

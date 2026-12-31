@@ -77,10 +77,10 @@ class _Dlg95SafetyReportDialogState
     }
 
     final details = _detailsController.text.trim();
-    if (details.length < 10) {
+    if (details.isEmpty) {
       setState(
         () => _errorMessage =
-            'Please provide at least 10 characters explaining the issue.',
+            'Please provide details explaining the issue.',
       );
       return;
     }
@@ -270,7 +270,7 @@ class _Dlg95SafetyReportDialogState
                   enabled: !_isSubmitting,
                   style: const TextStyle(fontSize: 12.5),
                   decoration: InputDecoration(
-                    hintText: 'Explain what happened (minimum 10 characters)...',
+                    hintText: 'Explain what happened...',
                     hintStyle: const TextStyle(
                       fontSize: 12,
                       color: AppColors.textMuted,

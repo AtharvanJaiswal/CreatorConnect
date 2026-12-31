@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../config/env_config.dart';
 import '../theme/app_colors.dart';
+import 'user_avatar.dart';
 
 /// Resolves valid HTTP/HTTPS image URLs (supporting backend-relative paths like `/uploads/...`)
 /// while rejecting empty, `file://`, `blob:`, or invalid URLs cleanly.
@@ -8,6 +9,8 @@ String? resolveSafeImageUrl(String? url) {
   if (url == null) return null;
   final clean = url.trim();
   if (clean.isEmpty) return null;
+  final lower = clean.toLowerCase();
+  if (lower == 'null' || lower == 'undefined') return null;
   if (clean.startsWith('/')) {
     final baseUri = Uri.tryParse(EnvironmentConfig.current.apiBaseUrl);
     if (baseUri != null &&
@@ -211,22 +214,30 @@ class CreatorAvatarImage extends StatelessWidget {
     this.circular = true,
   });
 
-  String get _initials {
-    final trimmed = name.trim();
-    if (trimmed.isEmpty) return '?';
-    final parts = trimmed.split(RegExp(r'\s+'));
-    if (singleInitial || parts.length == 1) {
-      return parts.first[0].toUpperCase();
-    }
-    return '${parts.first[0]}${parts[1][0]}'.toUpperCase();
-  }
-
   @override
   Widget build(BuildContext context) {
+    if (circular) {
+      return UserAvatar(
+        imageUrl: imageUrl,
+        name: name,
+        radius: size / 2,
+        backgroundColor: backgroundColor,
+        singleInitial: singleInitial,
+        showOnlineDot: showOnlineDot,
+        textStyle: TextStyle(
+          fontSize: (size * 0.32).clamp(10.0, 18.0),
+          fontWeight: FontWeight.w900,
+          color: foregroundColor,
+        ),
+        border: borderWidth > 0
+            ? Border.all(color: borderColor, width: borderWidth)
+            : null,
+      );
+    }
+
     final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2.0;
     final decodeSize = (size * dpr).round().clamp(48, 512);
     final innerSize = (size - borderWidth * 2).clamp(16.0, size);
-
     final hasName = name.trim().isNotEmpty;
     final fallback = Container(
       width: innerSize,
@@ -235,7 +246,7 @@ class CreatorAvatarImage extends StatelessWidget {
       alignment: Alignment.center,
       child: hasName
           ? Text(
-              _initials,
+              UserAvatar.initialsFor(name, singleInitial: singleInitial),
               style: TextStyle(
                 fontSize: (size * 0.32).clamp(10.0, 18.0),
                 fontWeight: FontWeight.w900,
@@ -274,21 +285,19 @@ class CreatorAvatarImage extends StatelessWidget {
             width: size,
             height: size,
             decoration: BoxDecoration(
-              shape: circular ? BoxShape.circle : BoxShape.rectangle,
-              borderRadius: circular ? null : BorderRadius.circular(borderRadius),
+              shape: BoxShape.rectangle,
+              borderRadius: BorderRadius.circular(borderRadius),
               border: borderWidth > 0
                   ? Border.all(color: borderColor, width: borderWidth)
                   : null,
               color: backgroundColor,
             ),
-            child: circular
-                ? ClipOval(child: safeImg)
-                : ClipRRect(
-                    borderRadius: BorderRadius.circular(
-                      (borderRadius - borderWidth).clamp(0.0, borderRadius),
-                    ),
-                    child: safeImg,
-                  ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(
+                (borderRadius - borderWidth).clamp(0.0, borderRadius),
+              ),
+              child: safeImg,
+            ),
           ),
           if (showOnlineDot)
             Positioned(

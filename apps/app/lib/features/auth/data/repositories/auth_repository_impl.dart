@@ -1,5 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/logging/app_logger.dart';
+import '../../../notifications/application/push_notification_service.dart';
 import '../../../profile/data/repositories/profile_repository_impl.dart';
 import '../../application/auth_bootstrap_service.dart';
 import '../../domain/entities/user_role.dart';
@@ -80,8 +81,11 @@ class AuthRepositoryImpl implements AuthRepository {
       throw const SessionInvalidException('No active session found.');
     }
 
-    final scopedRole =
-        preferredRole ?? await _localDataSource.getSelectedRole();
+    final explicitRole =
+        (preferredRole != null && preferredRole.trim().isNotEmpty)
+        ? preferredRole.trim().toUpperCase()
+        : null;
+    final scopedRole = explicitRole ?? await _localDataSource.getSelectedRole();
     final effectiveRole = (scopedRole != null && scopedRole.trim().isNotEmpty)
         ? scopedRole.trim().toUpperCase()
         : UserRole.creator.apiValue;
@@ -90,11 +94,12 @@ class AuthRepositoryImpl implements AuthRepository {
       preferredRole: effectiveRole,
       customToken: validToken,
     );
-    return _persistSyncedUser(syncData, preferredRole: effectiveRole);
+    return _persistSyncedUser(syncData, preferredRole: explicitRole);
   }
 
   Future<void> _syncBackendBestEffort({
     required String preferredRole,
+    String? persistPreferredRole,
     String? customToken,
   }) async {
     try {
@@ -102,7 +107,7 @@ class AuthRepositoryImpl implements AuthRepository {
         preferredRole: preferredRole,
         customToken: customToken,
       );
-      await _persistSyncedUser(syncData, preferredRole: preferredRole);
+      await _persistSyncedUser(syncData, preferredRole: persistPreferredRole);
     } on IdentityConflictException {
       rethrow;
     } on SessionInvalidException {
@@ -114,9 +119,15 @@ class AuthRepositoryImpl implements AuthRepository {
 
   /// Synchronizes current active Supabase session with PostgreSQL database.
   Future<void> syncSession([String? role]) async {
+    final explicitRole = (role != null && role.trim().isNotEmpty)
+        ? role.trim().toUpperCase()
+        : null;
     final effectiveRole =
-        role ?? await _localDataSource.getSelectedRole() ?? 'CREATOR';
-    await _syncBackendBestEffort(preferredRole: effectiveRole);
+        explicitRole ?? await _localDataSource.getSelectedRole() ?? 'CREATOR';
+    await _syncBackendBestEffort(
+      preferredRole: effectiveRole,
+      persistPreferredRole: explicitRole,
+    );
   }
 
   @override
@@ -216,14 +227,18 @@ class AuthRepositoryImpl implements AuthRepository {
       await _localDataSource.setOnboardingCompleted(completed: true);
 
       final metaRole = response.user?.userMetadata?['role'] as String?;
-      final effectiveRole = (metaRole != null && metaRole.trim().isNotEmpty)
+      final explicitMetaRole = (metaRole != null && metaRole.trim().isNotEmpty)
           ? metaRole.trim().toUpperCase()
-          : UserRole.creator.apiValue;
-      await _localDataSource.saveSelectedRole(effectiveRole);
+          : null;
+      if (explicitMetaRole != null) {
+        await _localDataSource.saveSelectedRole(explicitMetaRole);
+      }
+      final effectiveRole = explicitMetaRole ?? UserRole.creator.apiValue;
 
       if (response.session?.accessToken != null) {
         await _syncBackendBestEffort(
           preferredRole: effectiveRole,
+          persistPreferredRole: explicitMetaRole,
           customToken: response.session?.accessToken,
         );
       }
@@ -249,6 +264,9 @@ class AuthRepositoryImpl implements AuthRepository {
 
   @override
   Future<void> signOut() async {
+    try {
+      await PushNotificationService.instance.unregisterOnSignOut();
+    } catch (_) {}
     await _localDataSource.clearUserSession();
     ProfileRepositoryImpl.resetForTesting();
     await _dataSource.signOut();

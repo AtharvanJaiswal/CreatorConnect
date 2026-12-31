@@ -391,7 +391,7 @@ export type AdminUserDetailsResponse = AdminUserDetail;
 // ==============================================================================
 
 export const SuspendUserInputSchema = Type.Object({
-  reason: Type.String({ minLength: 3, maxLength: 500 }),
+  reason: Type.String({ minLength: 1, maxLength: 500 }),
   notes: Type.Optional(Type.String({ maxLength: 1000 })),
   durationDays: Type.Optional(
     Type.Union([Type.Integer({ minimum: 1, maximum: 365 }), Type.Null()]),
@@ -406,12 +406,12 @@ export const SuspendUserRequestSchema = SuspendUserInputSchema;
 export type SuspendUserRequest = SuspendUserInput;
 
 export const ReactivateUserRequestSchema = Type.Object({
-  reason: Type.String({ minLength: 3, maxLength: 500 }),
+  reason: Type.String({ minLength: 1, maxLength: 500 }),
 });
 export type ReactivateUserRequest = Static<typeof ReactivateUserRequestSchema>;
 
 export const PermanentBanInputSchema = Type.Object({
-  reason: Type.String({ minLength: 20, maxLength: 1000 }),
+  reason: Type.String({ minLength: 1, maxLength: 1000 }),
   confirmPhrase: Type.String({ minLength: 4, maxLength: 160 }),
 });
 export type PermanentBanInput = Static<typeof PermanentBanInputSchema>;
@@ -435,23 +435,23 @@ export const AddAdminTagInputSchema = Type.Object({
 export type AddAdminTagInput = Static<typeof AddAdminTagInputSchema>;
 
 export const AppendAdminNoteInputSchema = Type.Object({
-  note: Type.String({ minLength: 3, maxLength: 2000 }),
+  note: Type.String({ minLength: 1, maxLength: 2000 }),
 });
 export type AppendAdminNoteInput = Static<typeof AppendAdminNoteInputSchema>;
 
 export const SendAdminDirectMessageInputSchema = Type.Object({
-  subject: Type.String({ minLength: 2, maxLength: 150 }),
-  message: Type.String({ minLength: 5, maxLength: 2000 }),
+  subject: Type.String({ minLength: 1, maxLength: 150 }),
+  message: Type.String({ minLength: 1, maxLength: 2000 }),
 });
 export type SendAdminDirectMessageInput = Static<typeof SendAdminDirectMessageInputSchema>;
 
 export const BulkUserActionInputSchema = Type.Object({
   userIds: Type.Array(UuidSchema, { minItems: 1, maxItems: 100 }),
   action: Type.Union([Type.Literal('SUSPEND'), Type.Literal('TAG'), Type.Literal('NOTIFY')]),
-  reason: Type.Optional(Type.String({ minLength: 3, maxLength: 500 })),
+  reason: Type.Optional(Type.String({ minLength: 1, maxLength: 500 })),
   tag: Type.Optional(Type.String({ minLength: 1, maxLength: 48 })),
-  subject: Type.Optional(Type.String({ minLength: 2, maxLength: 150 })),
-  message: Type.Optional(Type.String({ minLength: 5, maxLength: 2000 })),
+  subject: Type.Optional(Type.String({ minLength: 1, maxLength: 150 })),
+  message: Type.Optional(Type.String({ minLength: 1, maxLength: 2000 })),
   durationDays: Type.Optional(
     Type.Union([Type.Integer({ minimum: 1, maximum: 365 }), Type.Null()]),
   ),
@@ -459,7 +459,7 @@ export const BulkUserActionInputSchema = Type.Object({
 export type BulkUserActionInput = Static<typeof BulkUserActionInputSchema>;
 
 export const InviteUserInputSchema = Type.Object({
-  fullName: Type.String({ minLength: 2, maxLength: 120 }),
+  fullName: Type.String({ minLength: 1, maxLength: 120 }),
   email: Type.String({ format: 'email', maxLength: 255 }),
   role: Type.Union([
     Type.Literal('CREATOR'),

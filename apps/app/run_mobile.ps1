@@ -3,7 +3,8 @@ param(
   [string]$HostIp = '',
   [switch]$All,
   [switch]$Release,
-  [switch]$Local
+  [switch]$Local,
+  [switch]$BuildApk
 )
 
 $ErrorActionPreference = 'Stop'
@@ -43,28 +44,34 @@ if (-not (Test-Path $stagingEnvFile)) {
   if (-not $anonKey) {
     throw "Missing SUPABASE_ANON_KEY. Add NEXT_PUBLIC_SUPABASE_ANON_KEY to $rootEnvFile or create $stagingEnvFile."
   }
+  $razorpayKeyId = Read-EnvValue $rootEnvFile 'RAZORPAY_KEY_ID'
   $lines = @(
     'APP_ENV=staging',
-    'API_BASE_URL=http://cc-staging-alb-1828127537.ap-southeast-2.elb.amazonaws.com',
+    'API_BASE_URL=http://cc-staging-alb-629838080.ap-south-1.elb.amazonaws.com',
     "SUPABASE_URL=$supabaseUrl",
     "SUPABASE_ANON_KEY=$anonKey"
   )
+  if ($razorpayKeyId) {
+    $lines += "RAZORPAY_KEY_ID=$razorpayKeyId"
+  }
   [System.IO.File]::WriteAllLines($stagingEnvFile, $lines, [System.Text.UTF8Encoding]::new($false))
 }
 
-$rawAdb = & adb devices -l 2>&1
 $phones = @()
-foreach ($line in $rawAdb) {
-  if ($line -match '^(\S+)\s+device\b(.*)$') {
-    $id = $Matches[1]
-    $meta = $Matches[2]
-    $model = if ($meta -match 'model:(\S+)') { $Matches[1] } else { $id }
-    $phones += [PSCustomObject]@{ Id = $id; Model = $model }
+if (-not $BuildApk) {
+  $rawAdb = & adb devices -l 2>&1
+  foreach ($line in $rawAdb) {
+    if ($line -match '^(\S+)\s+device\b(.*)$') {
+      $id = $Matches[1]
+      $meta = $Matches[2]
+      $model = if ($meta -match 'model:(\S+)') { $Matches[1] } else { $id }
+      $phones += [PSCustomObject]@{ Id = $id; Model = $model }
+    }
   }
-}
 
-if ($phones.Count -eq 0) {
-  throw 'No authorized Android mobile device detected via adb. Enable USB debugging or Wireless debugging and run adb devices.'
+  if ($phones.Count -eq 0) {
+    throw 'No authorized Android mobile device detected via adb. Enable USB debugging or Wireless debugging and run adb devices.'
+  }
 }
 
 if ($Local) {
@@ -94,6 +101,17 @@ if ($Release) {
 
 Push-Location $appDir
 try {
+  if ($BuildApk) {
+    $buildArgs = @($flutterArgs | Where-Object { $_ -ne '--release' })
+    Write-Host 'Building ARM64 release APK with staging configuration (.env.staging)...'
+    & flutter build apk --release --target-platform android-arm64 --split-per-abi @buildArgs
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    Get-ChildItem (Join-Path $appDir 'build\app\outputs\flutter-apk\*arm64*release.apk') |
+      Select-Object FullName, @{Name='SizeMB';Expression={[math]::Round($_.Length / 1MB, 2)}}, LastWriteTime |
+      Format-Table -AutoSize
+    exit 0
+  }
+
   if ($All) {
     $buildMode = if ($Release) { 'release' } else { 'debug' }
     Write-Host "Building $buildMode APK and installing on all $($phones.Count) connected mobile(s)..."

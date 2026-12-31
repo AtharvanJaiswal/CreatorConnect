@@ -38,7 +38,7 @@ class _HelpCenterScreenState extends State<HelpCenterScreen> {
       'category': 'Dispute Resolution',
       'question': 'How is creator commission calculated?',
       'answer':
-          'CreatorConnect charges transparent platform fees tiered by project volume. The exact breakdown is displayed on the contract confirmation sheet before escrow commitment with zero hidden deductions.',
+          'CreatorPeep charges transparent platform fees tiered by project volume. The exact breakdown is displayed on the contract confirmation sheet before escrow commitment with zero hidden deductions.',
     },
   ];
 

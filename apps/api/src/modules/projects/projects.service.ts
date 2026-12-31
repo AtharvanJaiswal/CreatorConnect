@@ -873,6 +873,16 @@ export class ProjectsService {
     };
   }
 
+  private formatParticipantName(user: any): string | null {
+    if (!user) return null;
+    const joined = [user.firstName, user.lastName].filter(Boolean).join(' ').trim();
+    if (joined) return joined;
+    if (typeof user.email === 'string' && user.email.includes('@')) {
+      return user.email.split('@')[0] ?? null;
+    }
+    return null;
+  }
+
   private mapProject(p: any): ProjectResponse {
     return {
       id: p.id,
@@ -880,6 +890,18 @@ export class ProjectsService {
       applicationId: p.applicationId,
       clientId: p.clientId,
       talentId: p.talentId,
+      ...(p.client
+        ? {
+            clientName: this.formatParticipantName(p.client),
+            clientAvatarUrl: p.client.avatarUrl ?? null,
+          }
+        : {}),
+      ...(p.talent
+        ? {
+            talentName: this.formatParticipantName(p.talent),
+            talentAvatarUrl: p.talent.avatarUrl ?? null,
+          }
+        : {}),
       title: p.title,
       description: p.description ?? null,
       totalAmount: p.totalAmount,

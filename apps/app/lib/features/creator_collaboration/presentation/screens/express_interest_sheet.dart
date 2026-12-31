@@ -426,7 +426,7 @@ class _ExpressInterestSheetState extends ConsumerState<ExpressInterestSheet> {
                         maxLength: 3000,
                         decoration: InputDecoration(
                           hintText:
-                              'Share your creative vision, availability, and relevant past work (min 10 characters)...',
+                              'Share your creative vision, availability, and relevant past work...',
                           filled: true,
                           fillColor: ModuleGColors.bgPrimary,
                           border: OutlineInputBorder(
@@ -435,8 +435,8 @@ class _ExpressInterestSheetState extends ConsumerState<ExpressInterestSheet> {
                         ),
                         validator: (val) {
                           final trimmed = (val ?? '').trim();
-                          if (trimmed.length < 10) {
-                            return 'Pitch must be at least 10 characters.';
+                          if (trimmed.isEmpty) {
+                            return 'Pitch cannot be empty.';
                           }
                           if (trimmed.length > 3000) {
                             return 'Pitch must be 3000 characters or fewer.';

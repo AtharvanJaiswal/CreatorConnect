@@ -86,7 +86,7 @@ export type CollabMediaSummary = Static<typeof CollabMediaSummarySchema>;
 
 export const CreateCollabRoleInputSchema = Type.Object(
   {
-    roleTitle: Type.String({ minLength: 2, maxLength: 100 }),
+    roleTitle: Type.String({ minLength: 1, maxLength: 100 }),
     description: Type.Optional(Type.String({ maxLength: 500 })),
     requiredCount: Type.Integer({ minimum: 1, maximum: 20, default: 1 }),
   },
@@ -97,7 +97,7 @@ export type CreateCollabRoleInput = Static<typeof CreateCollabRoleInputSchema>;
 export const UpdateCollabRoleInputSchema = Type.Object(
   {
     id: Type.Optional(UuidSchema),
-    roleTitle: Type.String({ minLength: 2, maxLength: 100 }),
+    roleTitle: Type.String({ minLength: 1, maxLength: 100 }),
     description: Type.Optional(Type.Union([Type.String({ maxLength: 500 }), Type.Null()])),
     requiredCount: Type.Integer({ minimum: 1, maximum: 20, default: 1 }),
   },
@@ -122,18 +122,18 @@ export type CollabRoleResponse = Static<typeof CollabRoleResponseSchema>;
 
 export const CreateCollabRequestInputSchema = Type.Object(
   {
-    title: Type.String({ minLength: 5, maxLength: 160 }),
-    summary: Type.String({ minLength: 20, maxLength: 5000 }),
-    collaborationGoal: Type.String({ minLength: 5, maxLength: 240 }),
+    title: Type.String({ minLength: 1, maxLength: 160 }),
+    summary: Type.String({ minLength: 1, maxLength: 5000 }),
+    collaborationGoal: Type.String({ minLength: 1, maxLength: 240 }),
     deliverableSummary: Type.Optional(Type.String({ maxLength: 2000 })),
     categoryId: Type.Optional(UuidSchema),
     skillIds: Type.Optional(Type.Array(UuidSchema, { maxItems: 10 })),
     vibeTags: Type.Optional(
-      Type.Array(Type.String({ minLength: 2, maxLength: 32 }), { maxItems: 8 }),
+      Type.Array(Type.String({ minLength: 1, maxLength: 32 }), { maxItems: 8 }),
     ),
     workMode: CollabWorkModeSchema,
     countryCode: Type.Optional(Type.String({ minLength: 2, maxLength: 2 })),
-    city: Type.Optional(Type.String({ minLength: 2, maxLength: 100 })),
+    city: Type.Optional(Type.String({ minLength: 1, maxLength: 100 })),
     timezone: Type.Optional(Type.String({ minLength: 2, maxLength: 64 })),
     responseDeadline: Type.Optional(IsoDateTimeSchema),
     roles: Type.Array(CreateCollabRoleInputSchema, { minItems: 1, maxItems: 5 }),
@@ -147,20 +147,20 @@ export type CreateCollabRequestInput = Static<typeof CreateCollabRequestInputSch
 export const UpdateCollabRequestInputSchema = Type.Object(
   {
     version: Type.Integer({ minimum: 1 }),
-    title: Type.Optional(Type.String({ minLength: 5, maxLength: 160 })),
-    summary: Type.Optional(Type.String({ minLength: 20, maxLength: 5000 })),
-    collaborationGoal: Type.Optional(Type.String({ minLength: 5, maxLength: 240 })),
+    title: Type.Optional(Type.String({ minLength: 1, maxLength: 160 })),
+    summary: Type.Optional(Type.String({ minLength: 1, maxLength: 5000 })),
+    collaborationGoal: Type.Optional(Type.String({ minLength: 1, maxLength: 240 })),
     deliverableSummary: Type.Optional(Type.Union([Type.String({ maxLength: 2000 }), Type.Null()])),
     categoryId: Type.Optional(Type.Union([UuidSchema, Type.Null()])),
     skillIds: Type.Optional(Type.Array(UuidSchema, { maxItems: 10 })),
     vibeTags: Type.Optional(
-      Type.Array(Type.String({ minLength: 2, maxLength: 32 }), { maxItems: 8 }),
+      Type.Array(Type.String({ minLength: 1, maxLength: 32 }), { maxItems: 8 }),
     ),
     workMode: Type.Optional(CollabWorkModeSchema),
     countryCode: Type.Optional(
       Type.Union([Type.String({ minLength: 2, maxLength: 2 }), Type.Null()]),
     ),
-    city: Type.Optional(Type.Union([Type.String({ minLength: 2, maxLength: 100 }), Type.Null()])),
+    city: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 100 }), Type.Null()])),
     timezone: Type.Optional(
       Type.Union([Type.String({ minLength: 2, maxLength: 64 }), Type.Null()]),
     ),
@@ -183,7 +183,7 @@ export type CollabVersionActionInput = Static<typeof CollabVersionActionInputSch
 export const CancelCollabRequestInputSchema = Type.Object(
   {
     version: Type.Integer({ minimum: 1 }),
-    reason: Type.Optional(Type.String({ minLength: 3, maxLength: 500 })),
+    reason: Type.Optional(Type.String({ minLength: 1, maxLength: 500 })),
   },
   { additionalProperties: false },
 );
@@ -198,7 +198,7 @@ export const ListCollabRequestsQuerySchema = Type.Object(
     q: Type.Optional(Type.String({ maxLength: 120 })),
     categoryId: Type.Optional(UuidSchema),
     skillIds: Type.Optional(Type.Union([UuidSchema, Type.Array(UuidSchema, { maxItems: 10 })])),
-    vibe: Type.Optional(Type.String({ minLength: 2, maxLength: 32 })),
+    vibe: Type.Optional(Type.String({ minLength: 1, maxLength: 32 })),
     workMode: Type.Optional(CollabWorkModeSchema),
     countryCode: Type.Optional(Type.String({ minLength: 2, maxLength: 2 })),
     city: Type.Optional(Type.String({ minLength: 1, maxLength: 100 })),
@@ -275,7 +275,7 @@ export type CollabRequestListResponse = Static<typeof CollabRequestListResponseS
 export const CreateCollabInterestInputSchema = Type.Object(
   {
     roleRequirementId: UuidSchema,
-    pitch: Type.String({ minLength: 10, maxLength: 3000 }),
+    pitch: Type.String({ minLength: 1, maxLength: 3000 }),
     portfolioLinks: Type.Optional(
       Type.Array(Type.String({ minLength: 8, maxLength: 512, format: 'http-url' }), {
         maxItems: 5,

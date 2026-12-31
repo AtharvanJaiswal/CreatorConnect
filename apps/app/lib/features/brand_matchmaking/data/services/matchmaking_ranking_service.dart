@@ -455,7 +455,7 @@ class MatchmakingRankingService {
     var bonus = 0.0;
     if (isVerified) {
       bonus += 3.5;
-      reasons.add(const MatchReasonItem(label: 'Verified CreatorConnect profile'));
+      reasons.add(const MatchReasonItem(label: 'Verified CreatorPeep profile'));
     }
     if (portfolioCount > 0) {
       bonus += 3.0;
@@ -494,7 +494,7 @@ class MatchmakingRankingService {
       reasons.add(
         MatchReasonItem(
           label: category.isNotEmpty
-              ? '$category creator in CreatorConnect directory'
+              ? '$category creator in CreatorPeep directory'
               : 'Listed creator profile',
         ),
       );

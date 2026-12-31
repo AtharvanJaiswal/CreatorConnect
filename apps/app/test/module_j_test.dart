@@ -889,7 +889,7 @@ void main() {
     );
 
     testWidgets(
-      'J06 Create Post Composer renders form, media gap notice, and honest validation',
+      'J06 Create Post Composer renders form, image attachment picker, and honest validation',
       (tester) async {
         final adapter = FakeDioAdapter((options) {
           if (options.path == '/api/v1/communities') {
@@ -921,11 +921,12 @@ void main() {
         expect(find.text('POST TITLE'), findsOneWidget);
         expect(find.text('POST CONTENT'), findsOneWidget);
         await tester.scrollUntilVisible(
-          find.textContaining('Media Notice'),
+          find.text('Add Image'),
           180,
           scrollable: find.byType(Scrollable).first,
         );
-        expect(find.textContaining('Media Notice'), findsOneWidget);
+        expect(find.text('IMAGE ATTACHMENT (OPTIONAL)'), findsOneWidget);
+        expect(find.text('Add Image'), findsOneWidget);
         expect(find.textContaining('weekly calls used'), findsNothing);
       },
     );

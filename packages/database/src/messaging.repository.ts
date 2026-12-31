@@ -1717,11 +1717,13 @@ export class MessagingRepository implements IMessagingRepository {
     }
     blockedUserIds.add(viewerUserId); // Exclude self
 
-    // 2. Query users by name/profiles with status ACTIVE
+    // 2. Query active non-admin users by name/profiles
     const users = await this.prisma.user.findMany({
       where: {
         id: { notIn: Array.from(blockedUserIds) },
         status: 'ACTIVE',
+        adminUserRoles: { none: {} },
+        userRoles: { none: { role: { name: 'ADMIN' } } },
         OR: [
           { firstName: { contains: trimmed, mode: 'insensitive' } },
           { lastName: { contains: trimmed, mode: 'insensitive' } },

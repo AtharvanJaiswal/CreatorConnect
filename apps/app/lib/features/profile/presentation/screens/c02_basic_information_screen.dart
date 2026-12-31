@@ -12,6 +12,7 @@ import '../../../chat/presentation/controllers/chat_controllers.dart';
 import '../../../discovery/presentation/controllers/module_d_controllers.dart';
 import '../../../portfolio/data/datasources/media_upload_remote_datasource.dart';
 import '../../../portfolio/domain/entities/portfolio_entities.dart';
+import '../../application/profile_banner_service.dart';
 import '../../domain/entities/profile_entities.dart';
 import '../../domain/repositories/profile_repository.dart';
 import '../../domain/services/avatar_image_preprocessor.dart';
@@ -22,6 +23,7 @@ import '../bottom_sheets/city_picker_sheet.dart';
 import '../bottom_sheets/multi_select_sheet.dart';
 import '../dialogs/discard_changes_dialog.dart';
 import '../dialogs/city_change_limit_dialog.dart';
+import '../widgets/profile_banner_header.dart';
 import '../widgets/profile_sync_banner.dart';
 
 class C02BasicInformationScreen extends StatefulWidget {
@@ -41,6 +43,7 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
   late final TextEditingController _bioCtrl;
 
   String? _photoUrl;
+  String? _bannerUrl;
   Uint8List? _photoBytes;
   String _city = '';
   String _hubName = '';
@@ -57,6 +60,11 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
   String? _avatarStatusText;
   String? _avatarErrorText;
   CancelToken? _avatarCancelToken;
+  bool _isUploadingBanner = false;
+  double _bannerUploadProgress = 0.0;
+  String? _bannerStatusText;
+  String? _bannerErrorText;
+  CancelToken? _bannerCancelToken;
   String? _bioValidationError;
 
   static const List<String> _allLanguages = [
@@ -92,6 +100,7 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
     if (!mounted || _isHydrating) return;
     _repo.saveBasicInfoDraft(BasicInfoData(
       photoUrl: _photoUrl,
+      bannerUrl: _bannerUrl,
       displayName: _nameCtrl.text.trim(),
       bio: _bioCtrl.text.trim(),
       city: _city,
@@ -110,6 +119,7 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
     _isHydrating = true;
     setState(() {
       _photoUrl = info.photoUrl;
+      _bannerUrl = info.bannerUrl;
       _nameCtrl.text = info.displayName;
       _bioCtrl.text = info.bio;
       _city = info.city;
@@ -139,6 +149,105 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
           "Please keep contacts in private chats. Bios shouldn't contain emails, numbers, or links.";
     } else {
       _bioValidationError = null;
+    }
+  }
+
+  Future<void> _onPickBanner() async {
+    if (_isUploadingBanner) return;
+    final hasBanner = resolveSafeImageUrl(_bannerUrl) != null;
+    final action = await PhotoSourceSheet.show(
+      context,
+      hasExistingPhoto: hasBanner,
+    );
+    if (action == null || !mounted) return;
+
+    if (action == PhotoSourceAction.remove) {
+      setState(() {
+        _isUploadingBanner = true;
+        _bannerUploadProgress = 0.4;
+        _bannerStatusText = 'Removing banner...';
+        _bannerErrorText = null;
+      });
+      try {
+        await ProfileBannerService.removeBanner(repository: _repo);
+        _invalidateAvatarConsumers();
+        if (!mounted) return;
+        setState(() {
+          _bannerUrl = null;
+          _isUploadingBanner = false;
+          _bannerUploadProgress = 0.0;
+          _bannerStatusText = 'Banner removed.';
+          _isDirty = true;
+        });
+        _saveDraft();
+      } catch (e) {
+        if (!mounted) return;
+        setState(() {
+          _isUploadingBanner = false;
+          _bannerStatusText = null;
+          _bannerErrorText = AppErrorHandler.friendlyMessage(
+            e,
+            context: ErrorUiContext.profileSave,
+            operation: 'profile.removeBanner',
+          );
+        });
+      }
+      return;
+    }
+
+    final cancelToken = CancelToken();
+    _bannerCancelToken = cancelToken;
+    setState(() {
+      _isUploadingBanner = true;
+      _bannerUploadProgress = 0.05;
+      _bannerStatusText = 'Select crop area...';
+      _bannerErrorText = null;
+    });
+
+    try {
+      final newUrl = await ProfileBannerService.pickCropAndUpload(
+        context: context,
+        sourceAction: action,
+        repository: _repo,
+        cancelToken: cancelToken,
+        onProgress: (p, status) {
+          if (mounted) {
+            setState(() {
+              _bannerUploadProgress = p;
+              _bannerStatusText = status;
+            });
+          }
+        },
+      );
+      if (!mounted) return;
+      if (newUrl == null) {
+        setState(() {
+          _isUploadingBanner = false;
+          _bannerUploadProgress = 0.0;
+          _bannerStatusText = null;
+        });
+        return;
+      }
+      _invalidateAvatarConsumers();
+      setState(() {
+        _bannerUrl = newUrl;
+        _isUploadingBanner = false;
+        _bannerUploadProgress = 1.0;
+        _bannerStatusText = 'Banner updated.';
+        _isDirty = true;
+      });
+      _saveDraft();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isUploadingBanner = false;
+        _bannerStatusText = null;
+        _bannerErrorText = AppErrorHandler.friendlyMessage(
+          e,
+          context: ErrorUiContext.profileSave,
+          operation: 'profile.uploadBanner',
+        );
+      });
     }
   }
 
@@ -488,6 +597,53 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
                         onRetryLoad: () => _loadInitialData(forceReload: true),
                         onRetrySave: _isSaving ? null : _saveAndContinue,
                       ),
+                      const Text(
+                        'Profile Banner',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      ProfileBannerHeader(
+                        bannerUrl: _bannerUrl,
+                        height: 118,
+                        borderRadius: BorderRadius.circular(18),
+                        isEditable: true,
+                        isUploading: _isUploadingBanner,
+                        uploadProgress: _isUploadingBanner ? _bannerUploadProgress : null,
+                        onTapAdd: _onPickBanner,
+                      ),
+                      if (_isUploadingBanner) ...[
+                        const SizedBox(height: 6),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              _bannerStatusText ?? 'Uploading banner...',
+                              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                            ),
+                            TextButton(
+                              onPressed: () => _bannerCancelToken?.cancel('Cancelled by user'),
+                              child: const Text('Cancel', style: TextStyle(fontSize: 12)),
+                            ),
+                          ],
+                        ),
+                      ] else if (_bannerErrorText != null) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          _bannerErrorText!,
+                          style: const TextStyle(fontSize: 12, color: Color(0xFFD32F2F)),
+                        ),
+                      ] else if (_bannerStatusText != null) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          _bannerStatusText!,
+                          style: const TextStyle(fontSize: 12, color: Color(0xFF1F7A4D)),
+                        ),
+                      ],
+                      const SizedBox(height: 16),
                       // Avatar picker
                       Center(
                         child: Stack(
@@ -637,9 +793,6 @@ class _C02BasicInformationScreenState extends State<C02BasicInformationScreen> {
                         validator: (v) {
                           final trimmed = v?.trim() ?? '';
                           if (trimmed.isEmpty) return 'Please enter a name';
-                          if (trimmed.length < 2) {
-                            return 'Display name must be at least 2 characters';
-                          }
                           if (RegExp(r'(https?://|www\.)', caseSensitive: false)
                               .hasMatch(trimmed)) {
                             return 'URLs are not allowed in display name';

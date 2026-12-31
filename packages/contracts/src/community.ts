@@ -371,16 +371,16 @@ export type CommunityMemberListResponse = Static<typeof CommunityMemberListRespo
 // ==============================================================================
 
 export const CreateCommunityInputSchema = Type.Object({
-  name: Type.String({ minLength: 3, maxLength: 120 }),
+  name: Type.String({ minLength: 1, maxLength: 120 }),
   slug: Type.Optional(
     Type.String({ minLength: 3, maxLength: 120, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$' }),
   ),
-  description: Type.String({ minLength: 10, maxLength: 5000 }),
+  description: Type.String({ minLength: 1, maxLength: 5000 }),
   rules: Type.Optional(Type.Union([Type.String({ maxLength: 5000 }), Type.Null()])),
   communityType: Type.Optional(CommunityTypeSchema),
-  category: Type.Optional(Type.Union([Type.String({ minLength: 2, maxLength: 64 }), Type.Null()])),
-  city: Type.String({ minLength: 2, maxLength: 80 }),
-  state: Type.Optional(Type.Union([Type.String({ minLength: 2, maxLength: 80 }), Type.Null()])),
+  category: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 64 }), Type.Null()])),
+  city: Type.String({ minLength: 1, maxLength: 80 }),
+  state: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 80 }), Type.Null()])),
   country: Type.Optional(Type.String({ minLength: 2, maxLength: 2 })),
   visibility: Type.Optional(CommunityVisibilitySchema),
   joinPolicy: Type.Optional(CommunityJoinPolicySchema),
@@ -391,13 +391,13 @@ export const CreateCommunityInputSchema = Type.Object({
 export type CreateCommunityInput = Static<typeof CreateCommunityInputSchema>;
 
 export const UpdateCommunityInputSchema = Type.Object({
-  name: Type.Optional(Type.String({ minLength: 3, maxLength: 120 })),
-  description: Type.Optional(Type.String({ minLength: 10, maxLength: 5000 })),
+  name: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
+  description: Type.Optional(Type.String({ minLength: 1, maxLength: 5000 })),
   rules: Type.Optional(Type.Union([Type.String({ maxLength: 5000 }), Type.Null()])),
   communityType: Type.Optional(CommunityTypeSchema),
-  category: Type.Optional(Type.Union([Type.String({ minLength: 2, maxLength: 64 }), Type.Null()])),
-  city: Type.Optional(Type.String({ minLength: 2, maxLength: 80 })),
-  state: Type.Optional(Type.Union([Type.String({ minLength: 2, maxLength: 80 }), Type.Null()])),
+  category: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 64 }), Type.Null()])),
+  city: Type.Optional(Type.String({ minLength: 1, maxLength: 80 })),
+  state: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 80 }), Type.Null()])),
   visibility: Type.Optional(CommunityVisibilitySchema),
   joinPolicy: Type.Optional(CommunityJoinPolicySchema),
   status: Type.Optional(CommunityStatusSchema),
@@ -426,13 +426,13 @@ export const ModerateMembershipDecisionInputSchema = Type.Object({
     Type.Literal('SET_ROLE'),
   ]),
   role: Type.Optional(CommunityMemberRoleSchema),
-  reason: Type.Optional(Type.String({ minLength: 3, maxLength: 500 })),
+  reason: Type.Optional(Type.String({ minLength: 1, maxLength: 500 })),
 });
 export type ModerateMembershipDecisionInput = Static<typeof ModerateMembershipDecisionInputSchema>;
 
 export const PinCommunityPostInputSchema = Type.Object({
   isPinned: Type.Boolean(),
-  reason: Type.String({ minLength: 3, maxLength: 500 }),
+  reason: Type.String({ minLength: 1, maxLength: 500 }),
 });
 export type PinCommunityPostInput = Static<typeof PinCommunityPostInputSchema>;
 
@@ -441,11 +441,11 @@ export type PinCommunityPostInput = Static<typeof PinCommunityPostInputSchema>;
 // ==============================================================================
 
 export const CreateCommunityPostInputSchema = Type.Object({
-  title: Type.String({ minLength: 3, maxLength: 200 }),
-  body: Type.String({ minLength: 10, maxLength: 10000 }),
+  title: Type.String({ minLength: 1, maxLength: 200 }),
+  body: Type.String({ minLength: 1, maxLength: 10000 }),
   type: Type.Optional(CommunityPostTypeSchema),
   communityId: Type.Optional(UuidSchema),
-  city: Type.Optional(Type.String({ minLength: 2, maxLength: 80 })),
+  city: Type.Optional(Type.String({ minLength: 1, maxLength: 80 })),
   tags: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 30 }), { maxItems: 10 })),
   linkedAssignmentId: Type.Optional(UuidSchema),
   linkedEventId: Type.Optional(UuidSchema),
@@ -454,8 +454,8 @@ export const CreateCommunityPostInputSchema = Type.Object({
 export type CreateCommunityPostInput = Static<typeof CreateCommunityPostInputSchema>;
 
 export const UpdateCommunityPostInputSchema = Type.Object({
-  title: Type.Optional(Type.String({ minLength: 3, maxLength: 200 })),
-  body: Type.Optional(Type.String({ minLength: 10, maxLength: 10000 })),
+  title: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
+  body: Type.Optional(Type.String({ minLength: 1, maxLength: 10000 })),
   tags: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 30 }), { maxItems: 10 })),
 });
 export type UpdateCommunityPostInput = Static<typeof UpdateCommunityPostInputSchema>;
@@ -588,10 +588,10 @@ export type CommentApplaudResponse = Static<typeof CommentApplaudResponseSchema>
 
 export const CreateCommunityEventInputSchema = Type.Object({
   communityId: Type.Optional(UuidSchema),
-  title: Type.String({ minLength: 3, maxLength: 200 }),
-  description: Type.String({ minLength: 10, maxLength: 10000 }),
-  city: Type.Optional(Type.String({ minLength: 2, maxLength: 80 })),
-  venue: Type.String({ minLength: 3, maxLength: 255 }),
+  title: Type.String({ minLength: 1, maxLength: 200 }),
+  description: Type.String({ minLength: 1, maxLength: 10000 }),
+  city: Type.Optional(Type.String({ minLength: 1, maxLength: 80 })),
+  venue: Type.String({ minLength: 1, maxLength: 255 }),
   timezone: Type.Optional(Type.String({ minLength: 2, maxLength: 64 })),
   eventDate: IsoDateTimeSchema,
   endDate: Type.Optional(IsoDateTimeSchema),
@@ -601,9 +601,9 @@ export const CreateCommunityEventInputSchema = Type.Object({
 export type CreateCommunityEventInput = Static<typeof CreateCommunityEventInputSchema>;
 
 export const UpdateCommunityEventInputSchema = Type.Object({
-  title: Type.Optional(Type.String({ minLength: 3, maxLength: 200 })),
-  description: Type.Optional(Type.String({ minLength: 10, maxLength: 10000 })),
-  venue: Type.Optional(Type.String({ minLength: 3, maxLength: 255 })),
+  title: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
+  description: Type.Optional(Type.String({ minLength: 1, maxLength: 10000 })),
+  venue: Type.Optional(Type.String({ minLength: 1, maxLength: 255 })),
   timezone: Type.Optional(Type.String({ minLength: 2, maxLength: 64 })),
   eventDate: Type.Optional(IsoDateTimeSchema),
   endDate: Type.Optional(Type.Union([IsoDateTimeSchema, Type.Null()])),
@@ -612,7 +612,7 @@ export const UpdateCommunityEventInputSchema = Type.Object({
 export type UpdateCommunityEventInput = Static<typeof UpdateCommunityEventInputSchema>;
 
 export const CancelCommunityEventInputSchema = Type.Object({
-  reason: Type.String({ minLength: 3, maxLength: 500 }),
+  reason: Type.String({ minLength: 1, maxLength: 500 }),
 });
 export type CancelCommunityEventInput = Static<typeof CancelCommunityEventInputSchema>;
 
@@ -665,7 +665,7 @@ export type EventRsvpResponse = Static<typeof EventRsvpResponseSchema>;
 // ==============================================================================
 
 export const FollowHubInputSchema = Type.Object({
-  city: Type.String({ minLength: 2, maxLength: 50 }),
+  city: Type.String({ minLength: 1, maxLength: 50 }),
 });
 export type FollowHubInput = Static<typeof FollowHubInputSchema>;
 
@@ -687,7 +687,7 @@ export type UserFollowedHubsResponse = Static<typeof UserFollowedHubsResponseSch
 
 export const ModerateCommunityPostInputSchema = Type.Object({
   action: Type.Union([Type.Literal('HIDE'), Type.Literal('UNHIDE'), Type.Literal('DELETE')]),
-  reason: Type.String({ minLength: 3, maxLength: 500 }),
+  reason: Type.String({ minLength: 1, maxLength: 500 }),
 });
 export type ModerateCommunityPostInput = Static<typeof ModerateCommunityPostInputSchema>;
 

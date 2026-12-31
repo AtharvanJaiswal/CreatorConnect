@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
-import '../../../../core/widgets/safe_image.dart';
+import '../../../../core/widgets/user_avatar.dart';
 import '../../domain/entities/dashboard_category_config.dart';
 import '../../domain/entities/discovery_entities.dart';
 import '../controllers/module_d_controllers.dart';
@@ -156,22 +156,27 @@ class ProfileDiscoveryCard extends StatelessWidget {
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        CreatorAvatarImage(
+                        UserAvatar(
                           imageUrl: profile.avatarUrl,
                           name:
                               profile.name.isNotEmpty ? profile.name : roleBadge,
-                          size: 50,
-                          borderRadius: 999,
+                          radius: 25,
                           backgroundColor: isBrand
                               ? AppColors.textPrimary
                               : const Color(0xFFEAE3D4),
-                          foregroundColor: isBrand
-                              ? AppColors.primary
-                              : AppColors.textPrimary,
-                          borderColor: isBrand
-                              ? AppColors.textPrimary
-                              : const Color(0xFF2B2621),
-                          borderWidth: isBrand ? 0 : 1.0,
+                          textStyle: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w900,
+                            color: isBrand
+                                ? AppColors.primary
+                                : AppColors.textPrimary,
+                          ),
+                          border: Border.all(
+                            color: isBrand
+                                ? AppColors.textPrimary
+                                : const Color(0xFF2B2621),
+                            width: isBrand ? 0 : 1.0,
+                          ),
                           showOnlineDot: profile.isAvailable,
                           singleInitial: isBrand,
                         ),
@@ -187,7 +192,7 @@ class ProfileDiscoveryCard extends StatelessWidget {
                                     child: Text(
                                       profile.name.isNotEmpty
                                           ? profile.name
-                                          : 'CreatorConnect User',
+                                          : 'CreatorPeep User',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: AppTypography.headingMedium()

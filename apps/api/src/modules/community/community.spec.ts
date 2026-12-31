@@ -153,14 +153,14 @@ describe('Phase 3A: Community Hub, Events & Moderation Integration Endpoints', (
     expect(res.statusCode).toBe(401);
   });
 
-  it('rejects invalid post payloads with 400', async () => {
+  it('rejects empty post payloads with 400', async () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/v1/community/posts',
       headers: { authorization: `Bearer ${creatorToken}` },
       payload: {
-        title: 'Hi', // Too short (min 3)
-        body: 'Short', // Too short (min 10)
+        title: '', // Empty title (minLength 1)
+        body: '', // Empty body (minLength 1)
       },
     });
 

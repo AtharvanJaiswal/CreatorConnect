@@ -969,10 +969,8 @@ export class SocialVerificationService {
 
     const isApprove = input.decision === 'APPROVE';
     const trimmedReason = (input.reason ?? '').trim();
-    if (!isApprove && trimmedReason.length < 5) {
-      throw new BadRequestError(
-        'A rejection reason of at least 5 characters is required when rejecting a verification.',
-      );
+    if (!isApprove && trimmedReason.length < 1) {
+      throw new BadRequestError('A rejection reason is required when rejecting a verification.');
     }
 
     if (isApprove) {

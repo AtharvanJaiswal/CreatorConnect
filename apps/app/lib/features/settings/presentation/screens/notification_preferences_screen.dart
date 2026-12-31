@@ -2,18 +2,38 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../controllers/settings_controllers.dart';
+import '../../../notifications/domain/entities/notification_entities.dart';
+import '../../../notifications/presentation/controllers/notification_controller.dart';
 import '../widgets/settings_components.dart';
 
-/// N03: Notification Preferences (SCR-049) Screen
+/// N03: Unified Push & Quiet Hours Preferences Screen
 class NotificationPreferencesScreen extends ConsumerWidget {
   const NotificationPreferencesScreen({super.key});
 
+  Future<void> _pickQuietTime(
+    BuildContext context, {
+    required int? initialMinutes,
+    required int fallbackMinutes,
+    required ValueChanged<int> onPicked,
+  }) async {
+    final initial = NotificationSettingsModel.minutesToTimeOfDay(
+      initialMinutes,
+      fallbackMinutes: fallbackMinutes,
+    );
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: initial,
+    );
+    if (picked != null) {
+      onPicked(NotificationSettingsModel.timeOfDayToMinutes(picked));
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(notificationPreferencesControllerProvider);
-    final notifier = ref.read(notificationPreferencesControllerProvider.notifier);
-    final prefs = state.preferences;
+    final state = ref.watch(unifiedNotificationPrefsProvider);
+    final notifier = ref.read(unifiedNotificationPrefsProvider.notifier);
+    final settings = state.settings;
 
     return Scaffold(
       backgroundColor: AppColors.backgroundPrimary,
@@ -22,36 +42,71 @@ class NotificationPreferencesScreen extends ConsumerWidget {
         elevation: 0,
         scrolledUnderElevation: 0,
         title: const Text(
-          'Notifications',
+          'Notification Preferences',
           style: TextStyle(
             color: AppColors.textPrimary,
             fontWeight: FontWeight.w900,
-            fontSize: 20,
+            fontSize: 19,
           ),
         ),
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textPrimary),
+          icon: const Icon(
+            Icons.arrow_back_rounded,
+            color: AppColors.textPrimary,
+          ),
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
       body: state.isLoading
-          ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
+          ? const Center(
+              child: CircularProgressIndicator(color: AppColors.primary),
+            )
           : SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (state.message != null) ...[
+                  if (state.error != null) ...[
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: AppColors.accentMint.withOpacity(0.3),
+                        color: const Color(0xFFFEF2F2),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.error),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              state.error!,
+                              style: const TextStyle(
+                                color: AppColors.error,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: notifier.loadPreferences,
+                            child: const Text('Retry'),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  if (state.statusMessage != null) ...[
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.accentMint.withValues(alpha: 0.3),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: AppColors.success),
                       ),
                       child: Text(
-                        state.message!,
+                        state.statusMessage!,
                         style: const TextStyle(
                           color: AppColors.success,
                           fontWeight: FontWeight.w700,
@@ -62,104 +117,175 @@ class NotificationPreferencesScreen extends ConsumerWidget {
                     const SizedBox(height: 16),
                   ],
 
-                  // Group 1: Assignments & Collabs
+                  // Master Push Toggle
                   SettingsGroupCard(
-                    title: 'ASSIGNMENTS & COLLABS',
+                    title: 'PUSH NOTIFICATIONS',
                     children: [
                       SettingsSwitchTile(
-                        title: 'Brief Selection / Hire',
-                        subtitle: 'Immediate push when brand accepts your pitch',
-                        value: prefs.assignmentAlerts,
-                        onChanged: (val) {
-                          notifier.updatePreference(prefs.copyWith(assignmentAlerts: val));
-                        },
-                      ),
-                      const Divider(height: 1, color: AppColors.backgroundSecondary),
-                      SettingsSwitchTile(
-                        title: 'Application Status Updates',
-                        subtitle: 'Review, shortlisted, or closed briefs',
-                        value: prefs.applicationUpdates,
-                        onChanged: (val) {
-                          notifier.updatePreference(prefs.copyWith(applicationUpdates: val));
-                        },
-                      ),
-                      const Divider(height: 1, color: AppColors.backgroundSecondary),
-                      SettingsSwitchTile(
-                        title: 'New Matching Briefs',
-                        subtitle: 'Weekly digest of opportunities in your niche',
-                        value: prefs.matchingBriefsDigest,
-                        onChanged: (val) {
-                          notifier.updatePreference(prefs.copyWith(matchingBriefsDigest: val));
-                        },
+                        title: 'Allow Push Notifications',
+                        subtitle:
+                            'Receive instant device alerts across chats, collabs, and community',
+                        value: settings.pushEnabled,
+                        onChanged: (val) => notifier.updateDraft(
+                          settings.copyWith(pushEnabled: val),
+                        ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 20),
 
-                  // Group 2: Direct Messages
+                  // Category Toggles
                   SettingsGroupCard(
-                    title: 'DIRECT MESSAGES',
+                    title: 'CATEGORIES',
                     children: [
                       SettingsSwitchTile(
-                        title: 'New Chat Messages',
-                        subtitle: 'Real-time alerts for active project chats',
-                        value: prefs.directMessages,
-                        onChanged: (val) {
-                          notifier.updatePreference(prefs.copyWith(directMessages: val));
-                        },
+                        title: 'Chats & Mentions',
+                        subtitle:
+                            'Direct messages, requests, and @mentions in threads',
+                        value: settings.chatsEnabled,
+                        onChanged: (val) => notifier.updateDraft(
+                          settings.copyWith(chatsEnabled: val),
+                        ),
                       ),
-                      const Divider(height: 1, color: AppColors.backgroundSecondary),
+                      const Divider(
+                        height: 1,
+                        color: AppColors.backgroundSecondary,
+                      ),
                       SettingsSwitchTile(
-                        title: 'Message Sound & Vibration',
-                        subtitle: 'Play subtle haptic on inbound communications',
-                        value: prefs.messageSound,
-                        onChanged: (val) {
-                          notifier.updatePreference(prefs.copyWith(messageSound: val));
-                        },
+                        title: 'Collabs & Payouts',
+                        subtitle:
+                            'Collab invitations, accepted pitches, and payout updates',
+                        value: settings.collabsEnabled,
+                        onChanged: (val) => notifier.updateDraft(
+                          settings.copyWith(collabsEnabled: val),
+                        ),
+                      ),
+                      const Divider(
+                        height: 1,
+                        color: AppColors.backgroundSecondary,
+                      ),
+                      SettingsSwitchTile(
+                        title: 'Community Activity',
+                        subtitle:
+                            'Post likes, comments, replies, and new hub posts',
+                        value: settings.communityEnabled,
+                        onChanged: (val) => notifier.updateDraft(
+                          settings.copyWith(communityEnabled: val),
+                        ),
+                      ),
+                      const Divider(
+                        height: 1,
+                        color: AppColors.backgroundSecondary,
+                      ),
+                      SettingsSwitchTile(
+                        title: 'Follows',
+                        subtitle: 'Alerts when creators or brands follow you',
+                        value: settings.followsEnabled,
+                        onChanged: (val) => notifier.updateDraft(
+                          settings.copyWith(followsEnabled: val),
+                        ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 20),
 
-                  // Group 3: Channels
+                  // Quiet Hours (Do Not Disturb)
                   SettingsGroupCard(
-                    title: 'CHANNELS',
+                    title: 'QUIET HOURS (DO NOT DISTURB)',
                     children: [
                       SettingsSwitchTile(
-                        title: 'Push Notifications',
-                        subtitle: 'On-device notification drawer alerts',
-                        value: prefs.pushChannel,
-                        onChanged: (val) {
-                          notifier.updatePreference(prefs.copyWith(pushChannel: val));
-                        },
+                        title: 'Enable Quiet Hours',
+                        subtitle:
+                            'Silence non-urgent push banners during your rest window (${settings.timezone})',
+                        value: settings.quietHoursEnabled,
+                        onChanged: (val) => notifier.updateDraft(
+                          settings.copyWith(
+                            quietHoursEnabled: val,
+                            quietHoursStart: settings.quietHoursStart ?? 1320,
+                            quietHoursEnd: settings.quietHoursEnd ?? 480,
+                          ),
+                        ),
                       ),
-                      const Divider(height: 1, color: AppColors.backgroundSecondary),
-                      SettingsSwitchTile(
-                        title: 'Email Digests',
-                        subtitle: 'Summary sent to your registered inbox',
-                        value: prefs.emailChannel,
-                        onChanged: (val) {
-                          notifier.updatePreference(prefs.copyWith(emailChannel: val));
-                        },
-                      ),
-                      const Divider(height: 1, color: AppColors.backgroundSecondary),
-                      SettingsSwitchTile(
-                        title: 'SMS Notifications (Escrow only)',
-                        subtitle: 'Crucial payout and release verification OTPs',
-                        value: prefs.smsEscrowAlerts,
-                        onChanged: (val) {
-                          notifier.updatePreference(prefs.copyWith(smsEscrowAlerts: val));
-                        },
-                      ),
+                      if (settings.quietHoursEnabled) ...[
+                        const Divider(
+                          height: 1,
+                          color: AppColors.backgroundSecondary,
+                        ),
+                        ListTile(
+                          title: const Text(
+                            'Start Time',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          subtitle: Text(
+                            NotificationSettingsModel.formatMinutes(
+                              settings.quietHoursStart,
+                              fallbackMinutes: 1320,
+                            ),
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: AppColors.textSecondary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          trailing: const Icon(Icons.access_time_rounded),
+                          onTap: () => _pickQuietTime(
+                            context,
+                            initialMinutes: settings.quietHoursStart,
+                            fallbackMinutes: 1320,
+                            onPicked: (mins) => notifier.updateDraft(
+                              settings.copyWith(quietHoursStart: mins),
+                            ),
+                          ),
+                        ),
+                        const Divider(
+                          height: 1,
+                          color: AppColors.backgroundSecondary,
+                        ),
+                        ListTile(
+                          title: const Text(
+                            'End Time',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          subtitle: Text(
+                            NotificationSettingsModel.formatMinutes(
+                              settings.quietHoursEnd,
+                              fallbackMinutes: 480,
+                            ),
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: AppColors.textSecondary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          trailing: const Icon(Icons.access_time_rounded),
+                          onTap: () => _pickQuietTime(
+                            context,
+                            initialMinutes: settings.quietHoursEnd,
+                            fallbackMinutes: 480,
+                            onPicked: (mins) => notifier.updateDraft(
+                              settings.copyWith(quietHoursEnd: mins),
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                   const SizedBox(height: 28),
 
-                  // Save Button
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
-                      onPressed: state.isSaving ? null : () => notifier.savePreferences(),
+                      onPressed: state.isSaving
+                          ? null
+                          : () => notifier.savePreferences(),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.primary,
                         foregroundColor: AppColors.textPrimary,
@@ -173,7 +299,10 @@ class NotificationPreferencesScreen extends ConsumerWidget {
                           ? const SizedBox(
                               width: 20,
                               height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.textPrimary),
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: AppColors.textPrimary,
+                              ),
                             )
                           : const Text(
                               'Save Preferences',
@@ -184,7 +313,7 @@ class NotificationPreferencesScreen extends ConsumerWidget {
                             ),
                     ),
                   ),
-                  const SizedBox(height: 32),
+                  const SizedBox(height: 20),
                 ],
               ),
             ),

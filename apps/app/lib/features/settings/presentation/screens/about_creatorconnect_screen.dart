@@ -43,7 +43,7 @@ class AboutCreatorConnectScreen extends StatelessWidget {
               const SizedBox(height: 12),
               const Text(
                 '• Complete Settings & Account Management (Module N)\n'
-                '• Multi-role creative profile management under SOW §2\n'
+                '• Multi-role creative profile management\n'
                 '• GDPR Article 17 staged account erasure and cooling-off safeguards\n'
                 '• Granular push, email, and SMS escrow notification matrix\n'
                 '• Active contract & escrow liability protection\n'
@@ -203,7 +203,7 @@ class AboutCreatorConnectScreen extends StatelessWidget {
 
             // Footer
             const Text(
-              'Designed & Developed with craft by Codly360.\n© 2026 CreatorConnect. All rights reserved.',
+              'Designed & Developed with craft by Codly360.\n© 2026 CreatorPeep. All rights reserved.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 12,

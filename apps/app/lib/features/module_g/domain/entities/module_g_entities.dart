@@ -886,6 +886,10 @@ class ModuleGProjectEntity {
   final String applicationId;
   final String clientId;
   final String talentId;
+  final String? clientName;
+  final String? clientAvatarUrl;
+  final String? talentName;
+  final String? talentAvatarUrl;
   final String title;
   final String? description;
   final int totalAmountMinor;
@@ -905,6 +909,10 @@ class ModuleGProjectEntity {
     required this.applicationId,
     required this.clientId,
     required this.talentId,
+    this.clientName,
+    this.clientAvatarUrl,
+    this.talentName,
+    this.talentAvatarUrl,
     required this.title,
     this.description,
     required this.totalAmountMinor,
@@ -930,6 +938,10 @@ class ModuleGProjectEntity {
       applicationId: (json['applicationId'] ?? '').toString(),
       clientId: (json['clientId'] ?? '').toString(),
       talentId: (json['talentId'] ?? '').toString(),
+      clientName: json['clientName']?.toString(),
+      clientAvatarUrl: json['clientAvatarUrl']?.toString(),
+      talentName: json['talentName']?.toString(),
+      talentAvatarUrl: json['talentAvatarUrl']?.toString(),
       title: (json['title'] ?? '').toString(),
       description: json['description'] as String?,
       totalAmountMinor: (json['totalAmount'] as num?)?.toInt() ?? 0,

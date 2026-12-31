@@ -1,8 +1,12 @@
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import {
   UserResponseSchema,
   UpdateProfileRequestSchema,
   UpdateUserStatusRequestSchema,
+  FollowActionResponseSchema,
+  FollowStatusResponseSchema,
+  FollowListQuerySchema,
+  FollowListResponseSchema,
   MessagingPrivacyResponseSchema,
   UpdateMessagingPrivacyInputSchema,
   UserBlockBodyInputSchema,
@@ -11,12 +15,12 @@ import {
   ListBlocksResponseSchema,
   type UpdateProfileRequest,
   type UpdateUserStatusRequest,
+  type FollowListQuery,
   type UpdateMessagingPrivacyInput,
   type UserBlockBodyInput,
   type ListBlocksQuery,
   type UserStatus,
 } from '@creatorconnect/contracts';
-import { Type } from '@sinclair/typebox';
 import { IdParamSchema, type IdParam, ProblemDetailsSchema } from '@creatorconnect/validation';
 import { subject, hasAnyAdminPermission } from '@creatorconnect/auth';
 import { usersService, UsersService } from './users.service.js';
@@ -30,6 +34,15 @@ export interface UsersRoutesOptions {
 
 export const usersRoutes: FastifyPluginAsync<UsersRoutesOptions> = async (fastify, options) => {
   const service = options.usersSvc || usersService;
+  const optionalAuthenticate = async (request: FastifyRequest, reply: FastifyReply) => {
+    if (request.headers.authorization && request.headers.authorization.startsWith('Bearer ')) {
+      try {
+        await fastify.authenticate(request, reply);
+      } catch {
+        // Allow anonymous read for public follow status/lists when token is absent/expired
+      }
+    }
+  };
 
   // GET /api/v1/users/me
   fastify.get(
@@ -243,12 +256,7 @@ export const usersRoutes: FastifyPluginAsync<UsersRoutesOptions> = async (fastif
         security: [{ bearerAuth: [] }],
         params: IdParamSchema,
         response: {
-          200: Type.Object({
-            following: Type.Boolean(),
-            followerId: Type.String(),
-            followingId: Type.String(),
-            created: Type.Boolean(),
-          }),
+          200: FollowActionResponseSchema,
           400: ProblemDetailsSchema,
           401: ProblemDetailsSchema,
           403: ProblemDetailsSchema,
@@ -273,17 +281,88 @@ export const usersRoutes: FastifyPluginAsync<UsersRoutesOptions> = async (fastif
         security: [{ bearerAuth: [] }],
         params: IdParamSchema,
         response: {
-          200: Type.Object({
-            following: Type.Boolean(),
-            followerId: Type.String(),
-            followingId: Type.String(),
-          }),
+          200: FollowActionResponseSchema,
+          400: ProblemDetailsSchema,
           401: ProblemDetailsSchema,
         },
       },
     },
     async (request, reply) => {
       const result = await service.unfollowUser(request.user.id, request.params.id);
+      return reply.status(200).send(result);
+    },
+  );
+
+  // GET /api/v1/users/:id/follow-status
+  fastify.get<{ Params: IdParam }>(
+    '/api/v1/users/:id/follow-status',
+    {
+      preHandler: [optionalAuthenticate],
+      schema: {
+        description:
+          'Retrieves follow relationship status and follower/following counts for a user',
+        tags: ['Users'],
+        params: IdParamSchema,
+        response: {
+          200: FollowStatusResponseSchema,
+          404: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const result = await service.getFollowStatus(request.params.id, request.user?.id);
+      return reply.status(200).send(result);
+    },
+  );
+
+  // GET /api/v1/users/:id/followers
+  fastify.get<{ Params: IdParam; Querystring: FollowListQuery }>(
+    '/api/v1/users/:id/followers',
+    {
+      preHandler: [optionalAuthenticate],
+      schema: {
+        description: 'Lists followers for a creator or brand user',
+        tags: ['Users'],
+        params: IdParamSchema,
+        querystring: FollowListQuerySchema,
+        response: {
+          200: FollowListResponseSchema,
+          404: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const result = await service.listFollowRelation(
+        request.params.id,
+        'followers',
+        request.query,
+      );
+      return reply.status(200).send(result);
+    },
+  );
+
+  // GET /api/v1/users/:id/following
+  fastify.get<{ Params: IdParam; Querystring: FollowListQuery }>(
+    '/api/v1/users/:id/following',
+    {
+      preHandler: [optionalAuthenticate],
+      schema: {
+        description: 'Lists users followed by a creator or brand user',
+        tags: ['Users'],
+        params: IdParamSchema,
+        querystring: FollowListQuerySchema,
+        response: {
+          200: FollowListResponseSchema,
+          404: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const result = await service.listFollowRelation(
+        request.params.id,
+        'following',
+        request.query,
+      );
       return reply.status(200).send(result);
     },
   );

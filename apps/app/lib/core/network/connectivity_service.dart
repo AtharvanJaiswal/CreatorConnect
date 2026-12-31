@@ -84,7 +84,8 @@ class NetworkConnectivityNotifier
     bool online = false;
     String? resolvedHost;
 
-    if (EnvironmentConfig.hasExplicitLocalTarget ||
+    if (kReleaseMode ||
+        EnvironmentConfig.hasExplicitLocalTarget ||
         EnvironmentConfig.currentEnv != AppEnvironment.local) {
       final apiUri = Uri.tryParse(EnvironmentConfig.current.apiBaseUrl);
       if (apiUri != null && apiUri.hasScheme && apiUri.host.isNotEmpty) {

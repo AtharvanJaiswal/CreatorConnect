@@ -189,14 +189,14 @@ class _CreateCollabRequestScreenState
         final summary = _summaryCtrl.text.trim();
         final goal = _goalCtrl.text.trim();
         final deliverables = _deliverableCtrl.text.trim();
-        if (title.length < 5 || title.length > 160) {
-          return 'Title must be between 5 and 160 characters.';
+        if (title.isEmpty || title.length > 160) {
+          return 'Title is required and must be 160 characters or fewer.';
         }
-        if (summary.length < 20 || summary.length > 5000) {
-          return 'Description must be between 20 and 5000 characters.';
+        if (summary.isEmpty || summary.length > 5000) {
+          return 'Description is required and must be 5000 characters or fewer.';
         }
-        if (goal.length < 5 || goal.length > 240) {
-          return 'Collaboration goal must be between 5 and 240 characters.';
+        if (goal.isEmpty || goal.length > 240) {
+          return 'Collaboration goal is required and must be 240 characters or fewer.';
         }
         if (deliverables.length > 2000) {
           return 'Deliverables summary cannot exceed 2000 characters.';
@@ -217,14 +217,14 @@ class _CreateCollabRequestScreenState
           return 'Country code must be a 2-letter ISO code (e.g. IN, US).';
         }
         if (_workMode == CollabWorkMode.inPerson &&
-            (country.length != 2 || city.length < 2)) {
+            (country.length != 2 || city.isEmpty)) {
           return 'In-person collaborations require both City and 2-letter Country code.';
         }
-        if (_workMode == CollabWorkMode.hybrid && city.length < 2) {
+        if (_workMode == CollabWorkMode.hybrid && city.isEmpty) {
           return 'Hybrid collaborations require a City.';
         }
-        if (city.isNotEmpty && (city.length < 2 || city.length > 100)) {
-          return 'City must be between 2 and 100 characters.';
+        if (city.isNotEmpty && city.length > 100) {
+          return 'City must be 100 characters or fewer.';
         }
         if (_deadline != null && !_deadline!.isAfter(DateTime.now().toUtc())) {
           return 'Response deadline must be in the future.';
@@ -238,8 +238,8 @@ class _CreateCollabRequestScreenState
           final r = _roles[i];
           final t = r.titleCtrl.text.trim();
           final d = r.descCtrl.text.trim();
-          if (t.length < 2 || t.length > 100) {
-            return 'Role #${i + 1} title must be between 2 and 100 characters.';
+          if (t.isEmpty || t.length > 100) {
+            return 'Role #${i + 1} title is required and must be 100 characters or fewer.';
           }
           if (d.length > 500) {
             return 'Role #${i + 1} description cannot exceed 500 characters.';
@@ -285,8 +285,8 @@ class _CreateCollabRequestScreenState
         .toLowerCase()
         .replaceAll(RegExp(r'\s+'), '-');
     if (clean.isEmpty) return;
-    if (clean.length < 2 || clean.length > 32) {
-      setState(() => _errorBanner = 'Each vibe tag must be 2–32 characters.');
+    if (clean.length > 32) {
+      setState(() => _errorBanner = 'Each vibe tag must be 32 characters or fewer.');
       return;
     }
     if (_vibeTags.length >= 8) {
@@ -891,7 +891,7 @@ class _CreateCollabRequestScreenState
           maxLines: 5,
           maxLength: 5000,
           decoration: _inputDeco(
-            'Describe the aesthetic, shoot concept, mutual credits, and timeline (min 20 chars)...',
+            'Describe the aesthetic, shoot concept, mutual credits, and timeline...',
           ),
         ),
         const SizedBox(height: 12),

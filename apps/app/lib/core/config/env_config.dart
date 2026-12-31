@@ -26,7 +26,7 @@ class EnvironmentConfig {
   static const String defaultSupabaseUrl =
       'https://$defaultProjectRef.supabase.co';
   static const String stagingAlbHost =
-      'cc-staging-alb-1828127537.ap-southeast-2.elb.amazonaws.com';
+      'cc-staging-alb-629838080.ap-south-1.elb.amazonaws.com';
   static const String stagingHttpOrigin = 'http://$stagingAlbHost';
   static const String defaultGoogleWebClientId =
       '62584845810-kuqcc20oh1audcaspm0fnheoo8imaa56.apps.googleusercontent.com';
@@ -90,8 +90,7 @@ class EnvironmentConfig {
 
   static String _activeHost = '';
 
-  /// Single source of truth for local Wi-Fi LAN, Windows Hotspot, USB adb-reverse, and emulator host candidates.
-  static const List<String> localHostCandidates = [
+  static const List<String> _debugLocalHostCandidates = [
     '192.168.1.114',
     '192.168.137.1',
     '192.168.1.116',
@@ -108,6 +107,11 @@ class EnvironmentConfig {
     '10.0.2.2',
   ];
 
+  /// Single source of truth for local Wi-Fi LAN, Windows Hotspot, USB adb-reverse, and emulator host candidates.
+  /// Stripped in release builds (`kReleaseMode`) so personal LAN IPs never ship in release binaries.
+  static List<String> get localHostCandidates =>
+      kReleaseMode ? const <String>[] : _debugLocalHostCandidates;
+
   static const String customApiHost = String.fromEnvironment(
     'API_HOST',
     defaultValue: '',
@@ -120,6 +124,11 @@ class EnvironmentConfig {
 
   static const String customRealtimeUrl = String.fromEnvironment(
     'REALTIME_URL',
+    defaultValue: '',
+  );
+
+  static const String customSocketUrl = String.fromEnvironment(
+    'SOCKET_URL',
     defaultValue: '',
   );
 
@@ -136,7 +145,9 @@ class EnvironmentConfig {
     if (customApiHost.trim().isNotEmpty) return customApiHost.trim();
     if (_activeHost.isNotEmpty) return _activeHost;
     if (kIsWeb) return '127.0.0.1';
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    if (!kIsWeb &&
+        !kReleaseMode &&
+        defaultTargetPlatform == TargetPlatform.android) {
       return '192.168.1.114';
     }
     return '127.0.0.1';
@@ -190,7 +201,9 @@ class EnvironmentConfig {
     final resolvedRazorpayKeyId = envRazorpayKeyId.trim();
 
     final customBase = customApiBaseUrl.trim();
-    final customRt = customRealtimeUrl.trim();
+    final customRt = customRealtimeUrl.trim().isNotEmpty
+        ? customRealtimeUrl.trim()
+        : customSocketUrl.trim();
 
     switch (_currentEnv) {
       case AppEnvironment.local:

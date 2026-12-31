@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/errors/app_error_handler.dart';
+import '../../../profile/data/repositories/profile_repository_impl.dart';
 import '../../data/datasources/module_g_local_datasource.dart';
 import '../../data/datasources/module_g_remote_datasource.dart';
 import '../../domain/entities/module_g_entities.dart';
@@ -21,7 +22,16 @@ final moduleGLocalDataSourceProvider = Provider<ModuleGLocalDataSource>((ref) {
 
 final moduleGRoleContextProvider = FutureProvider<UserRoleContext>((ref) async {
   final ds = ref.watch(moduleGRemoteDataSourceProvider);
-  return ds.getCurrentUserRoleContext();
+  String? preferredRole;
+  try {
+    final repo = ProfileRepositoryImpl.currentInstanceIfCreated;
+    if (repo != null &&
+        repo.hasFetchedFromBackend &&
+        repo.authoritativeRoles.isNotEmpty) {
+      preferredRole = (await repo.resolveActiveRole()).apiValue;
+    }
+  } catch (_) {}
+  return ds.getCurrentUserRoleContext(preferredActiveRole: preferredRole);
 });
 
 // =============================================================================

@@ -155,9 +155,9 @@ class _G14OpenDisputeScreenState extends ConsumerState<G14OpenDisputeScreen> {
   Future<void> _submitDispute() async {
     if (_isSubmitting || _isUploading) return;
     final desc = _descriptionCtrl.text.trim();
-    if (desc.length < 10) {
+    if (desc.isEmpty) {
       setState(
-        () => _error = 'Please explain what happened (at least 10 characters).',
+        () => _error = 'Please explain what happened.',
       );
       return;
     }
@@ -369,7 +369,7 @@ class _G14OpenDisputeScreenState extends ConsumerState<G14OpenDisputeScreen> {
                     highlight: true,
                     margin: EdgeInsets.zero,
                     child: Text(
-                      'CreatorConnect Operations may review your project deliverables, timeline history, dispute evidence, and associated escrow state to adjudicate this case.',
+                      'CreatorPeep Operations may review your project deliverables, timeline history, dispute evidence, and associated escrow state to adjudicate this case.',
                       style: ModuleGTypography.body().copyWith(fontSize: 12.5),
                     ),
                   ),

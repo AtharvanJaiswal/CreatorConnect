@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/widgets/safe_image.dart';
+import '../../../../core/widgets/user_avatar.dart';
 import '../../domain/entities/chat_entities.dart';
 
 class ConversationTileWidget extends StatelessWidget {
@@ -43,15 +43,17 @@ class ConversationTileWidget extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    CreatorAvatarImage(
+                    UserAvatar(
                       imageUrl: conversation.peerAvatar,
                       name: conversation.peerName,
-                      size: 48,
-                      borderRadius: 999,
+                      radius: 24,
                       backgroundColor: AppColors.backgroundSecondary,
-                      foregroundColor: AppColors.textPrimary,
-                      borderColor: AppColors.border,
-                      borderWidth: 1,
+                      textStyle: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.textPrimary,
+                      ),
+                      border: Border.all(color: AppColors.border, width: 1),
                       showOnlineDot:
                           conversation.isOnline && !conversation.isRequest,
                     ),

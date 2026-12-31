@@ -432,10 +432,9 @@ abstract final class ModuleGDialogs {
                           compact: true,
                           onPressed: () {
                             final text = notesCtrl.text.trim();
-                            if (text.length < 5) {
+                            if (text.isEmpty) {
                               setModalState(() {
-                                validationError =
-                                    'Please provide at least 5 characters of feedback.';
+                                validationError = 'Please enter feedback.';
                               });
                               return;
                             }

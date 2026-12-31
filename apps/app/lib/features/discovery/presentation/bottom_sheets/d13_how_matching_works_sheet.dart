@@ -74,7 +74,7 @@ class D13HowMatchingWorksSheet extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'CreatorConnect uses deterministic business rules — no black-box algorithms:',
+                      'CreatorPeep uses deterministic business rules — no black-box algorithms:',
                       style: AppTypography.bodyMedium().copyWith(
                         fontSize: 13,
                         color: AppColors.textSecondary,

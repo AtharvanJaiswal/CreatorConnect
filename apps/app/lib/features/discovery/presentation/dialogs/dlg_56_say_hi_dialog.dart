@@ -59,7 +59,7 @@ class _Dlg56SayHiDialogState extends ConsumerState<Dlg56SayHiDialog> {
     super.initState();
     final firstName = widget.recipientName.split(' ').first;
     _controller = TextEditingController(
-      text: 'Hey $firstName! Saw your work on CreatorConnect — would love to connect and explore a potential collaboration.',
+      text: 'Hey $firstName! Saw your work on CreatorPeep — would love to connect and explore a potential collaboration.',
     );
   }
 

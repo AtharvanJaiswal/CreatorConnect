@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/errors/app_error_handler.dart';
+import '../../../../core/widgets/user_avatar.dart';
 import '../../../escrow/presentation/widgets/project_escrow_quote_widget.dart';
 import '../../domain/entities/module_g_entities.dart';
 import '../controllers/module_g_controllers.dart';
@@ -633,9 +634,9 @@ class G10ProjectWorkspaceScreen extends ConsumerWidget {
                     onPressed: submitting
                         ? null
                         : () async {
-                            if (reasonCtrl.text.trim().length < 5) {
+                            if (reasonCtrl.text.trim().isEmpty) {
                               setModalState(
-                                () => err = 'Enter at least 5 characters.',
+                                () => err = 'Cancellation reason is required.',
                               );
                               return;
                             }
@@ -840,6 +841,43 @@ class G10ProjectWorkspaceScreen extends ConsumerWidget {
                   color: ModuleGColors.bgPrimary,
                 ),
               ),
+              if (project.clientName != null || project.talentName != null) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    UserAvatar(
+                      imageUrl: isClient
+                          ? project.talentAvatarUrl
+                          : project.clientAvatarUrl,
+                      name: isClient
+                          ? (project.talentName ?? 'Creator')
+                          : (project.clientName ?? 'Brand'),
+                      radius: 15,
+                      backgroundColor: const Color(0xFF2B2621),
+                      textStyle: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: ModuleGColors.bgPrimary,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        isClient
+                            ? 'Creator: ${project.talentName ?? 'Assigned Creator'}'
+                            : 'Brand: ${project.clientName ?? 'Brand Partner'}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xEEFAF6EF),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 4),
               Text(
                 'Started ${ModuleGDates.formatShortDate(project.startedAt)}',

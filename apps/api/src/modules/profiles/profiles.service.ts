@@ -1,4 +1,5 @@
 import { generateUuidV7 } from '@creatorconnect/utils';
+import { getPrismaClient } from '@creatorconnect/database';
 import type {
   UpdateCreatorProfileInput,
   CreatorProfileResponse,
@@ -37,6 +38,7 @@ export class ProfilesService {
   constructor(
     private repo: ProfilesRepository = profilesRepository,
     private mediaSvc: MediaService = mediaService,
+    private prisma = getPrismaClient(),
   ) {}
 
   // ==============================================================================
@@ -249,17 +251,43 @@ export class ProfilesService {
       name: c.category?.name || '',
     }));
 
-    const [resolvedAvatarUrl, banner] = await Promise.all([
-      profile.user.avatarMedia && profile.user.avatarMedia.status === 'ACTIVE'
-        ? this.mediaSvc
-            .getSignedReadUrl(profile.user.avatarMedia.storageKey, 300, true)
-            .catch(() => profile.user.avatarUrl)
-        : Promise.resolve(profile.user.avatarUrl),
-      this.resolveUserBanner(profile.user, 300),
-    ]);
+    const userFollow = (this.prisma as any)?.userFollow;
+    const [resolvedAvatarUrl, banner, followersCount, followingCount, followEdge] =
+      await Promise.all([
+        profile.user.avatarMedia && profile.user.avatarMedia.status === 'ACTIVE'
+          ? this.mediaSvc
+              .getSignedReadUrl(profile.user.avatarMedia.storageKey, 300, true)
+              .catch(() => profile.user.avatarUrl)
+          : Promise.resolve(profile.user.avatarUrl),
+        this.resolveUserBanner(profile.user, 300),
+        userFollow?.count
+          ? Promise.resolve(userFollow.count({ where: { followingId: profile.userId } })).catch(
+              () => 0,
+            )
+          : Promise.resolve(0),
+        userFollow?.count
+          ? Promise.resolve(userFollow.count({ where: { followerId: profile.userId } })).catch(
+              () => 0,
+            )
+          : Promise.resolve(0),
+        callerId && callerId !== profile.userId && userFollow?.findUnique
+          ? Promise.resolve(
+              userFollow.findUnique({
+                where: {
+                  followerId_followingId: {
+                    followerId: callerId,
+                    followingId: profile.userId,
+                  },
+                },
+                select: { id: true },
+              }),
+            ).catch(() => null)
+          : Promise.resolve(null),
+      ]);
 
     return {
       id: profile.id,
+      userId: profile.userId,
       displayName,
       avatarUrl: resolvedAvatarUrl,
       bannerUrl: banner.bannerUrl,
@@ -272,6 +300,9 @@ export class ProfilesService {
       startingRate: profile.startingRate,
       currency: profile.currency,
       isVerified: profile.isVerified,
+      followersCount,
+      followingCount,
+      isFollowing: Boolean(followEdge),
       socialLinks: profile.socialLinks as any,
       categories,
       skills,
@@ -480,17 +511,43 @@ export class ProfilesService {
       throw new NotFoundError('Brand profile not found.');
     }
 
-    const [resolvedAvatarUrl, banner] = await Promise.all([
-      (profile.user as any).avatarMedia && (profile.user as any).avatarMedia.status === 'ACTIVE'
-        ? this.mediaSvc
-            .getSignedReadUrl((profile.user as any).avatarMedia.storageKey, 300, true)
-            .catch(() => profile.user.avatarUrl)
-        : Promise.resolve(profile.user.avatarUrl),
-      this.resolveUserBanner(profile.user, 300),
-    ]);
+    const userFollow = (this.prisma as any)?.userFollow;
+    const [resolvedAvatarUrl, banner, followersCount, followingCount, followEdge] =
+      await Promise.all([
+        (profile.user as any).avatarMedia && (profile.user as any).avatarMedia.status === 'ACTIVE'
+          ? this.mediaSvc
+              .getSignedReadUrl((profile.user as any).avatarMedia.storageKey, 300, true)
+              .catch(() => profile.user.avatarUrl)
+          : Promise.resolve(profile.user.avatarUrl),
+        this.resolveUserBanner(profile.user, 300),
+        userFollow?.count
+          ? Promise.resolve(userFollow.count({ where: { followingId: profile.userId } })).catch(
+              () => 0,
+            )
+          : Promise.resolve(0),
+        userFollow?.count
+          ? Promise.resolve(userFollow.count({ where: { followerId: profile.userId } })).catch(
+              () => 0,
+            )
+          : Promise.resolve(0),
+        callerId && callerId !== profile.userId && userFollow?.findUnique
+          ? Promise.resolve(
+              userFollow.findUnique({
+                where: {
+                  followerId_followingId: {
+                    followerId: callerId,
+                    followingId: profile.userId,
+                  },
+                },
+                select: { id: true },
+              }),
+            ).catch(() => null)
+          : Promise.resolve(null),
+      ]);
 
     return {
       id: profile.id,
+      userId: profile.userId,
       companyName: profile.companyName,
       avatarUrl: resolvedAvatarUrl,
       bannerUrl: banner.bannerUrl,
@@ -500,6 +557,9 @@ export class ProfilesService {
       companySize: profile.companySize,
       bio: profile.bio,
       isVerified: profile.isVerified,
+      followersCount,
+      followingCount,
+      isFollowing: Boolean(followEdge),
       createdAt: profile.createdAt.toISOString(),
       updatedAt: profile.updatedAt.toISOString(),
     };

@@ -814,7 +814,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.byIcon(Icons.person_rounded), findsOneWidget);
+      expect(find.text('?'), findsOneWidget);
     });
 
     testWidgets('CreatorAvatarImage tries loading real network URL while showing default placeholder until frame arrives', (

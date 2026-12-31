@@ -612,7 +612,7 @@ void main() {
       await tester.tap(find.text('Continue'));
       await tester.pump();
       expect(
-        find.text('Title must be between 5 and 160 characters.'),
+        find.text('Title is required and must be 160 characters or fewer.'),
         findsOneWidget,
       );
 

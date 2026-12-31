@@ -115,7 +115,7 @@ class CreateCommunityEventSheet {
                       maxLength: 200,
                       textInputAction: TextInputAction.next,
                       decoration: const InputDecoration(
-                        labelText: 'Event Title * (3–200 chars)',
+                        labelText: 'Event Title *',
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -124,7 +124,7 @@ class CreateCommunityEventSheet {
                       maxLength: 255,
                       textInputAction: TextInputAction.next,
                       decoration: const InputDecoration(
-                        labelText: 'Venue or Location * (3–255 chars)',
+                        labelText: 'Venue or Location *',
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -133,7 +133,7 @@ class CreateCommunityEventSheet {
                       minLines: 3,
                       maxLines: 5,
                       decoration: const InputDecoration(
-                        labelText: 'Description * (min 10 chars)',
+                        labelText: 'Description *',
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -241,12 +241,12 @@ class CreateCommunityEventSheet {
                                 final capRaw = capacityCtrl.text.trim();
                                 final cap =
                                     capRaw.isEmpty ? null : int.tryParse(capRaw);
-                                if (title.length < 3 ||
-                                    venue.length < 3 ||
-                                    desc.length < 10) {
+                                if (title.isEmpty ||
+                                    venue.isEmpty ||
+                                    desc.isEmpty) {
                                   setModalState(() {
                                     errorMsg =
-                                        'Title (3+), venue (3+), and description (10+) are required.';
+                                        'Title, venue, and description are required.';
                                   });
                                   return;
                                 }

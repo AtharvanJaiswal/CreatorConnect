@@ -39,9 +39,9 @@ class _DlgA7ModeratorActionDialogState
 
   Future<void> _handleSubmit() async {
     final reason = _reasonController.text.trim();
-    if (reason.length < 3) {
+    if (reason.isEmpty) {
       setState(
-        () => _errorMessage = 'Please provide an audit reason (min 3 chars)',
+        () => _errorMessage = 'Please provide an audit reason',
       );
       return;
     }

@@ -82,7 +82,7 @@ export type PayoutAccountResponse = Static<typeof PayoutAccountResponseSchema>;
 
 export const AdminVerifyPayoutAccountInputSchema = Type.Object({
   decision: Type.Union([Type.Literal('VERIFIED'), Type.Literal('REJECTED')]),
-  rejectionReason: Type.Optional(Type.String({ minLength: 3, maxLength: 500 })),
+  rejectionReason: Type.Optional(Type.String({ minLength: 1, maxLength: 500 })),
 });
 export type AdminVerifyPayoutAccountInput = Static<typeof AdminVerifyPayoutAccountInputSchema>;
 
@@ -141,7 +141,7 @@ export const PayoutRequestResponseSchema = Type.Object({
 export type PayoutRequestResponse = Static<typeof PayoutRequestResponseSchema>;
 
 export const AdminRejectPayoutInputSchema = Type.Object({
-  reason: Type.String({ minLength: 3, maxLength: 500 }),
+  reason: Type.String({ minLength: 1, maxLength: 500 }),
 });
 export type AdminRejectPayoutInput = Static<typeof AdminRejectPayoutInputSchema>;
 

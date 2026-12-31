@@ -611,7 +611,7 @@ class _K01WriteReviewScreenState extends ConsumerState<K01WriteReviewScreen> {
                           },
                           decoration: InputDecoration(
                             hintText:
-                                'Share specifics about communication, deliverables, and reliability (at least 10 characters)...',
+                                'Share specifics about communication, deliverables, and reliability...',
                             filled: true,
                             fillColor: ReviewPalette.bg,
                             errorText: _feedbackError,

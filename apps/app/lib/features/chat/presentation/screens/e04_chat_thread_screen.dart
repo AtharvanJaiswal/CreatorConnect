@@ -5,8 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/widgets/safe_image.dart';
+import '../../../../core/widgets/user_avatar.dart';
 import '../../../discovery/presentation/controllers/module_d_controllers.dart';
+import '../../../notifications/application/push_notification_service.dart';
 import '../../../settings/presentation/controllers/settings_controllers.dart';
 import '../../../settings/presentation/dialogs/unblock_user_dialog.dart';
 import '../../domain/entities/chat_entities.dart';
@@ -65,6 +66,9 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _scrollCtrl.addListener(_onScrollChanged);
+    PushNotificationService.instance.setActiveConversationId(
+      widget.conversationId ?? widget.initialPeer?.id,
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final key = _providerKey;
       final hasExplicitConvId =
@@ -101,6 +105,7 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen>
 
   @override
   void dispose() {
+    PushNotificationService.instance.setActiveConversationId(null);
     WidgetsBinding.instance.removeObserver(this);
     _scrollCtrl.removeListener(_onScrollChanged);
     _textCtrl.dispose();
@@ -416,13 +421,16 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen>
   }
 
   static bool _isSameDay(DateTime d1, DateTime d2) {
-    return d1.year == d2.year && d1.month == d2.month && d1.day == d2.day;
+    final l1 = d1.toLocal();
+    final l2 = d2.toLocal();
+    return l1.year == l2.year && l1.month == l2.month && l1.day == l2.day;
   }
 
   static String _formatDateSeparator(DateTime dt) {
+    final local = dt.toLocal();
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final messageDate = DateTime(dt.year, dt.month, dt.day);
+    final messageDate = DateTime(local.year, local.month, local.day);
     final diffDays = today.difference(messageDate).inDays;
 
     if (diffDays == 0) {
@@ -431,10 +439,10 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen>
       return 'YESTERDAY';
     } else if (diffDays < 7 && diffDays > 0) {
       const weekdays = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
-      return weekdays[dt.weekday - 1];
+      return weekdays[local.weekday - 1];
     } else {
       const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-      return '${months[dt.month - 1]} ${dt.day}, ${dt.year}';
+      return '${months[local.month - 1]} ${local.day}, ${local.year}';
     }
   }
 
@@ -813,15 +821,17 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen>
       titleSpacing: 0,
       title: Row(
         children: [
-          CreatorAvatarImage(
+          UserAvatar(
             imageUrl: conv?.peerAvatar,
             name: conv?.peerName ?? '?',
-            size: 36,
-            borderRadius: 999,
+            radius: 18,
             backgroundColor: AppColors.backgroundSecondary,
-            foregroundColor: AppColors.textPrimary,
-            borderColor: AppColors.border,
-            borderWidth: 1,
+            textStyle: const TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w900,
+              color: AppColors.textPrimary,
+            ),
+            border: Border.all(color: AppColors.border, width: 1),
             showOnlineDot: conv?.isOnline == true,
           ),
           const SizedBox(width: 10),
@@ -951,15 +961,17 @@ class _E04ChatThreadScreenState extends ConsumerState<E04ChatThreadScreen>
             ),
             child: Row(
               children: [
-                CreatorAvatarImage(
+                UserAvatar(
                   imageUrl: peerAvatar,
                   name: peerName,
-                  size: 44,
-                  borderRadius: 999,
+                  radius: 22,
                   backgroundColor: Colors.white,
-                  foregroundColor: AppColors.textPrimary,
-                  borderColor: AppColors.border,
-                  borderWidth: 1,
+                  textStyle: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.textPrimary,
+                  ),
+                  border: Border.all(color: AppColors.border, width: 1),
                 ),
                 const SizedBox(width: 12),
                 Expanded(

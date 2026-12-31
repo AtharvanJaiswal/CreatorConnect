@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/config/env_config.dart';
@@ -34,6 +35,7 @@ class _AuthBootstrapRetryScreenState
   Future<void> _onRetry() async {
     setState(() => _isRetrying = true);
     if (widget.authRepository == null &&
+        !kReleaseMode &&
         EnvironmentConfig.currentEnv == AppEnvironment.local) {
       await ApiClient.probeBestLocalHost();
     }

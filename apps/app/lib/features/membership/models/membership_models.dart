@@ -1241,7 +1241,7 @@ class FeatureLockedPayload {
         (data['upgradePrompt'] ??
                 data['detail'] ??
                 data['message'] ??
-                'Upgrade your CreatorConnect plan to unlock higher limits and pro features.')
+                'Upgrade your CreatorPeep plan to unlock higher limits and pro features.')
             .toString();
 
     return FeatureLockedPayload(

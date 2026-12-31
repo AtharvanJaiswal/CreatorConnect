@@ -540,7 +540,7 @@ describe('Admin User Directory & Lifecycle Management (Milestone 2)', () => {
       url: `/api/v1/admin/users/${targetCreatorUser.id}/ban`,
       headers: { authorization: `Bearer ${userAdminToken}` },
       payload: {
-        reason: 'Too short',
+        reason: '   ',
         confirmPhrase: 'BAN WRONG',
       },
     });

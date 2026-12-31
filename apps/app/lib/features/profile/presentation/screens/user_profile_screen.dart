@@ -22,6 +22,7 @@ import '../../../portfolio/data/datasources/portfolio_remote_datasource.dart';
 import '../../../portfolio/domain/entities/portfolio_entities.dart';
 import '../../../reviews/data/datasources/reviews_remote_datasource.dart';
 import '../../../reviews/domain/entities/review_entities.dart';
+import '../../application/profile_banner_service.dart';
 import '../../data/datasources/profile_remote_datasource.dart';
 import '../../data/repositories/profile_repository_impl.dart';
 import '../../domain/entities/profile_entities.dart';
@@ -30,6 +31,7 @@ import '../../domain/repositories/profile_repository.dart';
 import '../../domain/services/avatar_image_preprocessor.dart';
 import '../bottom_sheets/photo_source_sheet.dart';
 import '../bottom_sheets/quick_edit_profile_sheet.dart';
+import '../widgets/profile_banner_header.dart';
 import '../widgets/profile_sync_banner.dart';
 import '../widgets/studio_components.dart';
 
@@ -59,6 +61,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   bool _isRefreshing = false;
   bool _isSavingAvailability = false;
   bool _isUploadingAvatar = false;
+  bool _isUploadingBanner = false;
+  double _bannerUploadProgress = 0.0;
   String? _loadError;
   int _selectedTab = 0; // 0=Overview, 1=Portfolio, 2=Socials, 3=Account
 
@@ -342,6 +346,85 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     }
   }
 
+  Future<void> _onTapBannerAdd() async {
+    if (_isUploadingBanner) return;
+    final hasBanner = resolveSafeImageUrl(_basicInfo.bannerUrl) != null;
+    final action = await PhotoSourceSheet.show(
+      context,
+      hasExistingPhoto: hasBanner,
+    );
+    if (action == null || !mounted) return;
+
+    if (action == PhotoSourceAction.remove) {
+      setState(() {
+        _isUploadingBanner = true;
+        _bannerUploadProgress = 0.35;
+      });
+      try {
+        await ProfileBannerService.removeBanner(repository: _repo);
+        _invalidateAvatarConsumers();
+        if (!mounted) return;
+        setState(() {
+          _basicInfo = _basicInfo.copyWith(bannerUrl: '');
+          _isUploadingBanner = false;
+          _bannerUploadProgress = 0.0;
+        });
+        _showSnack('Profile banner removed.');
+      } catch (e) {
+        if (!mounted) return;
+        setState(() {
+          _isUploadingBanner = false;
+          _bannerUploadProgress = 0.0;
+        });
+        _showSnack(
+          AppErrorHandler.friendlyMessage(e, operation: 'profile.removeBanner'),
+          isError: true,
+        );
+      }
+      return;
+    }
+
+    setState(() {
+      _isUploadingBanner = true;
+      _bannerUploadProgress = 0.06;
+    });
+    try {
+      final newBannerUrl = await ProfileBannerService.pickCropAndUpload(
+        context: context,
+        sourceAction: action,
+        repository: _repo,
+        onProgress: (progress, _) {
+          if (mounted) setState(() => _bannerUploadProgress = progress);
+        },
+      );
+      if (!mounted) return;
+      if (newBannerUrl == null) {
+        setState(() {
+          _isUploadingBanner = false;
+          _bannerUploadProgress = 0.0;
+        });
+        return;
+      }
+      _invalidateAvatarConsumers();
+      setState(() {
+        _basicInfo = _basicInfo.copyWith(bannerUrl: newBannerUrl);
+        _isUploadingBanner = false;
+        _bannerUploadProgress = 0.0;
+      });
+      _showSnack('Profile banner updated.');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isUploadingBanner = false;
+        _bannerUploadProgress = 0.0;
+      });
+      _showSnack(
+        AppErrorHandler.friendlyMessage(e, operation: 'profile.uploadBanner'),
+        isError: true,
+      );
+    }
+  }
+
   void _invalidateAvatarConsumers() {
     if (!mounted) return;
     try {
@@ -544,6 +627,16 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          ProfileBannerHeader(
+            bannerUrl: _basicInfo.bannerUrl,
+            height: 110,
+            borderRadius: BorderRadius.circular(16),
+            isEditable: true,
+            isUploading: _isUploadingBanner,
+            uploadProgress: _isUploadingBanner ? _bannerUploadProgress : null,
+            onTapAdd: _onTapBannerAdd,
+          ),
+          const SizedBox(height: 12),
           Row(
             children: [
               GestureDetector(
@@ -1068,7 +1161,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               ),
               const SizedBox(height: 14),
               const Text(
-                'CreatorConnect referral codes, invite links, and referral reward tracking are awaiting backend API support in a future release.',
+                'CreatorPeep referral codes, invite links, and referral reward tracking are awaiting backend API support in a future release.',
                 style: TextStyle(
                   fontSize: 13,
                   height: 1.45,

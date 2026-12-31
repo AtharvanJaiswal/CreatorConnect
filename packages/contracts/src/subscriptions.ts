@@ -292,7 +292,7 @@ export type UserSubscriptionDto = Static<typeof UserSubscriptionDtoSchema>;
 
 export const CancelSubscriptionInputSchema = Type.Object({
   immediate: Type.Optional(Type.Boolean()),
-  reason: Type.Optional(Type.String({ minLength: 3, maxLength: 500 })),
+  reason: Type.Optional(Type.String({ minLength: 1, maxLength: 500 })),
 });
 export type CancelSubscriptionInput = Static<typeof CancelSubscriptionInputSchema>;
 
@@ -301,13 +301,13 @@ export const AdminGrantSubscriptionInputSchema = Type.Object({
   planVersionId: UuidSchema,
   durationDaysOverride: Type.Optional(Type.Integer({ minimum: 1, maximum: 3650 })),
   trialDaysOverride: Type.Optional(Type.Integer({ minimum: 0, maximum: 365 })),
-  reason: Type.String({ minLength: 3, maxLength: 500 }),
+  reason: Type.String({ minLength: 1, maxLength: 500 }),
 });
 export type AdminGrantSubscriptionInput = Static<typeof AdminGrantSubscriptionInputSchema>;
 
 export const AdminExtendSubscriptionInputSchema = Type.Object({
   extendDays: Type.Integer({ minimum: 1, maximum: 3650 }),
-  reason: Type.String({ minLength: 3, maxLength: 500 }),
+  reason: Type.String({ minLength: 1, maxLength: 500 }),
 });
 export type AdminExtendSubscriptionInput = Static<typeof AdminExtendSubscriptionInputSchema>;
 

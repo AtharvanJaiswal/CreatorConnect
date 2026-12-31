@@ -137,7 +137,7 @@ void main() {
 
         expect(find.textContaining('Welcome'), findsOneWidget);
         expect(
-          find.text('Log in to continue to CreatorConnect.'),
+          find.text('Log in to continue to CreatorPeep.'),
           findsOneWidget,
         );
         expect(find.text('EMAIL OR MOBILE'), findsOneWidget);

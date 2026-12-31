@@ -36,6 +36,7 @@ export class ProjectsRepository {
             email: true,
             firstName: true,
             lastName: true,
+            avatarUrl: true,
           },
         },
         talent: {
@@ -44,6 +45,7 @@ export class ProjectsRepository {
             email: true,
             firstName: true,
             lastName: true,
+            avatarUrl: true,
           },
         },
         assignment: {
@@ -91,10 +93,10 @@ export class ProjectsRepository {
       where,
       include: {
         client: {
-          select: { id: true, email: true, firstName: true, lastName: true },
+          select: { id: true, email: true, firstName: true, lastName: true, avatarUrl: true },
         },
         talent: {
-          select: { id: true, email: true, firstName: true, lastName: true },
+          select: { id: true, email: true, firstName: true, lastName: true, avatarUrl: true },
         },
         deliverables: {
           orderBy: { createdAt: 'asc' },

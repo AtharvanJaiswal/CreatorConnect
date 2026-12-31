@@ -54,7 +54,7 @@ class DlgF03QuotaPaywallSheet extends StatelessWidget {
           const SizedBox(height: 8),
 
           Text(
-            'You currently have $currentItemCount active portfolio projects on your profile. The CreatorConnect backend does not currently impose artificial item limits or monthly paywalls for creator showcases.',
+            'You currently have $currentItemCount active portfolio projects on your profile. CreatorPeep does not currently impose artificial item limits or monthly paywalls for creator showcases.',
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.5),
           ),

@@ -1969,5 +1969,47 @@ void main() {
       await local.clearAllCaches();
       expect(await local.getCachedMessages('conv-shared', userId: 'user-a'), isNull);
     });
+
+    test('UTC ISO chat timestamps convert to device local time consistently', () {
+      const utcIso = '2026-12-30T15:34:00.000Z';
+      final expectedLocal = DateTime.parse(utcIso).toLocal();
+
+      final msg = ChatMessage.fromJson({
+        'id': 'm-tz-1',
+        'conversationId': 'c-tz-1',
+        'senderId': 'u-peer',
+        'content': 'Testing timezone conversion',
+        'createdAt': utcIso,
+        'updatedAt': '2026-12-30T15:35:00',
+      }, currentUserId: 'u-me');
+
+      expect(msg.timestamp.isUtc, isFalse);
+      expect(msg.timestamp.hour, equals(expectedLocal.hour));
+      expect(msg.timestamp.minute, equals(expectedLocal.minute));
+      expect(msg.updatedAt?.isUtc, isFalse);
+      expect(
+        msg.updatedAt?.hour,
+        equals(DateTime.parse('2026-12-30T15:35:00Z').toLocal().hour),
+      );
+
+      final conv = ConversationItem.fromJson({
+        'id': 'c-tz-1',
+        'lastMessageAt': utcIso,
+        'lastSeenAt': utcIso,
+        'respondedAt': utcIso,
+      }, currentUserId: 'u-me');
+      expect(conv.lastMessageAt?.isUtc, isFalse);
+      expect(conv.lastMessageAt?.hour, equals(expectedLocal.hour));
+      expect(conv.lastSeenAt?.isUtc, isFalse);
+      expect(conv.respondedAt?.isUtc, isFalse);
+
+      final presence = PeerPresence.fromJson({
+        'userId': 'u-peer',
+        'isOnline': false,
+        'lastSeenAt': utcIso,
+      });
+      expect(presence.lastSeenAt?.isUtc, isFalse);
+      expect(presence.lastSeenAt?.minute, equals(expectedLocal.minute));
+    });
   });
 }

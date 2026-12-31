@@ -655,7 +655,7 @@ class NaturalLanguageQueryParser {
     // Detect non-INR currency cleanly
     if (RegExp(r'(\$|usd|eur|€|gbp|£)\s*\d+').hasMatch(lower)) {
       clarificationQuestions.add(
-        'CreatorConnect pricing is stored in INR (₹). Please confirm your budget in ₹ so we can filter accurately.',
+        'CreatorPeep pricing is stored in INR (₹). Please confirm your budget in ₹ so we can filter accurately.',
       );
       return const BudgetPreference(
         currency: 'USD',

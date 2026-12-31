@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/safe_image.dart';
+import '../../../../core/widgets/user_avatar.dart';
 import '../../domain/entities/discovery_entities.dart';
 
 /// D15: Profile Quick-View Sheet (triggered on long press without losing scroll)
@@ -83,32 +84,11 @@ class D15ProfileQuickViewSheet extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            CreatorAvatarImage(
-                              imageUrl: profile.avatarUrl,
-                              name: profile.name,
-                              size: 52,
-                            ),
-                            if (profile.isOnline)
-                              Positioned(
-                                right: -1,
-                                bottom: -1,
-                                child: Container(
-                                  width: 13,
-                                  height: 13,
-                                  decoration: BoxDecoration(
-                                    color: AppColors.success,
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: AppColors.surface,
-                                      width: 2,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
+                        UserAvatar(
+                          imageUrl: profile.avatarUrl,
+                          name: profile.name,
+                          radius: 26,
+                          showOnlineDot: profile.isOnline,
                         ),
                         const SizedBox(width: 12),
                         Expanded(

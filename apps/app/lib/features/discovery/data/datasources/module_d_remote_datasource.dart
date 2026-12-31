@@ -1,8 +1,10 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../../core/errors/app_error_handler.dart';
 import '../../../../core/network/api_client.dart';
 import '../../domain/entities/discovery_entities.dart';
+import '../../presentation/controllers/module_d_controllers.dart';
 
 class DiscoverPageResult {
   final List<ProfileCardModel> items;
@@ -208,6 +210,9 @@ class ModuleDRemoteDataSource {
           .whereType<Map>()
           .map((e) => ProfileCardModel.fromJson(Map<String, dynamic>.from(e)))
           .where((p) {
+            if (isCurrentUserId(p.effectiveUserId) || p.isAdminOrStaff) {
+              return false;
+            }
             if (filter.role == DiscoveryRole.all) return true;
             return p.role.toUpperCase() == targetRoleKey;
           })
@@ -262,12 +267,24 @@ class ModuleDRemoteDataSource {
                 (e) =>
                     AutocompleteSuggestion.fromJson(Map<String, dynamic>.from(e)),
               )
+              .where(
+                (s) =>
+                    s.category.toLowerCase() != 'profile' ||
+                    (!isCurrentUserId(s.profileId) && !s.isAdminOrStaff),
+              )
               .toList();
         }
         final list = <AutocompleteSuggestion>[];
         if (data['profiles'] is List) {
           for (final p in (data['profiles'] as List)) {
             if (p is! Map) continue;
+            final profileId = (p['userId'] ?? p['id'])?.toString();
+            final role = p['role']?.toString();
+            final isAdmin =
+                p['isAdmin'] == true ||
+                role?.toUpperCase() == 'ADMIN' ||
+                role?.toUpperCase() == 'SUPER_ADMIN';
+            if (isCurrentUserId(profileId) || isAdmin) continue;
             final handle = (p['handle'] ?? '').toString().trim();
             final name = (p['name'] ?? '').toString().trim();
             list.add(
@@ -275,6 +292,10 @@ class ModuleDRemoteDataSource {
                 text: handle.isNotEmpty ? '$name ($handle)' : name,
                 category: 'Profile',
                 icon: '👤',
+                avatarUrl: p['avatarUrl']?.toString(),
+                profileId: profileId,
+                role: role,
+                isAdmin: isAdmin,
               ),
             );
           }
@@ -342,6 +363,7 @@ class ModuleDRemoteDataSource {
       return items
           .whereType<Map>()
           .map((e) => ProfileCardModel.fromJson(Map<String, dynamic>.from(e)))
+          .where((p) => !isCurrentUserId(p.effectiveUserId) && !p.isAdminOrStaff)
           .toList();
     }
     throw DioException(
@@ -448,12 +470,13 @@ class ModuleDRemoteDataSource {
         ? (primaryJson['userId'] as String).trim()
         : (primaryJson['id'] as String? ?? cleanId);
 
-    // Enrich with real reviews, reputation, portfolio, and shortlist status in parallel.
+    // Enrich with real reviews, reputation, portfolio, shortlist, and follow status in parallel.
     final results = await Future.wait<dynamic>([
       _safeGetMap('/api/v1/users/$resolvedUserId/reputation'),
       _safeGetMap('/api/v1/users/$resolvedUserId/reviews', query: {'limit': 10}),
       _safeGetListOrItems('/api/v1/portfolio/users/$resolvedUserId'),
       _safeGetMap('/api/v1/saved-creators/check/$resolvedUserId'),
+      _safeGetMap('/api/v1/users/$resolvedUserId/follow-status'),
     ]);
 
     final repMap = results[0] as Map<String, dynamic>?;
@@ -490,6 +513,19 @@ class ModuleDRemoteDataSource {
     final savedMap = results[3] as Map<String, dynamic>?;
     if (savedMap != null && savedMap['isSaved'] is bool) {
       primaryJson['isSaved'] = savedMap['isSaved'] as bool;
+    }
+
+    final followMap = results[4] as Map<String, dynamic>?;
+    if (followMap != null) {
+      if (followMap['following'] is bool) {
+        primaryJson['isFollowing'] = followMap['following'] as bool;
+      }
+      if (followMap['followersCount'] is num) {
+        primaryJson['followersCount'] = followMap['followersCount'];
+      }
+      if (followMap['followingCount'] is num) {
+        primaryJson['followingCount'] = followMap['followingCount'];
+      }
     }
 
     return PublicProfileModel.fromJson(primaryJson);
@@ -593,6 +629,113 @@ class ModuleDRemoteDataSource {
       note: note,
     );
     return result.success;
+  }
+
+  // 8b. Follow / Unfollow / Status / Lists (/api/v1/users/:id/follow*)
+  Future<FollowActionResultModel> followUser(String targetUserId) async {
+    final cleanId = targetUserId.trim();
+    if (cleanId.isEmpty) {
+      throw ArgumentError('Target user ID cannot be empty.');
+    }
+    try {
+      final response = await _dio.post('/api/v1/users/$cleanId/follow');
+      final data = response.data is Map
+          ? Map<String, dynamic>.from(response.data as Map)
+          : <String, dynamic>{};
+      return FollowActionResultModel.fromJson({
+        'following': true,
+        'followingId': cleanId,
+        ...data,
+      });
+    } on DioException catch (e) {
+      throw AppErrorHandler.parse(e).message;
+    }
+  }
+
+  Future<FollowActionResultModel> unfollowUser(String targetUserId) async {
+    final cleanId = targetUserId.trim();
+    if (cleanId.isEmpty) {
+      throw ArgumentError('Target user ID cannot be empty.');
+    }
+    try {
+      final response = await _dio.delete('/api/v1/users/$cleanId/follow');
+      final data = response.data is Map
+          ? Map<String, dynamic>.from(response.data as Map)
+          : <String, dynamic>{};
+      return FollowActionResultModel.fromJson({
+        'following': false,
+        'followingId': cleanId,
+        ...data,
+      });
+    } on DioException catch (e) {
+      throw AppErrorHandler.parse(e).message;
+    }
+  }
+
+  Future<FollowStatusModel?> getFollowStatus(String targetUserId) async {
+    final cleanId = targetUserId.trim();
+    if (cleanId.isEmpty) return null;
+    final map = await _safeGetMap('/api/v1/users/$cleanId/follow-status');
+    if (map == null) return null;
+    return FollowStatusModel.fromJson(map);
+  }
+
+  Future<FollowListPage> getFollowers(
+    String targetUserId, {
+    String? cursor,
+    int limit = 20,
+  }) async {
+    final cleanId = targetUserId.trim();
+    if (cleanId.isEmpty) return const FollowListPage(items: []);
+    try {
+      final response = await _dio.get(
+        '/api/v1/users/$cleanId/followers',
+        queryParameters: {
+          'limit': limit,
+          if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
+        },
+      );
+      if (response.statusCode == 200 && response.data is Map) {
+        return FollowListPage.fromJson(
+          Map<String, dynamic>.from(response.data as Map),
+        );
+      }
+      return const FollowListPage(items: []);
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) {
+        return const FollowListPage(items: []);
+      }
+      throw AppErrorHandler.parse(e).message;
+    }
+  }
+
+  Future<FollowListPage> getFollowing(
+    String targetUserId, {
+    String? cursor,
+    int limit = 20,
+  }) async {
+    final cleanId = targetUserId.trim();
+    if (cleanId.isEmpty) return const FollowListPage(items: []);
+    try {
+      final response = await _dio.get(
+        '/api/v1/users/$cleanId/following',
+        queryParameters: {
+          'limit': limit,
+          if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
+        },
+      );
+      if (response.statusCode == 200 && response.data is Map) {
+        return FollowListPage.fromJson(
+          Map<String, dynamic>.from(response.data as Map),
+        );
+      }
+      return const FollowListPage(items: []);
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) {
+        return const FollowListPage(items: []);
+      }
+      throw AppErrorHandler.parse(e).message;
+    }
   }
 
   // 9. Saved Creators / Shortlist (real /api/v1/saved-creators endpoints)

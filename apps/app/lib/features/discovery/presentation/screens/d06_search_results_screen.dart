@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/animations/app_animations.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/user_avatar.dart';
 import '../../domain/entities/discovery_entities.dart';
 import '../bottom_sheets/d07_filter_bottom_sheet.dart';
 import '../bottom_sheets/d08_sort_bottom_sheet.dart';
@@ -264,7 +265,12 @@ class _D06SearchResultsScreenState
                   feedAsync.when(
                     data: (rawProfiles) {
                       final profiles = rawProfiles
-                          .where((p) => !blockedIds.contains(p.effectiveUserId))
+                          .where(
+                            (p) =>
+                                !blockedIds.contains(p.effectiveUserId) &&
+                                !isCurrentUserId(p.effectiveUserId) &&
+                                !p.isAdminOrStaff,
+                          )
                           .toList();
                       if (profiles.isEmpty) {
                         return _buildEmptyResultsState(hPad);
@@ -382,10 +388,18 @@ class _D06SearchResultsScreenState
                         itemBuilder: (context, idx) {
                           final suggestion = autocompleteList[idx];
                           return ListTile(
-                            leading: Text(
-                              suggestion.icon ?? '🔍',
-                              style: const TextStyle(fontSize: 16),
-                            ),
+                            leading:
+                                suggestion.category.toLowerCase() == 'profile'
+                                ? UserAvatar(
+                                    imageUrl: suggestion.avatarUrl,
+                                    name: suggestion.text,
+                                    radius: 18,
+                                    backgroundColor: AppColors.tintWarm,
+                                  )
+                                : Text(
+                                    suggestion.icon ?? '🔍',
+                                    style: const TextStyle(fontSize: 16),
+                                  ),
                             title: _buildHighlightedText(
                               suggestion.text,
                               _searchController.text.trim(),
@@ -660,7 +674,7 @@ class _D06SearchResultsScreenState
       return;
     }
     final next = Set<String>.from(ref.read(requestedConnectionIdsProvider))
-      ..add(profile.id);
+      ..add(profile.effectiveUserId);
     ref.read(requestedConnectionIdsProvider.notifier).state = next;
     D16ConnectSentOverlay.show(
       context,

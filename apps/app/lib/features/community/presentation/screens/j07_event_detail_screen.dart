@@ -158,12 +158,12 @@ class _J07EventDetailScreenState extends ConsumerState<J07EventDetailScreen> {
             ),
             ElevatedButton(
               onPressed: () {
-                if (titleCtrl.text.trim().length < 3 ||
-                    venueCtrl.text.trim().length < 3 ||
-                    descCtrl.text.trim().length < 10) {
+                if (titleCtrl.text.trim().isEmpty ||
+                    venueCtrl.text.trim().isEmpty ||
+                    descCtrl.text.trim().isEmpty) {
                   setLocal(() {
                     errText =
-                        'Title (3+), venue (3+), description (10+) required.';
+                        'Title, venue, and description are required.';
                   });
                   return;
                 }
@@ -226,7 +226,7 @@ class _J07EventDetailScreenState extends ConsumerState<J07EventDetailScreen> {
           controller: reasonCtrl,
           maxLines: 2,
           decoration: const InputDecoration(
-            hintText: 'Provide cancellation reason (min 3 chars)...',
+            hintText: 'Provide cancellation reason...',
           ),
         ),
         actions: [
@@ -236,7 +236,7 @@ class _J07EventDetailScreenState extends ConsumerState<J07EventDetailScreen> {
           ),
           ElevatedButton(
             onPressed: () {
-              if (reasonCtrl.text.trim().length >= 3) {
+              if (reasonCtrl.text.trim().isNotEmpty) {
                 Navigator.pop(ctx, true);
               }
             },

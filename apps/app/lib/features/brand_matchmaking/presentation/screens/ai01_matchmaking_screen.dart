@@ -936,7 +936,7 @@ class _MatchmakingRootScreenState extends ConsumerState<MatchmakingRootScreen> {
                     const Padding(
                       padding: EdgeInsets.only(bottom: 3),
                       child: Text(
-                        '✦ CREATORCONNECT AI',
+                        '✦ CREATORPEEP AI',
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w800,

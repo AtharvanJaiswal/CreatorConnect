@@ -98,11 +98,11 @@ void main() {
 
       expect(
         cfg.apiBaseUrl,
-        'http://cc-staging-alb-1828127537.ap-southeast-2.elb.amazonaws.com/api/v1',
+        'http://cc-staging-alb-629838080.ap-south-1.elb.amazonaws.com/api/v1',
       );
       expect(
         cfg.realtimeUrl,
-        'http://cc-staging-alb-1828127537.ap-southeast-2.elb.amazonaws.com',
+        'http://cc-staging-alb-629838080.ap-south-1.elb.amazonaws.com',
       );
       expect(cfg.supabaseUrl, 'https://jlmbsosbmhyafjlqvbgl.supabase.co');
       expect(
@@ -111,27 +111,27 @@ void main() {
       );
       expect(
         EnvironmentConfig.normalizeApiUrl('/health'),
-        'http://cc-staging-alb-1828127537.ap-southeast-2.elb.amazonaws.com/health',
+        'http://cc-staging-alb-629838080.ap-south-1.elb.amazonaws.com/health',
       );
       expect(
         EnvironmentConfig.normalizeApiUrl('/ready'),
-        'http://cc-staging-alb-1828127537.ap-southeast-2.elb.amazonaws.com/ready',
+        'http://cc-staging-alb-629838080.ap-south-1.elb.amazonaws.com/ready',
       );
       expect(
         EnvironmentConfig.normalizeApiUrl('/api/v1/communities'),
-        'http://cc-staging-alb-1828127537.ap-southeast-2.elb.amazonaws.com/api/v1/communities',
+        'http://cc-staging-alb-629838080.ap-south-1.elb.amazonaws.com/api/v1/communities',
       );
       expect(
         EnvironmentConfig.normalizeApiUrl('/api/v1'),
-        'http://cc-staging-alb-1828127537.ap-southeast-2.elb.amazonaws.com/api/v1',
+        'http://cc-staging-alb-629838080.ap-south-1.elb.amazonaws.com/api/v1',
       );
       expect(
         EnvironmentConfig.normalizeApiUrl('/api/v1?cursor=next-1'),
-        'http://cc-staging-alb-1828127537.ap-southeast-2.elb.amazonaws.com/api/v1?cursor=next-1',
+        'http://cc-staging-alb-629838080.ap-south-1.elb.amazonaws.com/api/v1?cursor=next-1',
       );
       expect(
         EnvironmentConfig.normalizeApiUrl('api/v1/profile'),
-        'http://cc-staging-alb-1828127537.ap-southeast-2.elb.amazonaws.com/api/v1/profile',
+        'http://cc-staging-alb-629838080.ap-south-1.elb.amazonaws.com/api/v1/profile',
       );
       expect(ChatSocketService.socketPath, '/socket.io');
     });
@@ -139,8 +139,8 @@ void main() {
     test('validateRequired rejects missing SUPABASE_ANON_KEY or HTTP in prod, and AppLogger redacts tokens & signed URL queries', () {
       const missingAnon = EnvironmentConfig(
         environment: AppEnvironment.staging,
-        apiBaseUrl: 'http://cc-staging-alb-1828127537.ap-southeast-2.elb.amazonaws.com/api/v1',
-        realtimeUrl: 'http://cc-staging-alb-1828127537.ap-southeast-2.elb.amazonaws.com',
+        apiBaseUrl: 'http://cc-staging-alb-629838080.ap-south-1.elb.amazonaws.com/api/v1',
+        realtimeUrl: 'http://cc-staging-alb-629838080.ap-south-1.elb.amazonaws.com',
         supabaseUrl: 'https://jlmbsosbmhyafjlqvbgl.supabase.co',
         supabaseAnonKey: '',
       );
@@ -157,8 +157,8 @@ void main() {
 
       const validStaging = EnvironmentConfig(
         environment: AppEnvironment.staging,
-        apiBaseUrl: 'http://cc-staging-alb-1828127537.ap-southeast-2.elb.amazonaws.com/api/v1',
-        realtimeUrl: 'http://cc-staging-alb-1828127537.ap-southeast-2.elb.amazonaws.com',
+        apiBaseUrl: 'http://cc-staging-alb-629838080.ap-south-1.elb.amazonaws.com/api/v1',
+        realtimeUrl: 'http://cc-staging-alb-629838080.ap-south-1.elb.amazonaws.com',
         supabaseUrl: 'https://jlmbsosbmhyafjlqvbgl.supabase.co',
         supabaseAnonKey: 'public-anon',
       );

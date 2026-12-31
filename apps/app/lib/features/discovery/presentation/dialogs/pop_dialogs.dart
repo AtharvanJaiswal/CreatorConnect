@@ -186,7 +186,7 @@ class PopDialogs {
                     ),
                   ),
                   child: const Text(
-                    'Upgrade to Creator Pro (₹499/mo) →',
+                    'Upgrade to Creator Pro →',
                     style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
                   ),
                 ),
@@ -808,7 +808,7 @@ class PopDialogs {
         : normalizedHandle;
     final shareUrl = 'https://creatorconnect.in/profile/$slug';
     final shareMessage =
-        'Check out $name ($handle) on CreatorConnect: $shareUrl';
+        'Check out $name ($handle) on CreatorPeep: $shareUrl';
 
     showModalBottomSheet(
       context: context,
@@ -899,7 +899,7 @@ class PopDialogs {
                           Uri(
                             scheme: 'mailto',
                             queryParameters: {
-                              'subject': '$name on CreatorConnect',
+                              'subject': '$name on CreatorPeep',
                               'body': shareMessage,
                             },
                           ),
@@ -954,7 +954,7 @@ class PopDialogs {
   }) {
     final shareUrl = 'https://creatorconnect.in/briefs/$briefId';
     final shareMessage =
-        'CreatorConnect collaboration brief "$title": $shareUrl';
+        'CreatorPeep collaboration brief "$title": $shareUrl';
 
     showModalBottomSheet(
       context: context,

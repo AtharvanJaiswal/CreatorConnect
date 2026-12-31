@@ -164,7 +164,7 @@ class _DlgE11ReportUserSheetState extends State<DlgE11ReportUserSheet> {
 
             const SizedBox(height: 12),
             Text(
-              'Additional Details (Optional, min 10 chars if provided)',
+              'Additional Details (Optional)',
               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: AppColors.textPrimary),
             ),
             const SizedBox(height: 6),
@@ -231,12 +231,6 @@ class _DlgE11ReportUserSheetState extends State<DlgE11ReportUserSheet> {
               child: ElevatedButton(
                 onPressed: () {
                   final raw = _detailsCtrl.text.trim();
-                  if (raw.isNotEmpty && raw.length < 10) {
-                    setState(() {
-                      _validationError = 'Please enter at least 10 characters of context or leave blank.';
-                    });
-                    return;
-                  }
                   Navigator.pop(
                     context,
                     ReportResult(

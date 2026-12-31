@@ -297,7 +297,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               ),
             ],
             footerNote:
-                'All pricing, discounts, and tax values are validated live by CreatorConnect servers before payment.',
+                'All pricing, discounts, and tax values are validated live by CreatorPeep servers before payment.',
           ),
           const SizedBox(height: 12),
           if (!isZero) RazorpayHandoffCard(billingMode: effectiveMode),

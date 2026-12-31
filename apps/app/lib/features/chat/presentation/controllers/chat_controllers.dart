@@ -307,9 +307,7 @@ class ConversationsNotifier extends StateNotifier<ConversationsState> {
     }
 
     final senderId = payload['senderId']?.toString() ?? '';
-    final createdAt = payload['createdAt'] != null
-        ? DateTime.tryParse(payload['createdAt'].toString()) ?? DateTime.now()
-        : DateTime.now();
+    final createdAt = parseLocalDateTime(payload['createdAt']) ?? DateTime.now();
     final preview =
         (payload['lastMessagePreview'] ?? payload['content'])?.toString() ?? '';
     final seq = payload['sequence']?.toString();
@@ -885,10 +883,7 @@ class ChatThreadNotifier extends StateNotifier<ChatThreadState> {
         final messageId =
             payload['messageId']?.toString() ?? payload['id']?.toString();
         final content = payload['content']?.toString() ?? '';
-        final rawUpdatedAt = payload['updatedAt'];
-        final updatedAt = rawUpdatedAt != null
-            ? DateTime.tryParse(rawUpdatedAt.toString())
-            : DateTime.now();
+        final updatedAt = parseLocalDateTime(payload['updatedAt']) ?? DateTime.now();
 
         final updatedList = state.messages.map((m) {
           if (m.id == messageId) {
@@ -914,10 +909,7 @@ class ChatThreadNotifier extends StateNotifier<ChatThreadState> {
 
         final messageId =
             payload['messageId']?.toString() ?? payload['id']?.toString();
-        final rawDeletedAt = payload['deletedAt'];
-        final deletedAt = rawDeletedAt != null
-            ? DateTime.tryParse(rawDeletedAt.toString())
-            : DateTime.now();
+        final deletedAt = parseLocalDateTime(payload['deletedAt']) ?? DateTime.now();
 
         final updatedList = state.messages.map((m) {
           if (m.id == messageId) {

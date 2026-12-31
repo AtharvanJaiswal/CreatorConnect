@@ -257,7 +257,7 @@ class CollabAuthorSummary {
   factory CollabAuthorSummary.fromJson(Map<String, dynamic> json) {
     return CollabAuthorSummary(
       userId: (json['userId'] ?? '').toString(),
-      displayName: (json['displayName'] ?? 'CreatorConnect User').toString(),
+      displayName: (json['displayName'] ?? 'CreatorPeep User').toString(),
       avatarUrl: json['avatarUrl']?.toString(),
       roles: (json['roles'] as List<dynamic>? ?? const [])
           .map((e) => e.toString())
@@ -578,7 +578,7 @@ class CollabRequestEntity {
             )
           : CollabAuthorSummary(
               userId: (json['authorUserId'] ?? '').toString(),
-              displayName: 'CreatorConnect User',
+              displayName: 'CreatorPeep User',
             ),
       category: json['category'] is Map
           ? CollabCategorySummary.fromJson(
@@ -754,7 +754,7 @@ class CollabInterestEntity {
             )
           : CollabAuthorSummary(
               userId: (json['responderUserId'] ?? '').toString(),
-              displayName: 'CreatorConnect User',
+              displayName: 'CreatorPeep User',
             ),
       pitch: (json['pitch'] ?? '').toString(),
       portfolioLinks: (json['portfolioLinks'] as List<dynamic>? ?? const [])
@@ -1003,16 +1003,16 @@ class CreateCollabRequestInput {
   /// Client-side structural & workMode validation aligned with backend contracts.
   String? validate({DateTime? now}) {
     final cleanTitle = title.trim();
-    if (cleanTitle.length < 5 || cleanTitle.length > 160) {
-      return 'Title must be between 5 and 160 characters.';
+    if (cleanTitle.isEmpty || cleanTitle.length > 160) {
+      return 'Title is required and must be 160 characters or fewer.';
     }
     final cleanSummary = summary.trim();
-    if (cleanSummary.length < 20 || cleanSummary.length > 5000) {
-      return 'Summary must be between 20 and 5000 characters.';
+    if (cleanSummary.isEmpty || cleanSummary.length > 5000) {
+      return 'Summary is required and must be 5000 characters or fewer.';
     }
     final cleanGoal = collaborationGoal.trim();
-    if (cleanGoal.length < 5 || cleanGoal.length > 240) {
-      return 'Collaboration goal must be between 5 and 240 characters.';
+    if (cleanGoal.isEmpty || cleanGoal.length > 240) {
+      return 'Collaboration goal is required and must be 240 characters or fewer.';
     }
     final cleanCountry = countryCode?.trim() ?? '';
     final cleanCity = city?.trim() ?? '';
@@ -1022,10 +1022,10 @@ class CreateCollabRequestInput {
     }
     if (workMode == CollabWorkMode.inPerson) {
       if (!RegExp(r'^[A-Z]{2}$').hasMatch(cleanCountry.toUpperCase()) ||
-          cleanCity.length < 2) {
+          cleanCity.isEmpty) {
         return 'In-person collaborations require both City and a 2-letter Country code (e.g. IN).';
       }
-    } else if (workMode == CollabWorkMode.hybrid && cleanCity.length < 2) {
+    } else if (workMode == CollabWorkMode.hybrid && cleanCity.isEmpty) {
       return 'Hybrid collaborations require a City.';
     }
     if (roles.isEmpty || roles.length > 5) {
@@ -1034,8 +1034,8 @@ class CreateCollabRequestInput {
     for (var i = 0; i < roles.length; i++) {
       final r = roles[i];
       final rt = r.roleTitle.trim();
-      if (rt.length < 2 || rt.length > 100) {
-        return 'Role #${i + 1} title must be between 2 and 100 characters.';
+      if (rt.isEmpty || rt.length > 100) {
+        return 'Role #${i + 1} title is required and must be 100 characters or fewer.';
       }
       if (r.requiredCount < 1 || r.requiredCount > 20) {
         return 'Role #${i + 1} requiredCount must be between 1 and 20.';

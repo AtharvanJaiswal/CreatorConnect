@@ -48,8 +48,8 @@ export function normalizeCityName(rawCity: string): {
 } {
   const displayCity = rawCity.normalize('NFC').trim().replace(/\s+/g, ' ');
   const normalizedCity = displayCity.toLowerCase();
-  if (!displayCity || displayCity.length < 2 || displayCity.length > 80) {
-    throw new BadRequestError('City must be between 2 and 80 characters.');
+  if (!displayCity || displayCity.length < 1 || displayCity.length > 80) {
+    throw new BadRequestError('City must be between 1 and 80 characters.');
   }
   return { displayCity, normalizedCity };
 }

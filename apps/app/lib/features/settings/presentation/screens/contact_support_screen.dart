@@ -274,7 +274,7 @@ class _ContactSupportScreenState extends ConsumerState<ContactSupportScreen> {
                   const SizedBox(height: 6),
                   TextFormField(
                     controller: _subjectController,
-                    validator: (v) => (v == null || v.trim().length < 5) ? 'Minimum 5 characters required' : null,
+                    validator: (v) => (v == null || v.trim().isEmpty) ? 'Subject is required' : null,
                     decoration: InputDecoration(
                       hintText: 'e.g. Milestone 2 payment delay',
                       hintStyle: const TextStyle(fontSize: 13, color: AppColors.textMuted),
@@ -301,7 +301,7 @@ class _ContactSupportScreenState extends ConsumerState<ContactSupportScreen> {
                   TextFormField(
                     controller: _descController,
                     maxLines: 4,
-                    validator: (v) => (v == null || v.trim().length < 10) ? 'Please explain the issue (min 10 characters)' : null,
+                    validator: (v) => (v == null || v.trim().isEmpty) ? 'Please explain the issue' : null,
                     decoration: InputDecoration(
                       hintText: 'Provide details about the milestone, chat date, or contract problem…',
                       hintStyle: const TextStyle(fontSize: 13, color: AppColors.textMuted),

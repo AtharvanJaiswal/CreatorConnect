@@ -189,6 +189,7 @@ class AuthInterceptor extends Interceptor {
         err.type == DioExceptionType.sendTimeout;
 
     if (isConnError &&
+        !kReleaseMode &&
         req.extra['retried_fallback'] != true &&
         _isLocalEnv() &&
         !EnvironmentConfig.hasExplicitLocalTarget) {
@@ -403,9 +404,10 @@ class ApiClient {
     };
   }
 
-  /// Probes local Wi-Fi / Hotspot / USB / emulator candidates ONLY when ENV=local.
+  /// Probes local Wi-Fi / Hotspot / USB / emulator candidates ONLY when non-release and ENV=local.
   static Future<void> probeBestLocalHost() async {
     if (kIsWeb ||
+        kReleaseMode ||
         EnvironmentConfig.currentEnv != AppEnvironment.local ||
         EnvironmentConfig.customApiBaseUrl.trim().isNotEmpty) {
       return;

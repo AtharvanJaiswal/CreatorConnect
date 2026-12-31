@@ -74,8 +74,8 @@ class _CollabFilterSheetState extends State<CollabFilterSheet> {
         clearCity: city.isEmpty,
         countryCode: country.length == 2 ? country : null,
         clearCountry: country.length != 2,
-        vibe: vibe.length >= 2 ? vibe : null,
-        clearVibe: vibe.length < 2,
+        vibe: vibe.isNotEmpty ? vibe : null,
+        clearVibe: vibe.isEmpty,
       ),
     );
   }

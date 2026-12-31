@@ -764,6 +764,40 @@ class CommunityLinkedEvent {
   }
 }
 
+/// Community Post Media attachment (supports backend single mediaUrl/mediaAssetId and media arrays)
+@immutable
+class CommunityPostMedia {
+  final String id;
+  final String url;
+  final String? thumbnailUrl;
+  final String? mimeType;
+  final int? width;
+  final int? height;
+
+  const CommunityPostMedia({
+    required this.id,
+    required this.url,
+    this.thumbnailUrl,
+    this.mimeType,
+    this.width,
+    this.height,
+  });
+
+  String get displayUrl =>
+      url.trim().isNotEmpty ? url.trim() : (thumbnailUrl ?? '').trim();
+
+  factory CommunityPostMedia.fromJson(Map<String, dynamic> json) {
+    return CommunityPostMedia(
+      id: json['id'] as String? ?? '',
+      url: json['url'] as String? ?? json['thumbnailUrl'] as String? ?? '',
+      thumbnailUrl: json['thumbnailUrl'] as String?,
+      mimeType: json['mimeType'] as String?,
+      width: (json['width'] as num?)?.toInt(),
+      height: (json['height'] as num?)?.toInt(),
+    );
+  }
+}
+
 /// Community Post Item matching CommunityPostItemSchema
 @immutable
 class CommunityPostItem {
@@ -785,6 +819,10 @@ class CommunityPostItem {
   final CommunityLinkedAssignment? linkedAssignment;
   final String? linkedEventId;
   final CommunityLinkedEvent? linkedEvent;
+  final String? mediaAssetId;
+  final String? mediaUrl;
+  final String? mediaThumbnailUrl;
+  final List<CommunityPostMedia> media;
   final int applaudsCount;
   final bool hasApplauded;
   final int commentsCount;
@@ -811,6 +849,10 @@ class CommunityPostItem {
     this.linkedAssignment,
     this.linkedEventId,
     this.linkedEvent,
+    this.mediaAssetId,
+    this.mediaUrl,
+    this.mediaThumbnailUrl,
+    this.media = const [],
     this.applaudsCount = 0,
     this.hasApplauded = false,
     this.commentsCount = 0,
@@ -818,6 +860,23 @@ class CommunityPostItem {
     required this.createdAt,
     required this.updatedAt,
   });
+
+  List<CommunityPostMedia> get resolvedMedia {
+    if (media.isNotEmpty) {
+      return media.where((m) => m.displayUrl.isNotEmpty).toList();
+    }
+    final singleUrl = (mediaUrl ?? mediaThumbnailUrl ?? '').trim();
+    if (singleUrl.isNotEmpty) {
+      return [
+        CommunityPostMedia(
+          id: mediaAssetId ?? id,
+          url: singleUrl,
+          thumbnailUrl: mediaThumbnailUrl,
+        ),
+      ];
+    }
+    return const [];
+  }
 
   String get effectiveShareUrl {
     if (shareUrl.isNotEmpty) return shareUrl;
@@ -836,6 +895,10 @@ class CommunityPostItem {
     bool? hasApplauded,
     int? commentsCount,
     String? status,
+    String? mediaAssetId,
+    String? mediaUrl,
+    String? mediaThumbnailUrl,
+    List<CommunityPostMedia>? media,
     DateTime? editedAt,
     DateTime? updatedAt,
   }) {
@@ -858,6 +921,10 @@ class CommunityPostItem {
       linkedAssignment: linkedAssignment,
       linkedEventId: linkedEventId,
       linkedEvent: linkedEvent,
+      mediaAssetId: mediaAssetId ?? this.mediaAssetId,
+      mediaUrl: mediaUrl ?? this.mediaUrl,
+      mediaThumbnailUrl: mediaThumbnailUrl ?? this.mediaThumbnailUrl,
+      media: media ?? this.media,
       applaudsCount: applaudsCount ?? this.applaudsCount,
       hasApplauded: hasApplauded ?? this.hasApplauded,
       commentsCount: commentsCount ?? this.commentsCount,
@@ -872,6 +939,12 @@ class CommunityPostItem {
     final tagsRaw = json['tags'] as List<dynamic>? ?? [];
     final linkedAssignJson = json['linkedAssignment'] as Map<String, dynamic>?;
     final linkedEventJson = json['linkedEvent'] as Map<String, dynamic>?;
+    final mediaRaw = json['media'] as List<dynamic>? ?? const [];
+    final parsedMedia = mediaRaw
+        .whereType<Map>()
+        .map((e) => CommunityPostMedia.fromJson(Map<String, dynamic>.from(e)))
+        .where((m) => m.displayUrl.isNotEmpty)
+        .toList();
 
     return CommunityPostItem(
       id: json['id'] as String? ?? '',
@@ -900,6 +973,10 @@ class CommunityPostItem {
       linkedEvent: linkedEventJson != null
           ? CommunityLinkedEvent.fromJson(linkedEventJson)
           : null,
+      mediaAssetId: json['mediaAssetId'] as String?,
+      mediaUrl: json['mediaUrl'] as String?,
+      mediaThumbnailUrl: json['mediaThumbnailUrl'] as String?,
+      media: parsedMedia,
       applaudsCount: json['applaudsCount'] as int? ?? 0,
       hasApplauded: json['hasApplauded'] as bool? ?? false,
       commentsCount: json['commentsCount'] as int? ?? 0,

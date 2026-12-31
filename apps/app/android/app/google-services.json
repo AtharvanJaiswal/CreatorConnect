@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "691911331258",
+    "project_id": "creatorpeep-staging",
+    "storage_bucket": "creatorpeep-staging.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:691911331258:android:0b423b936a2a5f10ec2183",
+        "android_client_info": {
+          "package_name": "com.creatorconnect.creatorconnect"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAz2fNCWPDi6bxKaWtnLLGN8K1gX8TOKT4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

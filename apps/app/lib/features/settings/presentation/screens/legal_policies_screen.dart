@@ -96,7 +96,7 @@ class LegalPoliciesScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        'Platform terms, privacy agreements, and commercial escrow rules governing transactions on CreatorConnect.',
+                        'Platform terms, privacy agreements, and commercial escrow rules governing transactions on CreatorPeep.',
                         style: TextStyle(
                           fontSize: 13.5,
                           color: StudioColors.textSecondary,
@@ -116,7 +116,7 @@ class LegalPoliciesScreen extends StatelessWidget {
                             onTap: () => _showDocumentSheet(
                               context,
                               'Terms of Service',
-                              'Welcome to CreatorConnect. By accessing or using our platform, mobile application, and related services, you agree to be bound by these Terms of Service.\n\n1. Scope of Service\nCreatorConnect provides a marketplace and escrow-enabled collaboration infrastructure connecting independent creators, production professionals, and commercial brands.\n\n2. User Accounts & Verification\nAll registered accounts must provide accurate identity information. Multi-role creative profiles operate under a singular legal identity, while Brand accounts represent verified corporate entities.\n\n3. Commercial Deliverables & Escrow\nAll project milestones are transacted through regulated trust escrow accounts. Milestone release requires formal client signoff or expiration of the review period without dispute.',
+                              'Welcome to CreatorPeep. By accessing or using our platform, mobile application, and related services, you agree to be bound by these Terms of Service.\n\n1. Scope of Service\nCreatorPeep provides a marketplace and escrow-enabled collaboration infrastructure connecting independent creators, production professionals, and commercial brands.\n\n2. User Accounts & Verification\nAll registered accounts must provide accurate identity information. Multi-role creative profiles operate under a singular legal identity, while Brand accounts represent verified corporate entities.\n\n3. Commercial Deliverables & Escrow\nAll project milestones are transacted through regulated trust escrow accounts. Milestone release requires formal client signoff or expiration of the review period without dispute.',
                             ),
                           ),
                           const Divider(
@@ -133,7 +133,7 @@ class LegalPoliciesScreen extends StatelessWidget {
                             onTap: () => _showDocumentSheet(
                               context,
                               'Privacy Policy (GDPR / DPDP)',
-                              'CreatorConnect complies with the Digital Personal Data Protection Act (DPDPA 2023) and General Data Protection Regulation (GDPR Article 17).\n\n1. Personal Data Collected\nWe collect profile identifiers, communication histories, portfolio assets, and payment verification records.\n\n2. Right to Erasure\nYou may request permanent deletion of your data at any time under Settings > Account Details > Delete Account, provided no active escrow contracts remain unsettled.\n\n3. Third-Party Processors\nPortfolio assets are encrypted and served via secure object storage. Payment metadata is processed via licensed escrow gateways.',
+                              'CreatorPeep complies with the Digital Personal Data Protection Act (DPDPA 2023) and General Data Protection Regulation (GDPR Article 17).\n\n1. Personal Data Collected\nWe collect profile identifiers, communication histories, portfolio assets, and payment verification records.\n\n2. Right to Erasure\nYou may request permanent deletion of your data at any time under Settings > Account Details > Delete Account, provided no active escrow contracts remain unsettled.\n\n3. Third-Party Processors\nPortfolio assets are encrypted and served via secure object storage. Payment metadata is processed via licensed escrow gateways.',
                             ),
                           ),
                           const Divider(
@@ -149,7 +149,7 @@ class LegalPoliciesScreen extends StatelessWidget {
                             onTap: () => _showDocumentSheet(
                               context,
                               'Escrow & Payment Agreement',
-                              'This Escrow and Payment Agreement governs the holding and disbursement of commercial funds on CreatorConnect.\n\n1. Tripartite Trust\nClient deposits are held in dedicated escrow trust accounts until milestone deliverable acceptance.\n\n2. Dispute Resolution\nIn case of contested deliverables, funds remain locked in escrow until mutual resolution or platform arbitration.\n\n3. Fees & Taxes\nPlatform convenience fees and applicable GST / TDS deductions are calculated and itemized prior to milestone fund locking.',
+                              'This Escrow and Payment Agreement governs the holding and disbursement of commercial funds on CreatorPeep.\n\n1. Tripartite Trust\nClient deposits are held in dedicated escrow trust accounts until milestone deliverable acceptance.\n\n2. Dispute Resolution\nIn case of contested deliverables, funds remain locked in escrow until mutual resolution or platform arbitration.\n\n3. Fees & Taxes\nPlatform convenience fees and applicable GST / TDS deductions are calculated and itemized prior to milestone fund locking.',
                             ),
                           ),
                           const Divider(
@@ -165,7 +165,7 @@ class LegalPoliciesScreen extends StatelessWidget {
                             onTap: () => _showDocumentSheet(
                               context,
                               'Community Guidelines',
-                              'CreatorConnect enforces zero-tolerance standards against harassment, deceptive impersonation, portfolio copyright infringement, and off-platform escrow circumvention.\n\nViolations result in suspension and review by our Trust & Safety team.',
+                              'CreatorPeep enforces zero-tolerance standards against harassment, deceptive impersonation, portfolio copyright infringement, and off-platform escrow circumvention.\n\nViolations result in suspension and review by our Trust & Safety team.',
                             ),
                           ),
                         ],

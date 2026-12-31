@@ -3,6 +3,7 @@ import '../../../../core/animations/app_animations.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/safe_image.dart';
+import '../../../../core/widgets/user_avatar.dart';
 import '../../domain/entities/community_entities.dart';
 
 /// Deterministic pastel avatar background aligned with the Module J HTML tokens.
@@ -98,16 +99,9 @@ class CommunityAvatar extends StatelessWidget {
     final bgColor = communityAvatarColor(
       author.id.isNotEmpty ? author.id : author.name,
     );
-    final hasImage =
-        author.avatarUrl != null && author.avatarUrl!.trim().isNotEmpty;
-
     return Container(
-      width: size,
-      height: size,
       decoration: BoxDecoration(
-        color: bgColor,
         shape: BoxShape.circle,
-        border: Border.all(color: AppColors.textPrimary, width: 1.5),
         boxShadow: [
           BoxShadow(
             color: AppColors.textPrimary.withValues(alpha: 0.08),
@@ -116,38 +110,17 @@ class CommunityAvatar extends StatelessWidget {
           ),
         ],
       ),
-      clipBehavior: Clip.antiAlias,
-      alignment: Alignment.center,
-      child: hasImage
-          ? SafeImage(
-              url: author.avatarUrl,
-              fit: BoxFit.cover,
-              width: size,
-              height: size,
-              errorWidget: _InitialsText(
-                initials: author.initials,
-                size: size,
-              ),
-            )
-          : _InitialsText(initials: author.initials, size: size),
-    );
-  }
-}
-
-class _InitialsText extends StatelessWidget {
-  final String initials;
-  final double size;
-
-  const _InitialsText({required this.initials, required this.size});
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      initials,
-      style: TextStyle(
-        fontWeight: FontWeight.w900,
-        fontSize: (size * 0.34).clamp(10, 16),
-        color: AppColors.textPrimary,
+      child: UserAvatar(
+        imageUrl: author.avatarUrl,
+        name: author.name,
+        radius: size / 2,
+        backgroundColor: bgColor,
+        border: Border.all(color: AppColors.textPrimary, width: 1.5),
+        textStyle: TextStyle(
+          fontSize: size * 0.34,
+          fontWeight: FontWeight.w900,
+          color: AppColors.textPrimary,
+        ),
       ),
     );
   }
@@ -870,6 +843,10 @@ class _AnnouncementPostCard extends StatelessWidget {
               color: AppColors.textSecondary,
             ),
           ),
+          if (post.resolvedMedia.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            CommunityPostMediaGallery(media: post.resolvedMedia),
+          ],
           const SizedBox(height: 10),
           InkWell(
             onTap: onAuthorTap,
@@ -984,6 +961,10 @@ class _DiscussionQuestionPostCard extends StatelessWidget {
               color: AppColors.textSecondary,
             ),
           ),
+          if (post.resolvedMedia.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            CommunityPostMediaGallery(media: post.resolvedMedia),
+          ],
           if (post.tags.isNotEmpty) ...[
             const SizedBox(height: 10),
             Wrap(
@@ -1121,6 +1102,10 @@ class _OpportunityPostCard extends StatelessWidget {
               color: AppColors.textSecondary,
             ),
           ),
+          if (post.resolvedMedia.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            CommunityPostMediaGallery(media: post.resolvedMedia),
+          ],
           if (post.tags.isNotEmpty) ...[
             const SizedBox(height: 10),
             Wrap(
@@ -1257,6 +1242,10 @@ class _EventPostCard extends StatelessWidget {
               color: AppColors.textSecondary,
             ),
           ),
+          if (post.resolvedMedia.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            CommunityPostMediaGallery(media: post.resolvedMedia),
+          ],
           if (post.linkedEvent != null) ...[
             const SizedBox(height: 12),
             _LinkedEventInlineBanner(
@@ -1859,4 +1848,306 @@ String _monthAbbr(int month) {
     'DEC',
   ];
   return months[(month - 1).clamp(0, 11)];
+}
+
+/// Renders single or multi-image community post attachments with shimmer loading,
+/// graceful fallback on expired/403 URLs, carousel counter badge, and tap-to-zoom lightbox.
+class CommunityPostMediaGallery extends StatefulWidget {
+  final List<CommunityPostMedia> media;
+  final bool isDetail;
+
+  const CommunityPostMediaGallery({
+    super.key,
+    required this.media,
+    this.isDetail = false,
+  });
+
+  @override
+  State<CommunityPostMediaGallery> createState() =>
+      _CommunityPostMediaGalleryState();
+}
+
+class _CommunityPostMediaGalleryState extends State<CommunityPostMediaGallery> {
+  int _activeIndex = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final validMedia = widget.media
+        .where((m) => resolveSafeImageUrl(m.displayUrl) != null)
+        .toList();
+    if (validMedia.isEmpty) return const SizedBox.shrink();
+
+    final radius = BorderRadius.circular(14);
+    final loadingPlaceholder = Container(
+      color: AppColors.backgroundSecondary,
+      alignment: Alignment.center,
+      child: const SizedBox(
+        width: 24,
+        height: 24,
+        child: CircularProgressIndicator(
+          strokeWidth: 2,
+          color: AppColors.primary,
+        ),
+      ),
+    );
+    final unavailableFallback = Container(
+      color: AppColors.backgroundSecondary,
+      alignment: Alignment.center,
+      child: const Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.image_not_supported_outlined,
+            size: 28,
+            color: AppColors.textMuted,
+          ),
+          SizedBox(height: 4),
+          Text(
+            'Image preview unavailable',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textMuted,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    Widget buildTile(CommunityPostMedia item, int index) {
+      final url = resolveSafeImageUrl(item.displayUrl)!;
+      return GestureDetector(
+        onTap: () => showCommunityImageLightbox(
+          context,
+          validMedia,
+          initialIndex: index,
+        ),
+        child: ClipRRect(
+          borderRadius: radius,
+          child: Container(
+            color: AppColors.backgroundSecondary,
+            child: Image.network(
+              url,
+              fit: BoxFit.cover,
+              width: double.infinity,
+              gaplessPlayback: true,
+              frameBuilder: (context, child, frame, wasSync) {
+                if (wasSync || frame != null) return child;
+                return loadingPlaceholder;
+              },
+              errorBuilder: (_, __, ___) => unavailableFallback,
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (validMedia.length == 1) {
+      return AspectRatio(
+        aspectRatio: widget.isDetail ? 4 / 3 : 16 / 9,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            buildTile(validMedia.first, 0),
+            if (widget.isDetail)
+              Positioned(
+                right: 10,
+                bottom: 10,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.65),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.zoom_out_map_rounded,
+                        size: 13,
+                        color: Colors.white,
+                      ),
+                      SizedBox(width: 4),
+                      Text(
+                        'Tap to zoom',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+
+    return AspectRatio(
+      aspectRatio: widget.isDetail ? 4 / 3 : 16 / 9,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          PageView.builder(
+            itemCount: validMedia.length,
+            onPageChanged: (idx) => setState(() => _activeIndex = idx),
+            itemBuilder: (_, idx) => buildTile(validMedia[idx], idx),
+          ),
+          Positioned(
+            top: 10,
+            right: 10,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.72),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                '${_activeIndex + 1}/${validMedia.length}',
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+void showCommunityImageLightbox(
+  BuildContext context,
+  List<CommunityPostMedia> media, {
+  int initialIndex = 0,
+}) {
+  final valid = media
+      .where((m) => resolveSafeImageUrl(m.displayUrl) != null)
+      .toList();
+  if (valid.isEmpty) return;
+
+  showDialog<void>(
+    context: context,
+    barrierColor: Colors.black.withValues(alpha: 0.92),
+    builder: (ctx) => _CommunityImageLightboxDialog(
+      media: valid,
+      initialIndex: initialIndex.clamp(0, valid.length - 1),
+    ),
+  );
+}
+
+class _CommunityImageLightboxDialog extends StatefulWidget {
+  final List<CommunityPostMedia> media;
+  final int initialIndex;
+
+  const _CommunityImageLightboxDialog({
+    required this.media,
+    required this.initialIndex,
+  });
+
+  @override
+  State<_CommunityImageLightboxDialog> createState() =>
+      _CommunityImageLightboxDialogState();
+}
+
+class _CommunityImageLightboxDialogState
+    extends State<_CommunityImageLightboxDialog> {
+  late final PageController _pageCtrl;
+  late int _currentIndex;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentIndex = widget.initialIndex;
+    _pageCtrl = PageController(initialPage: _currentIndex);
+  }
+
+  @override
+  void dispose() {
+    _pageCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog.fullscreen(
+      backgroundColor: Colors.black,
+      child: SafeArea(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            PageView.builder(
+              controller: _pageCtrl,
+              itemCount: widget.media.length,
+              onPageChanged: (i) => setState(() => _currentIndex = i),
+              itemBuilder: (_, idx) {
+                final url = resolveSafeImageUrl(widget.media[idx].displayUrl)!;
+                return InteractiveViewer(
+                  minScale: 1.0,
+                  maxScale: 4.0,
+                  child: Center(
+                    child: Image.network(
+                      url,
+                      fit: BoxFit.contain,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, __, ___) => const Icon(
+                        Icons.broken_image_outlined,
+                        color: Colors.white54,
+                        size: 52,
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+            Positioned(
+              top: 12,
+              left: 14,
+              right: 14,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  if (widget.media.length > 1)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black54,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '${_currentIndex + 1} / ${widget.media.length}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    )
+                  else
+                    const SizedBox.shrink(),
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.black54,
+                    ),
+                    icon: const Icon(Icons.close_rounded, color: Colors.white),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

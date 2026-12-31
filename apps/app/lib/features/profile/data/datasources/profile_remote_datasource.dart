@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/config/env_config.dart';
@@ -185,6 +186,7 @@ class ProfileRemoteDataSource {
       rethrow;
     } on SocketException catch (e, st) {
       if (allowHostFailover &&
+          !kReleaseMode &&
           !_hasCustomHttpClient &&
           EnvironmentConfig.currentEnv == AppEnvironment.local) {
         final prevHost = EnvironmentConfig.activeHost;
@@ -205,6 +207,7 @@ class ProfileRemoteDataSource {
       );
     } on http.ClientException catch (e, st) {
       if (allowHostFailover &&
+          !kReleaseMode &&
           !_hasCustomHttpClient &&
           EnvironmentConfig.currentEnv == AppEnvironment.local) {
         final prevHost = EnvironmentConfig.activeHost;
@@ -389,6 +392,30 @@ class ProfileRemoteDataSource {
     return null;
   }
 
+  /// PATCH /api/v1/users/me - Binds an ACTIVE PROFILE_BANNER asset to the user profile
+  Future<Map<String, dynamic>?> bindBannerMedia(String bannerMediaAssetId) async {
+    final cleanBannerId = bannerMediaAssetId.trim();
+    if (cleanBannerId.isEmpty) return null;
+
+    final response = await _sendRequest(
+      (headers) => _httpClient.patch(
+        _buildUri('/users/me'),
+        headers: headers,
+        body: jsonEncode({'bannerMediaAssetId': cleanBannerId}),
+      ),
+    );
+    if (response.statusCode >= 400) {
+      throw _toException(
+        response,
+        'Could not attach banner image right now. Retry.',
+      );
+    }
+    if (response.body.isNotEmpty) {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    }
+    return null;
+  }
+
   /// DELETE /api/v1/users/me/avatar - Idempotently clears the profile avatar
   Future<Map<String, dynamic>?> removeAvatar() async {
     final response = await _sendRequest(
@@ -399,6 +426,79 @@ class ProfileRemoteDataSource {
       throw _toException(
         response,
         "Your changes haven't been saved yet. Retry.",
+      );
+    }
+    if (response.body.isNotEmpty) {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    }
+    return null;
+  }
+
+  /// POST /api/v1/profiles/banner/upload-url - Initiates PROFILE_BANNER S3 upload
+  Future<Map<String, dynamic>> initiateBannerUpload({
+    required String originalName,
+    required String mimeType,
+    required int byteSize,
+    String? checksumSha256,
+  }) async {
+    final payload = <String, dynamic>{
+      'originalName': originalName,
+      'mimeType': mimeType,
+      'byteSize': byteSize,
+      if (checksumSha256 != null && checksumSha256.isNotEmpty)
+        'checksumSha256': checksumSha256,
+    };
+    final response = await _sendRequest(
+      (headers) => _httpClient.post(
+        _buildUri('/profiles/banner/upload-url'),
+        headers: headers,
+        body: jsonEncode(payload),
+      ),
+    );
+    if (response.statusCode >= 400) {
+      throw _toException(
+        response,
+        'Could not prepare banner upload right now. Please try again.',
+      );
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  /// POST /api/v1/profiles/banner/:mediaId/confirm - Confirms uploaded banner
+  Future<Map<String, dynamic>> confirmBannerUpload(
+    String mediaId, {
+    String? checksumSha256,
+  }) async {
+    final payload = <String, dynamic>{
+      if (checksumSha256 != null && checksumSha256.isNotEmpty)
+        'checksumSha256': checksumSha256,
+    };
+    final response = await _sendRequest(
+      (headers) => _httpClient.post(
+        _buildUri('/profiles/banner/$mediaId/confirm'),
+        headers: headers,
+        body: jsonEncode(payload),
+      ),
+    );
+    if (response.statusCode >= 400) {
+      throw _toException(
+        response,
+        'Could not confirm banner upload. Please try again.',
+      );
+    }
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  /// DELETE /api/v1/profiles/banner - Detaches and soft-deletes the profile banner
+  Future<Map<String, dynamic>?> removeBanner() async {
+    final response = await _sendRequest(
+      (headers) =>
+          _httpClient.delete(_buildUri('/profiles/banner'), headers: headers),
+    );
+    if (response.statusCode >= 400) {
+      throw _toException(
+        response,
+        'Could not remove profile banner right now. Retry.',
       );
     }
     if (response.body.isNotEmpty) {

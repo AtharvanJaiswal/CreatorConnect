@@ -1,5 +1,22 @@
 import 'package:flutter/foundation.dart';
 
+/// Parses a server or cached timestamp (ISO-8601 UTC or offset string, including
+/// naive UTC strings without a trailing `Z`) and returns it in device local time.
+DateTime? parseLocalDateTime(dynamic raw) {
+  if (raw == null) return null;
+  if (raw is DateTime) return raw.toLocal();
+  final str = raw.toString().trim();
+  if (str.isEmpty || str.toLowerCase() == 'null') return null;
+
+  final hasDateAndTime = str.contains('T') || str.contains(' ');
+  final hasZone =
+      str.endsWith('Z') ||
+      str.endsWith('z') ||
+      RegExp(r'[+-]\d{2}:?\d{2}$').hasMatch(str);
+  final normalized = (hasDateAndTime && !hasZone) ? '${str}Z' : str;
+  return DateTime.tryParse(normalized)?.toLocal();
+}
+
 /// Enum representing the primary tabs on SCR-E01 / SCR-E02
 enum ChatTab { primary, requests }
 
@@ -59,9 +76,7 @@ class PeerPresence {
     return PeerPresence(
       userId: json['userId']?.toString() ?? '',
       isOnline: json['isOnline'] == true,
-      lastSeenAt: json['lastSeenAt'] != null
-          ? DateTime.tryParse(json['lastSeenAt'].toString())
-          : null,
+      lastSeenAt: parseLocalDateTime(json['lastSeenAt']),
     );
   }
 
@@ -456,7 +471,9 @@ class ChatMessage {
       return 1; // a is optimistic, b is confirmed -> b before a
     }
 
-    final timeComp = a.timestamp.compareTo(b.timestamp);
+    final timeComp = a.timestamp.millisecondsSinceEpoch.compareTo(
+      b.timestamp.millisecondsSinceEpoch,
+    );
     if (timeComp != 0) return timeComp;
     return a.id.compareTo(b.id);
   }
@@ -551,20 +568,24 @@ class ChatMessage {
               ? rawName
               : (peerName.isNotEmpty ? peerName : 'User'));
 
+    final senderMap = json['sender'] is Map
+        ? Map<String, dynamic>.from(json['sender'] as Map)
+        : null;
+    final explicitAvatar = ConversationItem._cleanAvatarUrl(
+      json['senderAvatar'] ??
+          senderMap?['avatarUrl'] ??
+          senderMap?['photoUrl'] ??
+          json['avatarUrl'],
+    );
+    final cleanPeerAvatar = ConversationItem._cleanAvatarUrl(peerAvatar);
     final resolvedAvatar = isMe
         ? null
-        : (json['senderAvatar'] as String? ??
-              (peerAvatar.isNotEmpty ? peerAvatar : null));
+        : (explicitAvatar.isNotEmpty
+              ? explicitAvatar
+              : (cleanPeerAvatar.isNotEmpty ? cleanPeerAvatar : null));
 
-    final rawDeletedAt = json['deletedAt'];
-    final deletedAt = rawDeletedAt != null
-        ? DateTime.tryParse(rawDeletedAt.toString())
-        : null;
-
-    final rawUpdatedAt = json['updatedAt'];
-    final updatedAt = rawUpdatedAt != null
-        ? DateTime.tryParse(rawUpdatedAt.toString())
-        : null;
+    final deletedAt = parseLocalDateTime(json['deletedAt']);
+    final updatedAt = parseLocalDateTime(json['updatedAt']);
 
     final contentStatus = (json['status'] as String? ?? '').trim().toUpperCase();
     final deliveryStatusRaw =
@@ -627,11 +648,10 @@ class ChatMessage {
       senderAvatar: resolvedAvatar,
       isMe: isMe,
       text: json['text'] as String? ?? json['content'] as String? ?? '',
-      timestamp: json['timestamp'] != null
-          ? DateTime.tryParse(json['timestamp'].toString()) ?? DateTime.now()
-          : (json['createdAt'] != null
-              ? DateTime.tryParse(json['createdAt'].toString()) ?? DateTime.now()
-              : DateTime.now()),
+      timestamp:
+          parseLocalDateTime(json['timestamp']) ??
+          parseLocalDateTime(json['createdAt']) ??
+          DateTime.now(),
       status: status,
       isEdited: isEdited,
       sendError: json['sendError'] as String?,
@@ -813,6 +833,14 @@ class ConversationItem {
     );
   }
 
+  static String _cleanAvatarUrl(dynamic raw) {
+    final trimmed = (raw ?? '').toString().trim();
+    if (trimmed.isEmpty) return '';
+    final lower = trimmed.toLowerCase();
+    if (lower == 'null' || lower == 'undefined') return '';
+    return trimmed;
+  }
+
   factory ConversationItem.fromJson(
     Map<String, dynamic> json, {
     String currentUserId = '',
@@ -821,7 +849,9 @@ class ConversationItem {
     String peerName = json['peerName'] as String? ?? '';
     String peerHandle = json['peerHandle'] as String? ?? '';
     String peerRole = (json['peerRole'] as String? ?? 'CREATOR').toUpperCase();
-    String peerAvatar = json['peerAvatar'] as String? ?? '';
+    String peerAvatar = _cleanAvatarUrl(
+      json['peerAvatar'] ?? json['avatarUrl'] ?? json['photoUrl'],
+    );
     bool isPeerVerified = json['isPeerVerified'] as bool? ?? false;
     String? location = json['location'] as String?;
     String? followers = json['followers'] as String?;
@@ -848,6 +878,7 @@ class ConversationItem {
         peerLastReadSequence = peer['lastReadSequence']?.toString();
         peerLastDeliveredSequence = peer['lastDeliveredSequence']?.toString();
         final profile = peer['profile'] as Map<String, dynamic>?;
+        final peerUser = peer['user'] as Map<String, dynamic>?;
         if (profile != null) {
           final profileName =
               profile['displayName'] as String? ??
@@ -856,8 +887,10 @@ class ConversationItem {
           if (profileName != null && profileName.trim().isNotEmpty) {
             peerName = profileName.trim();
           }
-          final avatar = profile['avatarUrl'] as String?;
-          if (avatar != null && avatar.isNotEmpty) {
+          final avatar = _cleanAvatarUrl(
+            profile['avatarUrl'] ?? profile['photoUrl'],
+          );
+          if (avatar.isNotEmpty) {
             peerAvatar = avatar;
           }
           final role = profile['role'] as String?;
@@ -880,7 +913,14 @@ class ConversationItem {
               'Collaborator';
         }
         if (peerHandle.isEmpty) peerHandle = peer['handle'] as String? ?? '';
-        if (peerAvatar.isEmpty) peerAvatar = peer['avatarUrl'] as String? ?? '';
+        if (peerAvatar.isEmpty) {
+          peerAvatar = _cleanAvatarUrl(
+            peer['avatarUrl'] ??
+                peer['photoUrl'] ??
+                peerUser?['avatarUrl'] ??
+                peerUser?['photoUrl'],
+          );
+        }
       }
     }
 
@@ -900,11 +940,8 @@ class ConversationItem {
             ? (peerPresenceJson['isOnline'] as bool? ?? false)
             : (json['isOnline'] as bool? ?? false);
     final lastSeenAt =
-        peerPresenceJson?['lastSeenAt'] != null
-            ? DateTime.tryParse(peerPresenceJson!['lastSeenAt'].toString())
-            : (json['lastSeenAt'] != null
-                ? DateTime.tryParse(json['lastSeenAt'].toString())
-                : null);
+        parseLocalDateTime(peerPresenceJson?['lastSeenAt']) ??
+        parseLocalDateTime(json['lastSeenAt']);
     final lastSeen =
         json['lastSeen'] as String? ??
         (lastSeenAt != null && !isOnline
@@ -912,11 +949,8 @@ class ConversationItem {
             : null);
 
     final lastMessageAt =
-        json['lastMessageAt'] != null
-            ? DateTime.tryParse(json['lastMessageAt'].toString())
-            : (json['updatedAt'] != null
-                ? DateTime.tryParse(json['updatedAt'].toString())
-                : null);
+        parseLocalDateTime(json['lastMessageAt']) ??
+        parseLocalDateTime(json['updatedAt']);
 
     final rawLastPreview = json['lastMessagePreview'] as String?;
     final rawLastMessage = json['lastMessage'] as String?;
@@ -972,10 +1006,7 @@ class ConversationItem {
       requestStatus: reqStatus,
       initiatedById: json['initiatedById'] as String?,
       requestMessageCount: (json['requestMessageCount'] as num?)?.toInt() ?? 0,
-      respondedAt:
-          json['respondedAt'] != null
-              ? DateTime.tryParse(json['respondedAt'].toString())
-              : null,
+      respondedAt: parseLocalDateTime(json['respondedAt']),
       assignmentId: json['assignmentId'] as String?,
       applicationId: json['applicationId'] as String?,
       isRequest: isRequest,
@@ -1059,8 +1090,9 @@ class ConversationItem {
   }
 
   static String formatRelativeTime(DateTime dt) {
+    final local = dt.toLocal();
     final now = DateTime.now();
-    final diff = now.difference(dt);
+    final diff = now.difference(local);
     if (diff.inMinutes < 60) {
       return diff.inMinutes <= 1 ? 'Just now' : '${diff.inMinutes}m ago';
     } else if (diff.inHours < 24) {
@@ -1068,7 +1100,7 @@ class ConversationItem {
     } else if (diff.inDays < 7) {
       return '${diff.inDays}d ago';
     } else {
-      return '${dt.day}/${dt.month}/${dt.year}';
+      return '${local.day}/${local.month}/${local.year}';
     }
   }
 }
@@ -1131,26 +1163,25 @@ class MessageRequestItem {
       initialMessage: json['initialMessage'] as String? ?? '',
       status: (json['status'] as String? ?? 'PENDING').toUpperCase(),
       declinedReason: json['declinedReason'] as String?,
-      expiresAt: json['expiresAt'] != null
-          ? DateTime.tryParse(json['expiresAt'].toString())
-          : null,
-      createdAt: json['createdAt'] != null
-          ? DateTime.tryParse(json['createdAt'].toString())
-          : null,
-      respondedAt: json['respondedAt'] != null
-          ? DateTime.tryParse(json['respondedAt'].toString())
-          : null,
+      expiresAt: parseLocalDateTime(json['expiresAt']),
+      createdAt: parseLocalDateTime(json['createdAt']),
+      respondedAt: parseLocalDateTime(json['respondedAt']),
       senderName:
           profile?['displayName'] as String? ??
           (isOutgoing
               ? json['recipientName'] as String?
               : json['senderName'] as String?) ??
           'Creator',
-      senderAvatar:
-          profile?['avatarUrl'] as String? ??
-          (isOutgoing
-              ? json['recipientAvatar'] as String?
-              : json['senderAvatar'] as String?),
+      senderAvatar: () {
+        final cleaned = ConversationItem._cleanAvatarUrl(
+          profile?['avatarUrl'] ??
+              profile?['photoUrl'] ??
+              (isOutgoing
+                  ? (json['recipientAvatar'] ?? json['avatarUrl'])
+                  : (json['senderAvatar'] ?? json['avatarUrl'])),
+        );
+        return cleaned.isEmpty ? null : cleaned;
+      }(),
       senderRole:
           (profile?['role'] as String? ??
                   (isOutgoing

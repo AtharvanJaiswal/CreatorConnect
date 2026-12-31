@@ -109,8 +109,8 @@ export function validateAndNormalizeWorkLocation(params: {
   let normalizedCity: string | null = null;
   if (params.city !== undefined && params.city !== null && params.city.trim()) {
     const city = params.city.normalize('NFC').trim().replace(/\s+/g, ' ');
-    if (city.length < 2 || city.length > 100) {
-      throw new BadRequestError('city must be between 2 and 100 characters.');
+    if (city.length < 1 || city.length > 100) {
+      throw new BadRequestError('city must be between 1 and 100 characters.');
     }
     normalizedCity = city;
   }
@@ -147,8 +147,8 @@ export function normalizeVibeTags(rawTags?: readonly string[]): string[] {
   const normalized: string[] = [];
   for (const tag of rawTags) {
     const clean = tag.normalize('NFC').trim().toLowerCase().replace(/\s+/g, '-');
-    if (clean.length < 2 || clean.length > 32) {
-      throw new BadRequestError('Each vibe tag must be between 2 and 32 characters.');
+    if (clean.length < 1 || clean.length > 32) {
+      throw new BadRequestError('Each vibe tag must be between 1 and 32 characters.');
     }
     if (!seen.has(clean)) {
       seen.add(clean);

@@ -1,4 +1,6 @@
 import 'package:flutter/foundation.dart';
+import '../../../notifications/domain/entities/notification_entities.dart'
+    show resolveNotificationTypeConfig;
 
 /// Role enum for Discovery & Dashboard surfaces
 enum DiscoveryRole {
@@ -100,12 +102,15 @@ class ProfileCardModel {
   final String city;
   final int followersCount;
   final String followersFormatted;
+  final int followingCount;
+  final bool isFollowing;
   final List<String> deliverableTags;
   final List<MatchReason> matchReasons;
   final int completionScore;
   final String bio;
   final List<String> portfolioThumbnails;
   final bool isAvailable;
+  final bool isAdmin;
 
   const ProfileCardModel({
     required this.id,
@@ -124,15 +129,23 @@ class ProfileCardModel {
     this.city = '',
     this.followersCount = 0,
     this.followersFormatted = '',
+    this.followingCount = 0,
+    this.isFollowing = false,
     this.deliverableTags = const [],
     this.matchReasons = const [],
     this.completionScore = 0,
     this.bio = '',
     this.portfolioThumbnails = const [],
     this.isAvailable = false,
+    this.isAdmin = false,
   });
 
   String get effectiveUserId => userId.isNotEmpty ? userId : id;
+  bool get isAdminOrStaff {
+    if (isAdmin) return true;
+    final upper = role.trim().toUpperCase();
+    return upper == 'ADMIN' || upper == 'SUPER_ADMIN';
+  }
   bool get availableForCollab => isAvailable;
   String get category => niche;
   String get rate => startingRate > 0 ? '$currency$startingRate' : '';
@@ -184,6 +197,30 @@ class ProfileCardModel {
 
     final idVal = json['id'] as String? ?? '';
     final userIdVal = json['userId'] as String? ?? idVal;
+    final rawAvatar =
+        (json['avatarUrl'] ??
+                json['photoUrl'] ??
+                (json['user'] is Map
+                    ? (json['user'] as Map)['avatarUrl']
+                    : null) ??
+                (json['profile'] is Map
+                    ? (json['profile'] as Map)['avatarUrl']
+                    : null) ??
+                '')
+            .toString()
+            .trim();
+    final cleanAvatar =
+        (rawAvatar.toLowerCase() == 'null' ||
+                rawAvatar.toLowerCase() == 'undefined')
+            ? ''
+            : rawAvatar;
+    final rawRoles = (json['roles'] is List ? json['roles'] as List : const [])
+        .map((r) => r.toString().trim().toUpperCase())
+        .toList();
+    final hasAdminFlag =
+        json['isAdmin'] == true ||
+        rawRoles.contains('ADMIN') ||
+        rawRoles.contains('SUPER_ADMIN');
 
     return ProfileCardModel(
       id: idVal,
@@ -191,7 +228,7 @@ class ProfileCardModel {
       name: (json['name'] as String? ?? json['displayName'] as String? ?? '').trim(),
       handle: (json['handle'] as String? ?? '').trim(),
       role: (json['role'] as String?)?.trim().toUpperCase() ?? 'CREATOR',
-      avatarUrl: (json['avatarUrl'] as String? ?? '').trim(),
+      avatarUrl: cleanAvatar,
       isVerified: (json['isVerified'] as bool?) ?? (json['verified'] as bool?) ?? false,
       isOnline: json['isOnline'] as bool? ?? false,
       niche: (json['niche'] as String? ?? json['category'] as String? ?? '').trim(),
@@ -208,6 +245,8 @@ class ProfileCardModel {
       city: (json['city'] as String? ?? json['locationCity'] as String? ?? '').trim(),
       followersCount: parsedFollowersCount,
       followersFormatted: effectiveFollowersFormatted,
+      followingCount: (json['followingCount'] as num?)?.toInt() ?? 0,
+      isFollowing: json['isFollowing'] as bool? ?? false,
       deliverableTags: tagsList,
       matchReasons: parsedReasons,
       completionScore: (json['completionScore'] as num?)?.toInt() ?? 0,
@@ -218,6 +257,7 @@ class ProfileCardModel {
           (json['available_for_collab'] as bool?) ??
           (json['availableNow'] as bool?) ??
           false,
+      isAdmin: hasAdminFlag,
     );
   }
 }
@@ -468,18 +508,46 @@ class AutocompleteSuggestion {
   final String text;
   final String category; // 'Niche', 'Skill', 'Location', 'Profile'
   final String? icon;
+  final String? avatarUrl;
+  final String? profileId;
+  final String? role;
+  final bool isAdmin;
 
   const AutocompleteSuggestion({
     required this.text,
     required this.category,
     this.icon,
+    this.avatarUrl,
+    this.profileId,
+    this.role,
+    this.isAdmin = false,
   });
 
+  bool get isAdminOrStaff {
+    if (isAdmin) return true;
+    final upper = (role ?? '').trim().toUpperCase();
+    return upper == 'ADMIN' || upper == 'SUPER_ADMIN';
+  }
+
   factory AutocompleteSuggestion.fromJson(Map<String, dynamic> json) {
+    final rawAvatar = (json['avatarUrl'] ?? json['photoUrl'] ?? '').toString().trim();
+    final cleanAvatar =
+        (rawAvatar.isEmpty ||
+                rawAvatar.toLowerCase() == 'null' ||
+                rawAvatar.toLowerCase() == 'undefined')
+            ? null
+            : rawAvatar;
     return AutocompleteSuggestion(
       text: json['text'] as String? ?? '',
       category: json['category'] as String? ?? 'General',
       icon: json['icon'] as String?,
+      avatarUrl: cleanAvatar,
+      profileId:
+          json['profileId']?.toString() ??
+          json['userId']?.toString() ??
+          json['id']?.toString(),
+      role: json['role']?.toString(),
+      isAdmin: json['isAdmin'] == true,
     );
   }
 }
@@ -495,6 +563,12 @@ class NotificationItemModel {
   final String rawType;
   final bool isUnread;
   final String? actionUrl;
+  final String? deepLink;
+  final String? entityType;
+  final String? entityId;
+  final String? groupKey;
+  final int actorCount;
+  final String? latestActorId;
   final Map<String, dynamic>? data;
   final DateTime? createdAt;
 
@@ -507,45 +581,101 @@ class NotificationItemModel {
     this.rawType = 'SYSTEM_ANNOUNCEMENT',
     this.isUnread = false,
     this.actionUrl,
+    this.deepLink,
+    this.entityType,
+    this.entityId,
+    this.groupKey,
+    this.actorCount = 1,
+    this.latestActorId,
     this.data,
     this.createdAt,
   });
+
+  String? get effectiveDeepLink {
+    final dl = (deepLink ?? '').trim();
+    if (dl.isNotEmpty) return dl;
+    final au = (actionUrl ?? '').trim();
+    return au.isNotEmpty ? au : null;
+  }
+
+  NotificationItemModel copyWith({
+    String? title,
+    String? body,
+    String? timeAgo,
+    bool? isUnread,
+    int? actorCount,
+    String? latestActorId,
+    DateTime? createdAt,
+  }) {
+    return NotificationItemModel(
+      id: id,
+      title: title ?? this.title,
+      body: body ?? this.body,
+      timeAgo: timeAgo ?? this.timeAgo,
+      type: type,
+      rawType: rawType,
+      isUnread: isUnread ?? this.isUnread,
+      actionUrl: actionUrl,
+      deepLink: deepLink,
+      entityType: entityType,
+      entityId: entityId,
+      groupKey: groupKey,
+      actorCount: actorCount ?? this.actorCount,
+      latestActorId: latestActorId ?? this.latestActorId,
+      data: data,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+
+  static String formatRelativeTime(DateTime dt) {
+    final local = dt.toLocal();
+    final diff = DateTime.now().difference(local);
+    if (diff.inDays > 0) return '${diff.inDays}d ago';
+    if (diff.inHours > 0) return '${diff.inHours}h ago';
+    if (diff.inMinutes > 0) return '${diff.inMinutes}m ago';
+    return 'Just now';
+  }
 
   factory NotificationItemModel.fromJson(Map<String, dynamic> json) {
     DateTime? parsedCreated;
     String computedTime = json['timeAgo'] as String? ?? '';
     if (json['createdAt'] != null) {
-      try {
-        parsedCreated = DateTime.parse(json['createdAt'] as String);
-        if (computedTime.isEmpty) {
-          final diff = DateTime.now().difference(parsedCreated);
-          if (diff.inDays > 0) {
-            computedTime = '${diff.inDays}d ago';
-          } else if (diff.inHours > 0) {
-            computedTime = '${diff.inHours}h ago';
-          } else if (diff.inMinutes > 0) {
-            computedTime = '${diff.inMinutes}m ago';
-          } else {
-            computedTime = 'Just now';
-          }
-        }
-      } catch (_) {}
+      parsedCreated = DateTime.tryParse(json['createdAt'].toString())?.toLocal();
+      if (computedTime.isEmpty && parsedCreated != null) {
+        computedTime = formatRelativeTime(parsedCreated);
+      }
     }
     if (computedTime.isEmpty) computedTime = 'Just now';
 
     final rawType = (json['type'] as String? ?? 'SYSTEM').toUpperCase();
-    final normalizedType = rawType.contains('APPLICATION') ||
-            rawType.contains('BRIEF') ||
-            rawType.contains('INVITATION') ||
-            rawType.contains('PROJECT')
-        ? 'APPLICATION'
-        : (rawType.contains('CONNECTION')
-            ? 'CONNECTION'
-            : (rawType.contains('REVIEW') ? 'REVIEW' : 'SYSTEM'));
+    final cfg = resolveNotificationTypeConfig(rawType);
+    final normalizedType = cfg.uiCategory != 'SYSTEM'
+        ? cfg.uiCategory
+        : (rawType.contains('APPLICATION') ||
+                  rawType.contains('BRIEF') ||
+                  rawType.contains('INVITATION') ||
+                  rawType.contains('PROJECT')
+              ? 'APPLICATION'
+              : (rawType.contains('CONNECTION')
+                    ? 'CONNECTION'
+                    : (rawType.contains('REVIEW') ? 'REVIEW' : 'SYSTEM')));
 
     final payload = json['data'] is Map
         ? Map<String, dynamic>.from(json['data'] as Map)
         : null;
+
+    final rawActorCount = json['actorCount'];
+    final parsedActorCount = rawActorCount is num
+        ? rawActorCount.toInt()
+        : int.tryParse(rawActorCount?.toString() ?? '') ?? 1;
+
+    final deepLink =
+        (json['deepLink'] as String? ?? payload?['deepLink'] as String?)?.trim();
+    final actionUrl =
+        (json['actionUrl'] as String? ??
+                payload?['actionUrl'] as String? ??
+                deepLink)
+            ?.trim();
 
     return NotificationItemModel(
       id: json['id'] as String? ?? '',
@@ -554,8 +684,18 @@ class NotificationItemModel {
       timeAgo: computedTime,
       type: normalizedType,
       rawType: rawType,
-      isUnread: json['isUnread'] as bool? ?? (json['readAt'] == null),
-      actionUrl: json['actionUrl'] as String? ?? payload?['actionUrl'] as String?,
+      isUnread: json['isUnread'] != null
+          ? json['isUnread'] as bool
+          : (json['isRead'] != null
+                ? !(json['isRead'] as bool)
+                : (json['readAt'] == null)),
+      actionUrl: actionUrl,
+      deepLink: deepLink,
+      entityType: json['entityType']?.toString(),
+      entityId: json['entityId']?.toString(),
+      groupKey: json['groupKey']?.toString(),
+      actorCount: parsedActorCount < 1 ? 1 : parsedActorCount,
+      latestActorId: json['latestActorId']?.toString(),
       data: payload,
       createdAt: parsedCreated,
     );
@@ -642,6 +782,10 @@ class PublicProfileModel {
   });
 
   PublicProfileModel copyWith({
+    String? followersCount,
+    int? followersCountValue,
+    int? followingCountValue,
+    bool? hasFollowerCount,
     bool? isSaved,
     bool? isFollowing,
     bool? isBlocked,
@@ -670,10 +814,10 @@ class PublicProfileModel {
       bio: bio,
       websiteUrl: websiteUrl,
       companySize: companySize,
-      followersCount: followersCount,
-      followersCountValue: followersCountValue,
-      followingCountValue: followingCountValue,
-      hasFollowerCount: hasFollowerCount,
+      followersCount: followersCount ?? this.followersCount,
+      followersCountValue: followersCountValue ?? this.followersCountValue,
+      followingCountValue: followingCountValue ?? this.followingCountValue,
+      hasFollowerCount: hasFollowerCount ?? this.hasFollowerCount,
       rating: rating ?? this.rating,
       reviewCount: reviewCount ?? this.reviewCount,
       collabsCompleted: collabsCompleted ?? this.collabsCompleted,
@@ -792,7 +936,7 @@ class PublicProfileModel {
       handle: (json['handle'] as String? ?? '').trim(),
       role: detectedRole,
       avatarUrl: (json['avatarUrl'] as String? ?? '').trim(),
-      coverUrl: (json['coverUrl'] as String? ?? '').trim(),
+      coverUrl: (json['bannerUrl'] as String? ?? json['coverUrl'] as String? ?? '').trim(),
       isVerified:
           (json['isVerified'] as bool?) ?? (json['verified'] as bool?) ?? false,
       isAvailable:
@@ -908,6 +1052,126 @@ class CollaborationRequestModel {
       deadline: json['deadline'] as String?,
       status: (json['status'] as String? ?? 'PENDING').toUpperCase(),
       createdAt: json['createdAt'] as String?,
+    );
+  }
+}
+
+@immutable
+class FollowActionResultModel {
+  final bool following;
+  final String followerId;
+  final String followingId;
+  final int? followersCount;
+  final int? followingCount;
+  final bool? created;
+
+  const FollowActionResultModel({
+    required this.following,
+    required this.followerId,
+    required this.followingId,
+    this.followersCount,
+    this.followingCount,
+    this.created,
+  });
+
+  factory FollowActionResultModel.fromJson(Map<String, dynamic> json) {
+    return FollowActionResultModel(
+      following: json['following'] as bool? ?? false,
+      followerId: (json['followerId'] as String? ?? '').trim(),
+      followingId: (json['followingId'] as String? ?? '').trim(),
+      followersCount: (json['followersCount'] as num?)?.toInt(),
+      followingCount: (json['followingCount'] as num?)?.toInt(),
+      created: json['created'] as bool?,
+    );
+  }
+}
+
+@immutable
+class FollowStatusModel {
+  final String targetUserId;
+  final bool following;
+  final int followersCount;
+  final int followingCount;
+
+  const FollowStatusModel({
+    required this.targetUserId,
+    required this.following,
+    required this.followersCount,
+    required this.followingCount,
+  });
+
+  factory FollowStatusModel.fromJson(Map<String, dynamic> json) {
+    return FollowStatusModel(
+      targetUserId: (json['targetUserId'] as String? ?? '').trim(),
+      following: json['following'] as bool? ?? false,
+      followersCount: (json['followersCount'] as num?)?.toInt() ?? 0,
+      followingCount: (json['followingCount'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+@immutable
+class FollowUserSummary {
+  final String userId;
+  final String name;
+  final String handle;
+  final String avatarUrl;
+  final String role;
+  final bool isVerified;
+  final String followedAt;
+
+  const FollowUserSummary({
+    required this.userId,
+    required this.name,
+    required this.handle,
+    required this.avatarUrl,
+    required this.role,
+    required this.isVerified,
+    required this.followedAt,
+  });
+
+  factory FollowUserSummary.fromJson(Map<String, dynamic> json) {
+    final rawAvatar = (json['avatarUrl'] ?? '').toString().trim();
+    final cleanAvatar = (rawAvatar.toLowerCase() == 'null' ||
+            rawAvatar.toLowerCase() == 'undefined')
+        ? ''
+        : rawAvatar;
+    return FollowUserSummary(
+      userId: (json['userId'] as String? ?? json['id'] as String? ?? '').trim(),
+      name: (json['name'] as String? ?? 'Creator').trim(),
+      handle: (json['handle'] as String? ?? '').trim(),
+      avatarUrl: cleanAvatar,
+      role: (json['role'] as String? ?? 'CREATOR').trim().toUpperCase(),
+      isVerified: json['isVerified'] as bool? ?? false,
+      followedAt: (json['followedAt'] as String? ?? '').trim(),
+    );
+  }
+}
+
+@immutable
+class FollowListPage {
+  final List<FollowUserSummary> items;
+  final String? nextCursor;
+  final bool hasMore;
+  final int totalCount;
+
+  const FollowListPage({
+    required this.items,
+    this.nextCursor,
+    this.hasMore = false,
+    this.totalCount = 0,
+  });
+
+  factory FollowListPage.fromJson(Map<String, dynamic> json) {
+    final rawItems = json['items'] as List<dynamic>? ?? const [];
+    return FollowListPage(
+      items: rawItems
+          .whereType<Map>()
+          .map((e) => FollowUserSummary.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
+      nextCursor: json['nextCursor'] as String?,
+      hasMore: json['hasMore'] as bool? ?? false,
+      totalCount: (json['totalCount'] as num?)?.toInt() ?? 0,
     );
   }
 }

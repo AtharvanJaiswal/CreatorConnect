@@ -203,7 +203,7 @@ export type PlatformSettingResponse = Static<typeof PlatformSettingResponseSchem
 
 export const UpdatePlatformSettingRequestSchema = Type.Object({
   value: Type.Any(),
-  reason: Type.String({ minLength: 3, maxLength: 255 }),
+  reason: Type.String({ minLength: 1, maxLength: 255 }),
 });
 export type UpdatePlatformSettingRequest = Static<typeof UpdatePlatformSettingRequestSchema>;
 
@@ -241,8 +241,8 @@ export const NotificationCampaignResponseSchema = Type.Object({
 export type NotificationCampaignResponse = Static<typeof NotificationCampaignResponseSchema>;
 
 export const CreateNotificationCampaignRequestSchema = Type.Object({
-  title: Type.String({ minLength: 3, maxLength: 255 }),
-  message: Type.String({ minLength: 5, maxLength: 2000 }),
+  title: Type.String({ minLength: 1, maxLength: 255 }),
+  message: Type.String({ minLength: 1, maxLength: 2000 }),
   targetType: Type.Union([
     Type.Literal('ALL_USERS'),
     Type.Literal('CREATORS_ONLY'),
@@ -419,7 +419,7 @@ export type AdminCreatorListResponse = Static<typeof AdminCreatorListResponseSch
 
 export const VerifyCreatorRequestSchema = Type.Object({
   isVerified: Type.Boolean(),
-  reason: Type.String({ minLength: 3, maxLength: 255 }),
+  reason: Type.String({ minLength: 1, maxLength: 255 }),
 });
 export type VerifyCreatorRequest = Static<typeof VerifyCreatorRequestSchema>;
 
@@ -456,7 +456,7 @@ export type AdminClientListResponse = Static<typeof AdminClientListResponseSchem
 
 export const VerifyClientRequestSchema = Type.Object({
   isVerified: Type.Boolean(),
-  reason: Type.String({ minLength: 3, maxLength: 255 }),
+  reason: Type.String({ minLength: 1, maxLength: 255 }),
 });
 export type VerifyClientRequest = Static<typeof VerifyClientRequestSchema>;
 
@@ -508,7 +508,7 @@ export const ModerateProjectRequestSchema = Type.Object({
     Type.Literal('FLAG_UNDER_REVIEW'),
     Type.Literal('RESTORE'),
   ]),
-  reason: Type.String({ minLength: 5, maxLength: 500 }),
+  reason: Type.String({ minLength: 1, maxLength: 500 }),
 });
 export type ModerateProjectRequest = Static<typeof ModerateProjectRequestSchema>;
 
@@ -615,13 +615,13 @@ export const CreateRefundRequestSchema = Type.Object({
     Type.Literal('ADMIN_ADJUSTMENT'),
     Type.Literal('DUPLICATE_PAYMENT'),
   ]),
-  notes: Type.String({ minLength: 5, maxLength: 500 }),
+  notes: Type.String({ minLength: 1, maxLength: 500 }),
 });
 export type CreateRefundRequest = Static<typeof CreateRefundRequestSchema>;
 
 export const DecideRefundApprovalRequestSchema = Type.Object({
   decision: Type.Union([Type.Literal('APPROVE'), Type.Literal('REJECT')]),
-  reason: Type.String({ minLength: 5, maxLength: 500 }),
+  reason: Type.String({ minLength: 1, maxLength: 500 }),
 });
 export type DecideRefundApprovalRequest = Static<typeof DecideRefundApprovalRequestSchema>;
 
@@ -693,13 +693,13 @@ export const ResolveReportRequestSchema = Type.Object({
     Type.Literal('CONTENT_REMOVED'),
     Type.Literal('NO_ACTION'),
   ]),
-  notes: Type.String({ minLength: 5, maxLength: 500 }),
+  notes: Type.String({ minLength: 1, maxLength: 500 }),
   targetUserId: Type.Optional(UuidSchema),
 });
 export type ResolveReportRequest = Static<typeof ResolveReportRequestSchema>;
 
 export const DismissReportRequestSchema = Type.Object({
-  reason: Type.String({ minLength: 5, maxLength: 500 }),
+  reason: Type.String({ minLength: 1, maxLength: 500 }),
 });
 export type DismissReportRequest = Static<typeof DismissReportRequestSchema>;
 
@@ -749,7 +749,7 @@ export const ModerateReviewRequestSchema = Type.Object({
     Type.Literal('REMOVE'),
     Type.Literal('RESTORE'),
   ]),
-  reason: Type.String({ minLength: 5, maxLength: 500 }),
+  reason: Type.String({ minLength: 1, maxLength: 500 }),
   internalNotes: Type.Optional(Type.String({ maxLength: 500 })),
 });
 export type ModerateReviewRequest = Static<typeof ModerateReviewRequestSchema>;
@@ -760,7 +760,7 @@ export type ModerateReviewRequest = Static<typeof ModerateReviewRequestSchema>;
 
 export const RollbackPlatformSettingRequestSchema = Type.Object({
   targetVersion: Type.Integer({ minimum: 1 }),
-  reason: Type.String({ minLength: 3, maxLength: 255 }),
+  reason: Type.String({ minLength: 1, maxLength: 255 }),
 });
 export type RollbackPlatformSettingRequest = Static<typeof RollbackPlatformSettingRequestSchema>;
 

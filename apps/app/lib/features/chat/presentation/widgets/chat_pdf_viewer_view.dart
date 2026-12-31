@@ -1,9 +1,9 @@
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:pdfrx/pdfrx.dart';
 import '../../../../core/theme/app_colors.dart';
 
-class ChatPdfViewerView extends StatefulWidget {
+class ChatPdfViewerView extends StatelessWidget {
   final Uint8List pdfBytes;
   final String fileName;
   final int? knownPageCount;
@@ -21,149 +21,140 @@ class ChatPdfViewerView extends StatefulWidget {
     this.onOpenExternally,
   });
 
-  @override
-  State<ChatPdfViewerView> createState() => _ChatPdfViewerViewState();
-}
-
-class _ChatPdfViewerViewState extends State<ChatPdfViewerView> {
-  final PdfViewerController _controller = PdfViewerController();
-  int _currentPage = 1;
-  int _totalPages = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _totalPages = widget.knownPageCount ?? 0;
+  String _formatByteSize(int bytes) {
+    if (bytes <= 0) return '';
+    if (bytes < 1024) return '$bytes B';
+    final kb = bytes / 1024;
+    if (kb < 1024) return '${kb.toStringAsFixed(1)} KB';
+    return '${(kb / 1024).toStringAsFixed(2)} MB';
   }
 
   @override
   Widget build(BuildContext context) {
-    final total = _totalPages > 0 ? _totalPages : (widget.knownPageCount ?? 0);
+    final sizeLabel = _formatByteSize(pdfBytes.length);
+    final pages = knownPageCount ?? 0;
+    final metaParts = <String>[
+      'PDF Document',
+      if (pages > 0) '$pages ${pages == 1 ? 'page' : 'pages'}',
+      if (sizeLabel.isNotEmpty) sizeLabel,
+    ];
 
-    return Stack(
-      children: [
-        PdfViewer.data(
-          widget.pdfBytes,
-          sourceName: widget.fileName,
-          controller: _controller,
-          params: PdfViewerParams(
-            backgroundColor: const Color(0xFF14171F),
-            margin: 10,
-            useAlternativeFitScaleAsMinScale: false,
-            onViewerReady: (document, controller) {
-              if (!mounted) return;
-              setState(() {
-                _totalPages = document.pages.length;
-                _currentPage = controller.pageNumber ?? 1;
-              });
-            },
-            onPageChanged: (pageNumber) {
-              if (!mounted || pageNumber == null) return;
-              setState(() => _currentPage = pageNumber);
-            },
-            onGeneralTap: (context, controller, details) {
-              widget.onTapSurface?.call();
-              return false;
-            },
-            loadingBannerBuilder: (context, bytesDownloaded, totalBytes) {
-              return const Center(
-                child: CircularProgressIndicator(color: AppColors.primary),
-              );
-            },
-            errorBannerBuilder: (context, error, stackTrace, documentRef) {
-              return Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF1D222D),
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.picture_as_pdf_rounded,
-                          color: Colors.white70,
-                          size: 42,
-                        ),
-                        const SizedBox(height: 12),
-                        const Text(
-                          'Could not render this PDF inside the previewer.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        Wrap(
-                          spacing: 10,
-                          runSpacing: 8,
-                          alignment: WrapAlignment.center,
-                          children: [
-                            if (widget.onOpenExternally != null)
-                              ElevatedButton.icon(
-                                onPressed: widget.onOpenExternally,
-                                icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                                label: const Text('Open Externally'),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: AppColors.primary,
-                                  foregroundColor: AppColors.textPrimary,
-                                ),
-                              ),
-                            if (widget.onSaveRequested != null)
-                              OutlinedButton.icon(
-                                onPressed: widget.onSaveRequested,
-                                icon: const Icon(Icons.download_rounded, size: 18),
-                                label: const Text('Save Copy'),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: Colors.white,
-                                  side: const BorderSide(color: Colors.white38),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-        if (total > 0)
-          Positioned(
-            bottom: 18,
-            left: 0,
-            right: 0,
-            child: IgnorePointer(
-              child: Center(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 6,
-                  ),
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTap: onTapSurface,
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 36, 24, 36),
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 420),
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: const Color(0xFF171B24),
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: Colors.white12),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 72,
+                  height: 72,
                   decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.72),
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: Colors.white12),
-                  ),
-                  child: Text(
-                    'Page $_currentPage of $total',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
+                    color: AppColors.primary.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: AppColors.primary.withValues(alpha: 0.45),
                     ),
                   ),
+                  alignment: Alignment.center,
+                  child: const Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.picture_as_pdf_rounded,
+                        color: AppColors.primary,
+                        size: 30,
+                      ),
+                      SizedBox(height: 2),
+                      Text(
+                        'PDF',
+                        style: TextStyle(
+                          color: AppColors.primary,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
+                const SizedBox(height: 16),
+                Text(
+                  fileName,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  metaParts.join(' • '),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white60,
+                    fontSize: 12.5,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  kIsWeb
+                      ? 'Save or download this PDF to open it in your browser or system viewer.'
+                      : 'Open this PDF using your device\'s native PDF viewer or save a local copy.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 13,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                if (!kIsWeb && onOpenExternally != null) ...[
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: onOpenExternally,
+                      icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                      label: const Text('Open PDF'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: AppColors.textPrimary,
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        textStyle: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                if (onSaveRequested != null)
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: onSaveRequested,
+                      icon: const Icon(Icons.download_rounded, size: 18),
+                      label: Text(kIsWeb ? 'Download PDF' : 'Save Copy'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(color: Colors.white38),
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
-      ],
+        ),
+      ),
     );
   }
 }

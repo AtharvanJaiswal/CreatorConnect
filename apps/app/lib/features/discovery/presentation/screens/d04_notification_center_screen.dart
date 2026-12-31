@@ -3,20 +3,46 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/animations/app_animations.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
-import '../../../applications_invites/presentation/controllers/applications_invites_controllers.dart';
-import '../../../applications_invites/presentation/screens/h06_invite_detail_screen.dart';
-import '../../../creator_collaboration/presentation/screens/collab_detail_screen.dart';
-import '../../../module_g/presentation/controllers/module_g_controllers.dart';
-import '../../../module_g/presentation/screens/g15_dispute_status_screen.dart';
+import '../../../notifications/application/notification_router.dart';
+import '../../../notifications/domain/entities/notification_entities.dart';
 import '../../domain/entities/discovery_entities.dart';
 import '../controllers/module_d_controllers.dart';
-import 'request_details_screen.dart';
 
-class D04NotificationCenterScreen extends ConsumerWidget {
+class D04NotificationCenterScreen extends ConsumerStatefulWidget {
   const D04NotificationCenterScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<D04NotificationCenterScreen> createState() =>
+      _D04NotificationCenterScreenState();
+}
+
+class _D04NotificationCenterScreenState
+    extends ConsumerState<D04NotificationCenterScreen> {
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    if (pos.pixels >= pos.maxScrollExtent - 240) {
+      ref.read(notificationCenterProvider.notifier).loadMoreNotifications();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final state = ref.watch(notificationCenterProvider);
     final notifier = ref.read(notificationCenterProvider.notifier);
     final canPop = Navigator.canPop(context);
@@ -67,13 +93,22 @@ class D04NotificationCenterScreen extends ConsumerWidget {
                 ),
               ),
             ),
+          IconButton(
+            tooltip: 'Notification settings',
+            icon: const Icon(
+              Icons.tune_rounded,
+              size: 20,
+              color: AppColors.textPrimary,
+            ),
+            onPressed: () =>
+                Navigator.pushNamed(context, '/settings/notifications'),
+          ),
         ],
       ),
       body: SafeArea(
         top: false,
         child: Column(
           children: [
-            // Category Chips Row
             SizedBox(
               height: 44,
               child: ListView(
@@ -103,8 +138,6 @@ class D04NotificationCenterScreen extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 8),
-
-            // Notification Feed
             Expanded(
               child: state.isLoading && state.items.isEmpty
                   ? ListView.separated(
@@ -158,6 +191,7 @@ class D04NotificationCenterScreen extends ConsumerWidget {
                               ],
                             )
                           : ListView.builder(
+                              controller: _scrollController,
                               physics: const AlwaysScrollableScrollPhysics(),
                               padding: EdgeInsets.fromLTRB(hPad, 6, hPad, 28),
                               itemCount:
@@ -197,12 +231,8 @@ class D04NotificationCenterScreen extends ConsumerWidget {
                                 final item = state.filteredItems[index];
                                 return _NotificationCard(
                                   item: item,
-                                  onTap: () => _handleNotificationTap(
-                                    context,
-                                    ref,
-                                    notifier,
-                                    item,
-                                  ),
+                                  onTap: () =>
+                                      _handleNotificationTap(notifier, item),
                                 );
                               },
                             ),
@@ -215,137 +245,41 @@ class D04NotificationCenterScreen extends ConsumerWidget {
   }
 
   Future<void> _handleNotificationTap(
-    BuildContext context,
-    WidgetRef ref,
     NotificationCenterNotifier notifier,
     NotificationItemModel item,
   ) async {
     await notifier.markSingleAsRead(item.id);
-    if (!context.mounted) return;
+    if (!mounted) return;
 
-    ref.invalidate(moduleGMyApplicationsProvider);
-    ref.invalidate(brandMyBriefsProvider);
-    ref.invalidate(myProjectsProvider);
-    ref.read(invitationsProvider.notifier).loadAll();
+    final payload = NotificationPushPayload(
+      id: item.id,
+      type: item.rawType,
+      title: item.title,
+      body: item.body,
+      entityType: item.entityType,
+      entityId: item.entityId,
+      deepLink: item.effectiveDeepLink,
+      groupKey: item.groupKey,
+      actorCount: item.actorCount,
+      latestActorId: item.latestActorId,
+      data: item.data ?? const <String, dynamic>{},
+    );
 
-    final url = (item.actionUrl ?? '').trim();
-    final data = item.data ?? const <String, dynamic>{};
-
-    final collabRequestId = data['requestId']?.toString().trim() ?? '';
-    final kind = data['kind']?.toString().trim() ?? '';
-    if (collabRequestId.isNotEmpty &&
-        kind.startsWith('creator_collaboration')) {
-      Navigator.push(
-        context,
-        MaterialPageRoute<void>(
-          builder: (_) => CollabDetailScreen(requestId: collabRequestId),
-        ),
-      );
-      return;
-    }
-
-    final disputeId = data['disputeId']?.toString().trim() ?? '';
-    if (disputeId.isNotEmpty || url.startsWith('/disputes/')) {
-      final id = disputeId.isNotEmpty ? disputeId : url.split('/').last.trim();
-      if (id.isNotEmpty) {
-        Navigator.push(
-          context,
-          MaterialPageRoute<void>(
-            builder: (_) => G15DisputeStatusScreen(disputeId: id),
-          ),
-        );
-        return;
-      }
-    }
-
-    final projectId = data['projectId']?.toString().trim() ?? '';
-    if (projectId.isNotEmpty || url.startsWith('/projects/')) {
-      final id = projectId.isNotEmpty ? projectId : url.split('/').last.trim();
-      if (id.isNotEmpty) {
-        ref.invalidate(projectDetailProvider(id));
-        Navigator.pushNamed(context, '/projects/workspace', arguments: id);
-        return;
-      }
-    }
-
-    if (url.startsWith('/invitations/')) {
-      final id = url.split('/').last.trim();
-      if (id.isNotEmpty) {
-        Navigator.push(
-          context,
-          MaterialPageRoute<void>(
-            builder: (_) => H06InviteDetailScreen(inviteId: id),
-          ),
-        );
-        return;
-      }
-    }
-
-    if (url.startsWith('/requests/')) {
-      final id = url.split('/').last;
-      if (id.isNotEmpty) {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => RequestDetailsScreen(requestId: id),
-          ),
-        );
-        return;
-      }
-    }
-
-    if (url.startsWith('/profile/')) {
-      final targetId = url.split('/').last;
-      if (targetId.isNotEmpty) {
-        Navigator.pushNamed(context, '/profile/detail', arguments: targetId);
-        return;
-      }
-    }
-
-    final briefId =
-        (data['assignmentId'] ?? data['briefId'])?.toString().trim() ?? '';
-    if (briefId.isNotEmpty || url.startsWith('/assignments/')) {
-      final targetBrief =
-          briefId.isNotEmpty ? briefId : url.split('/').last.trim();
-      if (targetBrief.isNotEmpty) {
-        Navigator.pushNamed(
-          context,
-          '/campaigns/brief-detail',
-          arguments: targetBrief,
-        );
-        return;
-      }
-    }
-
-    final convId = data['conversationId']?.toString().trim() ?? '';
-    if (convId.isNotEmpty) {
-      Navigator.pushNamed(context, '/chat', arguments: convId);
-      return;
-    }
-
-    if (url.startsWith('/conversations') || item.type == 'CONNECTION') {
-      Navigator.pushNamed(context, '/conversations');
-      return;
-    }
-
-    final profileId =
-        (data['profileId'] ?? data['senderId'] ?? data['userId'])
-            ?.toString()
-            .trim() ??
-        '';
-    if (profileId.isNotEmpty) {
-      Navigator.pushNamed(context, '/profile/detail', arguments: profileId);
-      return;
-    }
-
-    if (url.isEmpty && data.isEmpty) {
+    final resolved = NotificationRouter.resolveTarget(payload);
+    if (resolved.routeName == '/notifications' &&
+        (item.effectiveDeepLink ?? '').isEmpty &&
+        (item.data ?? const {}).isEmpty &&
+        (item.entityId ?? '').isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('No detail destination attached to this update.'),
           behavior: SnackBarBehavior.floating,
         ),
       );
+      return;
     }
+
+    NotificationRouter.navigate(Navigator.of(context), payload, ref: ref);
   }
 }
 
@@ -401,36 +335,10 @@ class _NotificationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Color badgeBg;
-    Color badgeBorder;
-    Color badgeFg;
-    IconData iconData;
-    switch (item.type) {
-      case 'APPLICATION':
-        badgeBg = AppColors.textPrimary;
-        badgeBorder = AppColors.textPrimary;
-        badgeFg = AppColors.primary;
-        iconData = Icons.work_outline_rounded;
-        break;
-      case 'CONNECTION':
-        badgeBg = AppColors.successBg;
-        badgeBorder = AppColors.success;
-        badgeFg = AppColors.success;
-        iconData = Icons.person_add_alt_1_rounded;
-        break;
-      case 'REVIEW':
-        badgeBg = AppColors.warningBg;
-        badgeBorder = AppColors.warning;
-        badgeFg = AppColors.warning;
-        iconData = Icons.star_rounded;
-        break;
-      default:
-        badgeBg = AppColors.tintWarm;
-        badgeBorder = AppColors.border;
-        badgeFg = AppColors.textPrimary;
-        iconData = Icons.notifications_outlined;
-        break;
-    }
+    final cfg = resolveNotificationTypeConfig(item.rawType);
+    final timeLabel = item.createdAt != null
+        ? NotificationItemModel.formatRelativeTime(item.createdAt!)
+        : item.timeAgo;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -465,25 +373,54 @@ class _NotificationCard extends StatelessWidget {
                 width: 38,
                 height: 38,
                 decoration: BoxDecoration(
-                  color: badgeBg,
+                  color: cfg.badgeBgColor,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: badgeBorder, width: 1.2),
+                  border: Border.all(color: cfg.accentColor, width: 1.2),
                 ),
-                child: Icon(iconData, size: 18, color: badgeFg),
+                child: Icon(cfg.icon, size: 18, color: cfg.accentColor),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      item.title,
-                      style: TextStyle(
-                        fontWeight:
-                            item.isUnread ? FontWeight.w900 : FontWeight.w700,
-                        fontSize: 13,
-                        color: AppColors.textPrimary,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            item.title,
+                            style: TextStyle(
+                              fontWeight: item.isUnread
+                                  ? FontWeight.w900
+                                  : FontWeight.w700,
+                              fontSize: 13,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                        if (item.actorCount > 1) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.tintWarm,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: Text(
+                              '${item.actorCount} people',
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                     if (item.body.isNotEmpty) ...[
                       const SizedBox(height: 3),
@@ -498,7 +435,7 @@ class _NotificationCard extends StatelessWidget {
                     ],
                     const SizedBox(height: 5),
                     Text(
-                      item.timeAgo,
+                      timeLabel,
                       style: const TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w700,

@@ -138,10 +138,10 @@ class _H01ApplyAssignmentScreenState
     if (!mounted) return;
 
     final pitchText = _pitchController.text.trim();
-    if (pitchText.length < 50) {
+    if (pitchText.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Proposal pitch must be at least 50 characters long.'),
+          content: Text('Proposal pitch is required.'),
         ),
       );
       return;
@@ -331,7 +331,7 @@ class _H01ApplyAssignmentScreenState
                     decoration: const InputDecoration(
                       border: InputBorder.none,
                       hintText:
-                          'Introduce your relevant experience, proposed vision, and production schedule (minimum 50 characters)...',
+                          'Introduce your relevant experience, proposed vision, and production schedule...',
                       hintStyle: TextStyle(
                         fontSize: 12.5,
                         color: AppColors.textMuted,

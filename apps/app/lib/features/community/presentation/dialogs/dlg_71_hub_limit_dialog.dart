@@ -80,7 +80,7 @@ class Dlg71HubLimitDialog extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 const Text(
-                  'You are following 5 city hubs (maximum allowed per SOW §3). Unfollow one below to follow another.',
+                  'You are following 5 city hubs (maximum allowed). Unfollow one below to follow another.',
                   style: TextStyle(
                     color: AppColors.textSecondary,
                     fontSize: 12,

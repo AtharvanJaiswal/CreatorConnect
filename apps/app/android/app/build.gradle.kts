@@ -16,6 +16,7 @@ android {
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
@@ -43,6 +44,21 @@ android {
             manifestPlaceholders["networkSecurityConfig"] = "@xml/network_security_config_staging"
         }
         release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            val isSplitPerAbi =
+                (project.findProperty("split-per-abi") as? String)
+                    ?.equals("true", ignoreCase = true) == true
+            if (!isSplitPerAbi && !splits.abi.isEnable) {
+                ndk {
+                    abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+                }
+            }
+
             // Permit staging HTTP ALB only when explicitly built with --dart-define=ENV=staging
             val rawDefines = project.findProperty("dart-defines") as? String ?: ""
             val decodedDefines = rawDefines
@@ -72,6 +88,14 @@ android {
 
 flutter {
     source = "../.."
+}
+
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
 
 // Automatically maps backend ports (API 3000 & Realtime 3001) over USB whenever

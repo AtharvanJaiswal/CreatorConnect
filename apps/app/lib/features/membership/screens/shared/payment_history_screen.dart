@@ -26,7 +26,7 @@ class _PaymentHistoryScreenState extends ConsumerState<PaymentHistoryScreen> {
   Future<void> _exportReceipt(SubscriptionPaymentModel payment) async {
     final invoiceId = payment.invoiceNumber ?? payment.id;
     final receiptText = StringBuffer()
-      ..writeln('CREATORCONNECT TAX RECEIPT / INVOICE')
+      ..writeln('CREATORPEEP TAX RECEIPT / INVOICE')
       ..writeln('====================================')
       ..writeln('Invoice No: $invoiceId')
       ..writeln('Payment ID: ${payment.razorpayPaymentId ?? payment.id}')
@@ -50,7 +50,7 @@ class _PaymentHistoryScreenState extends ConsumerState<PaymentHistoryScreen> {
       await SharePlus.instance.share(
         ShareParams(
           text: receiptText.toString(),
-          subject: 'CreatorConnect Receipt $invoiceId',
+          subject: 'CreatorPeep Receipt $invoiceId',
         ),
       );
       return;
@@ -66,7 +66,7 @@ class _PaymentHistoryScreenState extends ConsumerState<PaymentHistoryScreen> {
         await SharePlus.instance.share(
           ShareParams(
             files: [XFile(file.path)],
-            subject: 'CreatorConnect Receipt $invoiceId',
+            subject: 'CreatorPeep Receipt $invoiceId',
           ),
         );
       }
