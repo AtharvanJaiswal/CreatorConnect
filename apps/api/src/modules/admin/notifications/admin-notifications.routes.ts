@@ -47,11 +47,23 @@ export const adminNotificationsRoutes: FastifyPluginAsync<AdminNotificationsRout
     return reply.status(200).send(result);
   };
 
+  const createBroadcastHandler = async (
+    request: { body: CreateNotificationCampaignRequest; user: { id: string } },
+    reply: any,
+  ) => {
+    const campaign = await service.createCampaign(request.body, request.user.id, {
+      dispatchNow: true,
+    });
+    return reply.status(201).send(campaign);
+  };
+
   const createHandler = async (
     request: { body: CreateNotificationCampaignRequest; user: { id: string } },
     reply: any,
   ) => {
-    const campaign = await service.createCampaign(request.body, request.user.id);
+    const campaign = await service.createCampaign(request.body, request.user.id, {
+      dispatchNow: false,
+    });
     return reply.status(201).send(campaign);
   };
 
@@ -119,7 +131,7 @@ export const adminNotificationsRoutes: FastifyPluginAsync<AdminNotificationsRout
         },
       },
     },
-    createHandler,
+    createBroadcastHandler,
   );
 
   fastify.get<{ Params: IdParam }>(
@@ -190,7 +202,7 @@ export const adminNotificationsRoutes: FastifyPluginAsync<AdminNotificationsRout
     {
       preHandler: [fastify.authenticate, fastify.requireAdminPermission('settings.manage')],
       schema: {
-        description: 'Creates, persists, and queues a notification broadcast campaign',
+        description: 'Creates, persists, and stages a notification broadcast campaign',
         tags: ['Admin Notifications'],
         security: [{ bearerAuth: [] }],
         body: CreateNotificationCampaignRequestSchema,

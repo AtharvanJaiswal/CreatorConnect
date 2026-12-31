@@ -75,6 +75,7 @@ describe('AdminNotificationsService Broadcast Campaigns Unit Tests', () => {
         deepLink: '/assignments',
       },
       adminId,
+      { dispatchNow: true },
     );
 
     expect(created.status).toBe('QUEUED');

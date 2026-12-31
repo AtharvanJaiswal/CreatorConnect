@@ -130,7 +130,7 @@ export class AdminNotificationsService {
       }),
     ]);
 
-    const channelUpper = (params.channel || 'PUSH').trim().toUpperCase();
+    const channelUpper = params.channel ? params.channel.trim().toUpperCase() : 'ALL';
     const estimatedCount = channelUpper === 'PUSH' ? deviceCount : userCount;
 
     return {
@@ -150,6 +150,7 @@ export class AdminNotificationsService {
   public async createCampaign(
     input: CreateNotificationCampaignRequest,
     adminUserId: string,
+    options: { dispatchNow?: boolean } = {},
   ): Promise<NotificationCampaignResponse> {
     const messageBody = (input.message || input.body || '').trim();
     if (messageBody.length < 1) {
@@ -169,13 +170,18 @@ export class AdminNotificationsService {
     const estimate = await this.estimateAudience({
       targetAudience,
       targetCity: cleanCity ?? undefined,
-      channel: channels.includes('PUSH') && !channels.includes('IN_APP') ? 'PUSH' : 'BOTH',
+      channel: 'ALL',
     });
 
     const now = new Date();
     const scheduledDate = input.scheduledAt ? new Date(input.scheduledAt) : null;
     const isScheduled = Boolean(scheduledDate && scheduledDate > now);
-    const initialStatus = isScheduled ? 'SCHEDULED' : 'QUEUED';
+    const shouldDispatchImmediately = Boolean(options.dispatchNow) && !isScheduled;
+    const initialStatus = isScheduled
+      ? 'SCHEDULED'
+      : shouldDispatchImmediately
+        ? 'QUEUED'
+        : 'DRAFT';
 
     const campaign = await this.prisma.notificationCampaign.create({
       data: {
@@ -188,7 +194,7 @@ export class AdminNotificationsService {
         channels,
         status: initialStatus,
         scheduledAt: scheduledDate,
-        dispatchedAt: isScheduled ? null : now,
+        dispatchedAt: shouldDispatchImmediately ? now : null,
         estimatedRecipients: estimate.userCount,
         createdById: adminUserId,
         idempotencyKey: input.idempotencyKey || null,
@@ -199,7 +205,9 @@ export class AdminNotificationsService {
       data: {
         id: generateUuidV7(),
         userId: adminUserId,
-        action: 'NOTIFICATION_CAMPAIGN_DISPATCHED',
+        action: shouldDispatchImmediately
+          ? 'NOTIFICATION_CAMPAIGN_DISPATCHED'
+          : 'NOTIFICATION_CAMPAIGN_CREATED',
         entity: 'NotificationCampaign',
         entityId: campaign.id,
         metadata: {
@@ -214,17 +222,19 @@ export class AdminNotificationsService {
       },
     });
 
-    const delayMs =
-      isScheduled && scheduledDate ? Math.max(0, scheduledDate.getTime() - now.getTime()) : 0;
+    if (shouldDispatchImmediately || isScheduled) {
+      const delayMs =
+        isScheduled && scheduledDate ? Math.max(0, scheduledDate.getTime() - now.getTime()) : 0;
 
-    await this.notificationsSvc.enqueueJob(
-      'dispatch-broadcast-campaign',
-      { campaignId: campaign.id },
-      {
-        jobId: `broadcast:${campaign.id}`,
-        ...(delayMs > 0 ? { delay: delayMs } : {}),
-      },
-    );
+      await this.notificationsSvc.enqueueJob(
+        'dispatch-broadcast-campaign',
+        { campaignId: campaign.id },
+        {
+          jobId: `broadcast:${campaign.id}`,
+          ...(delayMs > 0 ? { delay: delayMs } : {}),
+        },
+      );
+    }
 
     return this.formatCampaign(campaign);
   }
@@ -281,8 +291,9 @@ export class AdminNotificationsService {
     const updated = await this.prisma.notificationCampaign.update({
       where: { id: campaignId },
       data: {
-        status: 'QUEUED',
+        status: 'SENT',
         dispatchedAt: new Date(),
+        sentCount: campaign.estimatedRecipients,
       },
     });
 
@@ -296,10 +307,11 @@ export class AdminNotificationsService {
       data: {
         id: generateUuidV7(),
         userId: adminUserId,
-        action: 'NOTIFICATION_CAMPAIGN_QUEUED',
+        action: 'NOTIFICATION_CAMPAIGN_SENT',
         entity: 'NotificationCampaign',
         entityId: campaignId,
         metadata: {
+          sentCount: updated.sentCount,
           targetType: updated.targetType,
           channels: updated.channels,
         },

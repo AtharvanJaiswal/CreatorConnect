@@ -108,6 +108,7 @@ describe('Admin Configuration, Notifications & Background Jobs (Milestone 6)', (
 
   afterAll(async () => {
     for (const cid of createdCampaignIds) {
+      await prisma.broadcastDeliveryLog.deleteMany({ where: { campaignId: cid } });
       await prisma.notificationCampaign.deleteMany({ where: { id: cid } });
     }
     for (const sid of createdSettingIds) {
@@ -115,6 +116,8 @@ describe('Admin Configuration, Notifications & Background Jobs (Milestone 6)', (
       await prisma.platformSetting.deleteMany({ where: { id: sid } });
     }
     for (const uid of createdUserIds) {
+      await prisma.broadcastDeliveryLog.deleteMany({ where: { campaign: { createdById: uid } } });
+      await prisma.notificationCampaign.deleteMany({ where: { createdById: uid } });
       await prisma.auditLog.deleteMany({ where: { userId: uid } });
       await prisma.adminUserRole.deleteMany({ where: { userId: uid } });
       await prisma.userRole.deleteMany({ where: { userId: uid } });
