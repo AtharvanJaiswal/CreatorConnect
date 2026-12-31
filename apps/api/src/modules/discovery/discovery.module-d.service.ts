@@ -16,6 +16,7 @@ import { ForbiddenError, BadRequestError, NotFoundError } from '../../errors/app
 import { AvatarUrlResolver } from '../media/avatar-url.resolver.js';
 import { mediaService } from '../media/media.service.js';
 import { toPublicUserSummary } from './public-user-summary.mapper.js';
+import { RelationshipStateResolver } from './relationship-state.resolver.js';
 
 const AVATAR_MEDIA_SELECT = {
   id: true,
@@ -27,14 +28,17 @@ const AVATAR_MEDIA_SELECT = {
 
 export class DiscoveryModuleDService {
   private avatarResolver: AvatarUrlResolver;
+  private relationshipResolver: RelationshipStateResolver;
 
   constructor(
     private prisma = getPrismaClient(),
     avatarResolver?: AvatarUrlResolver,
     private cache: RedisCacheService = redisCache,
+    relationshipResolver?: RelationshipStateResolver,
   ) {
     this.avatarResolver =
       avatarResolver || new AvatarUrlResolver({ prisma: this.prisma, cache: this.cache });
+    this.relationshipResolver = relationshipResolver || new RelationshipStateResolver(this.prisma);
   }
 
   private formatCompactCount(count: number): string {
@@ -55,14 +59,14 @@ export class DiscoveryModuleDService {
       Promise.resolve(
         userFollow.groupBy({
           by: ['followingId'],
-          where: { followingId: { in: userIds } },
+          where: { followingId: { in: userIds }, status: 'ACCEPTED' },
           _count: { _all: true },
         }),
       ).catch(() => []),
       Promise.resolve(
         userFollow.groupBy({
           by: ['followerId'],
-          where: { followerId: { in: userIds } },
+          where: { followerId: { in: userIds }, status: 'ACCEPTED' },
           _count: { _all: true },
         }),
       ).catch(() => []),
@@ -82,22 +86,44 @@ export class DiscoveryModuleDService {
     items: ModuleDProfileCard[],
     callerId?: string,
   ): Promise<ModuleDProfileCard[]> {
-    const userFollow = (this.prisma as any)?.userFollow;
-    if (!callerId || items.length === 0 || !userFollow?.findMany) return items;
-    const rows = await Promise.resolve(
-      userFollow.findMany({
-        where: {
-          followerId: callerId,
-          followingId: { in: items.map((i) => i.userId) },
-        },
-        select: { followingId: true },
-      }),
-    ).catch(() => []);
-    const followedSet = new Set((rows as Array<{ followingId: string }>).map((r) => r.followingId));
-    return items.map((item) => ({
-      ...item,
-      isFollowing: followedSet.has(item.userId),
-    }));
+    if (items.length === 0) return items;
+    if (!callerId) {
+      return items.map((item) => ({
+        ...item,
+        relationshipState: 'NONE' as const,
+        isFollowing: false,
+      }));
+    }
+
+    const relationshipMap = await this.relationshipResolver.resolveRelationshipMap(
+      callerId,
+      items.map((i) => i.userId || i.id),
+    );
+
+    return items.map((item) => {
+      const state = relationshipMap.get(item.userId || item.id) ?? 'NONE';
+      return {
+        ...item,
+        relationshipState: state,
+        isFollowing: state === 'FOLLOWING',
+      };
+    });
+  }
+
+  private filterViewerAndBlocked<T extends { id: string; userId?: string | undefined }>(
+    items: readonly T[],
+    callerId: string | undefined,
+    blockedIds: ReadonlySet<string>,
+  ): T[] {
+    if (!callerId && blockedIds.size === 0) {
+      return [...items];
+    }
+    return items.filter((item) => {
+      const targetId = item.userId || item.id;
+      if (callerId && targetId === callerId) return false;
+      if (blockedIds.has(targetId)) return false;
+      return true;
+    });
   }
 
   private async resolveUserBannerUrl(user: {
@@ -302,21 +328,21 @@ export class DiscoveryModuleDService {
   }
 
   // --------------------------------------------------------------------------
-  // 2. GET /api/v1/discover (with Redis 60s Caching)
+  // 2. GET /api/v1/discover (with per-viewer Redis 60s Caching + O(1) Relationship Overlay)
   // --------------------------------------------------------------------------
   async discover(query: DiscoverQuery, callerId?: string): Promise<DiscoverResponse> {
     const version = await this.cache.getDiscoveryCacheVersion();
-    const cacheKey = `discover:v1:${version}:${JSON.stringify(query)}`;
+    const viewerScope = callerId || 'anon';
+    const cacheKey = `discover:v1:${version}:${viewerScope}:${JSON.stringify(query)}`;
     const redisClient = this.cache.getClient();
+    const blockedIds = await this.relationshipResolver.getBlockedUserIds(callerId);
 
     if (redisClient && this.cache.isRedisConnected()) {
       try {
         const cached = await redisClient.get(cacheKey);
         if (cached) {
           const parsed = JSON.parse(cached) as DiscoverResponse;
-          const filteredItems = callerId
-            ? parsed.items.filter((i) => i.userId !== callerId && i.id !== callerId)
-            : parsed.items;
+          const filteredItems = this.filterViewerAndBlocked(parsed.items, callerId, blockedIds);
           const enrichedItems = await this.attachCallerFollowing(filteredItems, callerId);
           return {
             ...parsed,
@@ -329,10 +355,11 @@ export class DiscoveryModuleDService {
       }
     }
 
-    const allItems = await this.getRealDiscoveryItems(query);
+    const allItems = await this.getRealDiscoveryItems(query, callerId, blockedIds);
+    const filteredItems = this.filterViewerAndBlocked(allItems, callerId, blockedIds);
     const responseToCache: DiscoverResponse = {
-      items: allItems,
-      totalCount: allItems.length,
+      items: filteredItems,
+      totalCount: filteredItems.length,
       nextCursor: null,
       hasMore: false,
     };
@@ -345,9 +372,6 @@ export class DiscoveryModuleDService {
       }
     }
 
-    const filteredItems = callerId
-      ? allItems.filter((i) => i.userId !== callerId && i.id !== callerId)
-      : allItems;
     const enrichedItems = await this.attachCallerFollowing(filteredItems, callerId);
     return {
       items: enrichedItems,
@@ -396,32 +420,46 @@ export class DiscoveryModuleDService {
     const skills = allSkills.filter((s) => s.toLowerCase().includes(q)).slice(0, 4);
     const locations = allLocations.filter((l) => l.toLowerCase().includes(q)).slice(0, 3);
 
-    const userMatches = await this.prisma.user
-      .findMany({
-        where: {
-          status: 'ACTIVE',
-          ...(callerId ? { id: { not: callerId } } : {}),
-          adminUserRoles: { none: {} },
-          userRoles: { none: { role: { name: 'ADMIN' } } },
-          OR: [
-            { firstName: { contains: q, mode: 'insensitive' } },
-            { lastName: { contains: q, mode: 'insensitive' } },
-            { email: { contains: q, mode: 'insensitive' } },
-            { brandProfile: { companyName: { contains: q, mode: 'insensitive' } } },
-          ],
-        },
-        take: 5,
-        include: {
-          avatarMedia: { select: AVATAR_MEDIA_SELECT },
-          creatorProfile: true,
-          brandProfile: true,
-          professionalProfile: true,
-          podcasterProfile: true,
-        },
-      })
-      .catch(() => []);
+    const [rawUserMatches, blockedIds] = await Promise.all([
+      this.prisma.user
+        .findMany({
+          where: {
+            status: 'ACTIVE',
+            ...(callerId ? { id: { not: callerId } } : {}),
+            adminUserRoles: { none: {} },
+            userRoles: { none: { role: { name: 'ADMIN' } } },
+            OR: [
+              { firstName: { contains: q, mode: 'insensitive' } },
+              { lastName: { contains: q, mode: 'insensitive' } },
+              { email: { contains: q, mode: 'insensitive' } },
+              { brandProfile: { companyName: { contains: q, mode: 'insensitive' } } },
+            ],
+          },
+          take: 10,
+          include: {
+            avatarMedia: { select: AVATAR_MEDIA_SELECT },
+            creatorProfile: true,
+            brandProfile: true,
+            professionalProfile: true,
+            podcasterProfile: true,
+          },
+        })
+        .catch(() => []),
+      this.relationshipResolver.getBlockedUserIds(callerId),
+    ]);
 
-    const avatarMap = await this.resolveAvatarsForUsers(userMatches);
+    const userMatches = this.filterViewerAndBlocked(rawUserMatches, callerId, blockedIds).slice(
+      0,
+      5,
+    );
+
+    const [avatarMap, relationshipMap] = await Promise.all([
+      this.resolveAvatarsForUsers(userMatches),
+      this.relationshipResolver.resolveRelationshipMap(
+        callerId,
+        userMatches.map((u) => u.id),
+      ),
+    ]);
 
     const profiles = userMatches.map((u) => {
       const summary = toPublicUserSummary({
@@ -442,6 +480,7 @@ export class DiscoveryModuleDService {
         handle: summary.handle,
         role: summary.role,
         avatarUrl: summary.avatarUrl,
+        relationshipState: relationshipMap.get(u.id) ?? 'NONE',
       };
     });
 
@@ -552,28 +591,22 @@ export class DiscoveryModuleDService {
       .filter(Boolean);
 
     const userFollow = (this.prisma as any)?.userFollow;
-    const [resolvedBannerUrl, followersCount, followingCount, followEdge] = await Promise.all([
+    const [resolvedBannerUrl, followersCount, followingCount, relationshipMap] = await Promise.all([
       this.resolveUserBannerUrl(user),
       userFollow?.count
-        ? Promise.resolve(userFollow.count({ where: { followingId: user.id } })).catch(() => 0)
+        ? Promise.resolve(
+            userFollow.count({ where: { followingId: user.id, status: 'ACCEPTED' } }),
+          ).catch(() => 0)
         : Promise.resolve(0),
       userFollow?.count
-        ? Promise.resolve(userFollow.count({ where: { followerId: user.id } })).catch(() => 0)
-        : Promise.resolve(0),
-      callerId && callerId !== user.id && userFollow?.findUnique
         ? Promise.resolve(
-            userFollow.findUnique({
-              where: {
-                followerId_followingId: {
-                  followerId: callerId,
-                  followingId: user.id,
-                },
-              },
-              select: { id: true },
-            }),
-          ).catch(() => null)
-        : Promise.resolve(null),
+            userFollow.count({ where: { followerId: user.id, status: 'ACCEPTED' } }),
+          ).catch(() => 0)
+        : Promise.resolve(0),
+      this.relationshipResolver.resolveRelationshipMap(callerId, [user.id]),
     ]);
+
+    const relationshipState = relationshipMap.get(user.id) ?? 'NONE';
 
     const res: PublicProfileResponse = {
       id: user.id,
@@ -590,7 +623,8 @@ export class DiscoveryModuleDService {
       followersCount,
       followersFormatted: this.formatCompactCount(followersCount),
       followingCount,
-      isFollowing: Boolean(followEdge),
+      isFollowing: relationshipState === 'FOLLOWING',
+      relationshipState,
       rating,
       reviewCount,
       collabsCompleted: 0,
@@ -740,6 +774,8 @@ export class DiscoveryModuleDService {
       },
     });
 
+    void redisCache.invalidateDiscoveryCaches();
+
     return { success: true };
   }
 
@@ -787,20 +823,20 @@ export class DiscoveryModuleDService {
   ): Promise<ModuleDProfileCard[]> {
     const normalizedRole = role.toUpperCase();
     const version = await this.cache.getDiscoveryCacheVersion();
+    const viewerScope = callerId || 'anon';
     const cacheKey =
       limit === 4
-        ? `recs:v1:${version}:${normalizedRole}`
-        : `recs:v1:${version}:${normalizedRole}:${limit}`;
+        ? `recs:v1:${version}:${viewerScope}:${normalizedRole}`
+        : `recs:v1:${version}:${viewerScope}:${normalizedRole}:${limit}`;
     const redisClient = this.cache.getClient();
+    const blockedIds = await this.relationshipResolver.getBlockedUserIds(callerId);
 
     if (redisClient && this.cache.isRedisConnected()) {
       try {
         const cached = await redisClient.get(cacheKey);
         if (cached) {
           const parsed = JSON.parse(cached) as ModuleDProfileCard[];
-          const filtered = callerId
-            ? parsed.filter((i) => i.userId !== callerId && i.id !== callerId)
-            : parsed;
+          const filtered = this.filterViewerAndBlocked(parsed, callerId, blockedIds);
           return this.attachCallerFollowing(filtered, callerId);
         }
       } catch {
@@ -808,11 +844,20 @@ export class DiscoveryModuleDService {
       }
     }
 
+    const excludeIds = Array.from(
+      new Set([...(callerId ? [callerId] : []), ...Array.from(blockedIds)]),
+    );
+
     const isBrand = normalizedRole === 'BRAND';
     const users = await this.prisma.user
       .findMany({
         where: {
           status: 'ACTIVE',
+          ...(excludeIds.length === 1
+            ? { id: { not: excludeIds[0]! } }
+            : excludeIds.length > 1
+              ? { id: { notIn: excludeIds } }
+              : {}),
           adminUserRoles: { none: {} },
           userRoles: { none: { role: { name: 'ADMIN' } } },
           ...(isBrand
@@ -856,19 +901,30 @@ export class DiscoveryModuleDService {
       }),
     );
 
+    const filtered = this.filterViewerAndBlocked(items, callerId, blockedIds).slice(0, limit);
+
     if (redisClient && this.cache.isRedisConnected()) {
-      void redisClient.setex(cacheKey, 60, JSON.stringify(items)).catch(() => {});
+      void redisClient.setex(cacheKey, 60, JSON.stringify(filtered)).catch(() => {});
     }
 
-    const filtered = callerId
-      ? items.filter((i) => i.userId !== callerId && i.id !== callerId)
-      : items;
-    return this.attachCallerFollowing(filtered.slice(0, limit), callerId);
+    return this.attachCallerFollowing(filtered, callerId);
   }
 
-  private async getRealDiscoveryItems(query: DiscoverQuery): Promise<ModuleDProfileCard[]> {
+  private async getRealDiscoveryItems(
+    query: DiscoverQuery,
+    callerId?: string,
+    blockedIds: ReadonlySet<string> = new Set(),
+  ): Promise<ModuleDProfileCard[]> {
+    const excludeIds = Array.from(
+      new Set([...(callerId ? [callerId] : []), ...Array.from(blockedIds)]),
+    );
     const where: any = {
       status: 'ACTIVE',
+      ...(excludeIds.length === 1
+        ? { id: { not: excludeIds[0]! } }
+        : excludeIds.length > 1
+          ? { id: { notIn: excludeIds } }
+          : {}),
       adminUserRoles: { none: {} },
       userRoles: { none: { role: { name: 'ADMIN' } } },
     };
@@ -1027,6 +1083,7 @@ export class DiscoveryModuleDService {
       followersFormatted: this.formatCompactCount(stats?.followersCount ?? 0),
       followingCount: stats?.followingCount ?? 0,
       isFollowing: false,
+      relationshipState: 'NONE',
       isVerified: summary.isVerified,
       isOnline: true,
       bioSnippet: u.creatorProfile?.bio || u.brandProfile?.bio || '',

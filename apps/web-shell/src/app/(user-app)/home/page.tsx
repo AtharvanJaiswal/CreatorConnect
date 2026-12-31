@@ -26,6 +26,12 @@ import { useConnectionOutreach } from '../../../components/discovery/useConnecti
 import { GateDialog } from '../../../components/common/GateDialog';
 import { getRoleHomeSectionVariant } from '../../../lib/catalogue-rules';
 import { portfolioService } from '../../../lib/portfolio-service';
+import { discoveryService } from '../../../lib/discovery-service';
+import {
+  formatCompactFollowersCount,
+  resolveCardRelationshipState,
+} from '../../../lib/discovery-utils';
+import { FollowStateMachine } from '@creatorconnect/utils';
 
 export default function CreatorHomePage() {
   const { user, accessToken } = useAuth();
@@ -431,22 +437,58 @@ export default function CreatorHomePage() {
               </div>
             ) : dashboard?.recommendations && dashboard.recommendations.length > 0 ? (
               <div className="space-y-2.5">
-                {dashboard.recommendations.slice(0, 4).map((person: ModuleDProfileCard) => (
-                  <PersonDiscoveryCard
-                    key={person.id}
-                    profile={person}
-                    compact
-                    actionLabel="Connect"
-                    actionVariant="outline"
-                    onAction={(target) =>
-                      outreach.sendConnection({
-                        userId: target.userId || target.id,
-                        name: target.name,
-                        handle: target.handle,
-                      })
-                    }
-                  />
-                ))}
+                {dashboard.recommendations
+                  .filter((person: ModuleDProfileCard) => (person.userId || person.id) !== userId)
+                  .slice(0, 4)
+                  .map((person: ModuleDProfileCard) => (
+                    <PersonDiscoveryCard
+                      key={person.id}
+                      profile={person}
+                      currentUserId={userId}
+                      compact
+                      onFollowToggle={async (target) => {
+                        const targetId = target.userId || target.id;
+                        const currentState = resolveCardRelationshipState(target);
+                        const descriptor = FollowStateMachine.describeAction(currentState);
+                        const isRemove =
+                          descriptor.nextAction === 'UNFOLLOW' ||
+                          descriptor.nextAction === 'CANCEL_REQUEST';
+                        try {
+                          const res = isRemove
+                            ? await discoveryService.unfollowTarget(targetId, accessToken)
+                            : await discoveryService.followTarget(targetId, accessToken);
+                          const nextState =
+                            res.relationshipState ?? (res.following ? 'FOLLOWING' : 'NONE');
+                          setDashboard((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  recommendations: (prev.recommendations || []).map((rec) =>
+                                    (rec.userId || rec.id) === targetId
+                                      ? {
+                                          ...rec,
+                                          relationshipState: nextState,
+                                          isFollowing: nextState === 'FOLLOWING',
+                                          followersCount: res.followersCount,
+                                          followersFormatted: formatCompactFollowersCount(
+                                            res.followersCount,
+                                          ),
+                                        }
+                                      : rec,
+                                  ),
+                                }
+                              : prev,
+                          );
+                        } catch (err: unknown) {
+                          setErrorMsg(
+                            err instanceof Error
+                              ? err.message
+                              : 'Unable to update follow relationship.',
+                          );
+                        }
+                      }}
+                    />
+                  ))}
               </div>
             ) : (
               <div className="text-[12.5px] text-[#6F675E]">

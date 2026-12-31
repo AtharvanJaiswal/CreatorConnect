@@ -1,36 +1,71 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { CheckCircle2, MapPin, Star } from 'lucide-react';
 import type { ModuleDProfileCard } from '@creatorconnect/contracts';
+import { FollowStateMachine } from '@creatorconnect/utils';
 import { AuthButton } from '../auth/AuthButton';
 import { ResponsiveCardRow } from '../layout/ResponsiveCardRow';
 import { sanitizeRemoteImageUrl } from '../../lib/responsive-utils';
+import { resolveCardRelationshipState } from '../../lib/discovery-utils';
 
 export interface PersonDiscoveryCardProps {
   profile: ModuleDProfileCard;
+  currentUserId?: string | null | undefined;
   compact?: boolean | undefined;
   highlighted?: boolean | undefined;
   matchReasons?: string[] | undefined;
   actionLabel?: string | undefined;
   actionVariant?: 'primary' | 'outline' | undefined;
   onAction?: ((profile: ModuleDProfileCard) => void) | undefined;
+  onFollowToggle?: ((profile: ModuleDProfileCard) => void) | undefined;
   actionBusy?: boolean | undefined;
   showViewProfile?: boolean | undefined;
 }
 
 export function PersonDiscoveryCard({
   profile,
+  currentUserId,
   compact = false,
   highlighted = false,
   matchReasons,
-  actionLabel = 'Connect',
-  actionVariant = 'primary',
+  actionLabel,
+  actionVariant,
   onAction,
+  onFollowToggle,
   actionBusy = false,
   showViewProfile = true,
 }: PersonDiscoveryCardProps) {
+  const [hovered, setHovered] = useState(false);
+  const targetUserId = profile.userId || profile.id;
+  const isSelf = Boolean(
+    profile.relationshipState === 'SELF' || (currentUserId && targetUserId === currentUserId),
+  );
+  const relationshipState = resolveCardRelationshipState(profile);
+  const followDescriptor = FollowStateMachine.describeAction(relationshipState);
+  const usesFollowState = Boolean(onFollowToggle);
+  const resolvedHandler = onFollowToggle || onAction;
+  const showActionCta = !isSelf && Boolean(resolvedHandler) && !followDescriptor.hidden;
+
+  const computedLabel = usesFollowState
+    ? hovered && followDescriptor.hoverLabel
+      ? followDescriptor.hoverLabel
+      : followDescriptor.label || 'Follow'
+    : actionLabel || 'Connect';
+
+  const computedVariant: 'primary' | 'outline' = usesFollowState
+    ? followDescriptor.variant === 'primary'
+      ? 'primary'
+      : 'outline'
+    : actionVariant || 'primary';
+
+  const computedExtraClass =
+    usesFollowState && followDescriptor.variant === 'muted'
+      ? 'bg-[#F2ECE1] text-[#6F675E] border-[#DFD7C9] hover:border-[#D8483C] hover:text-[#D8483C] hover:bg-[#FDF0EE]'
+      : usesFollowState && relationshipState === 'FOLLOWING'
+        ? 'hover:border-[#D8483C] hover:text-[#D8483C] hover:bg-[#FDF0EE]'
+        : '';
   const isBrand = profile.role.toUpperCase() === 'BRAND';
   const safeAvatarUrl = sanitizeRemoteImageUrl(profile.avatarUrl);
   const profileHref = isBrand
@@ -131,7 +166,7 @@ export function PersonDiscoveryCard({
           </div>
         }
         actions={
-          showViewProfile || onAction ? (
+          showViewProfile || showActionCta ? (
             <>
               {showViewProfile && !compact ? (
                 <Link
@@ -142,15 +177,20 @@ export function PersonDiscoveryCard({
                 </Link>
               ) : null}
 
-              {onAction ? (
+              {showActionCta && resolvedHandler ? (
                 <AuthButton
                   size="sm"
-                  variant={actionVariant}
+                  variant={computedVariant}
                   disabled={actionBusy}
-                  onClick={() => onAction(profile)}
-                  className="min-h-[40px] sm:min-h-[34px] w-full sm:w-auto justify-center"
+                  data-relationship-state={relationshipState}
+                  onMouseEnter={() => setHovered(true)}
+                  onMouseLeave={() => setHovered(false)}
+                  onFocus={() => setHovered(true)}
+                  onBlur={() => setHovered(false)}
+                  onClick={() => resolvedHandler(profile)}
+                  className={`min-h-[40px] sm:min-h-[34px] w-full sm:w-auto justify-center ${computedExtraClass}`}
                 >
-                  {actionLabel}
+                  {computedLabel}
                 </AuthButton>
               ) : null}
             </>

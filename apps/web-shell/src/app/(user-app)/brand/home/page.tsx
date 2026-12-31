@@ -267,20 +267,26 @@ export default function BrandHomePage() {
 
               {featured.length > 0 ? (
                 <div className="space-y-2.5">
-                  {featured.slice(0, 3).map((creator: ModuleDProfileCard) => (
-                    <PersonDiscoveryCard
-                      key={creator.id}
-                      profile={creator}
-                      actionLabel="Invite"
-                      onAction={(target) =>
-                        outreach.sendConnection({
-                          userId: target.userId || target.id,
-                          name: target.name,
-                          handle: target.handle,
-                        })
-                      }
-                    />
-                  ))}
+                  {featured
+                    .filter(
+                      (creator: ModuleDProfileCard) => (creator.userId || creator.id) !== user?.id,
+                    )
+                    .slice(0, 3)
+                    .map((creator: ModuleDProfileCard) => (
+                      <PersonDiscoveryCard
+                        key={creator.id}
+                        profile={creator}
+                        currentUserId={user?.id}
+                        actionLabel="Invite"
+                        onAction={(target) =>
+                          outreach.sendConnection({
+                            userId: target.userId || target.id,
+                            name: target.name,
+                            handle: target.handle,
+                          })
+                        }
+                      />
+                    ))}
                 </div>
               ) : (
                 <p className="text-[13px] text-[#6F675E]">

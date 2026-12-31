@@ -16,6 +16,8 @@ import { BriefSummaryCard } from '../../../../components/discovery/BriefSummaryC
 import { BlockReportModal } from '../../../../components/discovery/BlockReportModal';
 import { AuthButton } from '../../../../components/auth/AuthButton';
 import { PublicReviewsSection } from '../../../../components/reviews/PublicReviewsSection';
+import { FollowStateMachine } from '@creatorconnect/utils';
+import type { RelationshipState } from '@creatorconnect/contracts';
 
 export default function PublicBrandProfilePage() {
   const params = useParams<{ slug: string }>();
@@ -25,7 +27,7 @@ export default function PublicBrandProfilePage() {
   const [profile, setProfile] = useState<PublicProfileResponse | null>(null);
   const [reputation, setReputation] = useState<ReputationSummaryResponse | null>(null);
   const [reviews, setReviews] = useState<ReviewResponse[]>([]);
-  const [isFollowing, setIsFollowing] = useState(false);
+  const [relationshipState, setRelationshipState] = useState<RelationshipState>('NONE');
   const [isBlocked, setIsBlocked] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -46,14 +48,13 @@ export default function PublicBrandProfilePage() {
         setProfile(data.profile);
         setReputation(data.reputation);
         setReviews(data.reviews);
+        setRelationshipState(
+          data.profile.relationshipState ?? (data.profile.isFollowing ? 'FOLLOWING' : 'NONE'),
+        );
         const targetId = data.profile.userId || data.profile.id;
         if (accessToken && targetId !== user?.id) {
-          const [followed, blocked] = await Promise.all([
-            discoveryService.isFollowingUser(targetId, accessToken),
-            discoveryService.isUserBlocked(targetId, accessToken),
-          ]);
+          const blocked = await discoveryService.isUserBlocked(targetId, accessToken);
           if (active) {
-            setIsFollowing(followed);
             setIsBlocked(blocked);
           }
         }
@@ -73,17 +74,17 @@ export default function PublicBrandProfilePage() {
   }, [slug, accessToken, user?.id]);
 
   const handleToggleFollow = async () => {
-    if (!profile || followBusy) return;
+    if (!profile || followBusy || isBlocked) return;
     const targetId = profile.userId || profile.id;
+    const descriptor = FollowStateMachine.describeAction(relationshipState);
+    const isRemove =
+      descriptor.nextAction === 'UNFOLLOW' || descriptor.nextAction === 'CANCEL_REQUEST';
     setFollowBusy(true);
     try {
-      if (isFollowing) {
-        await discoveryService.unfollowUser(targetId, accessToken);
-        setIsFollowing(false);
-      } else {
-        await discoveryService.followUser(targetId, accessToken);
-        setIsFollowing(true);
-      }
+      const res = isRemove
+        ? await discoveryService.unfollowTarget(targetId, accessToken)
+        : await discoveryService.followTarget(targetId, accessToken);
+      setRelationshipState(res.relationshipState ?? (res.following ? 'FOLLOWING' : 'NONE'));
     } catch {
       // Non-fatal follow error
     } finally {
@@ -175,12 +176,16 @@ export default function PublicBrandProfilePage() {
               </AuthButton>
 
               <AuthButton
-                variant={isFollowing ? 'outline' : 'dark'}
+                variant={
+                  FollowStateMachine.describeAction(relationshipState).variant === 'primary'
+                    ? 'dark'
+                    : 'outline'
+                }
                 size="sm"
                 disabled={followBusy || isBlocked}
                 onClick={handleToggleFollow}
               >
-                {isFollowing ? 'Following ✓' : 'Follow Brand'}
+                {FollowStateMachine.describeAction(relationshipState).label || 'Follow'}
               </AuthButton>
 
               <AuthButton

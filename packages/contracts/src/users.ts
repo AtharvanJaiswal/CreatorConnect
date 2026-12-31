@@ -1,6 +1,7 @@
 import { Type, type Static } from '@sinclair/typebox';
 import { UuidSchema, HttpUrlSchema } from '@creatorconnect/validation';
 import { UserStatusSchema } from './auth.js';
+import { RelationshipStateSchema } from './discovery.js';
 
 /**
  * Profile update request schema for PATCH /api/v1/users/me
@@ -25,11 +26,26 @@ export type UpdateUserStatusRequest = Static<typeof UpdateUserStatusRequestSchem
 /**
  * Follow / Unfollow / Status / List Contracts
  */
+export const FollowStatusValueSchema = Type.Union([
+  Type.Literal('PENDING'),
+  Type.Literal('ACCEPTED'),
+]);
+export type FollowStatusValue = Static<typeof FollowStatusValueSchema>;
+
+export const FollowMutationBodySchema = Type.Optional(
+  Type.Object({
+    mode: Type.Optional(Type.Union([Type.Literal('follow'), Type.Literal('request')])),
+  }),
+);
+export type FollowMutationBody = Static<typeof FollowMutationBodySchema>;
+
 export const FollowActionResponseSchema = Type.Object({
   following: Type.Boolean(),
   followerId: UuidSchema,
   followingId: UuidSchema,
   created: Type.Optional(Type.Boolean()),
+  status: Type.Optional(FollowStatusValueSchema),
+  relationshipState: Type.Optional(RelationshipStateSchema),
   followersCount: Type.Integer({ minimum: 0 }),
   followingCount: Type.Integer({ minimum: 0 }),
 });
@@ -38,6 +54,7 @@ export type FollowActionResponse = Static<typeof FollowActionResponseSchema>;
 export const FollowStatusResponseSchema = Type.Object({
   targetUserId: UuidSchema,
   following: Type.Boolean(),
+  relationshipState: Type.Optional(RelationshipStateSchema),
   followersCount: Type.Integer({ minimum: 0 }),
   followingCount: Type.Integer({ minimum: 0 }),
 });
@@ -67,3 +84,34 @@ export const FollowListResponseSchema = Type.Object({
   totalCount: Type.Integer({ minimum: 0 }),
 });
 export type FollowListResponse = Static<typeof FollowListResponseSchema>;
+
+export const FollowRequestItemSchema = Type.Object({
+  id: UuidSchema,
+  requesterId: UuidSchema,
+  name: Type.String(),
+  handle: Type.String(),
+  avatarUrl: Type.Union([Type.String(), Type.Null()]),
+  role: Type.String(),
+  isVerified: Type.Boolean(),
+  requestedAt: Type.String(),
+});
+export type FollowRequestItem = Static<typeof FollowRequestItemSchema>;
+
+export const FollowRequestsResponseSchema = Type.Object({
+  items: Type.Array(FollowRequestItemSchema),
+  nextCursor: Type.Union([Type.String(), Type.Null()]),
+  hasMore: Type.Boolean(),
+  totalCount: Type.Integer({ minimum: 0 }),
+});
+export type FollowRequestsResponse = Static<typeof FollowRequestsResponseSchema>;
+
+export const FollowDecisionResponseSchema = Type.Object({
+  success: Type.Boolean(),
+  requesterId: UuidSchema,
+  recipientId: UuidSchema,
+  status: Type.Union([Type.Literal('ACCEPTED'), Type.Literal('REJECTED')]),
+  relationshipState: RelationshipStateSchema,
+  followersCount: Type.Integer({ minimum: 0 }),
+  followingCount: Type.Integer({ minimum: 0 }),
+});
+export type FollowDecisionResponse = Static<typeof FollowDecisionResponseSchema>;

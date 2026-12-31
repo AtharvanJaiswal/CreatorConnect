@@ -65,4 +65,39 @@ describe('PersonDiscoveryCard responsive layout', () => {
     expect(html).not.toContain('blob:http://localhost');
     expect(html).toContain('TC');
   });
+
+  it('renders Instagram-style relationship labels and hides CTA on self cards', () => {
+    const cases: Array<{
+      state: 'NONE' | 'REQUESTED' | 'FOLLOWING' | 'FOLLOWS_YOU';
+      expected: string;
+    }> = [
+      { state: 'NONE', expected: 'Follow' },
+      { state: 'REQUESTED', expected: 'Requested' },
+      { state: 'FOLLOWING', expected: 'Following' },
+      { state: 'FOLLOWS_YOU', expected: 'Follow Back' },
+    ];
+
+    for (const c of cases) {
+      const html = renderToStaticMarkup(
+        React.createElement(PersonDiscoveryCard, {
+          profile: { ...sampleProfile, relationshipState: c.state },
+          currentUserId: 'viewer-99',
+          onFollowToggle: () => {},
+        }),
+      );
+      expect(html).toContain(c.expected);
+      expect(html).toContain(`data-relationship-state="${c.state}"`);
+    }
+
+    const selfHtml = renderToStaticMarkup(
+      React.createElement(PersonDiscoveryCard, {
+        profile: { ...sampleProfile, relationshipState: 'FOLLOWING' },
+        currentUserId: sampleProfile.userId,
+        onFollowToggle: () => {},
+      }),
+    );
+    expect(selfHtml).not.toContain('data-relationship-state');
+    expect(selfHtml).not.toContain('Following');
+    expect(selfHtml).toContain('View Profile');
+  });
 });

@@ -172,6 +172,14 @@ export class DiscoveryRepository {
           AND cp.deleted_at IS NULL
           AND u.status = 'ACTIVE'
           AND (${excludeUserId}::uuid IS NULL OR u.id <> ${excludeUserId}::uuid)
+          AND (
+            ${excludeUserId}::uuid IS NULL
+            OR NOT EXISTS (
+              SELECT 1 FROM user_blocks ub
+              WHERE (ub.blocker_id = ${excludeUserId}::uuid AND ub.blocked_id = u.id)
+                 OR (ub.blocked_id = ${excludeUserId}::uuid AND ub.blocker_id = u.id)
+            )
+          )
           AND NOT EXISTS (
             SELECT 1 FROM admin_user_roles aur WHERE aur.user_id = u.id
           )
@@ -251,6 +259,14 @@ export class DiscoveryRepository {
         AND cp.deleted_at IS NULL
         AND u.status = 'ACTIVE'
         AND (${excludeUserId}::uuid IS NULL OR u.id <> ${excludeUserId}::uuid)
+        AND (
+          ${excludeUserId}::uuid IS NULL
+          OR NOT EXISTS (
+            SELECT 1 FROM user_blocks ub
+            WHERE (ub.blocker_id = ${excludeUserId}::uuid AND ub.blocked_id = u.id)
+               OR (ub.blocked_id = ${excludeUserId}::uuid AND ub.blocker_id = u.id)
+          )
+        )
         AND NOT EXISTS (
           SELECT 1 FROM admin_user_roles aur WHERE aur.user_id = u.id
         )

@@ -14,6 +14,7 @@ import { redisCache } from './services/redis-cache.js';
 import { healthRoutes } from './routes/health.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { usersRoutes } from './modules/users/users.routes.js';
+import { followsRoutes } from './modules/follows/follows.routes.js';
 import { profilesRoutes } from './modules/profiles/profiles.routes.js';
 import { portfolioRoutes } from './modules/portfolio/portfolio.routes.js';
 import { mediaRoutes } from './modules/media/media.routes.js';
@@ -251,6 +252,7 @@ export async function buildApp(opts: FastifyServerOptions = {}): Promise<Fastify
   await app.register(healthRoutes);
   await app.register(authRoutes);
   await app.register(usersRoutes);
+  await app.register(followsRoutes);
   await app.register(profilesRoutes);
   await app.register(portfolioRoutes);
   await app.register(mediaRoutes);

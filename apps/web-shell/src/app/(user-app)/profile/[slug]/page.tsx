@@ -19,6 +19,8 @@ import { useConnectionOutreach } from '../../../../components/discovery/useConne
 import { AuthButton } from '../../../../components/auth/AuthButton';
 import { formatReviewThresholdDisplay } from '../../../../lib/catalogue-rules';
 import { PublicReviewsSection } from '../../../../components/reviews/PublicReviewsSection';
+import { formatCompactFollowersCount } from '../../../../lib/discovery-utils';
+import { FollowStateMachine } from '@creatorconnect/utils';
 
 export default function PublicCreatorProfilePage() {
   const params = useParams<{ slug: string }>();
@@ -34,8 +36,41 @@ export default function PublicCreatorProfilePage() {
   const [copied, setCopied] = useState(false);
   const [chatNotice, setChatNotice] = useState<string | null>(null);
   const [safetyModalOpen, setSafetyModalOpen] = useState(false);
+  const [followBusy, setFollowBusy] = useState(false);
 
   const outreach = useConnectionOutreach(accessToken);
+
+  const handleToggleFollow = async () => {
+    if (!profile || followBusy || isBlocked) return;
+    const targetId = profile.userId || profile.id;
+    const currentState = profile.relationshipState ?? (profile.isFollowing ? 'FOLLOWING' : 'NONE');
+    if (currentState === 'SELF') return;
+    const descriptor = FollowStateMachine.describeAction(currentState);
+    const isRemove =
+      descriptor.nextAction === 'UNFOLLOW' || descriptor.nextAction === 'CANCEL_REQUEST';
+    setFollowBusy(true);
+    try {
+      const res = isRemove
+        ? await discoveryService.unfollowTarget(targetId, accessToken)
+        : await discoveryService.followTarget(targetId, accessToken);
+      const nextState = res.relationshipState ?? (res.following ? 'FOLLOWING' : 'NONE');
+      setProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              relationshipState: nextState,
+              isFollowing: nextState === 'FOLLOWING',
+              followersCount: res.followersCount,
+              followersFormatted: formatCompactFollowersCount(res.followersCount),
+            }
+          : prev,
+      );
+    } catch (err: unknown) {
+      setChatNotice(err instanceof Error ? err.message : 'Unable to update follow relationship.');
+    } finally {
+      setFollowBusy(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -122,6 +157,9 @@ export default function PublicCreatorProfilePage() {
 
   const targetUserId = profile.userId || profile.id;
   const isSelf = Boolean(user?.id && targetUserId === user.id);
+  const followDescriptor = FollowStateMachine.describeAction(
+    profile.relationshipState ?? (profile.isFollowing ? 'FOLLOWING' : 'NONE'),
+  );
   const reviewCount = reputation?.totalReviews ?? profile.reviewCount;
   const avgRating = reputation?.averageRating ?? (reviewCount > 0 ? profile.rating : null);
   const collabsCount = reputation?.completedProjectCount ?? profile.collabsCompleted;
@@ -160,18 +198,12 @@ export default function PublicCreatorProfilePage() {
                 </AuthButton>
 
                 <AuthButton
-                  variant="primary"
+                  variant={followDescriptor.variant === 'primary' ? 'primary' : 'outline'}
                   size="sm"
-                  disabled={isBlocked}
-                  onClick={() =>
-                    outreach.sendConnection({
-                      userId: targetUserId,
-                      name: profile.name,
-                      handle: profile.handle,
-                    })
-                  }
+                  disabled={isBlocked || followBusy}
+                  onClick={handleToggleFollow}
                 >
-                  Connect
+                  {followDescriptor.label || 'Follow'}
                 </AuthButton>
 
                 <AuthButton

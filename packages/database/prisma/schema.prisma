@@ -28,6 +28,11 @@ enum ProfileVisibility {
   PRIVATE
 }
 
+enum FollowStatus {
+  PENDING
+  ACCEPTED
+}
+
 enum AssignmentStatus {
   DRAFT
   PUBLISHED
@@ -1082,15 +1087,20 @@ model DeviceToken {
 }
 
 model UserFollow {
-  id          String   @id @db.Uuid
-  followerId  String   @map("follower_id") @db.Uuid
-  followingId String   @map("following_id") @db.Uuid
-  createdAt   DateTime @default(now()) @map("created_at")
+  id          String       @id @db.Uuid
+  followerId  String       @map("follower_id") @db.Uuid
+  followingId String       @map("following_id") @db.Uuid
+  status      FollowStatus @default(ACCEPTED)
+  acceptedAt  DateTime?    @map("accepted_at")
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @default(now()) @updatedAt @map("updated_at")
 
   follower  User @relation("UserFollowers", fields: [followerId], references: [id], onDelete: Cascade)
   following User @relation("UserFollowing", fields: [followingId], references: [id], onDelete: Cascade)
 
   @@unique([followerId, followingId])
+  @@index([followerId, status])
+  @@index([followingId, status, createdAt(sort: Desc)])
   @@index([followingId, createdAt(sort: Desc)])
   @@map("user_follows")
 }
