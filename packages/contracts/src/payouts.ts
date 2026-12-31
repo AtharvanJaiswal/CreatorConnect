@@ -7,6 +7,13 @@ export const PayoutAccountTypeSchema = Type.Union([
 ]);
 export type PayoutAccountType = Static<typeof PayoutAccountTypeSchema>;
 
+export const PayoutAccountInputTypeSchema = Type.Union([
+  Type.Literal('BANK_ACCOUNT'),
+  Type.Literal('UPI'),
+  Type.Literal('UPI_VPA'),
+]);
+export type PayoutAccountInputType = Static<typeof PayoutAccountInputTypeSchema>;
+
 export const PayoutVerificationStatusSchema = Type.Union([
   Type.Literal('PENDING'),
   Type.Literal('VERIFIED'),
@@ -36,23 +43,15 @@ export const PayoutStatusSchema = Type.Union([
 export type PayoutStatus = Static<typeof PayoutStatusSchema>;
 
 export const CreatePayoutAccountInputSchema = Type.Object({
-  accountType: PayoutAccountTypeSchema,
+  accountType: Type.Optional(PayoutAccountInputTypeSchema),
+  type: Type.Optional(PayoutAccountInputTypeSchema),
   accountHolderName: Type.String({ minLength: 2, maxLength: 120 }),
-  accountNumber: Type.Optional(Type.String({ minLength: 6, maxLength: 32, pattern: '^[0-9]+$' })),
-  ifscCode: Type.Optional(
-    Type.String({ minLength: 11, maxLength: 11, pattern: '^[A-Za-z]{4}0[A-Za-z0-9]{6}$' }),
-  ),
-  bankName: Type.Optional(Type.String({ minLength: 2, maxLength: 120 })),
-  vpa: Type.Optional(
-    Type.String({
-      minLength: 4,
-      maxLength: 120,
-      pattern: '^[a-zA-Z0-9.\\-_]{2,64}@[a-zA-Z0-9.\\-_]{2,64}$',
-    }),
-  ),
-  panNumber: Type.Optional(
-    Type.String({ minLength: 10, maxLength: 10, pattern: '^[A-Za-z]{5}[0-9]{4}[A-Za-z]{1}$' }),
-  ),
+  accountNumber: Type.Optional(Type.Union([Type.String({ maxLength: 32 }), Type.Null()])),
+  confirmAccountNumber: Type.Optional(Type.Union([Type.String({ maxLength: 32 }), Type.Null()])),
+  ifscCode: Type.Optional(Type.Union([Type.String({ maxLength: 16 }), Type.Null()])),
+  bankName: Type.Optional(Type.Union([Type.String({ maxLength: 120 }), Type.Null()])),
+  vpa: Type.Optional(Type.Union([Type.String({ maxLength: 260 }), Type.Null()])),
+  panNumber: Type.Optional(Type.Union([Type.String({ maxLength: 16 }), Type.Null()])),
   setAsPrimary: Type.Optional(Type.Boolean()),
 });
 export type CreatePayoutAccountInput = Static<typeof CreatePayoutAccountInputSchema>;

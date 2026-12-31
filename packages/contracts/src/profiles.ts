@@ -14,6 +14,14 @@ export const ProfileVisibilitySchema = Type.Union([
 ]);
 export type ProfileVisibility = Static<typeof ProfileVisibilitySchema>;
 
+export const PublicAvatarUrlSchema = Type.Union([Type.String(), Type.Null()]);
+export type PublicAvatarUrl = Static<typeof PublicAvatarUrlSchema>;
+
+export const PublicAvatarFieldsSchema = Type.Object({
+  avatarUrl: PublicAvatarUrlSchema,
+});
+export type PublicAvatarFields = Static<typeof PublicAvatarFieldsSchema>;
+
 export const SkillProficiencySchema = Type.Union([
   Type.Literal('BEGINNER'),
   Type.Literal('INTERMEDIATE'),
@@ -262,7 +270,7 @@ export const PublicCreatorProfileResponseSchema = Type.Object({
   id: UuidSchema,
   userId: Type.Optional(UuidSchema),
   displayName: Type.String(),
-  avatarUrl: Type.Union([Type.String(), Type.Null()]),
+  avatarUrl: PublicAvatarUrlSchema,
   bannerUrl: Type.Optional(Type.Union([Type.String(), Type.Null()])),
   bannerMediaAssetId: Type.Optional(Type.Union([UuidSchema, Type.Null()])),
   tagline: Type.Union([Type.String(), Type.Null()]),
@@ -295,7 +303,7 @@ export const PublicBrandProfileResponseSchema = Type.Object({
   id: UuidSchema,
   userId: Type.Optional(UuidSchema),
   companyName: Type.String(),
-  avatarUrl: Type.Union([Type.String(), Type.Null()]),
+  avatarUrl: PublicAvatarUrlSchema,
   bannerUrl: Type.Optional(Type.Union([Type.String(), Type.Null()])),
   bannerMediaAssetId: Type.Optional(Type.Union([UuidSchema, Type.Null()])),
   industry: Type.Union([Type.String(), Type.Null()]),

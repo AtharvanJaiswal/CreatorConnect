@@ -22,6 +22,7 @@ import type {
   NotificationIntentPayload,
 } from '@creatorconnect/contracts';
 import { redisCache, type RedisCacheService } from '../../services/redis-cache.js';
+import { avatarUrlResolver, type AvatarUrlResolver } from '../media/avatar-url.resolver.js';
 
 export interface NotificationQueueLike {
   add(
@@ -35,14 +36,17 @@ export class NotificationsService {
   private readonly notificationRepo: INotificationRepository;
   private readonly cache: RedisCacheService;
   private readonly queue: NotificationQueueLike | undefined;
+  private readonly avatarResolver: AvatarUrlResolver;
 
   constructor(
     repo?: INotificationRepository,
     cacheSvc?: RedisCacheService,
     queue?: NotificationQueueLike,
+    avatarResolver?: AvatarUrlResolver,
   ) {
     this.notificationRepo = repo || notificationRepository;
     this.cache = cacheSvc || redisCache;
+    this.avatarResolver = avatarResolver || avatarUrlResolver;
     if (queue) {
       this.queue = queue;
     } else if (process.env.NODE_ENV !== 'test') {
@@ -89,27 +93,62 @@ export class NotificationsService {
     }
   }
 
+  private async enrichNotificationsWithAvatars(
+    items: NotificationItem[],
+  ): Promise<NotificationItem[]> {
+    if (items.length === 0) return items;
+    const actorIds = items
+      .map((item) => {
+        if (item.latestActorId) return item.latestActorId;
+        const dataActor =
+          item.data && typeof item.data.actorId === 'string' ? item.data.actorId : null;
+        return dataActor;
+      })
+      .filter((id): id is string => Boolean(id));
+
+    if (actorIds.length === 0) return items;
+    const avatarMap = await this.avatarResolver.resolveAvatarUrlMapByUserIds(actorIds, {
+      preferThumbnail: true,
+    });
+
+    return items.map((item) => {
+      const actorId =
+        item.latestActorId ||
+        (item.data && typeof item.data.actorId === 'string' ? item.data.actorId : null);
+      if (!actorId) return item;
+      return {
+        ...item,
+        actorAvatarUrl: avatarMap.get(actorId) ?? null,
+      };
+    });
+  }
+
   /**
-   * Retrieves paginated notifications for the authenticated user, hydrating unread badge count from Redis.
+   * Retrieves paginated notifications for the authenticated user, hydrating unread badge count and actor avatars.
    */
   public async listNotifications(
     userId: string,
     query: ListNotificationsQuery,
   ): Promise<ListNotificationsResponse> {
-    const result = await this.notificationRepo.listNotifications({
-      userId,
-      cursor: query.cursor,
-      limit: query.limit,
-      unreadOnly: query.unreadOnly,
-    });
+    const [result, cachedUnread] = await Promise.all([
+      this.notificationRepo.listNotifications({
+        userId,
+        cursor: query.cursor,
+        limit: query.limit,
+        unreadOnly: query.unreadOnly,
+      }),
+      this.cache.getUnreadNotificationCount(userId),
+    ]);
 
-    const cachedUnread = await this.cache.getUnreadNotificationCount(userId);
+    const enrichedItems = await this.enrichNotificationsWithAvatars(result.items);
     if (cachedUnread === null || cachedUnread !== result.unreadCount) {
       await this.cache.setUnreadNotificationCount(userId, result.unreadCount, 3600);
-      return result;
     }
 
-    return result;
+    return {
+      ...result,
+      items: enrichedItems,
+    };
   }
 
   /**
@@ -127,7 +166,8 @@ export class NotificationsService {
     } else {
       await this.cache.decrementUnreadNotificationCount(userId, 1, 3600);
     }
-    return updated;
+    const [enriched] = await this.enrichNotificationsWithAvatars([updated]);
+    return enriched || updated;
   }
 
   /**

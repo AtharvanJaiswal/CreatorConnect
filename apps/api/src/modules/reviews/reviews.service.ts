@@ -24,12 +24,39 @@ import type {
 } from '@creatorconnect/contracts';
 import { ReviewsRepository } from './reviews.repository.js';
 import { ReputationService } from './reputation.service.js';
+import { avatarUrlResolver, type AvatarUrlResolver } from '../media/avatar-url.resolver.js';
 
 export class ReviewsService {
   constructor(
     private repo = new ReviewsRepository(),
     private reputationService = new ReputationService(),
+    private avatarResolver: AvatarUrlResolver = avatarUrlResolver,
   ) {}
+
+  private async enrichReviewParties<
+    T extends {
+      reviewer?: { id: string; avatarUrl: string | null } | null | undefined;
+      reviewee?: { id: string; avatarUrl: string | null } | null | undefined;
+    },
+  >(reviews: T[]): Promise<T[]> {
+    if (reviews.length === 0) return reviews;
+    const ids = reviews.flatMap((r) => [
+      ...(r.reviewer?.id ? [r.reviewer.id] : []),
+      ...(r.reviewee?.id ? [r.reviewee.id] : []),
+    ]);
+    const avatarMap = await this.avatarResolver.resolveAvatarUrlMapByUserIds(ids, {
+      preferThumbnail: true,
+    });
+    for (const r of reviews) {
+      if (r.reviewer && avatarMap.has(r.reviewer.id)) {
+        r.reviewer.avatarUrl = avatarMap.get(r.reviewer.id) ?? null;
+      }
+      if (r.reviewee && avatarMap.has(r.reviewee.id)) {
+        r.reviewee.avatarUrl = avatarMap.get(r.reviewee.id) ?? null;
+      }
+    }
+    return reviews;
+  }
 
   /**
    * 48-hour editing window allowed for reviewers after creation.
@@ -183,6 +210,7 @@ export class ReviewsService {
       }
     }
 
+    await this.enrichReviewParties([review]);
     return review;
   }
 
@@ -195,15 +223,18 @@ export class ReviewsService {
     const reviews = await this.repo.listProjectReviews(projectId);
 
     // Filter hidden/removed reviews from third-parties
-    return reviews.filter((r) => {
+    const visible = reviews.filter((r) => {
       if (['PUBLISHED', 'FLAGGED'].includes(r.status)) return true;
       if (isAdmin) return true;
       return callerUserId === r.reviewerId || callerUserId === r.revieweeId;
     });
+    return this.enrichReviewParties(visible);
   }
 
   async listUserReviews(userId: string, query: PublicReviewsQuery) {
-    return this.repo.listPublicReviewsForUser(userId, query);
+    const res = await this.repo.listPublicReviewsForUser(userId, query);
+    await this.enrichReviewParties(res.items);
+    return res;
   }
 
   async getUserReputation(userId: string) {
@@ -322,6 +353,20 @@ export class ReviewsService {
   }
 
   async getPendingReviews(userId: string) {
-    return this.repo.findPendingReviewsForUser(userId);
+    const pending = await this.repo.findPendingReviewsForUser(userId);
+    if (pending.length === 0) return pending;
+    const avatarMap = await this.avatarResolver.resolveAvatarUrlMapByUserIds(
+      pending.map((item) => item.counterparty.id),
+      { preferThumbnail: true },
+    );
+    return pending.map((item) => ({
+      ...item,
+      counterparty: {
+        ...item.counterparty,
+        avatarUrl: avatarMap.has(item.counterparty.id)
+          ? (avatarMap.get(item.counterparty.id) ?? null)
+          : item.counterparty.avatarUrl,
+      },
+    }));
   }
 }

@@ -352,6 +352,8 @@ resource "aws_ecs_task_definition" "api" {
         { name = "YOUTUBE_API_KEY", valueFrom = var.secret_arns["youtube_api_key"] },
         { name = "META_APP_SECRET", valueFrom = var.secret_arns["meta_app_secret"] },
         { name = "SOCIAL_TOKEN_ENCRYPTION_KEY", valueFrom = var.secret_arns["social_token_encryption_key"] },
+        { name = "PAYOUT_ENCRYPTION_KEY", valueFrom = var.secret_arns["payout_encryption_key"] },
+        { name = "FIREBASE_SERVICE_ACCOUNT_JSON", valueFrom = var.secret_arns["firebase_service_account_json"] },
         { name = "CORS_ORIGIN", valueFrom = var.ssm_parameter_arns["cors_origin"] },
         { name = "SUPABASE_JWT_ISSUER", valueFrom = var.ssm_parameter_arns["supabase_jwt_issuer"] },
         { name = "SUPABASE_JWKS_URL", valueFrom = var.ssm_parameter_arns["supabase_jwks_url"] },
@@ -509,6 +511,8 @@ resource "aws_ecs_task_definition" "worker" {
         { name = "DATABASE_URL", valueFrom = var.secret_arns["database_url"] },
         { name = "REDIS_URL", valueFrom = var.secret_arns["redis_url"] },
         { name = "SUPABASE_SERVICE_ROLE_KEY", valueFrom = var.secret_arns["supabase_service_role_key"] },
+        { name = "PAYOUT_ENCRYPTION_KEY", valueFrom = var.secret_arns["payout_encryption_key"] },
+        { name = "FIREBASE_SERVICE_ACCOUNT_JSON", valueFrom = var.secret_arns["firebase_service_account_json"] },
       ]
       healthCheck = {
         command     = ["CMD-SHELL", "tr '\\0' ' ' < /proc/1/cmdline | grep -q \"apps/worker/dist/main.js\" || exit 1"]

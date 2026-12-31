@@ -243,6 +243,85 @@ export class RedisCacheService {
   }
 
   /**
+   * Batched signed media read-URL cache keyed by `media:url:{mediaId}:{variant}`.
+   */
+  public async mgetMediaReadUrls(
+    entries: ReadonlyArray<{ mediaId: string; variant: 'thumb' | 'orig' }>,
+  ): Promise<Map<string, string>> {
+    const result = new Map<string, string>();
+    if (!this.client || !this.isRedisConnected() || entries.length === 0) {
+      return result;
+    }
+
+    try {
+      const keys = entries.map((e) => `media:url:${e.mediaId}:${e.variant}`);
+      const values = await this.client.mget(...keys);
+      for (let i = 0; i < entries.length; i += 1) {
+        const val = values[i];
+        if (typeof val === 'string' && val.length > 0) {
+          result.set(`${entries[i]!.mediaId}:${entries[i]!.variant}`, val);
+        }
+      }
+    } catch {
+      // Fail-open to presigner on Redis read error
+    }
+    return result;
+  }
+
+  public async setMediaReadUrls(
+    entries: ReadonlyArray<{ mediaId: string; variant: 'thumb' | 'orig'; url: string }>,
+    ttlSeconds: number,
+  ): Promise<void> {
+    const safeTtl = Math.floor(ttlSeconds);
+    if (!this.client || !this.isRedisConnected() || entries.length === 0 || safeTtl <= 0) {
+      return;
+    }
+
+    try {
+      const pipeline = this.client.pipeline();
+      for (const entry of entries) {
+        pipeline.setex(`media:url:${entry.mediaId}:${entry.variant}`, safeTtl, entry.url);
+      }
+      await pipeline.exec();
+    } catch {
+      // Ephemeral cache write failure
+    }
+  }
+
+  public async invalidateMediaUrls(mediaId: string): Promise<void> {
+    if (!mediaId || !this.client || !this.isRedisConnected()) return;
+    try {
+      await this.client.del(`media:url:${mediaId}:thumb`, `media:url:${mediaId}:orig`);
+    } catch {
+      // Fail silently
+    }
+  }
+
+  /**
+   * O(1) version token for Discovery/Recommendations caches.
+   * Bumping the version on avatar updates immediately invalidates all cached pages
+   * without expensive Redis KEYS scans.
+   */
+  public async getDiscoveryCacheVersion(): Promise<string> {
+    if (!this.client || !this.isRedisConnected()) return '1';
+    try {
+      const val = await this.client.get('discover:cache_version');
+      return val || '1';
+    } catch {
+      return '1';
+    }
+  }
+
+  public async invalidateDiscoveryCaches(): Promise<void> {
+    if (!this.client || !this.isRedisConnected()) return;
+    try {
+      await this.client.incr('discover:cache_version');
+    } catch {
+      // Fail silently
+    }
+  }
+
+  /**
    * Gracefully disconnect the Redis client so tests and shutdown hooks release sockets cleanly.
    */
   public async disconnect(): Promise<void> {

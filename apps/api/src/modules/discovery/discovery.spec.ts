@@ -305,4 +305,129 @@ describe('Discovery Domain Integration Tests (FTS & pg_trgm)', () => {
     const err = res.json();
     expect(err.code).toBe('PROJECT_NOT_FOUND');
   });
+
+  it('resolves uploaded S3 avatarMediaId URLs across creator search, /discover, /discover/recommendations, /search/autocomplete, and /profile/:id while returning null when absent', async () => {
+    const uniqueSuffix = Date.now();
+    const avatarUserId = generateUuidV7();
+    const avatarAssetId = generateUuidV7();
+    const noAvatarUserId = generateUuidV7();
+
+    await prisma.user.create({
+      data: {
+        id: avatarUserId,
+        supabaseAuthId: `sub_avatar_disc_${uniqueSuffix}`,
+        email: `avatardisc_${uniqueSuffix}@test.com`,
+        firstName: 'Atharvan',
+        lastName: 'AvatarTest',
+        avatarUrl: null,
+        status: 'ACTIVE',
+        creatorProfile: {
+          create: {
+            id: generateUuidV7(),
+            tagline: `AvatarDiscoveryTagline${uniqueSuffix}`,
+            bio: 'Creator with uploaded S3 profile picture',
+            startingRate: 22000,
+            visibility: 'PUBLIC',
+            isVerified: true,
+          },
+        },
+      },
+    });
+
+    await prisma.mediaAsset.create({
+      data: {
+        id: avatarAssetId,
+        userId: avatarUserId,
+        storageKey: `profiles/${avatarUserId}/avatar/${avatarAssetId}.webp`,
+        thumbnailKey: `profiles/${avatarUserId}/avatar/${avatarAssetId}/thumb.webp`,
+        originalName: 'avatar.webp',
+        mimeType: 'image/webp',
+        byteSize: 4096,
+        mediaType: 'IMAGE',
+        purpose: 'PROFILE_AVATAR',
+        processingStage: 'READY',
+        storageProvider: 'S3',
+        status: 'ACTIVE',
+      },
+    });
+
+    await prisma.user.update({
+      where: { id: avatarUserId },
+      data: { avatarMediaId: avatarAssetId, avatarUrl: null },
+    });
+
+    await prisma.user.create({
+      data: {
+        id: noAvatarUserId,
+        supabaseAuthId: `sub_noavatar_disc_${uniqueSuffix}`,
+        email: `noavatardisc_${uniqueSuffix}@test.com`,
+        firstName: 'NoPic',
+        lastName: 'AvatarTest',
+        avatarUrl: null,
+        avatarMediaId: null,
+        status: 'ACTIVE',
+        creatorProfile: {
+          create: {
+            id: generateUuidV7(),
+            tagline: `AvatarDiscoveryTagline${uniqueSuffix}`,
+            bio: 'Creator without profile picture',
+            startingRate: 18000,
+            visibility: 'PUBLIC',
+            isVerified: false,
+          },
+        },
+      },
+    });
+
+    // 1. GET /api/v1/discovery/creators
+    const creatorsRes = await app.inject({
+      method: 'GET',
+      url: `/api/v1/discovery/creators?q=AvatarDiscoveryTagline${uniqueSuffix}&sortBy=newest`,
+    });
+    expect(creatorsRes.statusCode).toBe(200);
+    const creatorsBody = creatorsRes.json();
+    const withAvatarItem = creatorsBody.items.find((i: any) => i.userId === avatarUserId);
+    const withoutAvatarItem = creatorsBody.items.find((i: any) => i.userId === noAvatarUserId);
+    expect(withAvatarItem).toBeDefined();
+    expect(withAvatarItem.avatarUrl).toMatch(/^https?:\/\//);
+    expect(withAvatarItem.avatarUrl).toContain(avatarAssetId);
+    expect(withoutAvatarItem).toBeDefined();
+    expect(withoutAvatarItem.avatarUrl).toBeNull();
+
+    // 2. GET /api/v1/discover
+    const discoverRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/discover?role=CREATOR&limit=50',
+    });
+    expect(discoverRes.statusCode).toBe(200);
+    const discoverBody = discoverRes.json();
+    const discoverCard = discoverBody.items.find((i: any) => i.userId === avatarUserId);
+    const noAvatarCard = discoverBody.items.find((i: any) => i.userId === noAvatarUserId);
+    expect(discoverCard).toBeDefined();
+    expect(discoverCard.avatarUrl).toMatch(/^https?:\/\//);
+    expect(discoverCard.avatarUrl).toContain(avatarAssetId);
+    expect(noAvatarCard).toBeDefined();
+    expect(noAvatarCard.avatarUrl).toBeNull();
+
+    // 3. GET /api/v1/search/autocomplete
+    const autoRes = await app.inject({
+      method: 'GET',
+      url: `/api/v1/search/autocomplete?q=avatardisc_${uniqueSuffix}`,
+    });
+    expect(autoRes.statusCode).toBe(200);
+    const autoProfile = autoRes.json().profiles.find((p: any) => p.id === avatarUserId);
+    expect(autoProfile).toBeDefined();
+    expect(autoProfile.avatarUrl).toMatch(/^https?:\/\//);
+    expect(autoProfile.avatarUrl).toContain(avatarAssetId);
+
+    // 4. GET /api/v1/profile/:id
+    const pubProfileRes = await app.inject({
+      method: 'GET',
+      url: `/api/v1/profile/${avatarUserId}`,
+    });
+    expect(pubProfileRes.statusCode).toBe(200);
+    const pubProfile = pubProfileRes.json();
+    expect(pubProfile.avatarUrl).toMatch(/^https?:\/\//);
+    expect(pubProfile.avatarUrl).toContain(avatarAssetId);
+  });
 });

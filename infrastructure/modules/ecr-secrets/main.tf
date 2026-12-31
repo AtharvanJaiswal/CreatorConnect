@@ -101,18 +101,20 @@ resource "aws_ecr_lifecycle_policy" "backend" {
 
 locals {
   runtime_secrets = {
-    database_url              = { name = "/creatorconnect/${var.environment}/database-url", placeholder = "postgresql://CHANGE_ME@CHANGE_ME:6543/postgres?pgbouncer=true&sslmode=require" }
-    direct_url                = { name = "/creatorconnect/${var.environment}/direct-url", placeholder = "postgresql://CHANGE_ME@CHANGE_ME:5432/postgres?sslmode=require" }
-    redis_url                 = { name = "/creatorconnect/${var.environment}/redis-url", placeholder = "rediss://default:CHANGE_ME@CHANGE_ME:6379" }
-    supabase_service_role_key = { name = "/creatorconnect/${var.environment}/supabase-service-role-key", placeholder = "CHANGE_ME_SUPABASE_SERVICE_ROLE" }
-    razorpay_key_id           = { name = "/creatorconnect/${var.environment}/razorpay-key-id", placeholder = "CHANGE_ME_TEST_RAZORPAY_KEY_ID" }
-    razorpay_key_secret          = { name = "/creatorconnect/${var.environment}/razorpay-key-secret", placeholder = "CHANGE_ME_TEST_RAZORPAY_SECRET" }
-    razorpay_webhook_secret      = { name = "/creatorconnect/${var.environment}/razorpay-webhook-secret", placeholder = "CHANGE_ME_TEST_RAZORPAY_WEBHOOK" }
-    privacy_hmac_secret          = { name = "/creatorconnect/${var.environment}/privacy-hmac-secret", placeholder = "CHANGE_ME_PRIVACY_HMAC_32_BYTES" }
-    google_client_secret         = { name = "/creatorconnect/${var.environment}/google-client-secret", placeholder = "CHANGE_ME_GOOGLE_CLIENT_SECRET" }
-    youtube_api_key              = { name = "/creatorconnect/${var.environment}/youtube-api-key", placeholder = "CHANGE_ME_YOUTUBE_API_KEY" }
-    meta_app_secret              = { name = "/creatorconnect/${var.environment}/meta-app-secret", placeholder = "CHANGE_ME_META_APP_SECRET" }
-    social_token_encryption_key  = { name = "/creatorconnect/${var.environment}/social-token-encryption-key", placeholder = "CHANGE_ME_SOCIAL_TOKEN_ENCRYPTION_KEY_64_HEX" }
+    database_url                  = { name = "/creatorconnect/${var.environment}/database-url", placeholder = "postgresql://CHANGE_ME@CHANGE_ME:6543/postgres?pgbouncer=true&sslmode=require" }
+    direct_url                    = { name = "/creatorconnect/${var.environment}/direct-url", placeholder = "postgresql://CHANGE_ME@CHANGE_ME:5432/postgres?sslmode=require" }
+    redis_url                     = { name = "/creatorconnect/${var.environment}/redis-url", placeholder = "rediss://default:CHANGE_ME@CHANGE_ME:6379" }
+    supabase_service_role_key     = { name = "/creatorconnect/${var.environment}/supabase-service-role-key", placeholder = "CHANGE_ME_SUPABASE_SERVICE_ROLE" }
+    razorpay_key_id               = { name = "/creatorconnect/${var.environment}/razorpay-key-id", placeholder = "CHANGE_ME_TEST_RAZORPAY_KEY_ID" }
+    razorpay_key_secret           = { name = "/creatorconnect/${var.environment}/razorpay-key-secret", placeholder = "CHANGE_ME_TEST_RAZORPAY_SECRET" }
+    razorpay_webhook_secret       = { name = "/creatorconnect/${var.environment}/razorpay-webhook-secret", placeholder = "CHANGE_ME_TEST_RAZORPAY_WEBHOOK" }
+    privacy_hmac_secret           = { name = "/creatorconnect/${var.environment}/privacy-hmac-secret", placeholder = "CHANGE_ME_PRIVACY_HMAC_32_BYTES" }
+    google_client_secret          = { name = "/creatorconnect/${var.environment}/google-client-secret", placeholder = "CHANGE_ME_GOOGLE_CLIENT_SECRET" }
+    youtube_api_key               = { name = "/creatorconnect/${var.environment}/youtube-api-key", placeholder = "CHANGE_ME_YOUTUBE_API_KEY" }
+    meta_app_secret               = { name = "/creatorconnect/${var.environment}/meta-app-secret", placeholder = "CHANGE_ME_META_APP_SECRET" }
+    social_token_encryption_key   = { name = "/creatorconnect/${var.environment}/social-token-encryption-key", placeholder = "CHANGE_ME_SOCIAL_TOKEN_ENCRYPTION_KEY_64_HEX" }
+    payout_encryption_key         = { name = "/creatorconnect/${var.environment}/payout-encryption-key", placeholder = "CHANGE_ME_PAYOUT_ENCRYPTION_KEY_64_HEX" }
+    firebase_service_account_json = { name = "/creatorconnect/${var.environment}/firebase-service-account-json", placeholder = "CHANGE_ME_FIREBASE_SERVICE_ACCOUNT_JSON" }
   }
 }
 

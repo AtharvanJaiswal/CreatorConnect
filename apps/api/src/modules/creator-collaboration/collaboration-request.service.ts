@@ -38,6 +38,7 @@ import {
   S3StorageService,
   type IStorageService,
 } from '../media/storage.service.js';
+import { avatarUrlResolver, type AvatarUrlResolver } from '../media/avatar-url.resolver.js';
 import {
   mapCollabInterestResponse,
   mapCollabRequestResponse,
@@ -208,9 +209,48 @@ export class CollaborationRequestService {
     taxonomyVerifier?: ITaxonomyVerifier,
     mediaVerifier?: IMediaVerifier,
     private readonly entitlements: EntitlementService = entitlementService,
+    private readonly avatarResolver: AvatarUrlResolver = avatarUrlResolver,
   ) {
     this.taxonomyVerifier = taxonomyVerifier || new PrismaTaxonomyVerifier(this.prisma);
     this.mediaVerifier = mediaVerifier || new PrismaMediaVerifier(this.prisma);
+  }
+
+  private async enrichRequestsAvatars(
+    items: CollabRequestResponse[],
+  ): Promise<CollabRequestResponse[]> {
+    if (items.length === 0) return items;
+    const avatarMap = await this.avatarResolver.resolveAvatarUrlMapByUserIds(
+      items.map((item) => item.author.userId),
+      { preferThumbnail: true },
+    );
+    return items.map((item) => ({
+      ...item,
+      author: {
+        ...item.author,
+        avatarUrl: avatarMap.has(item.author.userId)
+          ? (avatarMap.get(item.author.userId) ?? null)
+          : item.author.avatarUrl,
+      },
+    }));
+  }
+
+  private async enrichInterestsAvatars(
+    items: CollabInterestResponse[],
+  ): Promise<CollabInterestResponse[]> {
+    if (items.length === 0) return items;
+    const avatarMap = await this.avatarResolver.resolveAvatarUrlMapByUserIds(
+      items.map((item) => item.responder.userId),
+      { preferThumbnail: true },
+    );
+    return items.map((item) => ({
+      ...item,
+      responder: {
+        ...item.responder,
+        avatarUrl: avatarMap.has(item.responder.userId)
+          ? (avatarMap.get(item.responder.userId) ?? null)
+          : item.responder.avatarUrl,
+      },
+    }));
   }
 
   private hashIdempotencyPayload(payload: unknown): string {
@@ -353,19 +393,21 @@ export class CollaborationRequestService {
     });
 
     const signedUrls = await this.mediaVerifier.signAssetIds(mediaAssetIds);
-    const body = mapCollabRequestResponse(created, {
-      signedUrls,
-      viewerState: {
-        isAuthor: true,
-        hasResponded: false,
-        myInterestId: null,
-        myInterestStatus: null,
-        conversationId: null,
-      },
-    });
+    const [body] = await this.enrichRequestsAvatars([
+      mapCollabRequestResponse(created, {
+        signedUrls,
+        viewerState: {
+          isAuthor: true,
+          hasResponded: false,
+          myInterestId: null,
+          myInterestStatus: null,
+          conversationId: null,
+        },
+      }),
+    ]);
 
-    await this.storeIdempotency(scope, idem.dbKey, idem.requestHash, 201, body, body.id);
-    return { status: 201, body };
+    await this.storeIdempotency(scope, idem.dbKey, idem.requestHash, 201, body!, body!.id);
+    return { status: 201, body: body! };
   }
 
   async listDiscovery(
@@ -410,7 +452,9 @@ export class CollaborationRequestService {
     const signedUrls = await this.mediaVerifier.signAssetIds(allAssetIds);
 
     return {
-      items: result.records.map((r) => mapCollabRequestResponse(r, { signedUrls })),
+      items: await this.enrichRequestsAvatars(
+        result.records.map((r) => mapCollabRequestResponse(r, { signedUrls })),
+      ),
       nextCursor: result.nextCursor,
       hasMore: result.hasMore,
     };
@@ -446,17 +490,19 @@ export class CollaborationRequestService {
       hasMore && last ? encodeTimestampUuidCursor(last.createdAt, last.id, 'collab-mine') : null;
 
     return {
-      items: records.map((r) =>
-        mapCollabRequestResponse(r, {
-          signedUrls,
-          viewerState: {
-            isAuthor: true,
-            hasResponded: false,
-            myInterestId: null,
-            myInterestStatus: null,
-            conversationId: null,
-          },
-        }),
+      items: await this.enrichRequestsAvatars(
+        records.map((r) =>
+          mapCollabRequestResponse(r, {
+            signedUrls,
+            viewerState: {
+              isAuthor: true,
+              hasResponded: false,
+              myInterestId: null,
+              myInterestStatus: null,
+              conversationId: null,
+            },
+          }),
+        ),
       ),
       nextCursor,
       hasMore,
@@ -496,16 +542,19 @@ export class CollaborationRequestService {
       );
     }
 
-    return mapCollabRequestResponse(record, {
-      signedUrls,
-      viewerState: {
-        isAuthor,
-        hasResponded: Boolean(viewerInterest),
-        myInterestId: viewerInterest?.id ?? null,
-        myInterestStatus: viewerInterest?.status ?? null,
-        conversationId,
-      },
-    });
+    const [enriched] = await this.enrichRequestsAvatars([
+      mapCollabRequestResponse(record, {
+        signedUrls,
+        viewerState: {
+          isAuthor,
+          hasResponded: Boolean(viewerInterest),
+          myInterestId: viewerInterest?.id ?? null,
+          myInterestStatus: viewerInterest?.status ?? null,
+          conversationId,
+        },
+      }),
+    ]);
+    return enriched!;
   }
 
   async updateRequest(
@@ -587,7 +636,10 @@ export class CollaborationRequestService {
     const signedUrls = await this.mediaVerifier.signAssetIds(
       updated.media.map((m) => m.mediaAssetId),
     );
-    return mapCollabRequestResponse(updated, { signedUrls });
+    const [enriched] = await this.enrichRequestsAvatars([
+      mapCollabRequestResponse(updated, { signedUrls }),
+    ]);
+    return enriched!;
   }
 
   async publishRequest(requestId: string, authorUserId: string, version: number) {
@@ -614,7 +666,10 @@ export class CollaborationRequestService {
     const signedUrls = await this.mediaVerifier.signAssetIds(
       updated.media.map((m) => m.mediaAssetId),
     );
-    return mapCollabRequestResponse(updated, { signedUrls });
+    const [enriched] = await this.enrichRequestsAvatars([
+      mapCollabRequestResponse(updated, { signedUrls }),
+    ]);
+    return enriched!;
   }
 
   async pauseRequest(requestId: string, authorUserId: string, version: number) {
@@ -627,7 +682,10 @@ export class CollaborationRequestService {
     const signedUrls = await this.mediaVerifier.signAssetIds(
       updated.media.map((m) => m.mediaAssetId),
     );
-    return mapCollabRequestResponse(updated, { signedUrls });
+    const [enriched] = await this.enrichRequestsAvatars([
+      mapCollabRequestResponse(updated, { signedUrls }),
+    ]);
+    return enriched!;
   }
 
   async closeRequest(requestId: string, authorUserId: string, version: number) {
@@ -640,7 +698,10 @@ export class CollaborationRequestService {
     const signedUrls = await this.mediaVerifier.signAssetIds(
       updated.media.map((m) => m.mediaAssetId),
     );
-    return mapCollabRequestResponse(updated, { signedUrls });
+    const [enriched] = await this.enrichRequestsAvatars([
+      mapCollabRequestResponse(updated, { signedUrls }),
+    ]);
+    return enriched!;
   }
 
   async cancelRequest(requestId: string, authorUserId: string, input: CancelCollabRequestInput) {
@@ -654,7 +715,10 @@ export class CollaborationRequestService {
     const signedUrls = await this.mediaVerifier.signAssetIds(
       updated.media.map((m) => m.mediaAssetId),
     );
-    return mapCollabRequestResponse(updated, { signedUrls });
+    const [enriched] = await this.enrichRequestsAvatars([
+      mapCollabRequestResponse(updated, { signedUrls }),
+    ]);
+    return enriched!;
   }
 
   private async formatInterestAttachments(
@@ -724,9 +788,11 @@ export class CollaborationRequestService {
     });
 
     const attachments = await this.formatInterestAttachments(created.attachmentIds);
-    const body = mapCollabInterestResponse(created, { attachments });
-    await this.storeIdempotency(scope, idem.dbKey, idem.requestHash, 201, body, body.id);
-    return { status: 201, body };
+    const [body] = await this.enrichInterestsAvatars([
+      mapCollabInterestResponse(created, { attachments }),
+    ]);
+    await this.storeIdempotency(scope, idem.dbKey, idem.requestHash, 201, body!, body!.id);
+    return { status: 201, body: body! };
   }
 
   async listInterestsForRequest(
@@ -779,7 +845,7 @@ export class CollaborationRequestService {
         ? encodeTimestampUuidCursor(last.createdAt, last.id, 'collab-req-interests')
         : null;
 
-    return { items, nextCursor, hasMore };
+    return { items: await this.enrichInterestsAvatars(items), nextCursor, hasMore };
   }
 
   async listMyInterests(
@@ -822,7 +888,7 @@ export class CollaborationRequestService {
         ? encodeTimestampUuidCursor(last.createdAt, last.id, 'collab-my-interests')
         : null;
 
-    return { items, nextCursor, hasMore };
+    return { items: await this.enrichInterestsAvatars(items), nextCursor, hasMore };
   }
 
   async shortlistInterest(
@@ -840,7 +906,10 @@ export class CollaborationRequestService {
       note: input.note?.trim() ?? null,
     });
     const attachments = await this.formatInterestAttachments(updated.attachmentIds);
-    return mapCollabInterestResponse(updated, { attachments });
+    const [enriched] = await this.enrichInterestsAvatars([
+      mapCollabInterestResponse(updated, { attachments }),
+    ]);
+    return enriched!;
   }
 
   async declineInterest(
@@ -858,7 +927,10 @@ export class CollaborationRequestService {
       note: input.note?.trim() ?? null,
     });
     const attachments = await this.formatInterestAttachments(updated.attachmentIds);
-    return mapCollabInterestResponse(updated, { attachments });
+    const [enriched] = await this.enrichInterestsAvatars([
+      mapCollabInterestResponse(updated, { attachments }),
+    ]);
+    return enriched!;
   }
 
   async withdrawInterest(
@@ -872,7 +944,10 @@ export class CollaborationRequestService {
       nextStatus: 'WITHDRAWN',
     });
     const attachments = await this.formatInterestAttachments(updated.attachmentIds);
-    return mapCollabInterestResponse(updated, { attachments });
+    const [enriched] = await this.enrichInterestsAvatars([
+      mapCollabInterestResponse(updated, { attachments }),
+    ]);
+    return enriched!;
   }
 
   async selectInterest(
@@ -893,12 +968,19 @@ export class CollaborationRequestService {
       this.formatInterestAttachments(result.interest.attachmentIds),
     ]);
 
+    const [[enrichedRequest], [enrichedInterest]] = await Promise.all([
+      this.enrichRequestsAvatars([mapCollabRequestResponse(result.request, { signedUrls })]),
+      this.enrichInterestsAvatars([
+        mapCollabInterestResponse(result.interest, {
+          attachments,
+          conversationId: result.conversationId,
+        }),
+      ]),
+    ]);
+
     return {
-      request: mapCollabRequestResponse(result.request, { signedUrls }),
-      interest: mapCollabInterestResponse(result.interest, {
-        attachments,
-        conversationId: result.conversationId,
-      }),
+      request: enrichedRequest!,
+      interest: enrichedInterest!,
       conversationId: result.conversationId,
     };
   }

@@ -33,12 +33,20 @@ import {
   DuplicateActiveInvitationError,
 } from '../../errors/app-error.js';
 import { collaborationRepository, CollaborationRepository } from './collaboration.repository.js';
+import { avatarUrlResolver, type AvatarUrlResolver } from '../media/avatar-url.resolver.js';
 
 export class CollaborationService {
   constructor(
     private prisma: PrismaClient = getPrismaClient(),
     private repo: CollaborationRepository = collaborationRepository,
+    private avatarResolver: AvatarUrlResolver = avatarUrlResolver,
   ) {}
+
+  private async resolveAvatarsByIds(
+    userIds: ReadonlyArray<string>,
+  ): Promise<Map<string, string | null>> {
+    return this.avatarResolver.resolveAvatarUrlMapByUserIds(userIds, { preferThumbnail: true });
+  }
 
   private async assertUserActive(userId: string): Promise<void> {
     const user = await this.prisma.user.findUnique({
@@ -79,6 +87,7 @@ export class CollaborationService {
     }
 
     const saved = await this.repo.saveCreator(clientId, creatorId);
+    const avatarMap = await this.resolveAvatarsByIds([saved.creator.id]);
 
     const displayName =
       [saved.creator.firstName, saved.creator.lastName].filter(Boolean).join(' ') || 'Creator';
@@ -91,7 +100,9 @@ export class CollaborationService {
       creator: {
         id: saved.creator.id,
         displayName,
-        avatarUrl: saved.creator.avatarUrl,
+        avatarUrl: avatarMap.has(saved.creator.id)
+          ? (avatarMap.get(saved.creator.id) ?? null)
+          : saved.creator.avatarUrl,
         creatorProfile: saved.creator.creatorProfile
           ? {
               id: saved.creator.creatorProfile.id,
@@ -125,6 +136,9 @@ export class CollaborationService {
   ): Promise<SavedCreatorListResponse> {
     await this.assertUserActive(clientId);
     const result = await this.repo.listSavedCreators(clientId, options);
+    const avatarMap = await this.resolveAvatarsByIds(
+      result.items.map((item: any) => item.creator.id),
+    );
 
     return {
       items: result.items.map((item: any) => {
@@ -138,7 +152,9 @@ export class CollaborationService {
           creator: {
             id: item.creator.id,
             displayName,
-            avatarUrl: item.creator.avatarUrl,
+            avatarUrl: avatarMap.has(item.creator.id)
+              ? (avatarMap.get(item.creator.id) ?? null)
+              : item.creator.avatarUrl,
             creatorProfile: item.creator.creatorProfile
               ? {
                   id: item.creator.creatorProfile.id,
@@ -220,6 +236,9 @@ export class CollaborationService {
       throw new ForbiddenError('You do not have permission to access this shortlist.');
     }
 
+    const members = shortlist.members || [];
+    const avatarMap = await this.resolveAvatarsByIds(members.map((m: any) => m.creator.id));
+
     return {
       id: shortlist.id,
       ownerId: shortlist.ownerId,
@@ -236,7 +255,7 @@ export class CollaborationService {
             status: shortlist.project.status,
           }
         : null,
-      members: (shortlist.members || []).map((m: any) => {
+      members: members.map((m: any) => {
         const displayName =
           [m.creator.firstName, m.creator.lastName].filter(Boolean).join(' ') || 'Creator';
         return {
@@ -248,7 +267,9 @@ export class CollaborationService {
           creator: {
             id: m.creator.id,
             displayName,
-            avatarUrl: m.creator.avatarUrl,
+            avatarUrl: avatarMap.has(m.creator.id)
+              ? (avatarMap.get(m.creator.id) ?? null)
+              : m.creator.avatarUrl,
             creatorProfile: m.creator.creatorProfile
               ? {
                   id: m.creator.creatorProfile.id,
@@ -399,6 +420,7 @@ export class CollaborationService {
       creatorId: input.creatorId,
       note: input.note,
     });
+    const avatarMap = await this.resolveAvatarsByIds([member.creator.id]);
 
     const displayName =
       [member.creator.firstName, member.creator.lastName].filter(Boolean).join(' ') || 'Creator';
@@ -412,7 +434,9 @@ export class CollaborationService {
       creator: {
         id: member.creator.id,
         displayName,
-        avatarUrl: member.creator.avatarUrl,
+        avatarUrl: avatarMap.has(member.creator.id)
+          ? (avatarMap.get(member.creator.id) ?? null)
+          : member.creator.avatarUrl,
         creatorProfile: member.creator.creatorProfile
           ? {
               id: member.creator.creatorProfile.id,
@@ -555,6 +579,10 @@ export class CollaborationService {
       [invitation.invitee.firstName, invitation.invitee.lastName].filter(Boolean).join(' ') ||
       'Creator';
 
+    const avatarMap = await this.resolveAvatarsByIds([
+      invitation.inviter.id,
+      invitation.invitee.id,
+    ]);
     return {
       id: invitation.id,
       projectId: invitation.projectId,
@@ -577,12 +605,16 @@ export class CollaborationService {
       inviter: {
         id: invitation.inviter.id,
         displayName: inviterName,
-        avatarUrl: invitation.inviter.avatarUrl,
+        avatarUrl: avatarMap.has(invitation.inviter.id)
+          ? (avatarMap.get(invitation.inviter.id) ?? null)
+          : invitation.inviter.avatarUrl,
       },
       invitee: {
         id: invitation.invitee.id,
         displayName: inviteeName,
-        avatarUrl: invitation.invitee.avatarUrl,
+        avatarUrl: avatarMap.has(invitation.invitee.id)
+          ? (avatarMap.get(invitation.invitee.id) ?? null)
+          : invitation.invitee.avatarUrl,
       },
     };
   }
@@ -606,6 +638,10 @@ export class CollaborationService {
     const inviteeName =
       [invitation.invitee.firstName, invitation.invitee.lastName].filter(Boolean).join(' ') ||
       'Creator';
+    const avatarMap = await this.resolveAvatarsByIds([
+      invitation.inviter.id,
+      invitation.invitee.id,
+    ]);
 
     return {
       id: invitation.id,
@@ -629,12 +665,16 @@ export class CollaborationService {
       inviter: {
         id: invitation.inviter.id,
         displayName: inviterName,
-        avatarUrl: invitation.inviter.avatarUrl,
+        avatarUrl: avatarMap.has(invitation.inviter.id)
+          ? (avatarMap.get(invitation.inviter.id) ?? null)
+          : invitation.inviter.avatarUrl,
       },
       invitee: {
         id: invitation.invitee.id,
         displayName: inviteeName,
-        avatarUrl: invitation.invitee.avatarUrl,
+        avatarUrl: avatarMap.has(invitation.invitee.id)
+          ? (avatarMap.get(invitation.invitee.id) ?? null)
+          : invitation.invitee.avatarUrl,
       },
     };
   }
@@ -645,6 +685,9 @@ export class CollaborationService {
   ): Promise<InvitationListResponse> {
     await this.assertUserActive(userId);
     const result = await this.repo.listSentInvitations(userId, options);
+    const avatarMap = await this.resolveAvatarsByIds(
+      result.items.flatMap((inv: any) => [inv.inviter.id, inv.invitee.id]),
+    );
 
     return {
       items: result.items.map((inv: any) => {
@@ -674,12 +717,16 @@ export class CollaborationService {
           inviter: {
             id: inv.inviter.id,
             displayName: inviterName,
-            avatarUrl: inv.inviter.avatarUrl,
+            avatarUrl: avatarMap.has(inv.inviter.id)
+              ? (avatarMap.get(inv.inviter.id) ?? null)
+              : inv.inviter.avatarUrl,
           },
           invitee: {
             id: inv.invitee.id,
             displayName: inviteeName,
-            avatarUrl: inv.invitee.avatarUrl,
+            avatarUrl: avatarMap.has(inv.invitee.id)
+              ? (avatarMap.get(inv.invitee.id) ?? null)
+              : inv.invitee.avatarUrl,
           },
         };
       }),
@@ -694,6 +741,9 @@ export class CollaborationService {
   ): Promise<InvitationListResponse> {
     await this.assertUserActive(userId);
     const result = await this.repo.listReceivedInvitations(userId, options);
+    const avatarMap = await this.resolveAvatarsByIds(
+      result.items.flatMap((inv: any) => [inv.inviter.id, inv.invitee.id]),
+    );
 
     return {
       items: result.items.map((inv: any) => {
@@ -723,12 +773,16 @@ export class CollaborationService {
           inviter: {
             id: inv.inviter.id,
             displayName: inviterName,
-            avatarUrl: inv.inviter.avatarUrl,
+            avatarUrl: avatarMap.has(inv.inviter.id)
+              ? (avatarMap.get(inv.inviter.id) ?? null)
+              : inv.inviter.avatarUrl,
           },
           invitee: {
             id: inv.invitee.id,
             displayName: inviteeName,
-            avatarUrl: inv.invitee.avatarUrl,
+            avatarUrl: avatarMap.has(inv.invitee.id)
+              ? (avatarMap.get(inv.invitee.id) ?? null)
+              : inv.invitee.avatarUrl,
           },
         };
       }),

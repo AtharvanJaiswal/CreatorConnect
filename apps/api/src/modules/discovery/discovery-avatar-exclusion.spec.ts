@@ -183,27 +183,31 @@ describe('Discovery & Messaging avatar signing and self/admin exclusion (unit)',
       },
     };
 
-    const storage = {
-      getDownloadUrl: vi.fn().mockResolvedValue('https://cdn.example.com/signed-peer-2.webp'),
-    };
+    const signSpy = vi
+      .spyOn(mediaService, 'getSignedReadUrl')
+      .mockResolvedValue('https://cdn.example.com/signed-peer-2.webp');
     const presence = {
       getPresenceForContacts: vi.fn().mockResolvedValue(new Map()),
     };
 
-    const svc = new MessagingService(
-      repo as any,
-      {} as any,
-      prisma as any,
-      storage as any,
-      presence as any,
-    );
+    try {
+      const svc = new MessagingService(
+        repo as any,
+        {} as any,
+        prisma as any,
+        {} as any,
+        presence as any,
+      );
 
-    const convs = await svc.listUserConversations('me-1');
-    expect(convs.items[0]?.participants[1]?.profile?.avatarUrl).toBe(
-      'https://cdn.example.com/signed-peer-2.webp',
-    );
+      const convs = await svc.listUserConversations('me-1');
+      expect(convs.items[0]?.participants[1]?.profile?.avatarUrl).toBe(
+        'https://cdn.example.com/signed-peer-2.webp',
+      );
 
-    const recipients = await svc.searchRecipients('me-1', { query: 'Peer' });
-    expect(recipients.items[0]?.avatarUrl).toBe('https://cdn.example.com/signed-peer-2.webp');
+      const recipients = await svc.searchRecipients('me-1', { query: 'Peer' });
+      expect(recipients.items[0]?.avatarUrl).toBe('https://cdn.example.com/signed-peer-2.webp');
+    } finally {
+      signSpy.mockRestore();
+    }
   });
 });
