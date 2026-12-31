@@ -1,5 +1,6 @@
 import { Type, type Static } from '@sinclair/typebox';
 import { UuidSchema, IsoDateTimeSchema } from '@creatorconnect/validation';
+import { PublicAvatarUrlSchema } from './profiles.js';
 import {
   TimestampUuidCursorSchema,
   type DecodedTimestampUuidCursor,
@@ -109,6 +110,7 @@ export const NotificationItemSchema = Type.Object({
   groupKey: Type.Optional(Type.Union([Type.String(), Type.Null()])),
   actorCount: Type.Optional(Type.Integer({ minimum: 1 })),
   latestActorId: Type.Optional(Type.Union([UuidSchema, Type.Null()])),
+  actorAvatarUrl: Type.Optional(PublicAvatarUrlSchema),
   isRead: Type.Optional(Type.Boolean()),
   data: Type.Optional(Type.Union([Type.Record(Type.String(), Type.Unknown()), Type.Null()])),
   readAt: Type.Union([IsoDateTimeSchema, Type.Null()]),

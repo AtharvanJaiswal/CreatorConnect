@@ -16,9 +16,70 @@ import {
   SupportStaffUnauthorizedError,
 } from '../../errors/app-error.js';
 import { supportRepository, SupportRepository } from './support.repository.js';
+import { avatarUrlResolver, type AvatarUrlResolver } from '../media/avatar-url.resolver.js';
 
 export class SupportService {
-  constructor(private readonly repo: SupportRepository = supportRepository) {}
+  constructor(
+    private readonly repo: SupportRepository = supportRepository,
+    private readonly avatarResolver: AvatarUrlResolver = avatarUrlResolver,
+  ) {}
+
+  private async enrichTicketAvatars(
+    tickets: SupportTicketResponse[],
+  ): Promise<SupportTicketResponse[]> {
+    if (tickets.length === 0) return tickets;
+    const ids = tickets.flatMap((t) => [
+      ...(t.requester ? [t.requester.id] : []),
+      ...(t.assignedTo ? [t.assignedTo.id] : []),
+    ]);
+    const avatarMap = await this.avatarResolver.resolveAvatarUrlMapByUserIds(ids, {
+      preferThumbnail: true,
+    });
+    return tickets.map((t) => ({
+      ...t,
+      ...(t.requester
+        ? {
+            requester: {
+              ...t.requester,
+              avatarUrl: avatarMap.has(t.requester.id)
+                ? (avatarMap.get(t.requester.id) ?? null)
+                : t.requester.avatarUrl,
+            },
+          }
+        : {}),
+      assignedTo: t.assignedTo
+        ? {
+            ...t.assignedTo,
+            avatarUrl: avatarMap.has(t.assignedTo.id)
+              ? (avatarMap.get(t.assignedTo.id) ?? null)
+              : t.assignedTo.avatarUrl,
+          }
+        : null,
+    }));
+  }
+
+  private async enrichSupportMessageAvatars(
+    messages: SupportTicketMessageResponse[],
+  ): Promise<SupportTicketMessageResponse[]> {
+    if (messages.length === 0) return messages;
+    const ids = messages.map((m) => m.author?.id).filter((id): id is string => Boolean(id));
+    const avatarMap = await this.avatarResolver.resolveAvatarUrlMapByUserIds(ids, {
+      preferThumbnail: true,
+    });
+    return messages.map((m) => ({
+      ...m,
+      ...(m.author
+        ? {
+            author: {
+              ...m.author,
+              avatarUrl: avatarMap.has(m.author.id)
+                ? (avatarMap.get(m.author.id) ?? null)
+                : m.author.avatarUrl,
+            },
+          }
+        : {}),
+    }));
+  }
 
   // ==============================================================================
   // Helper: Format Ticket DTO
@@ -110,7 +171,8 @@ export class SupportService {
       linkedProjectId: input.linkedProjectId,
       escrowAmount: input.escrowAmount,
     });
-    return this.mapTicketResponse(ticket);
+    const [enriched] = await this.enrichTicketAvatars([this.mapTicketResponse(ticket)]);
+    return enriched!;
   }
 
   public async getCustomerTicket(
@@ -135,7 +197,8 @@ export class SupportService {
       throw new SupportTicketForbiddenError('You do not have access to this support ticket.');
     }
 
-    return this.mapTicketResponse(ticket);
+    const [enriched] = await this.enrichTicketAvatars([this.mapTicketResponse(ticket)]);
+    return enriched!;
   }
 
   public async listCustomerTickets(
@@ -151,7 +214,7 @@ export class SupportService {
     });
 
     return {
-      items: result.items.map((t) => this.mapTicketResponse(t)),
+      items: await this.enrichTicketAvatars(result.items.map((t) => this.mapTicketResponse(t))),
       nextCursor: result.nextCursor,
       hasMore: result.hasMore,
     };
@@ -183,7 +246,9 @@ export class SupportService {
     });
 
     return {
-      items: result.items.map((m) => this.mapMessageResponse(m)),
+      items: await this.enrichSupportMessageAvatars(
+        result.items.map((m) => this.mapMessageResponse(m)),
+      ),
       nextCursor: result.nextCursor,
       hasMore: result.hasMore,
     };
@@ -217,7 +282,8 @@ export class SupportService {
       attachmentType: input.attachmentType,
     });
 
-    return this.mapMessageResponse(message);
+    const [enriched] = await this.enrichSupportMessageAvatars([this.mapMessageResponse(message)]);
+    return enriched!;
   }
 
   // ==============================================================================
@@ -245,7 +311,8 @@ export class SupportService {
       throw new SupportTicketNotFoundError();
     }
 
-    return this.mapTicketResponse(ticket);
+    const [enriched] = await this.enrichTicketAvatars([this.mapTicketResponse(ticket)]);
+    return enriched!;
   }
 
   public async listStaffTickets(
@@ -258,7 +325,7 @@ export class SupportService {
 
     const result = await this.repo.listStaffTickets(query);
     return {
-      items: result.items.map((t) => this.mapTicketResponse(t)),
+      items: await this.enrichTicketAvatars(result.items.map((t) => this.mapTicketResponse(t))),
       nextCursor: result.nextCursor,
       hasMore: result.hasMore,
     };
@@ -286,7 +353,8 @@ export class SupportService {
       attachmentType: input.attachmentType,
     });
 
-    return this.mapMessageResponse(message);
+    const [enriched] = await this.enrichSupportMessageAvatars([this.mapMessageResponse(message)]);
+    return enriched!;
   }
 
   public async createInternalNote(
@@ -307,7 +375,8 @@ export class SupportService {
       isInternal: true,
     });
 
-    return this.mapMessageResponse(message);
+    const [enriched] = await this.enrichSupportMessageAvatars([this.mapMessageResponse(message)]);
+    return enriched!;
   }
 
   public async assignTicket(
@@ -321,7 +390,8 @@ export class SupportService {
     }
 
     const ticket = await this.repo.assignTicket(ticketId, staffId, assignedToId);
-    return this.mapTicketResponse(ticket);
+    const [enriched] = await this.enrichTicketAvatars([this.mapTicketResponse(ticket)]);
+    return enriched!;
   }
 
   public async updateStatus(
@@ -350,7 +420,8 @@ export class SupportService {
       isStaff,
     });
 
-    return this.mapTicketResponse(updated);
+    const [enriched] = await this.enrichTicketAvatars([this.mapTicketResponse(updated)]);
+    return enriched!;
   }
 
   public async resolveTicket(

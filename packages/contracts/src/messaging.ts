@@ -319,6 +319,7 @@ export const MessageResponseSchema = Type.Object({
   id: UuidSchema,
   conversationId: UuidSchema,
   senderId: UuidSchema,
+  senderAvatarUrl: Type.Optional(Type.Union([Type.String(), Type.Null()])),
   sequence: SequenceStringSchema,
   clientMessageId: Type.String({ minLength: 1, maxLength: 64 }),
   content: Type.String(),

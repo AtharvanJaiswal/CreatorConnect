@@ -25,6 +25,7 @@ import {
   CommunityCommentNotFoundError,
 } from '../../errors/app-error.js';
 import { mediaService, MediaService } from '../media/media.service.js';
+import { avatarUrlResolver, AvatarUrlResolver } from '../media/avatar-url.resolver.js';
 import { notificationsService } from '../notifications/notifications.service.js';
 import { mapCommunityItem, mapMembershipRecord } from './community.mappers.js';
 import {
@@ -53,7 +54,27 @@ export class CommunityService {
   constructor(
     private readonly repo: CommunityRepository = communityRepository,
     private readonly mediaSvc: MediaService = mediaService,
+    private readonly avatarResolver: AvatarUrlResolver = avatarUrlResolver,
   ) {}
+
+  private async enrichUserRefsWithAvatars(
+    userObjects: Array<{ id?: string; avatarUrl?: string | null } | null | undefined>,
+  ): Promise<void> {
+    const valid = userObjects.filter((u): u is { id: string; avatarUrl?: string | null } =>
+      Boolean(u && u.id),
+    );
+    if (valid.length === 0) return;
+
+    const avatarMap = await this.avatarResolver.resolveAvatarUrlMapByUserIds(
+      valid.map((u) => u.id),
+      { preferThumbnail: true },
+    );
+    for (const user of valid) {
+      if (avatarMap.has(user.id)) {
+        user.avatarUrl = avatarMap.get(user.id) ?? null;
+      }
+    }
+  }
 
   private async resolveCoverUrl(coverMedia: any): Promise<string | null> {
     if (
@@ -74,21 +95,29 @@ export class CommunityService {
     }
   }
 
-  private async enrichPostsMedia<T extends { mediaAssetId?: string | null | undefined }>(
-    posts: T[],
-  ): Promise<T[]> {
+  private async enrichPostsMedia<
+    T extends {
+      mediaAssetId?: string | null | undefined;
+      author?: { id?: string; avatarUrl?: string | null };
+    },
+  >(posts: T[]): Promise<T[]> {
+    const avatarTask = this.enrichUserRefsWithAvatars(posts.map((p) => p.author));
     const assetIds = Array.from(
       new Set(posts.map((p) => p.mediaAssetId).filter((id): id is string => Boolean(id))),
     );
-    if (assetIds.length === 0) return posts;
+    if (assetIds.length === 0) {
+      await avatarTask;
+      return posts;
+    }
 
     const assets = await this.repo.feed.findMediaAssetsByIds(assetIds);
     const urlsById = new Map<
       string,
       { mediaUrl: string | null; mediaThumbnailUrl: string | null }
     >();
-    await Promise.all(
-      assets.map(async (asset) => {
+    await Promise.all([
+      avatarTask,
+      ...assets.map(async (asset) => {
         const [mediaUrl, mediaThumbnailUrl] = await Promise.all([
           this.mediaSvc
             .getSignedReadUrl(asset.storageKey, PRESIGNED_COVER_TTL_SECONDS, true)
@@ -101,7 +130,7 @@ export class CommunityService {
         ]);
         urlsById.set(asset.id, { mediaUrl, mediaThumbnailUrl });
       }),
-    );
+    ]);
 
     return posts.map((post) => {
       if (!post.mediaAssetId) return post;
@@ -319,10 +348,12 @@ export class CommunityService {
         : query.status;
 
     const { status: _ignoredStatus, ...restQuery } = query;
-    return await this.repo.core.listMemberships(community.id, {
+    const membersRes = await this.repo.core.listMemberships(community.id, {
       ...restQuery,
       ...(effectiveStatus !== undefined ? { status: effectiveStatus } : {}),
     });
+    await this.enrichUserRefsWithAvatars(membersRes.items.map((m: any) => m.user));
+    return membersRes;
   }
 
   public async decideMembership(params: {
@@ -560,7 +591,9 @@ export class CommunityService {
       CommunityAccessPolicy.assertCanReadContent(raw.community, ctx.status, isPlatformModerator);
       canModerate = CommunityAccessPolicy.canModerateCommunity(ctx, isPlatformModerator);
     }
-    return await this.repo.feed.updatePost(postId, actorId, input, canModerate);
+    const updatedPost = await this.repo.feed.updatePost(postId, actorId, input, canModerate);
+    await this.enrichUserRefsWithAvatars([updatedPost.author]);
+    return updatedPost;
   }
 
   public async deletePost(postId: string, actorId: string, isPlatformModerator = false) {
@@ -654,7 +687,14 @@ export class CommunityService {
       }
       CommunityAccessPolicy.assertCanWriteContent(raw.community, ctx, { isPlatformAdmin });
     }
-    return await this.repo.feed.createComment(postId, authorId, content, parentCommentId);
+    const createdComment = await this.repo.feed.createComment(
+      postId,
+      authorId,
+      content,
+      parentCommentId,
+    );
+    await this.enrichUserRefsWithAvatars([createdComment.author]);
+    return createdComment;
   }
 
   public async listComments(
@@ -676,11 +716,13 @@ export class CommunityService {
       includeModeratorContent = CommunityAccessPolicy.canModerateCommunity(ctx, isAdmin);
     }
 
-    return await this.repo.feed.listComments(postId, {
+    const res = await this.repo.feed.listComments(postId, {
       ...options,
       currentUserId: viewer.userId,
       includeModeratorContent,
     });
+    await this.enrichUserRefsWithAvatars(res.items.map((c: any) => c.author));
+    return res;
   }
 
   public async updateComment(
@@ -703,7 +745,14 @@ export class CommunityService {
       );
       canModerate = CommunityAccessPolicy.canModerateCommunity(ctx, isPlatformModerator);
     }
-    return await this.repo.feed.updateComment(commentId, actorId, input, canModerate);
+    const updatedComment = await this.repo.feed.updateComment(
+      commentId,
+      actorId,
+      input,
+      canModerate,
+    );
+    await this.enrichUserRefsWithAvatars([updatedComment.author]);
+    return updatedComment;
   }
 
   public async deleteComment(commentId: string, actorId: string, isPlatformModerator = false) {
@@ -761,22 +810,26 @@ export class CommunityService {
     const isAdmin = Boolean(viewer.isPlatformAdmin || viewer.isPlatformModerator);
     CommunityAccessPolicy.assertCanReadContent(community, membershipCtx.status, isAdmin);
 
-    return await this.repo.events.listEvents({
+    const eventsRes = await this.repo.events.listEvents({
       ...options,
       communityId: community.id,
       currentUserId: viewer.userId,
     });
+    await this.enrichUserRefsWithAvatars(eventsRes.items.map((e: any) => e.organizer));
+    return eventsRes;
   }
 
   public async listEvents(options: ListEventsOptions, viewer: CommunityViewerContext = {}) {
     if (options.communityId) {
       return await this.listCommunityEvents(options.communityId, options, viewer);
     }
-    return await this.repo.events.listEvents({
+    const eventsRes = await this.repo.events.listEvents({
       ...options,
       currentUserId: viewer.userId ?? options.currentUserId,
       excludePrivateNonMemberForUserId: viewer.userId ?? options.currentUserId,
     });
+    await this.enrichUserRefsWithAvatars(eventsRes.items.map((e: any) => e.organizer));
+    return eventsRes;
   }
 
   public async getEventById(id: string, currentUserId?: string, isPlatformAdmin = false) {
@@ -791,7 +844,9 @@ export class CommunityService {
         throw new CommunityEventNotFoundError();
       }
     }
-    return await this.repo.events.getEventById(id, currentUserId);
+    const ev = await this.repo.events.getEventById(id, currentUserId);
+    await this.enrichUserRefsWithAvatars([ev.organizer]);
+    return ev;
   }
 
   public async createEvent(
@@ -846,7 +901,7 @@ export class CommunityService {
         ? normalizeCityName(data.city).displayCity
         : 'Mumbai';
 
-    return await this.repo.events.createEvent({
+    const created = await this.repo.events.createEvent({
       communityId: targetCommunity?.id ?? null,
       organizerId,
       title: data.title,
@@ -860,6 +915,8 @@ export class CommunityService {
       // Only platform admins or community moderators can set isOfficial: true
       isOfficial: canCreateOfficial ? Boolean(data.isOfficial) : false,
     });
+    await this.enrichUserRefsWithAvatars([created.organizer]);
+    return created;
   }
 
   public async updateEvent(
@@ -875,7 +932,9 @@ export class CommunityService {
       const { ctx } = await this.toMembershipContext(raw.community.id, actorId);
       canModerate = CommunityAccessPolicy.canModerateCommunity(ctx, isPlatformModerator);
     }
-    return await this.repo.events.updateEvent(eventId, actorId, input, canModerate);
+    const updated = await this.repo.events.updateEvent(eventId, actorId, input, canModerate);
+    await this.enrichUserRefsWithAvatars([updated.organizer]);
+    return updated;
   }
 
   public async cancelEvent(
@@ -891,7 +950,9 @@ export class CommunityService {
       const { ctx } = await this.toMembershipContext(raw.community.id, actorId);
       canModerate = CommunityAccessPolicy.canModerateCommunity(ctx, isPlatformModerator);
     }
-    return await this.repo.events.cancelEvent(eventId, actorId, reason, canModerate);
+    const cancelled = await this.repo.events.cancelEvent(eventId, actorId, reason, canModerate);
+    await this.enrichUserRefsWithAvatars([cancelled.organizer]);
+    return cancelled;
   }
 
   public async rsvpEvent(

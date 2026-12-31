@@ -55,6 +55,7 @@ import {
   type IStorageService,
 } from '../media/storage.service.js';
 import { presenceService, PresenceService } from '../../services/presence.service.js';
+import { avatarUrlResolver, AvatarUrlResolver } from '../media/avatar-url.resolver.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -67,7 +68,58 @@ export class MessagingService {
       ? new MockStorageService()
       : createStorageProvider('S3'),
     private presenceSvc: PresenceService = presenceService,
+    private avatarResolver: AvatarUrlResolver = avatarUrlResolver,
   ) {}
+
+  private async enrichConversationsWithAvatars(
+    conversations: DirectConversationResponse[],
+  ): Promise<DirectConversationResponse[]> {
+    if (conversations.length === 0) return conversations;
+    const userIds = conversations.flatMap((c) => c.participants.map((p) => p.userId));
+    const avatarMap = await this.avatarResolver.resolveAvatarUrlMapByUserIds(userIds, {
+      preferThumbnail: true,
+    });
+
+    return conversations.map((c) => ({
+      ...c,
+      participants: c.participants.map((p) =>
+        p.profile
+          ? {
+              ...p,
+              profile: {
+                ...p.profile,
+                avatarUrl: avatarMap.has(p.userId)
+                  ? (avatarMap.get(p.userId) ?? null)
+                  : p.profile.avatarUrl,
+              },
+            }
+          : p,
+      ),
+    }));
+  }
+
+  private async enrichMessageRequestsWithAvatars(
+    requests: MessageRequestResponse[],
+  ): Promise<MessageRequestResponse[]> {
+    if (requests.length === 0) return requests;
+    const userIds = requests.map((r) => r.senderId).filter(Boolean);
+    const avatarMap = await this.avatarResolver.resolveAvatarUrlMapByUserIds(userIds, {
+      preferThumbnail: true,
+    });
+
+    return requests.map((r) => {
+      if (!r.senderProfile) return r;
+      return {
+        ...r,
+        senderProfile: {
+          ...r.senderProfile,
+          avatarUrl: avatarMap.has(r.senderId)
+            ? (avatarMap.get(r.senderId) ?? null)
+            : r.senderProfile.avatarUrl,
+        },
+      };
+    });
+  }
 
   private async enrichConversationsWithPresence(
     viewerUserId: string,
@@ -105,22 +157,15 @@ export class MessagingService {
   private async attachSignedUrlsToMessages(
     messages: MessageResponse[],
   ): Promise<MessageResponse[]> {
+    if (messages.length === 0) return messages;
     const assetIds = Array.from(
       new Set(messages.flatMap((m) => m.attachments.map((a) => a.mediaAssetId))),
     );
-    if (assetIds.length === 0) return messages;
+    const senderIds = Array.from(new Set(messages.map((m) => m.senderId).filter(Boolean)));
 
-    const assets = await this.prisma.mediaAsset.findMany({
-      where: { id: { in: assetIds }, status: 'ACTIVE' },
-      select: {
-        id: true,
-        storageKey: true,
-        thumbnailKey: true,
-        previewKey: true,
-        originalName: true,
-      },
+    const avatarMapPromise = this.avatarResolver.resolveAvatarUrlMapByUserIds(senderIds, {
+      preferThumbnail: true,
     });
-    if (assets.length === 0) return messages;
 
     const signedByAssetId = new Map<
       string,
@@ -132,45 +177,67 @@ export class MessagingService {
       }
     >();
 
-    await Promise.all(
-      assets.map(async (asset) => {
-        try {
-          const [downloadUrl, thumbnailUrl, previewUrl] = await Promise.all([
-            this.storage.getDownloadUrl(asset.storageKey, PRESIGNED_READ_TTL_SECONDS, true),
-            asset.thumbnailKey
-              ? this.storage.getDownloadUrl(asset.thumbnailKey, PRESIGNED_READ_TTL_SECONDS, true)
-              : Promise.resolve(null),
-            asset.previewKey
-              ? this.storage.getDownloadUrl(asset.previewKey, PRESIGNED_READ_TTL_SECONDS, true)
-              : Promise.resolve(null),
-          ]);
-          signedByAssetId.set(asset.id, {
-            downloadUrl,
-            thumbnailUrl,
-            previewUrl,
-            fileName: asset.originalName,
-          });
-        } catch {
-          // Keep attachment metadata even if signing fails for one asset
-        }
-      }),
-    );
+    if (assetIds.length > 0) {
+      const assets = await this.prisma.mediaAsset.findMany({
+        where: { id: { in: assetIds }, status: 'ACTIVE' },
+        select: {
+          id: true,
+          storageKey: true,
+          thumbnailKey: true,
+          previewKey: true,
+          originalName: true,
+        },
+      });
 
-    return messages.map((m) => ({
-      ...m,
-      attachments: m.attachments.map((att) => {
-        const signed = signedByAssetId.get(att.mediaAssetId);
-        if (!signed) return att;
-        return {
-          ...att,
-          fileName: att.fileName ?? signed.fileName,
-          downloadUrl: signed.downloadUrl,
-          thumbnailUrl: signed.thumbnailUrl,
-          previewUrl: signed.previewUrl,
-          expiresInSeconds: PRESIGNED_READ_TTL_SECONDS,
-        };
-      }),
-    }));
+      await Promise.all(
+        assets.map(async (asset) => {
+          try {
+            const [downloadUrl, thumbnailUrl, previewUrl] = await Promise.all([
+              this.storage.getDownloadUrl(asset.storageKey, PRESIGNED_READ_TTL_SECONDS, true),
+              asset.thumbnailKey
+                ? this.storage.getDownloadUrl(asset.thumbnailKey, PRESIGNED_READ_TTL_SECONDS, true)
+                : Promise.resolve(null),
+              asset.previewKey
+                ? this.storage.getDownloadUrl(asset.previewKey, PRESIGNED_READ_TTL_SECONDS, true)
+                : Promise.resolve(null),
+            ]);
+            signedByAssetId.set(asset.id, {
+              downloadUrl,
+              thumbnailUrl,
+              previewUrl,
+              fileName: asset.originalName,
+            });
+          } catch {
+            // Keep attachment metadata even if signing fails for one asset
+          }
+        }),
+      );
+    }
+
+    const avatarMap = await avatarMapPromise;
+
+    return messages.map((m) => {
+      const resolvedSenderAvatar = avatarMap.has(m.senderId)
+        ? (avatarMap.get(m.senderId) ?? null)
+        : (m.senderAvatarUrl ?? null);
+
+      return {
+        ...m,
+        senderAvatarUrl: resolvedSenderAvatar,
+        attachments: m.attachments.map((att) => {
+          const signed = signedByAssetId.get(att.mediaAssetId);
+          if (!signed) return att;
+          return {
+            ...att,
+            fileName: att.fileName ?? signed.fileName,
+            downloadUrl: signed.downloadUrl,
+            thumbnailUrl: signed.thumbnailUrl,
+            previewUrl: signed.previewUrl,
+            expiresInSeconds: PRESIGNED_READ_TTL_SECONDS,
+          };
+        }),
+      };
+    });
   }
 
   /**
@@ -209,8 +276,11 @@ export class MessagingService {
       input.recipientId,
       context,
     );
-    const [enriched] = await this.enrichConversationsWithPresence(initiatorUserId, [conv]);
-    return enriched || conv;
+    const [withAvatars] = await this.enrichConversationsWithAvatars([conv]);
+    const [enriched] = await this.enrichConversationsWithPresence(initiatorUserId, [
+      withAvatars || conv,
+    ]);
+    return enriched || withAvatars || conv;
   }
 
   /**
@@ -230,9 +300,17 @@ export class MessagingService {
       Object.keys(params).length > 0 ? params : undefined,
     );
     const preloadedPeers = getPreloadedPeersForConversationsResponse(res);
+    const [withPresence, withAvatars] = await Promise.all([
+      this.enrichConversationsWithPresence(userId, res.items, preloadedPeers),
+      this.enrichConversationsWithAvatars(res.items),
+    ]);
+    const avatarByConvId = new Map(withAvatars.map((c) => [c.id, c]));
     return {
       ...res,
-      items: await this.enrichConversationsWithPresence(userId, res.items, preloadedPeers),
+      items: withPresence.map((c) => ({
+        ...c,
+        participants: avatarByConvId.get(c.id)?.participants ?? c.participants,
+      })),
     };
   }
 
@@ -245,8 +323,9 @@ export class MessagingService {
   ): Promise<DirectConversationResponse> {
     await this.authService.assertCanAccessConversation(conversationId, userId);
     const conv = await this.repo.getConversationById(conversationId, userId);
-    const [enriched] = await this.enrichConversationsWithPresence(userId, [conv]);
-    return enriched || conv;
+    const [withAvatars] = await this.enrichConversationsWithAvatars([conv]);
+    const [enriched] = await this.enrichConversationsWithPresence(userId, [withAvatars || conv]);
+    return enriched || withAvatars || conv;
   }
 
   /**
@@ -258,8 +337,9 @@ export class MessagingService {
   ): Promise<DirectConversationResponse> {
     await this.authService.assertCanAccessConversation(conversationId, userId);
     const conv = await this.repo.acceptConversation(conversationId, userId);
-    const [enriched] = await this.enrichConversationsWithPresence(userId, [conv]);
-    return enriched || conv;
+    const [withAvatars] = await this.enrichConversationsWithAvatars([conv]);
+    const [enriched] = await this.enrichConversationsWithPresence(userId, [withAvatars || conv]);
+    return enriched || withAvatars || conv;
   }
 
   /**
@@ -272,8 +352,9 @@ export class MessagingService {
   ): Promise<DirectConversationResponse> {
     await this.authService.assertCanAccessConversation(conversationId, userId);
     const conv = await this.repo.declineConversation(conversationId, userId, input);
-    const [enriched] = await this.enrichConversationsWithPresence(userId, [conv]);
-    return enriched || conv;
+    const [withAvatars] = await this.enrichConversationsWithAvatars([conv]);
+    const [enriched] = await this.enrichConversationsWithPresence(userId, [withAvatars || conv]);
+    return enriched || withAvatars || conv;
   }
 
   /**
@@ -486,7 +567,19 @@ export class MessagingService {
     query?: RecipientSearchQuery,
   ): Promise<RecipientSearchResponse> {
     const items = await this.repo.searchRecipients(viewerUserId, query?.query || '', query?.limit);
-    return { items };
+    const avatarMap = await this.avatarResolver.resolveAvatarUrlMapByUserIds(
+      items.map((i: any) => i.id || i.userId),
+      { preferThumbnail: true },
+    );
+    return {
+      items: items.map((i: any) => {
+        const uid = i.id || i.userId;
+        return {
+          ...i,
+          avatarUrl: avatarMap.has(uid) ? (avatarMap.get(uid) ?? null) : i.avatarUrl,
+        };
+      }),
+    };
   }
 
   /**
@@ -536,12 +629,14 @@ export class MessagingService {
     input: EditMessageInput,
   ): Promise<MessageResponse> {
     await this.authService.assertCanAccessConversation(conversationId, userId);
-    return await this.repo.editMessage({
+    const edited = await this.repo.editMessage({
       conversationId,
       messageId,
       userId,
       content: input.content,
     });
+    const [enriched] = await this.attachSignedUrlsToMessages([edited]);
+    return enriched || edited;
   }
 
   /**
@@ -674,7 +769,10 @@ export class MessagingService {
       initialMessage: trimmed,
     });
 
-    return this.formatMessageRequest(created);
+    const [enriched] = await this.enrichMessageRequestsWithAvatars([
+      this.formatMessageRequest(created),
+    ]);
+    return enriched!;
   }
 
   /**
@@ -688,7 +786,10 @@ export class MessagingService {
     if (!request) {
       throw new MessageRequestNotFoundError();
     }
-    return this.formatMessageRequest(request);
+    const [enriched] = await this.enrichMessageRequestsWithAvatars([
+      this.formatMessageRequest(request),
+    ]);
+    return enriched!;
   }
 
   /**
@@ -711,9 +812,12 @@ export class MessagingService {
     if (query?.cursor !== undefined) params.cursor = query.cursor;
 
     const result = await this.repo.listMessageRequests(params);
+    const items = await this.enrichMessageRequestsWithAvatars(
+      result.items.map((item) => this.formatMessageRequest(item)),
+    );
 
     return {
-      items: result.items.map((item) => this.formatMessageRequest(item)),
+      items,
       nextCursor: result.nextCursor,
       hasMore: result.hasMore,
     };
@@ -727,9 +831,13 @@ export class MessagingService {
     recipientId: string,
   ): Promise<AcceptMessageRequestResponse> {
     const result = await this.repo.acceptMessageRequest(id, recipientId);
+    const [[request], [conversation]] = await Promise.all([
+      this.enrichMessageRequestsWithAvatars([this.formatMessageRequest(result.request)]),
+      this.enrichConversationsWithAvatars([result.conversation]),
+    ]);
     return {
-      request: this.formatMessageRequest(result.request),
-      conversation: result.conversation,
+      request: request!,
+      conversation: conversation || result.conversation,
     };
   }
 
@@ -748,7 +856,10 @@ export class MessagingService {
       );
     }
     const result = await this.repo.declineMessageRequest(id, recipientId, reason || undefined);
-    return this.formatMessageRequest(result);
+    const [enriched] = await this.enrichMessageRequestsWithAvatars([
+      this.formatMessageRequest(result),
+    ]);
+    return enriched!;
   }
 
   /**
@@ -756,7 +867,10 @@ export class MessagingService {
    */
   public async cancelMessageRequest(id: string, senderId: string): Promise<MessageRequestResponse> {
     const result = await this.repo.cancelMessageRequest(id, senderId);
-    return this.formatMessageRequest(result);
+    const [enriched] = await this.enrichMessageRequestsWithAvatars([
+      this.formatMessageRequest(result),
+    ]);
+    return enriched!;
   }
 }
 

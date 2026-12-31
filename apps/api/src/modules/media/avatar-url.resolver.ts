@@ -64,6 +64,52 @@ export class AvatarUrlResolver {
   }
 
   /**
+   * Fetches user avatar metadata and resolves effective avatar URLs for arbitrary user IDs
+   * in O(1) batched DB + Redis round-trips. Ideal for chats, community feeds, collabs, and notifications.
+   */
+  public async resolveAvatarUrlMapByUserIds(
+    userIds: ReadonlyArray<string>,
+    options?: ResolveAvatarOptions,
+  ): Promise<Map<string, string | null>> {
+    const uniqueIds = Array.from(new Set(userIds.filter((id) => Boolean(id))));
+    if (uniqueIds.length === 0) {
+      return new Map();
+    }
+
+    try {
+      const users = await this.prisma.user.findMany({
+        where: { id: { in: uniqueIds } },
+        select: {
+          id: true,
+          avatarUrl: true,
+          avatarMediaId: true,
+          avatarMedia: {
+            select: {
+              id: true,
+              status: true,
+              storageKey: true,
+              thumbnailKey: true,
+              storageProvider: true,
+            },
+          },
+        },
+      });
+
+      return await this.resolveAvatarUrlMap(
+        users.map((u) => ({
+          userId: u.id,
+          avatarUrl: u.avatarUrl,
+          avatarMediaId: u.avatarMediaId,
+          avatarMedia: u.avatarMedia,
+        })),
+        options,
+      );
+    } catch {
+      return new Map();
+    }
+  }
+
+  /**
    * Batch-resolves avatar URLs across a list of user records in O(1) DB queries,
    * batched Redis lookups, and concurrent S3 URL signing (`Promise.all`).
    */

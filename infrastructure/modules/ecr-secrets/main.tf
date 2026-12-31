@@ -113,6 +113,7 @@ locals {
     youtube_api_key               = { name = "/creatorconnect/${var.environment}/youtube-api-key", placeholder = "CHANGE_ME_YOUTUBE_API_KEY" }
     meta_app_secret               = { name = "/creatorconnect/${var.environment}/meta-app-secret", placeholder = "CHANGE_ME_META_APP_SECRET" }
     social_token_encryption_key   = { name = "/creatorconnect/${var.environment}/social-token-encryption-key", placeholder = "CHANGE_ME_SOCIAL_TOKEN_ENCRYPTION_KEY_64_HEX" }
+    payout_encryption_key         = { name = "/creatorconnect/${var.environment}/payout-encryption-key", placeholder = "CHANGE_ME_PAYOUT_ENCRYPTION_KEY_64_HEX" }
     firebase_service_account_json = { name = "/creatorconnect/${var.environment}/firebase-service-account-json", placeholder = "CHANGE_ME_FIREBASE_SERVICE_ACCOUNT_JSON" }
   }
 }

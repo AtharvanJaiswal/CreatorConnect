@@ -34,16 +34,26 @@ import {
   type RazorpayGatewayService,
 } from '../subscriptions/razorpay-gateway.service.js';
 import { payoutCryptoService, type PayoutCryptoService } from './payout-crypto.service.js';
+import { payoutAccountValidator, type PayoutAccountValidator } from './payout-account.validator.js';
+import { PayoutAccountRepository } from './payout-account.repository.js';
 import { notificationsService } from '../notifications/notifications.service.js';
 
 export class PayoutsService {
+  private readonly validator: PayoutAccountValidator;
+  private readonly accountRepo: PayoutAccountRepository;
+
   constructor(
     private readonly prisma: PrismaClient = getPrismaClient(),
     private readonly cryptoSvc: PayoutCryptoService = payoutCryptoService,
     private readonly ledger: LedgerService = ledgerService,
     private readonly gateway: RazorpayGatewayService = razorpayGatewayService,
     private readonly settingsSvc: MonetizationSettingsService = monetizationSettingsService,
-  ) {}
+    accountRepo?: PayoutAccountRepository,
+    validator?: PayoutAccountValidator,
+  ) {
+    this.accountRepo = accountRepo || new PayoutAccountRepository(this.prisma);
+    this.validator = validator || payoutAccountValidator;
+  }
 
   // ============================================================================
   // Creator Payout Accounts (AES-256-GCM Encrypted + Masked)
@@ -53,112 +63,76 @@ export class PayoutsService {
     userId: string,
     input: CreatePayoutAccountInput,
   ): Promise<PayoutAccountResponse> {
-    if (input.accountType === 'BANK_ACCOUNT') {
-      if (!input.accountNumber || !input.ifscCode) {
-        throw new BadRequestError(
-          'accountNumber and ifscCode are required for BANK_ACCOUNT payout accounts.',
+    const normalized = this.validator.validateAndNormalize(input);
+
+    const encryptedAccountNumber = normalized.accountNumber
+      ? this.cryptoSvc.encrypt(normalized.accountNumber)
+      : null;
+    const maskedAccountNumber = normalized.accountNumber
+      ? this.cryptoSvc.maskAccountNumber(normalized.accountNumber)
+      : null;
+    const encryptedIfscCode = normalized.ifscCode
+      ? this.cryptoSvc.encrypt(normalized.ifscCode)
+      : null;
+    const encryptedVpa = normalized.vpa ? this.cryptoSvc.encrypt(normalized.vpa) : null;
+    const maskedVpa = normalized.vpa ? this.cryptoSvc.maskVpa(normalized.vpa) : null;
+    const encryptedPanNumber = normalized.panNumber
+      ? this.cryptoSvc.encrypt(normalized.panNumber)
+      : null;
+    const maskedPanNumber = normalized.panNumber
+      ? this.cryptoSvc.maskPan(normalized.panNumber)
+      : null;
+
+    const created = await this.accountRepo.createAccount(
+      {
+        userId,
+        accountType: normalized.accountType,
+        accountHolderName: normalized.accountHolderName,
+        encryptedAccountNumber,
+        maskedAccountNumber,
+        encryptedIfscCode,
+        bankName: normalized.bankName,
+        encryptedVpa,
+        maskedVpa,
+        encryptedPanNumber,
+        maskedPanNumber,
+        setAsPrimary: normalized.setAsPrimary,
+      },
+      async (account, tx) => {
+        await this.settingsSvc.recordAudit(
+          {
+            actorUserId: userId,
+            actorRole: 'USER',
+            action: 'PAYOUT_ACCOUNT_CREATED',
+            entityType: 'PayoutAccount',
+            entityId: account.id,
+            afterJson: this.mapPayoutAccount(account),
+          },
+          tx,
         );
-      }
-    } else if (!input.vpa) {
-      throw new BadRequestError('vpa is required for UPI payout accounts.');
-    }
-
-    const encryptedAccountNumber = input.accountNumber
-      ? this.cryptoSvc.encrypt(input.accountNumber.trim())
-      : null;
-    const maskedAccountNumber = input.accountNumber
-      ? this.cryptoSvc.maskAccountNumber(input.accountNumber)
-      : null;
-    const encryptedIfscCode = input.ifscCode
-      ? this.cryptoSvc.encrypt(input.ifscCode.trim().toUpperCase())
-      : null;
-    const encryptedVpa = input.vpa ? this.cryptoSvc.encrypt(input.vpa.trim()) : null;
-    const maskedVpa = input.vpa ? this.cryptoSvc.maskVpa(input.vpa) : null;
-    const encryptedPanNumber = input.panNumber
-      ? this.cryptoSvc.encrypt(input.panNumber.trim().toUpperCase())
-      : null;
-    const maskedPanNumber = input.panNumber ? this.cryptoSvc.maskPan(input.panNumber) : null;
-
-    const created = await this.prisma.$transaction(async (tx) => {
-      if (input.setAsPrimary) {
-        await tx.payoutAccount.updateMany({
-          where: { userId, isActive: true },
-          data: { isPrimary: false },
-        });
-      }
-
-      const existingCount = await tx.payoutAccount.count({
-        where: { userId, isActive: true },
-      });
-
-      const account = await tx.payoutAccount.create({
-        data: {
-          id: generateUuidV7(),
-          userId,
-          accountType: input.accountType,
-          accountHolderName: input.accountHolderName.trim(),
-          encryptedAccountNumber,
-          maskedAccountNumber,
-          encryptedIfscCode,
-          bankName: input.bankName?.trim() || null,
-          encryptedVpa,
-          maskedVpa,
-          encryptedPanNumber,
-          maskedPanNumber,
-          verificationStatus: 'PENDING',
-          isPrimary: Boolean(input.setAsPrimary) || existingCount === 0,
-          isActive: true,
-        },
-      });
-
-      await this.settingsSvc.recordAudit(
-        {
-          actorUserId: userId,
-          actorRole: 'USER',
-          action: 'PAYOUT_ACCOUNT_CREATED',
-          entityType: 'PayoutAccount',
-          entityId: account.id,
-          afterJson: this.mapPayoutAccount(account),
-        },
-        tx,
-      );
-
-      return account;
-    });
+      },
+    );
 
     return this.mapPayoutAccount(created);
   }
 
   public async listMyPayoutAccounts(userId: string): Promise<PayoutAccountResponse[]> {
-    const accounts = await this.prisma.payoutAccount.findMany({
-      where: { userId, isActive: true },
-      orderBy: [{ isPrimary: 'desc' }, { createdAt: 'desc' }],
-    });
+    const accounts = await this.accountRepo.listActiveByUserId(userId);
     return accounts.map((a) => this.mapPayoutAccount(a));
   }
 
   public async deletePayoutAccount(userId: string, accountId: string): Promise<void> {
-    const account = await this.prisma.payoutAccount.findUnique({ where: { id: accountId } });
+    const account = await this.accountRepo.findById(accountId);
     if (!account || account.userId !== userId || !account.isActive) {
       throw new NotFoundError('Payout account not found.');
     }
 
-    const activePayouts = await this.prisma.payoutRequest.count({
-      where: {
-        payoutAccountId: accountId,
-        status: {
-          in: ['PENDING_REVIEW', 'APPROVED_STAGE_1', 'APPROVED_STAGE_2', 'QUEUED', 'PROCESSING'],
-        },
-      },
-    });
+    const activePayouts = await this.accountRepo.countActiveInFlightPayouts(accountId);
     if (activePayouts > 0) {
       throw new ConflictError('Cannot delete payout account with active in-flight payouts.');
     }
 
-    await this.prisma.payoutAccount.update({
-      where: { id: accountId },
-      data: { isActive: false, isPrimary: false },
-    });
+    await this.accountRepo.deactivate(accountId);
   }
 
   // ============================================================================
@@ -166,14 +140,7 @@ export class PayoutsService {
   // ============================================================================
 
   public async adminListPayoutAccounts(status?: string): Promise<PayoutAccountResponse[]> {
-    const rows = await this.prisma.payoutAccount.findMany({
-      where: status ? { verificationStatus: status as any, isActive: true } : { isActive: true },
-      include: {
-        user: { select: { email: true, firstName: true, lastName: true } },
-      },
-      orderBy: [{ createdAt: 'asc' }],
-      take: 100,
-    });
+    const rows = await this.accountRepo.adminList(status);
     return rows.map((r) => this.mapPayoutAccount(r));
   }
 
@@ -182,10 +149,7 @@ export class PayoutsService {
     accountId: string,
     input: AdminVerifyPayoutAccountInput,
   ): Promise<PayoutAccountResponse> {
-    const account = await this.prisma.payoutAccount.findUnique({
-      where: { id: accountId },
-      include: { user: { select: { id: true, email: true, firstName: true, lastName: true } } },
-    });
+    const account = await this.accountRepo.findByIdWithUser(accountId);
     if (!account || !account.isActive) {
       throw new NotFoundError('Payout account not found.');
     }
@@ -225,12 +189,12 @@ export class PayoutsService {
     let contactId = account.razorpayContactId;
     if (!contactId) {
       const fullName =
-        [account.user.firstName, account.user.lastName].filter(Boolean).join(' ') ||
+        [account.user?.firstName, account.user?.lastName].filter(Boolean).join(' ') ||
         account.accountHolderName;
       const contactRes = await this.gateway.createContact({
         userId: account.userId,
         name: fullName,
-        email: account.user.email,
+        email: account.user?.email || '',
       });
       contactId = contactRes.razorpayContactId;
     }
