@@ -309,6 +309,11 @@ describe('Creator Collaboration Requests — Backend Full 36-Case Integration & 
       await prisma.assignment.deleteMany({
         where: { brandId: brandDProfileId },
       });
+      await prisma.moderationAction.deleteMany({
+        where: {
+          OR: [{ moderatorId: { in: createdUserIds } }, { targetUserId: { in: createdUserIds } }],
+        },
+      });
       await prisma.user.deleteMany({
         where: { id: { in: createdUserIds } },
       });
