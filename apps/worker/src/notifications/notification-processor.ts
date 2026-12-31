@@ -1,7 +1,11 @@
 import type { Logger } from 'pino';
 import type { NotificationIntentPayload } from '@creatorconnect/contracts';
 import { notificationRepository, type INotificationRepository } from '@creatorconnect/database';
-import { computeNotificationIdempotencyKey } from '@creatorconnect/utils';
+import {
+  computeNotificationIdempotencyKey,
+  renderPolicyTemplate,
+  resolveNotificationPolicy,
+} from '@creatorconnect/utils';
 import type { PushDispatcher } from './push-dispatcher.js';
 import type { NotificationPreferenceService } from './notification-preference.service.js';
 import type { NotificationAggregationService } from './notification-aggregation.service.js';
@@ -137,6 +141,8 @@ export class NotificationProcessor {
       conversationId: intent.conversationId,
     });
 
+    const isChatMessagePushOnly = intent.type === 'CHAT_MESSAGE';
+
     if (!delivery.allowInApp && !delivery.allowPush) {
       return {
         deduped: false,
@@ -147,11 +153,22 @@ export class NotificationProcessor {
       };
     }
 
+    if (isChatMessagePushOnly && !delivery.allowPush) {
+      return {
+        deduped: false,
+        persisted: false,
+        aggregated: false,
+        pushedTokens: 0,
+        suppressReason: delivery.suppressReason || 'PUSH_DISABLED',
+      };
+    }
+
     let persistedNotification: Awaited<
       ReturnType<NotificationAggregationService['persistWithAggregation']>
     > | null = null;
 
-    if (delivery.allowInApp) {
+    // CHAT_MESSAGE alerts are push-only (FCM) and must not enter In-App Notifications or the Bell badge.
+    if (delivery.allowInApp && !isChatMessagePushOnly) {
       persistedNotification = await this.aggregationService.persistWithAggregation(
         intent,
         idempotencyKey,
@@ -180,17 +197,44 @@ export class NotificationProcessor {
 
     let pushedTokens = 0;
     if (delivery.allowPush) {
+      const policy = persistedNotification?.policy ?? resolveNotificationPolicy(intent.type);
       const title =
         persistedNotification?.result.notification.title ||
         intent.title ||
+        policy.defaultTitle ||
         'CreatorPeep Notification';
       const body =
         persistedNotification?.result.notification.body ||
         intent.body ||
         intent.preview ||
         'You have a new update on CreatorPeep.';
-      const deepLink = persistedNotification?.deepLink || intent.deepLink || '/notifications';
-      const collapseKey = persistedNotification?.collapseKey || undefined;
+      const conversationId = intent.conversationId ?? intent.entityId ?? null;
+      const deepLink =
+        persistedNotification?.deepLink ||
+        intent.deepLink ||
+        renderPolicyTemplate(
+          policy.deepLinkTemplate,
+          {
+            actorId: intent.actorId ?? null,
+            entityId: intent.entityId ?? conversationId,
+            conversationId,
+          },
+          '/notifications',
+        ) ||
+        '/notifications';
+      const collapseKey =
+        persistedNotification?.collapseKey ||
+        renderPolicyTemplate(
+          policy.collapseKeyTemplate,
+          {
+            recipientId: intent.recipientId,
+            actorId: intent.actorId ?? null,
+            entityId: intent.entityId ?? conversationId,
+            conversationId,
+          },
+          '',
+        ) ||
+        undefined;
       const pushRes = await this.pushDispatcher.dispatchToUser({
         recipientId: intent.recipientId,
         title,
@@ -198,11 +242,12 @@ export class NotificationProcessor {
         deepLink,
         collapseKey,
         tag: collapseKey,
-        priority: persistedNotification?.policy.priority ?? 'HIGH',
+        priority: policy.priority ?? 'HIGH',
         data: {
           notificationId: persistedNotification?.result.notification.id,
           type: intent.type,
           deepLink,
+          conversationId: conversationId ?? undefined,
           entityType: intent.entityType ?? undefined,
           entityId: intent.entityId ?? intent.conversationId ?? undefined,
         },

@@ -982,7 +982,7 @@ describe('Monetization, Entitlements, Subscriptions, Commission & Dual-Approval 
     expect(checkout2.statusCode).toBe(201);
   });
 
-  it('enforces role isolation on plans, coupons feed, preview/checkout, and rejects local coupon on RECURRING_MANDATE', async () => {
+  it('enforces role isolation on plans, coupons feed, preview/checkout, and routes local coupon on RECURRING_MANDATE to PREPAID_ORDER', async () => {
     const brandPlanRes = await app.inject({
       method: 'POST',
       url: '/api/v1/admin/subscriptions/plans',
@@ -1078,14 +1078,27 @@ describe('Monetization, Entitlements, Subscriptions, Commission & Dual-Approval 
       ),
     ).toBe(true);
 
-    // 5. RECURRING_MANDATE plan rejects local DB coupon lacking razorpayOfferId with 400
+    // 5. RECURRING_MANDATE plan with local DB coupon lacking razorpayOfferId automatically routes to PREPAID_ORDER
     const mandateWithLocalCoupon = await app.inject({
       method: 'POST',
       url: '/api/v1/subscriptions/checkout',
       headers: { authorization: `Bearer ${brand1Token}` },
       payload: { planVersionId: brandVerId, couponCode: brandCouponCode },
     });
-    expect(mandateWithLocalCoupon.statusCode).toBe(400);
+    expect(mandateWithLocalCoupon.statusCode).toBe(201);
+    const routedBody = mandateWithLocalCoupon.json();
+    expect(routedBody.billingMode).toBe('PREPAID_ORDER');
+    expect(routedBody.razorpayOrderId).toBeTruthy();
+    expect(routedBody.razorpaySubscriptionId).toBeNull();
+    expect(routedBody.discountPaise).toBeGreaterThan(0);
+    expect(routedBody.finalPayablePaise).toBeLessThan(routedBody.grossAmountPaise);
+
+    // Release reserved coupon so test DB cleanup succeeds cleanly
+    await app.inject({
+      method: 'POST',
+      url: `/api/v1/subscriptions/${routedBody.subscriptionId}/abort`,
+      headers: { authorization: `Bearer ${brand1Token}` },
+    });
   });
 
   it('grants 0 commission discount when ACTIVE subscription is expired (graceEndsAt=null, currentPeriodEnd<=now)', async () => {

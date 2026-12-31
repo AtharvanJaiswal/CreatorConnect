@@ -384,4 +384,86 @@ describe('NotificationProcessor & PushDispatcher SOLID stack', () => {
     expect(quietHoursRes.pushedTokens).toBe(0);
     expect(quietHoursRes.suppressReason).toBe('QUIET_HOURS');
   });
+
+  it('delivers CHAT_MESSAGE via FCM push without persisting in-app notification or incrementing Bell unread cache', async () => {
+    const { repo, notifications, devices } = createMemoryNotificationRepo();
+    const recipientId = '11111111-1111-4111-8111-111111111111';
+    const conversationId = '55555555-5555-4555-8555-555555555555';
+
+    devices.push({
+      id: 'd-chat',
+      userId: recipientId,
+      token: 'tok-chat-1',
+      platform: 'ANDROID',
+      deviceLabel: 'moto',
+      isActive: true,
+      lastSeenAt: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    fakeRedis.store.set(`unread_notifications:${recipientId}`, '4');
+
+    const emitted: Array<{ room: string; event: string; payload: any }> = [];
+    const emitter = {
+      to(room: string) {
+        return {
+          emit(event: string, payload: unknown) {
+            emitted.push({ room, event, payload });
+          },
+        };
+      },
+    };
+
+    const processor = new NotificationProcessor({
+      notificationRepo: repo,
+      preferenceService: new NotificationPreferenceService({
+        notificationRepo: repo,
+        prisma: {
+          userBlock: { findFirst: vi.fn().mockResolvedValue(null) },
+          conversationParticipant: { findUnique: vi.fn().mockResolvedValue(null) },
+        } as any,
+        getRedisClient: () => fakeRedis,
+      }),
+      aggregationService: new NotificationAggregationService({ notificationRepo: repo }),
+      pushDispatcher: new PushDispatcher({ provider, notificationRepo: repo }),
+      getRedisClient: () => fakeRedis,
+      getRealtimeEmitter: () => emitter,
+    });
+
+    // 1. Offline / not actively viewing conversation -> sends FCM push, skips in-app/Bell/Socket
+    const offlineChatRes = await processor.processIntent({
+      recipientId,
+      actorId: '22222222-2222-4222-8222-222222222221',
+      actorName: 'Aarav',
+      type: 'CHAT_MESSAGE',
+      conversationId,
+      entityId: conversationId,
+      title: 'Aarav',
+      body: 'Hey, sent the brief!',
+      bucketTimestamp: 'msg-1',
+    });
+
+    expect(offlineChatRes.pushedTokens).toBe(1);
+    expect(offlineChatRes.persisted).toBe(false);
+    expect(notifications).toHaveLength(0);
+    expect(emitted).toHaveLength(0);
+    expect(fakeRedis.store.get(`unread_notifications:${recipientId}`)).toBe('4');
+    expect(provider.sentBatches[0]!.deepLink).toBe(`/messages/${conversationId}`);
+
+    // 2. Actively viewing conversation -> push suppressed via presence:conv key too
+    fakeRedis.store.set(`presence:conv:${recipientId}:${conversationId}`, '1');
+    const activeChatRes = await processor.processIntent({
+      recipientId,
+      actorId: '22222222-2222-4222-8222-222222222221',
+      actorName: 'Aarav',
+      type: 'CHAT_MESSAGE',
+      conversationId,
+      entityId: conversationId,
+      title: 'Aarav',
+      body: 'Another msg',
+      bucketTimestamp: 'msg-2',
+    });
+    expect(activeChatRes.pushedTokens).toBe(0);
+    expect(activeChatRes.suppressReason).toBe('ACTIVE_CONVERSATION');
+  });
 });

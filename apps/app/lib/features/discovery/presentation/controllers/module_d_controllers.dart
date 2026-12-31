@@ -1191,15 +1191,18 @@ class NotificationCenterState {
   }
 
   List<NotificationItemModel> get filteredItems {
+    final visible = items
+        .where((it) => it.rawType.toUpperCase() != 'CHAT_MESSAGE')
+        .toList();
     switch (selectedTab) {
       case NotificationTab.all:
-        return items;
+        return visible;
       case NotificationTab.applications:
-        return items
+        return visible
             .where((it) => it.type == 'APPLICATION' || it.type == 'CONNECTION')
             .toList();
       case NotificationTab.system:
-        return items
+        return visible
             .where((it) => it.type == 'SYSTEM' || it.type == 'REVIEW')
             .toList();
     }
@@ -1246,8 +1249,11 @@ class NotificationCenterNotifier
     try {
       final page = await _dataSource.getNotificationsPage();
       if (!mounted) return;
+      final visibleItems = page.items
+          .where((it) => it.rawType.toUpperCase() != 'CHAT_MESSAGE')
+          .toList();
       state = state.copyWith(
-        items: page.items,
+        items: visibleItems,
         serverUnreadCount: page.unreadCount,
         nextCursor: page.nextCursor,
         hasMore: page.hasMore,
@@ -1276,7 +1282,11 @@ class NotificationCenterNotifier
       final existingIds = state.items.map((e) => e.id).toSet();
       final merged = [
         ...state.items,
-        ...page.items.where((e) => !existingIds.contains(e.id)),
+        ...page.items.where(
+          (e) =>
+              e.rawType.toUpperCase() != 'CHAT_MESSAGE' &&
+              !existingIds.contains(e.id),
+        ),
       ];
       state = state.copyWith(
         items: merged,
@@ -1341,12 +1351,14 @@ class NotificationCenterNotifier
 
   /// Inserts or updates a notification received over Socket.IO (`notification:new`
   /// / `notification:updated`) or foreground FCM arrival and increments badge cleanly.
+  /// Chat message push events (`CHAT_MESSAGE`) stay out of the In-App Bell & list.
   void ingestRealtimeNotification(
     Map<String, dynamic> raw, {
     bool isUpdateOnly = false,
   }) {
     final incoming = NotificationItemModel.fromJson(raw);
     if (incoming.id.isEmpty) return;
+    if (incoming.rawType.toUpperCase() == 'CHAT_MESSAGE') return;
 
     final existingIdx = state.items.indexWhere(
       (it) =>

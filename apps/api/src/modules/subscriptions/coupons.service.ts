@@ -134,6 +134,13 @@ export class CouponsService {
       throw new BadRequestError('Percentage coupon discountValue cannot exceed 100.');
     }
 
+    const normalizedMaxDiscountPaise =
+      input.maxDiscountPaise !== undefined &&
+      input.maxDiscountPaise !== null &&
+      input.maxDiscountPaise > 0
+        ? input.maxDiscountPaise
+        : null;
+
     const coupon = await this.prisma.$transaction(async (tx) => {
       const created = await tx.coupon.create({
         data: {
@@ -143,7 +150,7 @@ export class CouponsService {
           description: input.description ?? null,
           discountType: input.discountType,
           discountValue: input.discountValue,
-          maxDiscountPaise: input.maxDiscountPaise ?? null,
+          maxDiscountPaise: normalizedMaxDiscountPaise,
           minOrderPaise: input.minOrderPaise ?? null,
           applicableTargetRole: input.applicableTargetRole ?? null,
           applicablePlanIds: input.applicablePlanIds ?? [],
@@ -187,14 +194,18 @@ export class CouponsService {
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      const nextMaxDiscountPaise =
+        input.maxDiscountPaise !== undefined
+          ? input.maxDiscountPaise !== null && input.maxDiscountPaise > 0
+            ? input.maxDiscountPaise
+            : null
+          : undefined;
       const next = await tx.coupon.update({
         where: { id: couponId },
         data: {
           ...(input.title !== undefined ? { title: input.title.trim() } : {}),
           ...(input.description !== undefined ? { description: input.description } : {}),
-          ...(input.maxDiscountPaise !== undefined
-            ? { maxDiscountPaise: input.maxDiscountPaise }
-            : {}),
+          ...(nextMaxDiscountPaise !== undefined ? { maxDiscountPaise: nextMaxDiscountPaise } : {}),
           ...(input.minOrderPaise !== undefined ? { minOrderPaise: input.minOrderPaise } : {}),
           ...(input.maxTotalRedemptions !== undefined
             ? { maxTotalRedemptions: input.maxTotalRedemptions }
@@ -282,12 +293,16 @@ export class CouponsService {
         lockCouponRow: false,
       });
 
+      const discountedPricePaise = Math.max(0, evaluated.basePricePaise - evaluated.discountPaise);
       return {
         valid: true,
         code: evaluated.coupon!.code,
+        appliedCouponCode: evaluated.coupon!.code,
         discountType: evaluated.coupon!.discountType,
+        discountLabel: this.formatDiscountLabel(evaluated.coupon!),
         basePricePaise: evaluated.basePricePaise,
         discountPaise: evaluated.discountPaise,
+        discountedPricePaise,
         bonusTrialDays: evaluated.bonusTrialDays,
         taxPaise: evaluated.taxPaise,
         gstBps: evaluated.gstBps,
@@ -306,8 +321,11 @@ export class CouponsService {
       return {
         valid: false,
         code: input.code.trim().toUpperCase(),
+        appliedCouponCode: null,
+        discountLabel: null,
         basePricePaise: planVersion.pricePaise,
         discountPaise: 0,
+        discountedPricePaise: planVersion.pricePaise,
         bonusTrialDays: 0,
         taxPaise,
         gstBps,
@@ -317,6 +335,17 @@ export class CouponsService {
         reason: err.detail || err.message || 'Invalid coupon.',
       };
     }
+  }
+
+  private formatDiscountLabel(coupon: Coupon): string {
+    if (coupon.discountType === 'PERCENT') {
+      return `${coupon.discountValue}% OFF`;
+    }
+    if (coupon.discountType === 'FLAT_PAISA') {
+      const inr = coupon.discountValue / 100;
+      return `₹${Number.isInteger(inr) ? inr : inr.toFixed(2)} OFF`;
+    }
+    return `+${coupon.discountValue} Days Free Trial`;
   }
 
   public async evaluateCouponForCheckout(params: {
@@ -456,7 +485,7 @@ export class CouponsService {
 
     if (coupon.discountType === 'PERCENT') {
       discountPaise = Math.floor((basePricePaise * coupon.discountValue) / 100);
-      if (coupon.maxDiscountPaise !== null) {
+      if (coupon.maxDiscountPaise !== null && coupon.maxDiscountPaise > 0) {
         discountPaise = Math.min(discountPaise, coupon.maxDiscountPaise);
       }
     } else if (coupon.discountType === 'FLAT_PAISA') {

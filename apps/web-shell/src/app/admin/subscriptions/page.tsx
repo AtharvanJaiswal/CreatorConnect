@@ -582,9 +582,11 @@ function SubscriptionsConsoleContent() {
       return;
     }
 
-    const maxDiscountPaise = couponMaxDiscountInr.trim()
-      ? Math.round(Number(couponMaxDiscountInr) * 100)
-      : null;
+    const parsedMaxDiscount = couponMaxDiscountInr.trim() ? Number(couponMaxDiscountInr) : 0;
+    const maxDiscountPaise =
+      Number.isFinite(parsedMaxDiscount) && parsedMaxDiscount > 0
+        ? Math.round(parsedMaxDiscount * 100)
+        : null;
     const minOrderPaise = couponMinOrderInr.trim()
       ? Math.round(Number(couponMinOrderInr) * 100)
       : null;

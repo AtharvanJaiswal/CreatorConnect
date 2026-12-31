@@ -150,13 +150,13 @@ class PlatformRazorpayCheckoutService implements RazorpayCheckoutService {
           razorpaySubscriptionId != null &&
           razorpaySubscriptionId.isNotEmpty) ...{
         'subscription_id': razorpaySubscriptionId,
+        if (razorpayOfferId != null && razorpayOfferId.isNotEmpty)
+          'offer_id': razorpayOfferId,
       } else ...{
         'amount': amountPaise,
         if (razorpayOrderId != null && razorpayOrderId.isNotEmpty)
           'order_id': razorpayOrderId,
       },
-      if (razorpayOfferId != null && razorpayOfferId.isNotEmpty)
-        'offer_id': razorpayOfferId,
       'prefill': <String, dynamic>{
         if (prefillName != null && prefillName.trim().isNotEmpty)
           'name': prefillName.trim(),

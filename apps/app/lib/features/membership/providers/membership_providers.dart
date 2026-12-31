@@ -246,11 +246,18 @@ class CheckoutState {
       phase == CheckoutPhase.razorpayOpen ||
       phase == CheckoutPhase.pollingWebhook;
 
-  int get basePricePaise => version?.pricePaise ?? 0;
+  int get basePricePaise =>
+      (couponPreview != null && couponPreview!.valid)
+          ? couponPreview!.basePricePaise
+          : (version?.pricePaise ?? 0);
   int get discountPaise =>
       (couponPreview != null && couponPreview!.valid)
           ? couponPreview!.discountPaise
           : 0;
+  int get discountedPricePaise =>
+      (couponPreview != null && couponPreview!.valid)
+          ? couponPreview!.discountedPricePaise
+          : basePricePaise;
   int? get effectiveGstBps =>
       (couponPreview != null && couponPreview!.valid && couponPreview!.gstBps != null)
           ? couponPreview!.gstBps
@@ -409,7 +416,7 @@ class CheckoutController extends StateNotifier<CheckoutState> {
       if (!preview.valid) {
         state = state.copyWith(
           phase: CheckoutPhase.idle,
-          couponPreview: preview,
+          clearCouponPreview: true,
           couponError:
               preview.reason ?? 'Coupon $clean cannot be applied to this plan.',
         );

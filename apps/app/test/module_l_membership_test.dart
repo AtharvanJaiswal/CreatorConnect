@@ -53,6 +53,11 @@ class _FakeDioAdapter implements HttpClientAdapter {
 
 class _FakeRazorpayService implements RazorpayCheckoutService {
   int openCount = 0;
+  int? lastAmountPaise;
+  String? lastOrderId;
+  String? lastSubscriptionId;
+  String? lastOfferId;
+  BillingMode? lastBillingMode;
   RazorpayCheckoutResult nextResult = const RazorpayCheckoutResult(
     status: RazorpayOutcomeStatus.success,
     paymentId: 'pay_test_123',
@@ -78,6 +83,11 @@ class _FakeRazorpayService implements RazorpayCheckoutService {
     String? prefillPhone,
   }) async {
     openCount += 1;
+    lastAmountPaise = amountPaise;
+    lastOrderId = razorpayOrderId;
+    lastSubscriptionId = razorpaySubscriptionId;
+    lastOfferId = razorpayOfferId;
+    lastBillingMode = billingMode;
     return nextResult;
   }
 }
@@ -208,7 +218,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('₹470.82'), findsOneWidget);
-        expect(find.textContaining('Continue to Razorpay · ₹470.82'), findsOneWidget);
+        expect(find.textContaining('Pay ₹470.82'), findsOneWidget);
 
         await tester.enterText(find.byType(TextField).first, 'FREE100');
         await tester.tap(find.text('Apply'));
@@ -1166,6 +1176,185 @@ void main() {
 
         expect(phase, CheckoutPhase.failed);
         expect(abortCalled, isTrue);
+      },
+    );
+
+    testWidgets(
+      'Coupon apply -> Remaining Amount -> Pay ₹944.00 sends discounted amountPaise & orderId to Razorpay and clears cleanly',
+      (tester) async {
+        final thousandPlan = SubscriptionPlanModel.fromJson({
+          'id': 'plan-1000',
+          'code': 'creator_pro_1000',
+          'name': 'Creator Pro',
+          'description': 'Monthly pro access',
+          'targetRole': 'CREATOR',
+          'status': 'ACTIVE',
+          'displayOrder': 1,
+          'versions': [
+            {
+              'id': 'ver-1000-m',
+              'planId': 'plan-1000',
+              'version': 1,
+              'billingCycle': 'MONTHLY',
+              'durationDays': 30,
+              'pricePaise': 100000,
+              'currency': 'INR',
+              'billingMode': 'RECURRING_MANDATE',
+              'trialDays': 0,
+              'gracePeriodDays': 3,
+              'razorpayPlanId': 'plan_rzp_full',
+              'gstInclusive': false,
+              'gstBps': 1800,
+              'isActiveForNewSignups': true,
+              'entitlements': [],
+            },
+          ],
+        });
+
+        String? capturedCheckoutCoupon;
+        final adapter = _FakeDioAdapter((options) {
+          if (options.path == '/api/v1/coupons') {
+            return _FakeDioAdapter.jsonResponse([]);
+          }
+          if (options.path == '/api/v1/coupons/preview') {
+            return _FakeDioAdapter.jsonResponse({
+              'valid': true,
+              'code': 'SAVE20',
+              'appliedCouponCode': 'SAVE20',
+              'discountType': 'PERCENT',
+              'discountLabel': '20% OFF',
+              'basePricePaise': 100000,
+              'discountPaise': 20000,
+              'discountedPricePaise': 80000,
+              'bonusTrialDays': 0,
+              'taxPaise': 14400,
+              'gstBps': 1800,
+              'finalPayablePaise': 94400,
+              'currency': 'INR',
+              'razorpayOfferId': null,
+            });
+          }
+          if (options.path == '/api/v1/subscriptions/checkout') {
+            final body = Map<String, dynamic>.from(options.data as Map);
+            capturedCheckoutCoupon = body['couponCode'] as String?;
+            return _FakeDioAdapter.jsonResponse({
+              'activatedImmediately': false,
+              'subscriptionId': 'sub-944',
+              'status': 'PAUSED',
+              'billingMode': 'PREPAID_ORDER',
+              'provider': 'RAZORPAY',
+              'razorpayOrderId': 'order_discounted_944',
+              'razorpaySubscriptionId': null,
+              'razorpayKeyId': 'rzp_test_123',
+              'razorpayOfferId': null,
+              'grossAmountPaise': 100000,
+              'discountPaise': 20000,
+              'taxPaise': 14400,
+              'finalPayablePaise': 94400,
+              'currency': 'INR',
+            }, statusCode: 201);
+          }
+          if (options.path == '/api/v1/subscriptions/me') {
+            return _FakeDioAdapter.jsonResponse({
+              'active': {
+                'id': 'sub-944',
+                'userId': 'u-1',
+                'planVersionId': 'ver-1000-m',
+                'planCode': 'creator_pro_1000',
+                'planName': 'Creator Pro',
+                'status': 'ACTIVE',
+                'provider': 'RAZORPAY',
+                'providerSubscriptionId': null,
+                'trialStartsAt': null,
+                'trialEndsAt': null,
+                'currentPeriodStart': '2026-12-31T00:00:00.000Z',
+                'currentPeriodEnd': '2027-01-30T00:00:00.000Z',
+                'graceEndsAt': null,
+                'cancelAtPeriodEnd': false,
+                'cancelledAt': null,
+                'cancelReason': null,
+                'autoRenew': false,
+              },
+              'history': [],
+              'payments': [],
+            });
+          }
+          if (options.path == '/api/v1/entitlements/me') {
+            return _FakeDioAdapter.jsonResponse({
+              'userId': 'u-1',
+              'subscription': null,
+              'features': {},
+              'resolvedAt': '2026-12-31T00:00:00.000Z',
+            });
+          }
+          return _FakeDioAdapter.jsonResponse({});
+        });
+
+        final fakeRzp = _FakeRazorpayService();
+        final container = ProviderContainer(
+          overrides: [
+            membershipRoleProvider.overrideWithValue(MembershipRole.creator),
+            membershipRepositoryProvider.overrideWithValue(
+              MembershipRepositoryImpl(_createFakeDio(adapter)),
+            ),
+            razorpayCheckoutServiceProvider.overrideWithValue(fakeRzp),
+            checkoutControllerProvider.overrideWith(
+              (ref) => CheckoutController(ref, delayFn: (_) async {}),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        container.read(checkoutControllerProvider.notifier).selectPlan(thousandPlan);
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const MaterialApp(home: CheckoutScreen()),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Pay ₹1,180.00'), findsOneWidget);
+
+        await tester.enterText(find.byType(TextField).first, 'save20');
+        await tester.tap(find.text('Apply'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('₹1,000.00'), findsOneWidget);
+        expect(find.text('-₹200.00'), findsOneWidget);
+        expect(find.text('Remaining Amount'), findsOneWidget);
+        expect(find.text('₹800.00'), findsOneWidget);
+        expect(find.text('₹144.00'), findsOneWidget);
+        expect(find.text('You Pay'), findsOneWidget);
+        expect(find.text('Pay ₹944.00'), findsOneWidget);
+
+        // Clearing coupon restores original price
+        await tester.tap(find.byIcon(Icons.close_rounded).first);
+        await tester.pumpAndSettle();
+        expect(find.text('Pay ₹1,180.00'), findsOneWidget);
+        expect(find.text('Remaining Amount'), findsNothing);
+
+        // Re-apply and launch Razorpay payment
+        await tester.enterText(find.byType(TextField).first, 'SAVE20');
+        await tester.tap(find.text('Apply'));
+        await tester.pumpAndSettle();
+        expect(find.text('Pay ₹944.00'), findsOneWidget);
+
+        final phase = await tester.runAsync(
+          () => container
+              .read(checkoutControllerProvider.notifier)
+              .startPayment(),
+        );
+        await tester.pump();
+
+        expect(capturedCheckoutCoupon, 'SAVE20');
+        expect(fakeRzp.openCount, 1);
+        expect(fakeRzp.lastBillingMode, BillingMode.prepaidOrder);
+        expect(fakeRzp.lastAmountPaise, 94400);
+        expect(fakeRzp.lastOrderId, 'order_discounted_944');
+        expect(fakeRzp.lastOfferId, isNull);
+        expect(phase, CheckoutPhase.succeeded);
       },
     );
   });

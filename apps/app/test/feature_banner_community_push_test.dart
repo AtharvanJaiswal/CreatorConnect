@@ -506,5 +506,57 @@ void main() {
       expect(NotificationBellBadge.formatBadgeCount(99), '99');
       expect(NotificationBellBadge.formatBadgeCount(120), '99+');
     });
+
+    test('NotificationCenterNotifier excludes CHAT_MESSAGE from feed and Bell unreadCount while foreground chat push banners still display', () async {
+      final ds = _StubNotificationModuleDDataSource();
+      final notifier = NotificationCenterNotifier(ds);
+      await Future<void>.delayed(Duration.zero);
+
+      final initialCount = notifier.state.items.length;
+      final initialUnread = notifier.state.unreadCount;
+
+      notifier.ingestRealtimeNotification({
+        'id': 'chat-msg-notif-1',
+        'type': 'CHAT_MESSAGE',
+        'title': 'New Message',
+        'body': 'Hey, are you free?',
+        'entityType': 'Conversation',
+        'entityId': 'conv-other-1',
+        'isUnread': true,
+        'createdAt': DateTime.now().toIso8601String(),
+      });
+
+      expect(notifier.state.items.length, initialCount);
+      expect(notifier.state.unreadCount, initialUnread);
+      expect(
+        notifier.state.filteredItems.any((it) => it.rawType == 'CHAT_MESSAGE'),
+        isFalse,
+      );
+
+      // Foreground FCM banner for a different conversation still displays locally
+      SharedPreferences.setMockInitialValues({});
+      final fakeClient = _FakePushMessagingClient();
+      final fakeLocal = _FakeLocalPresenter();
+      final fakeApi = _FakeNotificationApi();
+      final pushService = PushNotificationService(
+        messagingClient: fakeClient,
+        localPresenter: fakeLocal,
+        apiService: fakeApi,
+      );
+      await pushService.initialize(navigatorKey: GlobalKey<NavigatorState>());
+      pushService.setActiveConversationId('conv-currently-open');
+
+      await pushService.handleForegroundMessage(
+        const NotificationPushPayload(
+          type: 'CHAT_MESSAGE',
+          title: 'Aarav',
+          body: 'Hey, are you free?',
+          entityType: 'Conversation',
+          entityId: 'conv-other-1',
+        ),
+      );
+      expect(fakeLocal.shown.length, 1);
+      expect(fakeLocal.shown.first.title, 'Aarav');
+    });
   });
 }

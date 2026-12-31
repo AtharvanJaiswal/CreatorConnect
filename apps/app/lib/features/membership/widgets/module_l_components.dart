@@ -796,12 +796,14 @@ class FeeBreakdownRow {
   final String label;
   final String value;
   final bool isEmphasized;
+  final bool strikethrough;
   final Color? valueColor;
 
   const FeeBreakdownRow({
     required this.label,
     required this.value,
     this.isEmphasized = false,
+    this.strikethrough = false,
     this.valueColor,
   });
 }
@@ -861,8 +863,16 @@ class FeeBreakdownCard extends StatelessWidget {
                     row.value,
                     style: TextStyle(
                       fontSize: row.isEmphasized ? 16 : 12.8,
-                      fontWeight: FontWeight.w800,
-                      color: row.valueColor ?? ModuleLColors.textPrimary,
+                      fontWeight: row.isEmphasized || !row.strikethrough
+                          ? FontWeight.w800
+                          : FontWeight.w600,
+                      color: row.valueColor ??
+                          (row.strikethrough
+                              ? ModuleLColors.textMuted
+                              : ModuleLColors.textPrimary),
+                      decoration: row.strikethrough
+                          ? TextDecoration.lineThrough
+                          : null,
                       fontFeatures: ModuleLMoney.tabular,
                     ),
                   ),

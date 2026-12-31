@@ -365,6 +365,7 @@ export class NotificationRepository implements INotificationRepository {
           SELECT id, user_id, event_id, type, title, body, entity_type, entity_id, deep_link, group_key, actor_count, latest_actor_id, is_read, data, read_at, created_at, updated_at
           FROM notifications
           WHERE user_id = ${userId}::uuid
+            AND type::text <> 'CHAT_MESSAGE'
             AND read_at IS NULL
             AND (created_at < ${cursorFilter.createdAt} OR (created_at = ${cursorFilter.createdAt} AND id < ${cursorFilter.id}::uuid))
           ORDER BY created_at DESC, id DESC
@@ -375,6 +376,7 @@ export class NotificationRepository implements INotificationRepository {
           SELECT id, user_id, event_id, type, title, body, entity_type, entity_id, deep_link, group_key, actor_count, latest_actor_id, is_read, data, read_at, created_at, updated_at
           FROM notifications
           WHERE user_id = ${userId}::uuid
+            AND type::text <> 'CHAT_MESSAGE'
             AND (created_at < ${cursorFilter.createdAt} OR (created_at = ${cursorFilter.createdAt} AND id < ${cursorFilter.id}::uuid))
           ORDER BY created_at DESC, id DESC
           LIMIT ${fetchLimit}
@@ -386,6 +388,7 @@ export class NotificationRepository implements INotificationRepository {
           SELECT id, user_id, event_id, type, title, body, entity_type, entity_id, deep_link, group_key, actor_count, latest_actor_id, is_read, data, read_at, created_at, updated_at
           FROM notifications
           WHERE user_id = ${userId}::uuid
+            AND type::text <> 'CHAT_MESSAGE'
             AND read_at IS NULL
           ORDER BY created_at DESC, id DESC
           LIMIT ${fetchLimit}
@@ -395,6 +398,7 @@ export class NotificationRepository implements INotificationRepository {
           SELECT id, user_id, event_id, type, title, body, entity_type, entity_id, deep_link, group_key, actor_count, latest_actor_id, is_read, data, read_at, created_at, updated_at
           FROM notifications
           WHERE user_id = ${userId}::uuid
+            AND type::text <> 'CHAT_MESSAGE'
           ORDER BY created_at DESC, id DESC
           LIMIT ${fetchLimit}
         `;
@@ -474,6 +478,7 @@ export class NotificationRepository implements INotificationRepository {
       where: {
         userId,
         readAt: null,
+        type: { not: 'CHAT_MESSAGE' },
       },
       data: {
         readAt: new Date(),
@@ -485,13 +490,14 @@ export class NotificationRepository implements INotificationRepository {
   }
 
   /**
-   * Returns count of unread notifications for a user using fast index scan.
+   * Returns count of unread in-app notifications for a user (excluding CHAT_MESSAGE).
    */
   public async getUnreadCount(userId: string): Promise<number> {
     return await this.prisma.notification.count({
       where: {
         userId,
         readAt: null,
+        type: { not: 'CHAT_MESSAGE' },
       },
     });
   }

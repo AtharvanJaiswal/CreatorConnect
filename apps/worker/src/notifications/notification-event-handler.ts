@@ -138,26 +138,30 @@ export class NotificationEventHandler implements IEventDispatcher {
       '',
     );
 
-    const redis = this.getRedisClient?.();
-    if (redis) {
-      try {
-        const badgeKey = `unread_notifications:${params.userId}`;
-        const existing = await redis.get(badgeKey);
-        if (existing !== null) {
-          await redis.incr(badgeKey);
-          await redis.expire(badgeKey, 3600);
-        }
-      } catch {
-        // Non-critical unread badge cache bump
-      }
-    }
+    const isChatMessagePushOnly = params.type === 'CHAT_MESSAGE';
 
-    const emitter = this.getRealtimeEmitter?.();
-    if (emitter) {
-      try {
-        emitter.to(`user:${params.userId}`).emit('notification:new', { ...created, deepLink });
-      } catch {
-        // Non-critical Socket.IO emit
+    if (!isChatMessagePushOnly) {
+      const redis = this.getRedisClient?.();
+      if (redis) {
+        try {
+          const badgeKey = `unread_notifications:${params.userId}`;
+          const existing = await redis.get(badgeKey);
+          if (existing !== null) {
+            await redis.incr(badgeKey);
+            await redis.expire(badgeKey, 3600);
+          }
+        } catch {
+          // Non-critical unread badge cache bump
+        }
+      }
+
+      const emitter = this.getRealtimeEmitter?.();
+      if (emitter) {
+        try {
+          emitter.to(`user:${params.userId}`).emit('notification:new', { ...created, deepLink });
+        } catch {
+          // Non-critical Socket.IO emit
+        }
       }
     }
 

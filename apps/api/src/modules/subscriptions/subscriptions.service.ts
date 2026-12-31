@@ -208,13 +208,9 @@ export class SubscriptionsService {
         pricing.coupon &&
         !pricing.razorpayOfferId
       ) {
-        if (planVersion.billingMode === 'HYBRID') {
-          effectiveBillingMode = 'PREPAID_ORDER';
-        } else {
-          throw new BadRequestError(
-            'This promo code applies only to one-time prepaid checkout and cannot be used with autopay mandates.',
-          );
-        }
+        // Automatically route local-coupon checkouts to PREPAID_ORDER so Razorpay charges the
+        // exact remaining discounted finalPayablePaise instead of full rzpPlanId price.
+        effectiveBillingMode = 'PREPAID_ORDER';
       }
 
       const totalTrialDays = planVersion.trialDays + pricing.bonusTrialDays;
@@ -358,11 +354,11 @@ export class SubscriptionsService {
         amountPaise: pricing.finalPayablePaise,
         currency: planVersion.currency,
         receipt: paymentId,
-        offerId: pricing.razorpayOfferId,
         notes: {
           subscriptionId: subId,
           userId,
           planVersionId: planVersion.id,
+          ...(pricing.coupon ? { couponCode: pricing.coupon.code } : {}),
         },
       });
       razorpayOrderId = orderRes.razorpayOrderId;

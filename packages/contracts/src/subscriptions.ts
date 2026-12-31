@@ -226,9 +226,12 @@ export type CouponPreviewInput = Static<typeof CouponPreviewInputSchema>;
 export const CouponPreviewResponseSchema = Type.Object({
   valid: Type.Boolean(),
   code: Type.String(),
+  appliedCouponCode: Type.Optional(Type.Union([Type.String(), Type.Null()])),
   discountType: Type.Optional(DiscountTypeSchema),
+  discountLabel: Type.Optional(Type.Union([Type.String(), Type.Null()])),
   basePricePaise: Type.Integer(),
   discountPaise: Type.Integer(),
+  discountedPricePaise: Type.Optional(Type.Integer()),
   bonusTrialDays: Type.Integer(),
   taxPaise: Type.Integer(),
   gstBps: Type.Optional(Type.Integer()),

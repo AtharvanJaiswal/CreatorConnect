@@ -120,10 +120,28 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     }
 
     final currency = version.currency;
-    final effectiveMode = version.billingMode == BillingMode.hybrid
+    final hasLocalCouponOverride =
+        state.couponPreview != null &&
+        state.couponPreview!.valid &&
+        state.discountPaise > 0 &&
+        (state.couponPreview!.razorpayOfferId == null ||
+            state.couponPreview!.razorpayOfferId!.trim().isEmpty);
+    final rawMode = version.billingMode == BillingMode.hybrid
         ? (state.preferredBillingMode ?? BillingMode.prepaidOrder)
         : version.billingMode;
+    final effectiveMode =
+        (rawMode == BillingMode.recurringMandate && hasLocalCouponOverride)
+            ? BillingMode.prepaidOrder
+            : rawMode;
     final isZero = state.netPayablePaise == 0;
+    final appliedCode =
+        state.couponPreview?.appliedCouponCode ??
+        state.couponPreview?.code ??
+        '';
+    final discountLabelSuffix =
+        (state.couponPreview?.discountLabel ?? '').trim().isNotEmpty
+            ? ' · ${state.couponPreview!.discountLabel!.trim()}'
+            : '';
 
     return Scaffold(
       backgroundColor: ModuleLColors.canvas,
@@ -150,7 +168,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
-          if (version.billingMode == BillingMode.hybrid) ...[
+          if (version.billingMode == BillingMode.hybrid &&
+              !hasLocalCouponOverride) ...[
             ModuleLCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -260,23 +279,35 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
             title: 'Order Summary',
             rows: [
               FeeBreakdownRow(
-                label: '${plan.name} (${version.billingCycle.shortLabel})',
+                label: state.discountPaise > 0
+                    ? 'Original Price (${plan.name})'
+                    : '${plan.name} (${version.billingCycle.shortLabel})',
                 value: ModuleLMoney.formatPaise(
                   state.basePricePaise,
                   currency: currency,
                   showDecimals: true,
                 ),
+                strikethrough: state.discountPaise > 0,
               ),
-              if (state.discountPaise > 0)
+              if (state.discountPaise > 0) ...[
                 FeeBreakdownRow(
-                  label: 'Coupon (${state.couponPreview?.code ?? ''})',
+                  label: 'Coupon ($appliedCode$discountLabelSuffix)',
                   value:
                       '-${ModuleLMoney.formatPaise(state.discountPaise, currency: currency, showDecimals: true)}',
                   valueColor: ModuleLColors.success,
                 ),
+                FeeBreakdownRow(
+                  label: 'Remaining Amount',
+                  value: ModuleLMoney.formatPaise(
+                    state.discountedPricePaise,
+                    currency: currency,
+                    showDecimals: true,
+                  ),
+                ),
+              ],
               FeeBreakdownRow(
                 label: version.gstInclusive
-                    ? 'Taxes (GST included in price)'
+                    ? 'GST (included in price)'
                     : (state.effectiveGstBps != null
                           ? 'GST (${ModuleLMoney.formatBpsAsPercent(state.effectiveGstBps!)})'
                           : 'GST'),
@@ -287,7 +318,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 ),
               ),
               FeeBreakdownRow(
-                label: 'Total Payable',
+                label: 'You Pay',
                 value: ModuleLMoney.formatPaise(
                   state.netPayablePaise,
                   currency: currency,
@@ -296,8 +327,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 isEmphasized: true,
               ),
             ],
-            footerNote:
-                'All pricing, discounts, and tax values are validated live by CreatorPeep servers before payment.',
+            footerNote: hasLocalCouponOverride
+                ? 'Promo discount applied: Razorpay will charge the exact remaining payable via a one-time prepaid order.'
+                : 'All pricing, discounts, and tax values are validated live by CreatorPeep servers before payment.',
           ),
           const SizedBox(height: 12),
           if (!isZero) RazorpayHandoffCard(billingMode: effectiveMode),
@@ -314,7 +346,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           child: ModuleLPrimaryButton(
             label: isZero
                 ? 'Activate for ₹0'
-                : 'Continue to Razorpay · ${ModuleLMoney.formatPaise(state.netPayablePaise, currency: currency, showDecimals: true)}',
+                : 'Pay ${ModuleLMoney.formatPaise(state.netPayablePaise, currency: currency, showDecimals: true)}',
             isLoading: state.isBusy,
             onPressed: state.isBusy ? null : _handlePay,
           ),

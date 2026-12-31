@@ -45,6 +45,9 @@ class _D04NotificationCenterScreenState
   Widget build(BuildContext context) {
     final state = ref.watch(notificationCenterProvider);
     final notifier = ref.read(notificationCenterProvider.notifier);
+    final visibleItems = state.filteredItems
+        .where((it) => it.rawType.toUpperCase() != 'CHAT_MESSAGE')
+        .toList();
     final canPop = Navigator.canPop(context);
     final hPad = MediaQuery.sizeOf(context).width <= 340 ? 16.0 : 20.0;
 
@@ -159,7 +162,7 @@ class _D04NotificationCenterScreenState
                       color: AppColors.textPrimary,
                       backgroundColor: AppColors.primary,
                       onRefresh: () => notifier.loadNotifications(),
-                      child: state.filteredItems.isEmpty
+                      child: visibleItems.isEmpty
                           ? ListView(
                               physics: const AlwaysScrollableScrollPhysics(),
                               padding: EdgeInsets.fromLTRB(hPad, 60, hPad, 24),
@@ -195,10 +198,10 @@ class _D04NotificationCenterScreenState
                               physics: const AlwaysScrollableScrollPhysics(),
                               padding: EdgeInsets.fromLTRB(hPad, 6, hPad, 28),
                               itemCount:
-                                  state.filteredItems.length +
+                                  visibleItems.length +
                                   (state.hasMore ? 1 : 0),
                               itemBuilder: (context, index) {
-                                if (index == state.filteredItems.length) {
+                                if (index == visibleItems.length) {
                                   return Padding(
                                     padding: const EdgeInsets.only(top: 6),
                                     child: Center(
@@ -228,7 +231,7 @@ class _D04NotificationCenterScreenState
                                     ),
                                   );
                                 }
-                                final item = state.filteredItems[index];
+                                final item = visibleItems[index];
                                 return _NotificationCard(
                                   item: item,
                                   onTap: () =>

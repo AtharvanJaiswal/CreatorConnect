@@ -363,9 +363,12 @@ class SubscriptionPlanModel {
 class CouponPreviewModel {
   final bool valid;
   final String code;
+  final String? appliedCouponCode;
   final String? discountType;
+  final String? discountLabel;
   final int basePricePaise;
   final int discountPaise;
+  final int discountedPricePaise;
   final int bonusTrialDays;
   final int taxPaise;
   final int? gstBps;
@@ -377,9 +380,12 @@ class CouponPreviewModel {
   const CouponPreviewModel({
     required this.valid,
     required this.code,
+    this.appliedCouponCode,
     this.discountType,
+    this.discountLabel,
     required this.basePricePaise,
     required this.discountPaise,
+    int? discountedPricePaise,
     required this.bonusTrialDays,
     required this.taxPaise,
     this.gstBps,
@@ -387,18 +393,29 @@ class CouponPreviewModel {
     this.currency = 'INR',
     this.razorpayOfferId,
     this.reason,
-  });
+  }) : discountedPricePaise =
+           discountedPricePaise ??
+           (basePricePaise - discountPaise < 0
+               ? 0
+               : basePricePaise - discountPaise);
 
-  int get subtotalPaise =>
-      (basePricePaise - discountPaise).clamp(0, basePricePaise);
+  int get subtotalPaise => discountedPricePaise;
 
   factory CouponPreviewModel.fromJson(Map<String, dynamic> json) {
+    final base = (json['basePricePaise'] as num?)?.toInt() ?? 0;
+    final disc = (json['discountPaise'] as num?)?.toInt() ?? 0;
+    final remaining =
+        (json['discountedPricePaise'] as num?)?.toInt() ??
+        (base - disc).clamp(0, base);
     return CouponPreviewModel(
       valid: json['valid'] as bool? ?? false,
       code: json['code'] as String? ?? '',
+      appliedCouponCode: json['appliedCouponCode'] as String?,
       discountType: json['discountType'] as String?,
-      basePricePaise: (json['basePricePaise'] as num?)?.toInt() ?? 0,
-      discountPaise: (json['discountPaise'] as num?)?.toInt() ?? 0,
+      discountLabel: json['discountLabel'] as String?,
+      basePricePaise: base,
+      discountPaise: disc,
+      discountedPricePaise: remaining,
       bonusTrialDays: (json['bonusTrialDays'] as num?)?.toInt() ?? 0,
       taxPaise: (json['taxPaise'] as num?)?.toInt() ?? 0,
       gstBps: (json['gstBps'] as num?)?.toInt(),

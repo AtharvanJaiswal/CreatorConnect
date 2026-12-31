@@ -104,15 +104,12 @@ export class NotificationsService {
     });
 
     const cachedUnread = await this.cache.getUnreadNotificationCount(userId);
-    if (cachedUnread === null) {
+    if (cachedUnread === null || cachedUnread !== result.unreadCount) {
       await this.cache.setUnreadNotificationCount(userId, result.unreadCount, 3600);
       return result;
     }
 
-    return {
-      ...result,
-      unreadCount: cachedUnread,
-    };
+    return result;
   }
 
   /**
