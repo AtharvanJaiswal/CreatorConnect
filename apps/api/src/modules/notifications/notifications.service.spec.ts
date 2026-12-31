@@ -38,7 +38,7 @@ describe('NotificationsService Unit Tests', () => {
       limit: 15,
       unreadOnly: true,
     });
-    expect(result).toBe(mockResult);
+    expect(result).toStrictEqual(mockResult);
   });
 
   it('marks single notification as read if found', async () => {
