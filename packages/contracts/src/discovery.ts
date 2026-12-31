@@ -6,7 +6,7 @@ import {
   MinorUnitsSchema,
 } from '@creatorconnect/validation';
 import { AssignmentResponseSchema } from './assignments.js';
-import { ProfileVisibilitySchema } from './profiles.js';
+import { ProfileVisibilitySchema, PublicAvatarUrlSchema } from './profiles.js';
 
 // ==============================================================================
 // Assignments Search
@@ -55,7 +55,7 @@ export const DiscoveredCreatorResponseSchema = Type.Object({
   id: UuidSchema,
   userId: UuidSchema,
   displayName: Type.String(),
-  avatarUrl: Type.Union([Type.String(), Type.Null()]),
+  avatarUrl: PublicAvatarUrlSchema,
   tagline: Type.Union([Type.String(), Type.Null()]),
   bio: Type.Union([Type.String(), Type.Null()]),
   locationCountry: Type.Union([Type.String(), Type.Null()]),
@@ -152,7 +152,7 @@ export const ModuleDProfileCardSchema = Type.Object({
   name: Type.String(),
   handle: Type.String(),
   role: Type.String(),
-  avatarUrl: Type.Optional(Type.String()),
+  avatarUrl: Type.Optional(PublicAvatarUrlSchema),
   category: Type.String(),
   city: Type.String(),
   state: Type.Optional(Type.String()),
@@ -213,7 +213,7 @@ export const AutocompleteResponseSchema = Type.Object({
       name: Type.String(),
       handle: Type.String(),
       role: Type.String(),
-      avatarUrl: Type.Optional(Type.String()),
+      avatarUrl: Type.Optional(PublicAvatarUrlSchema),
     }),
   ),
 });
@@ -251,7 +251,7 @@ export const PublicProfileResponseSchema = Type.Object({
   name: Type.String(),
   handle: Type.String(),
   role: Type.String(),
-  avatarUrl: Type.Optional(Type.String()),
+  avatarUrl: Type.Optional(PublicAvatarUrlSchema),
   coverUrl: Type.Optional(Type.String()),
   isVerified: Type.Boolean(),
   city: Type.String(),

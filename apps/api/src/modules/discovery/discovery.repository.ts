@@ -153,7 +153,7 @@ export class DiscoveryRepository {
           cp.id, cp.user_id, cp.tagline, cp.bio, cp.location_country, cp.location_city,
           cp.is_remote, cp.starting_rate, cp.currency, cp.visibility, cp.is_verified,
           cp.social_links, cp.completion_score, cp.created_at, cp.updated_at,
-          u.first_name, u.last_name, u.avatar_url,
+          u.first_name, u.last_name, u.avatar_url, u.avatar_media_id,
           ROUND(
             (
               COALESCE(ts_rank(cp.search_vector, plainto_tsquery('english', ${q})), 0.0) * 0.7 +
@@ -213,7 +213,7 @@ export class DiscoveryRepository {
               AND cp.id < ${cursorId}::uuid
             )
           )
-        GROUP BY cp.id, u.id, u.first_name, u.last_name, u.avatar_url
+        GROUP BY cp.id, u.id, u.first_name, u.last_name, u.avatar_url, u.avatar_media_id
         ORDER BY computed_rank DESC, cp.created_at DESC, cp.id DESC
         LIMIT ${params.limit + 1};
       `;
@@ -228,7 +228,7 @@ export class DiscoveryRepository {
         cp.id, cp.user_id, cp.tagline, cp.bio, cp.location_country, cp.location_city,
         cp.is_remote, cp.starting_rate, cp.currency, cp.visibility, cp.is_verified,
         cp.social_links, cp.completion_score, cp.created_at, cp.updated_at,
-        u.first_name, u.last_name, u.avatar_url,
+        u.first_name, u.last_name, u.avatar_url, u.avatar_media_id,
         0.0::float8 AS computed_rank
       FROM creator_profiles cp
       JOIN users u ON u.id = cp.user_id
@@ -250,7 +250,7 @@ export class DiscoveryRepository {
           OR (cp.created_at < ${cursorCreatedAt}::timestamptz)
           OR (cp.created_at = ${cursorCreatedAt}::timestamptz AND cp.id < ${cursorId}::uuid)
         )
-      GROUP BY cp.id, u.id, u.first_name, u.last_name, u.avatar_url
+      GROUP BY cp.id, u.id, u.first_name, u.last_name, u.avatar_url, u.avatar_media_id
       ORDER BY cp.created_at DESC, cp.id DESC
       LIMIT ${params.limit + 1};
     `;

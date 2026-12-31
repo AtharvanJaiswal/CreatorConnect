@@ -403,9 +403,13 @@ export class MediaService {
         auditId: generateUuidV7(),
       });
 
-      if (promoted.supabaseAuthId) {
-        await redisCache.invalidateUser(userId, promoted.supabaseAuthId).catch(() => {});
-      }
+      await Promise.all([
+        promoted.supabaseAuthId
+          ? redisCache.invalidateUser(userId, promoted.supabaseAuthId).catch(() => {})
+          : Promise.resolve(),
+        redisCache.invalidateMediaUrls(asset.id).catch(() => {}),
+        redisCache.invalidateDiscoveryCaches().catch(() => {}),
+      ]);
 
       const keysToClean = Array.from(
         new Set([asset.storageKey, ...promoted.previousKeysToDelete]),
@@ -674,6 +678,13 @@ export class MediaService {
       'MEDIA_ASSET_DELETED',
       generateUuidV7(),
     );
+
+    if (asset.purpose === 'PROFILE_AVATAR') {
+      await Promise.all([
+        redisCache.invalidateMediaUrls(asset.id).catch(() => {}),
+        redisCache.invalidateDiscoveryCaches().catch(() => {}),
+      ]);
+    }
 
     const keysToDelete = Array.from(
       new Set(

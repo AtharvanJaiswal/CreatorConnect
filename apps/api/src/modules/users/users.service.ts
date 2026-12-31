@@ -11,6 +11,7 @@ import { UserStatus, getPrismaClient } from '@creatorconnect/database';
 import { IUserRepository, userRepository } from '../../repositories/user.repository.js';
 import { redisCache, RedisCacheService } from '../../services/redis-cache.js';
 import { mediaService, MediaService } from '../media/media.service.js';
+import { AvatarUrlResolver } from '../media/avatar-url.resolver.js';
 import { notificationsService } from '../notifications/notifications.service.js';
 import {
   IdentityNotSyncedError,
@@ -32,26 +33,26 @@ export class UsersService {
   private userRepo: IUserRepository;
   private cache: RedisCacheService;
   private mediaSvc: MediaService;
+  private avatarResolver: AvatarUrlResolver;
 
   constructor(repo?: IUserRepository, cacheSvc?: RedisCacheService, media?: MediaService) {
     this.userRepo = repo || userRepository;
     this.cache = cacheSvc || redisCache;
     this.mediaSvc = media || mediaService;
+    this.avatarResolver = new AvatarUrlResolver({
+      mediaSvc: this.mediaSvc,
+      cache: this.cache,
+    });
   }
 
   private async mapEffectiveAvatarUrl(record: {
     avatarUrl: string | null;
     avatarMedia?: { id: string; status: string; storageKey: string } | null;
   }): Promise<string | null> {
-    if (record.avatarMedia && record.avatarMedia.status === 'ACTIVE') {
-      try {
-        return await this.mediaSvc.getSignedReadUrl(record.avatarMedia.storageKey, 900, true);
-      } catch {
-        return null;
-      }
-    }
-
-    return record.avatarUrl || null;
+    return this.avatarResolver.resolveAvatarUrl(record, {
+      ttlSeconds: 900,
+      preferThumbnail: false,
+    });
   }
 
   private async mapEffectiveBanner(record: {
@@ -314,10 +315,26 @@ export class UsersService {
       }
     }
 
+    let previousAvatarMediaId: string | null = null;
+    if (input.avatarMediaId !== undefined || input.avatarUrl !== undefined) {
+      const prev = await getPrismaClient().user.findUnique({
+        where: { id: userId },
+        select: { avatarMediaId: true },
+      });
+      previousAvatarMediaId = prev?.avatarMediaId ?? null;
+    }
+
     const updated = await this.userRepo.updateProfile(userId, updateData);
 
-    // Invalidate cached identity to keep profile up to date
-    await this.cache.invalidateUser(userId, updated.supabaseAuthId);
+    // Invalidate cached identity, avatar URLs, and discovery caches immediately
+    await this.avatarResolver.invalidateAvatarCaches({
+      userId,
+      supabaseAuthId: updated.supabaseAuthId,
+      mediaId: previousAvatarMediaId || input.avatarMediaId,
+    });
+    if (input.avatarMediaId && input.avatarMediaId !== previousAvatarMediaId) {
+      await this.avatarResolver.invalidateAvatarCaches({ mediaId: input.avatarMediaId });
+    }
 
     const media = await this.resolveEffectiveMediaUrls(userId);
     return toUserResponse(updated, media.avatarUrl, {
@@ -350,7 +367,11 @@ export class UsersService {
     if (!updated) {
       throw new IdentityNotSyncedError('User profile not found.');
     }
-    await this.cache.invalidateUser(userId, updated.supabaseAuthId);
+    await this.avatarResolver.invalidateAvatarCaches({
+      userId,
+      supabaseAuthId: updated.supabaseAuthId,
+      mediaId: record.avatarMediaId,
+    });
     return toUserResponse(updated, null);
   }
 

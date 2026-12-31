@@ -24,6 +24,7 @@ import type {
 } from '@creatorconnect/contracts';
 import { profilesRepository, ProfilesRepository } from './profiles.repository.js';
 import { mediaService, MediaService } from '../media/media.service.js';
+import { AvatarUrlResolver } from '../media/avatar-url.resolver.js';
 import { sanitizeAuditMetadata } from '../admin/audit/audit-sanitizer.js';
 import {
   BadRequestError,
@@ -34,10 +35,15 @@ import {
 } from '../../errors/app-error.js';
 
 export class ProfilesService {
+  private readonly avatarResolver: AvatarUrlResolver;
+
   constructor(
     private repo: ProfilesRepository = profilesRepository,
     private mediaSvc: MediaService = mediaService,
-  ) {}
+    avatarResolver?: AvatarUrlResolver,
+  ) {
+    this.avatarResolver = avatarResolver || new AvatarUrlResolver({ mediaSvc: this.mediaSvc });
+  }
 
   // ==============================================================================
   // Creator Profile
@@ -250,11 +256,10 @@ export class ProfilesService {
     }));
 
     const [resolvedAvatarUrl, banner] = await Promise.all([
-      profile.user.avatarMedia && profile.user.avatarMedia.status === 'ACTIVE'
-        ? this.mediaSvc
-            .getSignedReadUrl(profile.user.avatarMedia.storageKey, 300, true)
-            .catch(() => profile.user.avatarUrl)
-        : Promise.resolve(profile.user.avatarUrl),
+      this.avatarResolver.resolveAvatarUrl(profile.user, {
+        ttlSeconds: 300,
+        preferThumbnail: false,
+      }),
       this.resolveUserBanner(profile.user, 300),
     ]);
 
@@ -481,11 +486,10 @@ export class ProfilesService {
     }
 
     const [resolvedAvatarUrl, banner] = await Promise.all([
-      (profile.user as any).avatarMedia && (profile.user as any).avatarMedia.status === 'ACTIVE'
-        ? this.mediaSvc
-            .getSignedReadUrl((profile.user as any).avatarMedia.storageKey, 300, true)
-            .catch(() => profile.user.avatarUrl)
-        : Promise.resolve(profile.user.avatarUrl),
+      this.avatarResolver.resolveAvatarUrl(profile.user as any, {
+        ttlSeconds: 300,
+        preferThumbnail: false,
+      }),
       this.resolveUserBanner(profile.user, 300),
     ]);
 

@@ -20,6 +20,7 @@ import {
   type KeysetCursor,
 } from './discovery.repository.js';
 import { assignmentsService } from '../assignments/assignments.service.js';
+import { avatarUrlResolver, AvatarUrlResolver } from '../media/avatar-url.resolver.js';
 
 export interface RankedCursor {
   offset: number;
@@ -31,6 +32,7 @@ export class DiscoveryService {
   constructor(
     private repo: DiscoveryRepository = discoveryRepository,
     private prisma = getPrismaClient(),
+    private avatarResolver: AvatarUrlResolver = avatarUrlResolver,
   ) {}
 
   async searchAssignments(query: SearchAssignmentsQuery): Promise<SearchAssignmentsResponse> {
@@ -324,11 +326,23 @@ export class DiscoveryService {
       );
     }
 
-    // Map to API response DTOs
+    // Map to API response DTOs (resolve avatars only for the paginated page in 1 batch)
     const rowMap = new Map<string, any>();
     for (const r of rows) {
       rowMap.set(r.id, r);
     }
+
+    const avatarMap = await this.avatarResolver.resolveAvatarUrlMap(
+      pageItems.map((res) => {
+        const raw = rowMap.get(res.candidate.creatorId);
+        return {
+          userId: res.candidate.userId,
+          avatarUrl: raw?.avatar_url ?? null,
+          avatarMediaId: raw?.avatar_media_id ?? null,
+        };
+      }),
+      { preferThumbnail: true },
+    );
 
     const mappedItems: DiscoveredCreatorResponse[] = pageItems.map((res) => {
       const raw = rowMap.get(res.candidate.creatorId);
@@ -339,7 +353,7 @@ export class DiscoveryService {
         id: res.candidate.creatorId,
         userId: res.candidate.userId,
         displayName: res.candidate.displayName,
-        avatarUrl: raw?.avatar_url ?? null,
+        avatarUrl: avatarMap.get(res.candidate.userId) ?? null,
         tagline: res.candidate.tagline ?? null,
         bio: res.candidate.bio ?? null,
         locationCountry: res.candidate.locationCountry ?? null,
