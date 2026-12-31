@@ -27,6 +27,6 @@
     "testcontainers": "^10.13.2",
     "@types/node": "^20.14.12",
     "typescript": "^5.5.4",
-    "vitest": "^2.1.1"
+    "vitest": "^3.2.7"
   }
 }
