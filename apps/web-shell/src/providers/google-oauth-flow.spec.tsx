@@ -139,7 +139,7 @@ describe('Google OAuth Handoff & Loop Prevention', () => {
 
   it('renders SplashPage cleanly without /admin links while session profile load is pending', () => {
     const html = renderToStaticMarkup(<SplashPage />);
-    expect(html).toContain('CREATORPEEP');
+    expect(html).toContain('CreatorPeep');
     expect(html).not.toContain('/admin/login');
   });
 });
