@@ -10,7 +10,7 @@
     "lint": "turbo lint",
     "typecheck": "turbo typecheck",
     "test": "turbo test",
-    "test:unit": "vitest run --workspace=vitest.workspace.ts --fileParallelism=false --maxWorkers=1",
+    "test:unit": "vitest run --config=vitest.workspace.ts --fileParallelism=false --maxWorkers=1",
     "test:e2e": "turbo build --filter=@creatorconnect/database... && playwright test",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\"",
@@ -38,7 +38,7 @@
     "socket.io-client": "^4.8.4",
     "turbo": "^2.1.2",
     "typescript": "^5.5.4",
-    "vitest": "^3.2.7"
+    "vitest": "^4.1.12"
   },
   "engines": {
     "node": ">=20.0.0",
@@ -60,7 +60,14 @@
       "vite": "^6.4.6",
       "cross-spawn": "^7.1.2",
       "engine.io": "^6.6.13",
-      "ws": "^8.23.4"
+      "ws": "^8.23.4",
+      "@vitest/mocker": "^4.1.12",
+      "minimatch": "^11.0.31",
+      "glob": "^15.0.20",
+      "uuid": "^11.1.1",
+      "semver": "^7.8.6",
+      "postcss-selector-parser": "^6.1.6",
+      "cron-parser": "^5.12.1"
     }
   }
 }

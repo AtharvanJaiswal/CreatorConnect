@@ -8,13 +8,9 @@ export default defineConfig({
     setupFiles: ['./src/test/vitest.setup.ts'],
     fileParallelism: false,
     // Run all test files in a single Node.js fork to guarantee serial file execution and
-    // shared PostgreSQL/Redis state isolation in both standalone and vitest workspace mode.
+    // shared PostgreSQL/Redis state isolation in both standalone and vitest project mode.
     pool: 'forks',
-    poolOptions: {
-      forks: {
-        singleFork: true,
-      },
-    },
+    maxWorkers: 1,
     env: {
       DATABASE_URL:
         process.env.DATABASE_URL ||

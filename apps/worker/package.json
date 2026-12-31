@@ -20,7 +20,7 @@
     "@creatorconnect/utils": "workspace:*",
     "@creatorconnect/validation": "workspace:*",
     "@socket.io/redis-emitter": "^5.1.0",
-    "bullmq": "^5.8.6",
+    "bullmq": "^6.9.13",
     "dotenv": "^16.4.5",
     "file-type": "^22.1.0",
     "firebase-admin": "^14.7.0",
@@ -35,6 +35,6 @@
     "@types/sharp": "^0.32.0",
     "tsx": "^4.19.0",
     "typescript": "^5.5.4",
-    "vitest": "^3.2.7"
+    "vitest": "^4.1.12"
   }
 }
