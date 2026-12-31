@@ -11,6 +11,7 @@ import {
 } from '../../lib/messaging-workflow-service';
 import { analyzeAndMaskCircumvention, type ChatMessageItem } from '../../lib/messaging-utils';
 import { sanitizeRemoteImageUrl } from '../../lib/responsive-utils';
+import { ExternalLinkCards } from '../media/ExternalLinkCards';
 
 export interface MessageBubbleProps {
   message: ChatMessageItem;
@@ -132,7 +133,10 @@ export const MessageBubble = memo(function MessageBubble({
           ) : (
             <>
               {displayText ? (
-                <div className="whitespace-pre-wrap break-words">{displayText}</div>
+                <>
+                  <div className="whitespace-pre-wrap break-words">{displayText}</div>
+                  {!maskCircumvention ? <ExternalLinkCards text={displayText} compact /> : null}
+                </>
               ) : null}
 
               {mediaThumbs.length > 0 ? (

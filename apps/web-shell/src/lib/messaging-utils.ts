@@ -1,4 +1,9 @@
 import type { DirectConversationResponse, MessageResponse } from '@creatorconnect/contracts';
+import {
+  DIRECT_UPLOAD_UNSUPPORTED_MESSAGE,
+  resolveUploadFileMime,
+  validateDirectUploadFile,
+} from './external-media-links';
 import type {
   ChatFileValidation,
   ConversationFilter,
@@ -30,49 +35,12 @@ export interface ChatAttachmentValidationResult {
 }
 
 const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
-const MAX_DOCUMENT_BYTES = 25 * 1024 * 1024;
-const MAX_AUDIO_BYTES = 15 * 1024 * 1024;
 
-const ALLOWED_CHAT_IMAGE_MIMES = new Set([
-  'image/jpeg',
-  'image/jpg',
-  'image/png',
-  'image/webp',
-  'image/gif',
-]);
-const ALLOWED_CHAT_DOC_MIMES = new Set([
-  'application/pdf',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'text/plain',
-]);
-const CHAT_EXTENSION_TO_MIME: Record<string, string> = {
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  png: 'image/png',
-  webp: 'image/webp',
-  gif: 'image/gif',
-  pdf: 'application/pdf',
-  doc: 'application/msword',
-  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  txt: 'text/plain',
-};
+const ALLOWED_CHAT_IMAGE_MIMES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
 
 export function inferChatAttachmentMime(file: Pick<File, 'name' | 'type'>): string {
-  const declared = (file.type || '').trim().toLowerCase();
-  if (declared && declared !== 'application/octet-stream') {
-    return declared === 'image/jpg' ? 'image/jpeg' : declared;
-  }
-  const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
-  return CHAT_EXTENSION_TO_MIME[ext] ?? declared;
+  return resolveUploadFileMime(file);
 }
-const ALLOWED_CHAT_AUDIO_MIMES = new Set([
-  'audio/mpeg',
-  'audio/mp4',
-  'audio/ogg',
-  'audio/webm',
-  'audio/wav',
-]);
 
 /**
  * Monotonically merges existing, optimistic, and incoming REST/Socket messages:
@@ -232,61 +200,16 @@ export function createTypingThrottle(
 export function validateChatAttachmentFile(
   file: Pick<File, 'name' | 'type' | 'size'>,
 ): ChatAttachmentValidationResult {
-  const mime = (file.type || '').toLowerCase();
-  const ext = file.name.split('.').pop()?.toLowerCase() || '';
-
-  if (ext === 'svg' || ext === 'html' || ext === 'htm' || ext === 'js' || ext === 'exe') {
+  const check = validateDirectUploadFile(file, { maxBytes: MAX_IMAGE_BYTES });
+  if (!check.valid) {
     return {
       valid: false,
       mediaType: null,
-      error: 'Unsupported or unsafe file extension.',
+      error: check.error || DIRECT_UPLOAD_UNSUPPORTED_MESSAGE,
     };
   }
-
-  if (ALLOWED_CHAT_IMAGE_MIMES.has(mime)) {
-    if (file.size > MAX_IMAGE_BYTES) {
-      return {
-        valid: false,
-        mediaType: 'IMAGE',
-        error: 'Images must be 25 MB or smaller.',
-      };
-    }
-    return { valid: true, mediaType: 'IMAGE', error: null };
-  }
-
-  if (
-    ALLOWED_CHAT_DOC_MIMES.has(mime) ||
-    ext === 'pdf' ||
-    ext === 'doc' ||
-    ext === 'docx' ||
-    ext === 'txt'
-  ) {
-    if (file.size > MAX_DOCUMENT_BYTES) {
-      return {
-        valid: false,
-        mediaType: 'DOCUMENT',
-        error: 'Documents must be 25 MB or smaller.',
-      };
-    }
-    return { valid: true, mediaType: 'DOCUMENT', error: null };
-  }
-
-  if (ALLOWED_CHAT_AUDIO_MIMES.has(mime)) {
-    if (file.size > MAX_AUDIO_BYTES) {
-      return {
-        valid: false,
-        mediaType: 'AUDIO',
-        error: 'Voice/audio clips must be 15 MB or smaller.',
-      };
-    }
-    return { valid: true, mediaType: 'AUDIO', error: null };
-  }
-
-  return {
-    valid: false,
-    mediaType: null,
-    error: `Unsupported file type (${file.type || ext || 'unknown'}). Upload JPG, PNG, WebP, GIF, PDF, or audio.`,
-  };
+  const mediaType = ALLOWED_CHAT_IMAGE_MIMES.has(check.mimeType) ? 'IMAGE' : 'DOCUMENT';
+  return { valid: true, mediaType, error: null };
 }
 
 /**
@@ -419,51 +342,21 @@ export function canDeleteForEveryone(sentAt: Date | string, now: Date = new Date
   return elapsedMs >= -60_000 && elapsedMs <= DELETE_FOR_EVERYONE_WINDOW_MS;
 }
 
-const UNSAFE_CHAT_EXTS = new Set(['svg', 'html', 'htm', 'js', 'exe', 'bat', 'cmd', 'sh']);
-
 /**
  * Module I attachment validator: enforces 25 MB limit and supported MIME types (triggers DLG-63).
  */
 export function validateChatAttachment(
   file: Pick<File, 'name' | 'type' | 'size'>,
 ): ChatFileValidation {
-  const mime = (file.type || '').toLowerCase().trim();
-  const ext = file.name.split('.').pop()?.toLowerCase() || '';
-
-  if (UNSAFE_CHAT_EXTS.has(ext) || mime === 'image/svg+xml' || mime.startsWith('video/')) {
+  const check = validateDirectUploadFile(file, { maxBytes: CHAT_ATTACHMENT_MAX_BYTES });
+  if (!check.valid) {
+    const isSize = check.error?.includes('MB') && !check.error?.includes('Only images');
     return {
       valid: false,
-      reason: 'MIME',
-      error: mime.startsWith('video/')
-        ? 'Video uploads are not supported. Only images and documents are allowed.'
-        : `File format (${ext || mime}) is not supported for chat attachments.`,
+      reason: isSize ? 'SIZE' : 'MIME',
+      error: check.error || DIRECT_UPLOAD_UNSUPPORTED_MESSAGE,
     };
   }
-
-  const resolvedMime = inferChatAttachmentMime(file);
-  const isAllowedMime =
-    ALLOWED_CHAT_IMAGE_MIMES.has(resolvedMime) ||
-    ALLOWED_CHAT_DOC_MIMES.has(resolvedMime) ||
-    resolvedMime === 'audio/webm' ||
-    resolvedMime === 'audio/mp4' ||
-    resolvedMime === 'audio/ogg';
-
-  if (!isAllowedMime) {
-    return {
-      valid: false,
-      reason: 'MIME',
-      error: `Unsupported file type (${file.type || ext || 'unknown'}). Upload JPG, PNG, WebP, GIF, PDF, or audio.`,
-    };
-  }
-
-  if (!Number.isFinite(file.size) || file.size <= 0 || file.size > CHAT_ATTACHMENT_MAX_BYTES) {
-    return {
-      valid: false,
-      reason: 'SIZE',
-      error: 'Files must be 25 MB or smaller for direct S3 chat uploads.',
-    };
-  }
-
   return { valid: true, reason: null, error: null };
 }
 

@@ -243,7 +243,7 @@ describe('S3 Media Upload, Privacy, Authorization & Security Suite', () => {
         },
       });
       expect(videoMp4Chat.statusCode).toBe(400);
-      expect(videoMp4Chat.json().detail).toContain('Video uploads are not supported');
+      expect(videoMp4Chat.json().detail).toContain('Only images (JPG, PNG, WebP) and documents');
 
       const videoWebmChat = await app.inject({
         method: 'POST',
@@ -257,9 +257,35 @@ describe('S3 Media Upload, Privacy, Authorization & Security Suite', () => {
         },
       });
       expect(videoWebmChat.statusCode).toBe(400);
-      expect(videoWebmChat.json().detail).toContain('Video uploads are not supported');
+      expect(videoWebmChat.json().detail).toContain('Only images (JPG, PNG, WebP) and documents');
 
-      const chatGifOk = await app.inject({
+      const audioRejected = await app.inject({
+        method: 'POST',
+        url: '/api/v1/media/uploads/initiate',
+        headers: { authorization: `Bearer ${creatorAToken}` },
+        payload: {
+          originalName: 'voice.mp3',
+          mimeType: 'audio/mpeg',
+          byteSize: 2048,
+          purpose: 'CHAT_ATTACHMENT',
+        },
+      });
+      expect(audioRejected.statusCode).toBe(400);
+
+      const zipRejected = await app.inject({
+        method: 'POST',
+        url: '/api/v1/media/uploads/initiate',
+        headers: { authorization: `Bearer ${creatorAToken}` },
+        payload: {
+          originalName: 'archive.zip',
+          mimeType: 'application/zip',
+          byteSize: 2048,
+          purpose: 'PORTFOLIO_IMAGE',
+        },
+      });
+      expect(zipRejected.statusCode).toBe(400);
+
+      const gifRejected = await app.inject({
         method: 'POST',
         url: '/api/v1/media/uploads/initiate',
         headers: { authorization: `Bearer ${creatorAToken}` },
@@ -270,7 +296,20 @@ describe('S3 Media Upload, Privacy, Authorization & Security Suite', () => {
           purpose: 'CHAT_ATTACHMENT',
         },
       });
-      expect(chatGifOk.statusCode).toBe(200);
+      expect(gifRejected.statusCode).toBe(400);
+
+      const chatWebpOk = await app.inject({
+        method: 'POST',
+        url: '/api/v1/media/uploads/initiate',
+        headers: { authorization: `Bearer ${creatorAToken}` },
+        payload: {
+          originalName: 'storyboard.webp',
+          mimeType: 'image/webp',
+          byteSize: 2048,
+          purpose: 'CHAT_ATTACHMENT',
+        },
+      });
+      expect(chatWebpOk.statusCode).toBe(200);
 
       const chatPdfOk = await app.inject({
         method: 'POST',

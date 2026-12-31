@@ -4,6 +4,11 @@ import React, { useRef } from 'react';
 import { Briefcase, Camera, FileText, Image as ImageIcon } from 'lucide-react';
 import { ProfileModal } from '../profile/ProfileModal';
 import { AuthButton } from '../auth/AuthButton';
+import {
+  DIRECT_UPLOAD_HELPER_NOTE,
+  WEB_DIRECT_DOC_ACCEPT,
+  WEB_DIRECT_IMAGE_ACCEPT,
+} from '../../lib/external-media-links';
 
 export const SHARE_PICKER_OPTIONS = [
   {
@@ -75,13 +80,13 @@ export function ShareContentPickerModal({
       isOpen={isOpen}
       onClose={onClose}
       title="Share Content"
-      description="Attach encrypted S3 images, PDFs, or insert a campaign brief reference."
+      description={DIRECT_UPLOAD_HELPER_NOTE}
     >
       <div className="space-y-4">
         <input
           ref={cameraInputRef}
           type="file"
-          accept="image/*"
+          accept={WEB_DIRECT_IMAGE_ACCEPT}
           capture="environment"
           className="hidden"
           onChange={(e) => {
@@ -96,7 +101,7 @@ export function ShareContentPickerModal({
         <input
           ref={photoInputRef}
           type="file"
-          accept="image/jpeg,image/png,image/webp,image/gif"
+          accept={WEB_DIRECT_IMAGE_ACCEPT}
           className="hidden"
           onChange={(e) => {
             const file = e.target.files?.[0];
@@ -110,7 +115,7 @@ export function ShareContentPickerModal({
         <input
           ref={docInputRef}
           type="file"
-          accept="application/pdf,.pdf,.doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.txt,text/plain"
+          accept={WEB_DIRECT_DOC_ACCEPT}
           className="hidden"
           onChange={(e) => {
             const file = e.target.files?.[0];

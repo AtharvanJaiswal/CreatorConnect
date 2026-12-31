@@ -237,8 +237,8 @@ describe('messaging-utils', () => {
         name: 'voice.webm',
         type: 'audio/webm',
         size: 1024 * 1024,
-      }).valid,
-    ).toBe(true);
+      }),
+    ).toMatchObject({ valid: false, reason: 'MIME' });
     expect(
       validateChatAttachment({
         name: 'clip.mp4',

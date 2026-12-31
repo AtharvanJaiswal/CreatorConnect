@@ -681,6 +681,7 @@ export default function ProjectWorkspacePage() {
                 : 'Optional: Upload Deliverable File'}
             <input
               type="file"
+              accept="image/jpeg,image/png,image/webp,application/pdf,.doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.txt,text/plain"
               disabled={uploadingFile}
               onChange={handleUploadDeliverableFile}
               className="sr-only"

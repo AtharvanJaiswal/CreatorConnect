@@ -54,6 +54,40 @@ export interface ExponentialBackoffOptions {
   randomFn?: () => number;
 }
 
+export const ALLOWED_IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+
+export const ALLOWED_DOCUMENT_MIME_TYPES = [
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'text/plain',
+] as const;
+
+export const ALLOWED_UPLOAD_MIME_TYPES = [
+  ...ALLOWED_IMAGE_MIME_TYPES,
+  ...ALLOWED_DOCUMENT_MIME_TYPES,
+] as const;
+
+export const ALLOWED_UPLOAD_EXTENSIONS = [
+  'jpg',
+  'jpeg',
+  'png',
+  'webp',
+  'pdf',
+  'doc',
+  'docx',
+  'txt',
+] as const;
+
+export const DIRECT_UPLOAD_UNSUPPORTED_MESSAGE =
+  'Only images (JPG, PNG, WebP) and documents (PDF, DOC, DOCX, TXT) can be uploaded directly. Please upload videos or other large files externally and share the link instead.';
+
+export type ExternalMediaProvider = 'YOUTUBE' | 'VIMEO' | 'GOOGLE_DRIVE' | 'DROPBOX' | 'OTHER';
+
+export type ExternalMediaValidationResult =
+  | { valid: true; normalizedUrl: string; provider: ExternalMediaProvider }
+  | { valid: false; error: string };
+
 export const MIME_POLICY_REGISTRY: Record<string, MimePolicy> = {
   'image/jpeg': {
     mediaType: 'IMAGE',
@@ -72,48 +106,6 @@ export const MIME_POLICY_REGISTRY: Record<string, MimePolicy> = {
     extensions: ['webp'],
     canonicalExt: 'webp',
     magicByteMimes: ['image/webp'],
-  },
-  'image/gif': {
-    mediaType: 'IMAGE',
-    extensions: ['gif'],
-    canonicalExt: 'gif',
-    magicByteMimes: ['image/gif'],
-  },
-  'audio/mpeg': {
-    mediaType: 'AUDIO',
-    extensions: ['mp3'],
-    canonicalExt: 'mp3',
-    magicByteMimes: ['audio/mpeg'],
-  },
-  'audio/wav': {
-    mediaType: 'AUDIO',
-    extensions: ['wav'],
-    canonicalExt: 'wav',
-    magicByteMimes: ['audio/wav', 'audio/vnd.wave', 'audio/x-wav'],
-  },
-  'audio/aac': {
-    mediaType: 'AUDIO',
-    extensions: ['aac'],
-    canonicalExt: 'aac',
-    magicByteMimes: ['audio/aac', 'audio/x-aac'],
-  },
-  'audio/ogg': {
-    mediaType: 'AUDIO',
-    extensions: ['ogg', 'oga', 'opus'],
-    canonicalExt: 'ogg',
-    magicByteMimes: ['audio/ogg', 'application/ogg', 'audio/opus'],
-  },
-  'audio/webm': {
-    mediaType: 'AUDIO',
-    extensions: ['webm'],
-    canonicalExt: 'webm',
-    magicByteMimes: ['audio/webm', 'video/webm'],
-  },
-  'audio/mp4': {
-    mediaType: 'AUDIO',
-    extensions: ['m4a', 'mp4'],
-    canonicalExt: 'm4a',
-    magicByteMimes: ['audio/mp4', 'audio/x-m4a', 'video/mp4'],
   },
   'application/pdf': {
     mediaType: 'DOCUMENT',
@@ -296,21 +288,21 @@ export const MEDIA_PURPOSE_POLICY_REGISTRY: Record<PolicyUploadPurpose, MediaPur
   },
   PORTFOLIO_IMAGE: {
     purpose: 'PORTFOLIO_IMAGE',
-    allowedMediaTypes: ['IMAGE', 'AUDIO', 'DOCUMENT'],
+    allowedMediaTypes: ['IMAGE', 'DOCUMENT'],
     processingMode: 'ASYNC_WORKER',
     generateImageDerivatives: true,
     allowPortfolioAttachment: true,
   },
   DELIVERABLE: {
     purpose: 'DELIVERABLE',
-    allowedMediaTypes: ['IMAGE', 'AUDIO', 'DOCUMENT'],
+    allowedMediaTypes: ['IMAGE', 'DOCUMENT'],
     processingMode: 'ASYNC_WORKER',
     generateImageDerivatives: false,
     allowPortfolioAttachment: true,
   },
   CHAT_ATTACHMENT: {
     purpose: 'CHAT_ATTACHMENT',
-    allowedMediaTypes: ['IMAGE', 'AUDIO', 'DOCUMENT'],
+    allowedMediaTypes: ['IMAGE', 'DOCUMENT'],
     processingMode: 'ASYNC_WORKER',
     generateImageDerivatives: true,
     allowPortfolioAttachment: false,
@@ -333,7 +325,7 @@ export const MEDIA_PURPOSE_POLICY_REGISTRY: Record<PolicyUploadPurpose, MediaPur
   },
   GENERAL: {
     purpose: 'GENERAL',
-    allowedMediaTypes: ['IMAGE', 'AUDIO', 'DOCUMENT'],
+    allowedMediaTypes: ['IMAGE', 'DOCUMENT'],
     processingMode: 'ASYNC_WORKER',
     generateImageDerivatives: true,
     allowPortfolioAttachment: true,
@@ -656,4 +648,75 @@ export function isValidExternalHttpUrl(
   } catch {
     return false;
   }
+}
+
+export function detectExternalMediaProvider(hostname: string): ExternalMediaProvider {
+  const host = hostname.toLowerCase();
+  if (
+    host === 'youtube.com' ||
+    host.endsWith('.youtube.com') ||
+    host === 'youtu.be' ||
+    host === 'youtube-nocookie.com' ||
+    host.endsWith('.youtube-nocookie.com')
+  ) {
+    return 'YOUTUBE';
+  }
+  if (host === 'vimeo.com' || host.endsWith('.vimeo.com')) {
+    return 'VIMEO';
+  }
+  if (host === 'drive.google.com' || host === 'docs.google.com') {
+    return 'GOOGLE_DRIVE';
+  }
+  if (
+    host === 'dropbox.com' ||
+    host.endsWith('.dropbox.com') ||
+    host === 'dl.dropboxusercontent.com'
+  ) {
+    return 'DROPBOX';
+  }
+  return 'OTHER';
+}
+
+/**
+ * Validates and classifies shared external media links (e.g. YouTube, Vimeo, Google Drive, Dropbox).
+ * Blocks dangerous schemes (javascript:, data:, file:, vbscript:) and embedded credentials.
+ */
+export function validateExternalMediaLink(
+  rawUrl: string,
+  options: { allowHttp?: boolean } = {},
+): ExternalMediaValidationResult {
+  if (typeof rawUrl !== 'string') {
+    return { valid: false, error: 'External link URL must be a string.' };
+  }
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed.length > 1024) {
+    return { valid: false, error: 'External link URL must be between 1 and 1024 characters.' };
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { valid: false, error: 'Enter a valid external URL (e.g. https://youtu.be/...).' };
+  }
+
+  const allowHttp = options.allowHttp ?? process.env.NODE_ENV !== 'production';
+  const allowedProtocols = allowHttp ? ['https:', 'http:'] : ['https:'];
+  if (!allowedProtocols.includes(parsed.protocol)) {
+    return {
+      valid: false,
+      error: allowHttp
+        ? 'Only https:// or http:// external links are allowed.'
+        : 'Only secure https:// external links are allowed.',
+    };
+  }
+  if (!parsed.hostname || parsed.username || parsed.password) {
+    return { valid: false, error: 'Invalid external link host or credentials.' };
+  }
+
+  return {
+    valid: true,
+    normalizedUrl: parsed.toString(),
+    provider: detectExternalMediaProvider(parsed.hostname),
+  };
 }
