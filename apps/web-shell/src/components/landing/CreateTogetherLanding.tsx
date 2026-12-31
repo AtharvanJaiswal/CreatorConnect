@@ -12,6 +12,7 @@ import {
   ORBIT_ANGULAR_SPEED,
   ORBIT_COUNT,
   ORBIT_FRONT_ANGLE,
+  ORBIT_SCALE_CONFIG,
   ORBIT_STEP_RAD,
   SIGNUP_ROUTE,
   computeOrbitItemPose,
@@ -146,7 +147,12 @@ export function CreateTogetherLanding() {
     const arenaCenterY = arenaRect.top + arenaRect.height / 2;
     const imgWrapSize = typeof window !== 'undefined' && window.innerWidth <= 720 ? 78 : 118;
     const notchSafeBottom = (phoneTopPxRef.current || arenaCenterY + 60) + 68;
-    const minFrontY = notchSafeBottom + (imgWrapSize * 1.28) / 2 + 6 - arenaCenterY;
+    const minFrontY =
+      notchSafeBottom +
+      (imgWrapSize * ORBIT_SCALE_CONFIG.maxScale) / 2 +
+      ORBIT_SCALE_CONFIG.centerLiftPx +
+      6 -
+      arenaCenterY;
 
     let eyeTargetX = 0;
     let eyeTargetY = 2;

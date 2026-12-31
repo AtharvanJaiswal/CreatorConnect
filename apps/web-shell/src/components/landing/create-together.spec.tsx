@@ -6,6 +6,7 @@ import {
   LANDING_ROLES,
   LOGO_CHAR_SRC,
   ORBIT_FRONT_ANGLE,
+  ORBIT_SCALE_CONFIG,
   buildRoleLoginHref,
   computeOrbitItemPose,
 } from './landing-roles';
@@ -63,10 +64,19 @@ describe('CreateTogetherLanding (WEB-01)', () => {
       minFrontY: 132,
       staticMode: true,
     });
-    expect(front.scale).toBeCloseTo(1.28, 2);
+    const frontCleared = computeOrbitItemPose({
+      index: 0,
+      currentAngle: ORBIT_FRONT_ANGLE,
+      rx: 348,
+      ry: 142,
+      minFrontY: 170,
+      staticMode: true,
+    });
+    expect(front.scale).toBeCloseTo(ORBIT_SCALE_CONFIG.maxScale, 2);
     expect(front.opacity).toBeCloseTo(1, 2);
-    expect(front.y).toBeGreaterThanOrEqual(132);
-    expect(back.scale).toBeCloseTo(0.6, 2);
+    expect(front.y).toBeCloseTo(150, 2);
+    expect(frontCleared.y).toBeCloseTo(170 - ORBIT_SCALE_CONFIG.centerLiftPx, 2);
+    expect(back.scale).toBeCloseTo(ORBIT_SCALE_CONFIG.baseDepthScale, 2);
     expect(back.opacity).toBeCloseTo(0.56, 2);
     expect(front.zIndex).toBeGreaterThan(back.zIndex);
   });

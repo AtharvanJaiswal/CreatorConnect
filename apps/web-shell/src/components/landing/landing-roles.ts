@@ -74,6 +74,15 @@ export const ORBIT_STEP_RAD = (Math.PI * 2) / ORBIT_COUNT;
 export const ORBIT_FRONT_ANGLE = Math.PI / 2;
 export const ORBIT_ANGULAR_SPEED = (Math.PI * 2) / 10800;
 
+export const ORBIT_SCALE_CONFIG = {
+  baseDepthScale: 0.62,
+  depthScaleRange: 0.42,
+  centerBoost: 0.24,
+  centerExponent: 3,
+  centerLiftPx: 8,
+  maxScale: 0.62 + 0.42 + 0.24,
+} as const;
+
 export interface OrbitPose {
   x: number;
   y: number;
@@ -93,17 +102,20 @@ export function computeOrbitItemPose(params: {
   staticMode?: boolean;
 }): OrbitPose {
   const { index, currentAngle, rx, ry, minFrontY, nowMs = 0, staticMode = false } = params;
-  const maxFrontScale = 1.28;
   const angle = currentAngle + index * ORBIT_STEP_RAD;
   const x = Math.cos(angle) * rx;
-  const depth = (Math.sin(angle) + 1) / 2;
-  const frontness = Math.pow(depth, 2.2);
-  const scale = 0.6 + frontness * (maxFrontScale - 0.6);
+  const z = (Math.sin(angle) + 1) / 2;
+  const frontness = Math.pow(z, 2.2);
+  const focusWeight = Math.pow(z, ORBIT_SCALE_CONFIG.centerExponent);
+  const depthScale = ORBIT_SCALE_CONFIG.baseDepthScale + ORBIT_SCALE_CONFIG.depthScaleRange * z;
+  const centerBoost = ORBIT_SCALE_CONFIG.centerBoost * focusWeight;
+  const scale = depthScale + centerBoost;
+  const centerLift = -ORBIT_SCALE_CONFIG.centerLiftPx * focusWeight;
   const rawY = Math.sin(angle) * ry - 12 + frontness * 28;
   const safeY = Math.max(rawY, minFrontY);
-  const y = rawY * (1 - frontness) + safeY * frontness;
-  const opacity = 0.56 + depth * 0.44;
-  const zIndex = Math.round(4 + depth * 22);
+  const y = rawY * (1 - frontness) + safeY * frontness + centerLift;
+  const opacity = 0.56 + z * 0.44;
+  const zIndex = Math.round(4 + z * 22);
   const sway = staticMode ? 0 : Math.sin(nowMs * 0.002 + index * 1.1) * 3.5;
   const tilt = staticMode
     ? 0

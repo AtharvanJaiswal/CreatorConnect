@@ -1055,8 +1055,8 @@
 }
 
 .itemLabel {
-  margin-top: 6px;
-  padding: 6px 14px;
+  margin-top: 2px;
+  padding: 5px 14px;
   border-radius: 999px;
   background: var(--ink);
   color: #ffffff;
@@ -1083,6 +1083,7 @@
   z-index: 28;
   width: 100%;
   max-width: 760px;
+  padding-top: 10px;
   text-align: center;
   display: flex;
   flex-direction: column;
@@ -1180,6 +1181,7 @@
   font-family: inherit;
   font-size: 13.5px;
   font-weight: 700;
+  text-decoration: none;
   padding: 8px 17px;
   border-radius: 999px;
   cursor: pointer;
@@ -1191,29 +1193,26 @@
     box-shadow 0.25s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.roleChip:hover {
+.roleChip:hover,
+.roleChip:focus-visible {
   background: #ffffff;
   border-color: var(--ink);
+  text-decoration: none;
   transform: translateY(-2px);
 }
 
-.roleChip[aria-selected='true'] {
+.roleChipActive,
+.roleChip[aria-selected='true'],
+.roleChipActive:hover,
+.roleChipActive:focus-visible,
+.roleChip[aria-selected='true']:hover,
+.roleChip[aria-selected='true']:focus-visible {
   background: var(--yellow);
-  border-color: #14110f;
+  border-color: #e5b81a;
   color: var(--ink);
+  text-decoration: none;
   transform: translateY(-2px) scale(1.04);
   box-shadow: 0 10px 24px rgba(255, 214, 74, 0.38);
-}
-
-/* Shape affordance paired with color for WCAG 1.4.1 without layout shift */
-.roleChip[aria-selected='true']::after {
-  content: '';
-  position: absolute;
-  left: 16px;
-  right: 16px;
-  bottom: 3px;
-  border-block-end: 2px solid var(--ink);
-  border-radius: 2px;
 }
 
 .ctaRow {

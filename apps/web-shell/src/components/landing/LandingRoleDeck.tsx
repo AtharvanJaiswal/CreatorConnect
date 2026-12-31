@@ -83,7 +83,7 @@ export function LandingRoleDeck({
               role="tab"
               aria-selected={isSelected}
               tabIndex={isSelected ? 0 : -1}
-              className={styles.roleChip}
+              className={`${styles.roleChip} ${isSelected ? styles.roleChipActive : ''}`}
               onClick={() => onSelectRole(idx)}
               onKeyDown={(e) => handleTabKeyDown(e, idx)}
             >
