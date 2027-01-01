@@ -9,6 +9,11 @@ import {
   inferChatAttachmentMime,
   validateChatAttachment,
 } from '../../lib/messaging-utils';
+import {
+  DIRECT_UPLOAD_HELPER_NOTE,
+  WEB_DIRECT_DOC_ACCEPT,
+  WEB_DIRECT_IMAGE_ACCEPT,
+} from '../../lib/external-media-links';
 import { formatFileSize, messagingWorkflowService } from '../../lib/messaging-workflow-service';
 import type { AttachmentPickerCategory } from './MessagingActionModal';
 
@@ -207,7 +212,7 @@ export function MessageComposer({
         <input
           ref={fileInputRef}
           type="file"
-          accept="image/jpeg,image/png,image/webp,image/gif"
+          accept={WEB_DIRECT_IMAGE_ACCEPT}
           className="hidden"
           onChange={(e) => {
             const file = e.target.files?.[0];
@@ -218,7 +223,7 @@ export function MessageComposer({
         <input
           ref={pdfInputRef}
           type="file"
-          accept="application/pdf,.pdf,.doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.txt,text/plain"
+          accept={WEB_DIRECT_DOC_ACCEPT}
           className="hidden"
           onChange={(e) => {
             const file = e.target.files?.[0];
@@ -288,6 +293,8 @@ export function MessageComposer({
           </span>
         </AuthButton>
       </form>
+
+      <p className="text-[11px] text-[#6F675E] px-1">{DIRECT_UPLOAD_HELPER_NOTE}</p>
 
       <ShareContentPickerModal
         isOpen={pickerOpen}

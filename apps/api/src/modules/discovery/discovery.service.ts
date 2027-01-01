@@ -21,6 +21,7 @@ import {
 } from './discovery.repository.js';
 import { assignmentsService } from '../assignments/assignments.service.js';
 import { avatarUrlResolver, AvatarUrlResolver } from '../media/avatar-url.resolver.js';
+import { RelationshipStateResolver } from './relationship-state.resolver.js';
 
 export interface RankedCursor {
   offset: number;
@@ -29,11 +30,16 @@ export interface RankedCursor {
 }
 
 export class DiscoveryService {
+  private relationshipResolver: RelationshipStateResolver;
+
   constructor(
     private repo: DiscoveryRepository = discoveryRepository,
     private prisma = getPrismaClient(),
     private avatarResolver: AvatarUrlResolver = avatarUrlResolver,
-  ) {}
+    relationshipResolver?: RelationshipStateResolver,
+  ) {
+    this.relationshipResolver = relationshipResolver || new RelationshipStateResolver(this.prisma);
+  }
 
   async searchAssignments(query: SearchAssignmentsQuery): Promise<SearchAssignmentsResponse> {
     const limit = Math.min(Math.max(Number(query.limit) || 20, 1), 100);
@@ -133,22 +139,29 @@ export class DiscoveryService {
       }
     }
 
-    // 2. Fetch candidate creator records from database (excluding caller & admins)
+    // 2. Fetch candidate creator records from database (excluding caller, blocked & admins)
     const fetchLimit = Math.max(limit * 4, 80);
-    const rows = await this.repo.searchCreators({
-      query: query.q,
-      categoryId: query.categoryId,
-      skillId: query.skillId,
-      skillIds: query.skillIds,
-      locationCountry: query.locationCountry,
-      locationCity: query.locationCity,
-      isRemote: query.isRemote,
-      rateMin: query.rateMin,
-      rateMax: query.rateMax,
-      isVerified: query.isVerified,
-      excludeUserId: requestingUserId,
-      limit: fetchLimit,
-    });
+    const [rawRows, blockedIds] = await Promise.all([
+      this.repo.searchCreators({
+        query: query.q,
+        categoryId: query.categoryId,
+        skillId: query.skillId,
+        skillIds: query.skillIds,
+        locationCountry: query.locationCountry,
+        locationCity: query.locationCity,
+        isRemote: query.isRemote,
+        rateMin: query.rateMin,
+        rateMax: query.rateMax,
+        isVerified: query.isVerified,
+        excludeUserId: requestingUserId,
+        limit: fetchLimit,
+      }),
+      this.relationshipResolver.getBlockedUserIds(requestingUserId),
+    ]);
+
+    const rows = requestingUserId
+      ? rawRows.filter((r) => r.user_id !== requestingUserId && !blockedIds.has(r.user_id))
+      : rawRows;
 
     if (rows.length === 0) {
       return {
@@ -333,26 +346,30 @@ export class DiscoveryService {
       rowMap.set(r.id, r);
     }
 
-    const avatarMap = await this.avatarResolver.resolveAvatarUrlMap(
-      pageItems.map((res) => {
-        const raw = rowMap.get(res.candidate.creatorId);
-        return {
-          userId: res.candidate.userId,
-          avatarUrl: raw?.avatar_url ?? null,
-          avatarMediaId: raw?.avatar_media_id ?? null,
-          ...(raw?.avatar_storage_key && !raw?.avatar_media_id
-            ? {
-                avatarMedia: {
-                  id: raw.user_id || res.candidate.userId,
-                  status: 'ACTIVE',
-                  storageKey: raw.avatar_storage_key,
-                },
-              }
-            : {}),
-        };
-      }),
-      { preferThumbnail: true },
-    );
+    const pageUserIds = pageItems.map((res) => res.candidate.userId);
+    const [avatarMap, relationshipMap] = await Promise.all([
+      this.avatarResolver.resolveAvatarUrlMap(
+        pageItems.map((res) => {
+          const raw = rowMap.get(res.candidate.creatorId);
+          return {
+            userId: res.candidate.userId,
+            avatarUrl: raw?.avatar_url ?? null,
+            avatarMediaId: raw?.avatar_media_id ?? null,
+            ...(raw?.avatar_storage_key && !raw?.avatar_media_id
+              ? {
+                  avatarMedia: {
+                    id: raw.user_id || res.candidate.userId,
+                    status: 'ACTIVE',
+                    storageKey: raw.avatar_storage_key,
+                  },
+                }
+              : {}),
+          };
+        }),
+        { preferThumbnail: true },
+      ),
+      this.relationshipResolver.resolveRelationshipMap(requestingUserId, pageUserIds),
+    ]);
 
     const mappedItems: DiscoveredCreatorResponse[] = pageItems.map((res) => {
       const raw = rowMap.get(res.candidate.creatorId);
@@ -390,6 +407,7 @@ export class DiscoveryService {
             ? { contributionPercent: exp.contributionPercent }
             : {}),
         })),
+        relationshipState: relationshipMap.get(res.candidate.userId) ?? 'NONE',
         createdAt: raw?.created_at.toISOString() || res.candidate.createdAt,
         updatedAt: raw?.updated_at.toISOString() || res.candidate.createdAt,
       };

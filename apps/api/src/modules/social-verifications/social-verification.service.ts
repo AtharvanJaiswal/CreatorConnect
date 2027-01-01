@@ -29,6 +29,7 @@ import {
   NotFoundError,
 } from '../../errors/app-error.js';
 import { mediaService } from '../media/media.service.js';
+import { notificationsService } from '../notifications/notifications.service.js';
 import { InstagramVerificationProvider } from './instagram-verifier.provider.js';
 import { RedisOAuthStateStore } from './oauth-state.store.js';
 import {
@@ -969,8 +970,10 @@ export class SocialVerificationService {
 
     const isApprove = input.decision === 'APPROVE';
     const trimmedReason = (input.reason ?? '').trim();
-    if (!isApprove && trimmedReason.length < 1) {
-      throw new BadRequestError('A rejection reason is required when rejecting a verification.');
+    if (!isApprove && trimmedReason.length < 5) {
+      throw new BadRequestError(
+        'A rejection reason of at least 5 characters is required when rejecting a verification.',
+      );
     }
 
     if (isApprove) {
@@ -1115,6 +1118,21 @@ export class SocialVerificationService {
     });
 
     const mapped = await this.mapAdminQueueItem(updated.updatedVerification);
+
+    if (isApprove && updated.isCreatorVerified) {
+      void notificationsService.enqueueSafe({
+        recipientId: existing.userId,
+        actorId: adminUserId,
+        type: 'ACCOUNT_VERIFIED',
+        title: 'Account Verified',
+        body: 'Your CreatorPeep account is now verified',
+        entityType: 'User',
+        entityId: existing.userId,
+        deepLink: '/profile',
+        bucketTimestamp: verificationId,
+        data: { verificationId, platform: existing.platform },
+      });
+    }
 
     return {
       verification: mapped,

@@ -1,4 +1,5 @@
 import type { PortfolioItemResponse } from '@creatorconnect/contracts';
+import { DIRECT_UPLOAD_UNSUPPORTED_MESSAGE, resolveUploadFileMime } from './external-media-links';
 import {
   CLOUD_PROVIDERS,
   MEDIA_CATEGORIES,
@@ -335,23 +336,31 @@ export function validateUploadFileForCategory(
 ): { valid: boolean; error: string | null } {
   const cfg = MEDIA_CATEGORIES.find((c) => c.id === mediaType);
   if (!cfg) {
-    return { valid: false, error: 'Unsupported media category.' };
+    return { valid: false, error: DIRECT_UPLOAD_UNSUPPORTED_MESSAGE };
   }
   if (file.size <= 0) {
     return { valid: false, error: `${file.name} is empty.` };
+  }
+  const mime = resolveUploadFileMime(file);
+  if (mime.startsWith('video/') || mime.startsWith('audio/')) {
+    return { valid: false, error: DIRECT_UPLOAD_UNSUPPORTED_MESSAGE };
+  }
+  const allowedMimes =
+    mediaType === 'IMAGE'
+      ? ['image/jpeg', 'image/png', 'image/webp']
+      : [
+          'application/pdf',
+          'application/msword',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'text/plain',
+        ];
+  if (!allowedMimes.includes(mime)) {
+    return { valid: false, error: DIRECT_UPLOAD_UNSUPPORTED_MESSAGE };
   }
   if (file.size > cfg.maxBytes) {
     return {
       valid: false,
       error: `${file.name} (${formatPortfolioBytes(file.size)}) exceeds the ${cfg.limitLabel} server limit.`,
-    };
-  }
-  const accepted = cfg.acceptAttr.split(',').map((m) => m.trim().toLowerCase());
-  const mime = (file.type || '').toLowerCase();
-  if (mime && !accepted.includes(mime)) {
-    return {
-      valid: false,
-      error: `${file.name} has unsupported MIME type (${mime}). Expected ${cfg.limitLabel}.`,
     };
   }
   return { valid: true, error: null };

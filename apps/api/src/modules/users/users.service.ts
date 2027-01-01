@@ -482,12 +482,13 @@ export class UsersService {
           entityId: followingId,
           bucketTimestamp: Math.floor(Date.now() / 60_000),
         });
+        void redisCache.invalidateDiscoveryCaches();
       }
     }
 
     const [followersCount, followingCount] = await Promise.all([
-      prisma.userFollow.count({ where: { followingId } }),
-      prisma.userFollow.count({ where: { followerId: followingId } }),
+      prisma.userFollow.count({ where: { followingId, status: 'ACCEPTED' } }),
+      prisma.userFollow.count({ where: { followerId: followingId, status: 'ACCEPTED' } }),
     ]);
 
     return {
@@ -511,13 +512,16 @@ export class UsersService {
       throw new BadRequestError('You cannot unfollow yourself.');
     }
     const prisma = getPrismaClient();
-    await prisma.userFollow.deleteMany({
+    const deleted = await prisma.userFollow.deleteMany({
       where: { followerId, followingId },
     });
+    if (deleted.count > 0) {
+      void redisCache.invalidateDiscoveryCaches();
+    }
 
     const [followersCount, followingCount] = await Promise.all([
-      prisma.userFollow.count({ where: { followingId } }),
-      prisma.userFollow.count({ where: { followerId: followingId } }),
+      prisma.userFollow.count({ where: { followingId, status: 'ACCEPTED' } }),
+      prisma.userFollow.count({ where: { followerId: followingId, status: 'ACCEPTED' } }),
     ]);
 
     return {
@@ -546,8 +550,8 @@ export class UsersService {
     }
 
     const [followersCount, followingCount, edge] = await Promise.all([
-      prisma.userFollow.count({ where: { followingId: targetUserId } }),
-      prisma.userFollow.count({ where: { followerId: targetUserId } }),
+      prisma.userFollow.count({ where: { followingId: targetUserId, status: 'ACCEPTED' } }),
+      prisma.userFollow.count({ where: { followerId: targetUserId, status: 'ACCEPTED' } }),
       callerId && callerId !== targetUserId
         ? prisma.userFollow.findUnique({
             where: {
@@ -556,14 +560,15 @@ export class UsersService {
                 followingId: targetUserId,
               },
             },
-            select: { id: true },
+            select: { id: true, status: true },
           })
         : Promise.resolve(null),
     ]);
 
+    const edgeStatus = (edge as { status?: string } | null)?.status;
     return {
       targetUserId,
-      following: Boolean(edge),
+      following: Boolean(edge) && edgeStatus !== 'PENDING',
       followersCount,
       followingCount,
     };
@@ -589,8 +594,16 @@ export class UsersService {
     const limit = Math.min(Math.max(Number(query.limit) || 20, 1), 100);
     const whereClause =
       direction === 'followers'
-        ? { followingId: targetUserId, follower: { status: UserStatus.ACTIVE } }
-        : { followerId: targetUserId, following: { status: UserStatus.ACTIVE } };
+        ? {
+            followingId: targetUserId,
+            status: 'ACCEPTED' as const,
+            follower: { status: UserStatus.ACTIVE },
+          }
+        : {
+            followerId: targetUserId,
+            status: 'ACCEPTED' as const,
+            following: { status: UserStatus.ACTIVE },
+          };
 
     const [totalCount, rows] = await Promise.all([
       prisma.userFollow.count({ where: whereClause }),

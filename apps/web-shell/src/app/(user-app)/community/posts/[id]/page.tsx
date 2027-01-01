@@ -28,6 +28,7 @@ import { sanitizeRemoteImageUrl } from '../../../../../lib/responsive-utils';
 import { CommunityActionModal } from '../../../../../components/community/CommunityActionModal';
 import { ReportAbuseDialog } from '../../../../../components/messaging/report-abuse-dialog';
 import { AuthButton } from '../../../../../components/auth/AuthButton';
+import { ExternalLinkCards } from '../../../../../components/media/ExternalLinkCards';
 
 export default function CommunityPostDetailPage() {
   const params = useParams<{ id: string }>();
@@ -299,6 +300,7 @@ export default function CommunityPostDetailPage() {
               <p className="text-[13.5px] text-[#6F675E] leading-relaxed whitespace-pre-wrap">
                 {post.body}
               </p>
+              <ExternalLinkCards text={post.body} />
 
               {post.tags?.length > 0 ? (
                 <div className="flex flex-wrap gap-1.5 mt-4">

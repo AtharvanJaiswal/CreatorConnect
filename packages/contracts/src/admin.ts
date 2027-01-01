@@ -223,44 +223,87 @@ export type PlatformSettingAuditResponse = Static<typeof PlatformSettingAuditRes
 // Notification Campaigns DTOs
 // ==============================================================================
 
+export const BroadcastTargetAudienceSchema = Type.Union([
+  Type.Literal('ALL_USERS'),
+  Type.Literal('CREATORS'),
+  Type.Literal('CREATORS_ONLY'),
+  Type.Literal('BRANDS'),
+  Type.Literal('BRANDS_ONLY'),
+  Type.Literal('ACTIVE_USERS'),
+  Type.Literal('VERIFIED_ONLY'),
+  Type.Literal('CITY'),
+]);
+export type BroadcastTargetAudience = Static<typeof BroadcastTargetAudienceSchema>;
+
+export const BroadcastChannelOptionSchema = Type.Union([
+  Type.Literal('IN_APP'),
+  Type.Literal('PUSH'),
+  Type.Literal('EMAIL'),
+  Type.Literal('BOTH'),
+]);
+export type BroadcastChannelOption = Static<typeof BroadcastChannelOptionSchema>;
+
 export const NotificationCampaignResponseSchema = Type.Object({
   id: UuidSchema,
   title: Type.String(),
   message: Type.String(),
+  body: Type.Optional(Type.String()),
   targetType: Type.String(),
+  targetAudience: Type.Optional(Type.String()),
+  targetCity: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  deepLink: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+  channel: Type.Optional(Type.String()),
   channels: Type.Array(Type.String()),
   status: Type.String(),
   scheduledAt: Type.Union([Type.String({ format: 'date-time' }), Type.Null()]),
+  dispatchedAt: Type.Optional(Type.Union([Type.String({ format: 'date-time' }), Type.Null()])),
   estimatedRecipients: Type.Integer(),
+  estimatedAudience: Type.Optional(Type.Integer()),
   sentCount: Type.Integer(),
+  deliveredCount: Type.Optional(Type.Integer()),
   failedCount: Type.Integer(),
+  deliveryRate: Type.Optional(Type.Number()),
   createdById: UuidSchema,
   createdAt: Type.String({ format: 'date-time' }),
   updatedAt: Type.String({ format: 'date-time' }),
 });
 export type NotificationCampaignResponse = Static<typeof NotificationCampaignResponseSchema>;
 
+export const BroadcastCampaignResponseSchema = NotificationCampaignResponseSchema;
+export type BroadcastCampaignResponse = NotificationCampaignResponse;
+
+export const BroadcastFailureBreakdownItemSchema = Type.Object({
+  errorCode: Type.String(),
+  count: Type.Integer(),
+});
+
+export const BroadcastCampaignDetailResponseSchema = Type.Intersect([
+  NotificationCampaignResponseSchema,
+  Type.Object({
+    failureBreakdown: Type.Array(BroadcastFailureBreakdownItemSchema),
+  }),
+]);
+export type BroadcastCampaignDetailResponse = Static<typeof BroadcastCampaignDetailResponseSchema>;
+
 export const CreateNotificationCampaignRequestSchema = Type.Object({
   title: Type.String({ minLength: 1, maxLength: 255 }),
-  message: Type.String({ minLength: 1, maxLength: 2000 }),
-  targetType: Type.Union([
-    Type.Literal('ALL_USERS'),
-    Type.Literal('CREATORS_ONLY'),
-    Type.Literal('BRANDS_ONLY'),
-    Type.Literal('ACTIVE_USERS'),
-  ]),
-  channels: Type.Array(
-    Type.Union([Type.Literal('IN_APP'), Type.Literal('PUSH'), Type.Literal('EMAIL')]),
-    {
-      minItems: 1,
-    },
-  ),
+  message: Type.Optional(Type.String({ minLength: 1, maxLength: 2000 })),
+  body: Type.Optional(Type.String({ minLength: 1, maxLength: 2000 })),
+  targetType: Type.Optional(BroadcastTargetAudienceSchema),
+  targetAudience: Type.Optional(BroadcastTargetAudienceSchema),
+  targetCity: Type.Optional(Type.String({ maxLength: 120 })),
+  channel: Type.Optional(BroadcastChannelOptionSchema),
+  channels: Type.Optional(Type.Array(BroadcastChannelOptionSchema, { minItems: 1 })),
+  deepLink: Type.Optional(Type.String({ maxLength: 512 })),
   scheduledAt: Type.Optional(Type.String({ format: 'date-time' })),
   idempotencyKey: Type.Optional(Type.String({ minLength: 10, maxLength: 64 })),
 });
 export type CreateNotificationCampaignRequest = Static<
   typeof CreateNotificationCampaignRequestSchema
 >;
+
+export const CreateBroadcastCampaignSchema = CreateNotificationCampaignRequestSchema;
+export type CreateBroadcastCampaign = CreateNotificationCampaignRequest;
 
 // ==============================================================================
 // Dashboard & Analytics DTOs
@@ -765,28 +808,42 @@ export const RollbackPlatformSettingRequestSchema = Type.Object({
 export type RollbackPlatformSettingRequest = Static<typeof RollbackPlatformSettingRequestSchema>;
 
 export const EstimateCampaignRequestSchema = Type.Object({
-  targetType: Type.Union([
-    Type.Literal('ALL_USERS'),
-    Type.Literal('CREATORS'),
-    Type.Literal('BRANDS'),
-    Type.Literal('ACTIVE_USERS'),
-  ]),
+  targetType: Type.Optional(BroadcastTargetAudienceSchema),
+  targetAudience: Type.Optional(BroadcastTargetAudienceSchema),
+  targetCity: Type.Optional(Type.String({ maxLength: 120 })),
+  channel: Type.Optional(BroadcastChannelOptionSchema),
 });
 export type EstimateCampaignRequest = Static<typeof EstimateCampaignRequestSchema>;
 
+export const EstimateAudienceQuerySchema = Type.Object({
+  targetAudience: Type.Optional(BroadcastTargetAudienceSchema),
+  targetType: Type.Optional(BroadcastTargetAudienceSchema),
+  targetCity: Type.Optional(Type.String({ maxLength: 120 })),
+  channel: Type.Optional(BroadcastChannelOptionSchema),
+});
+export type EstimateAudienceQuery = Static<typeof EstimateAudienceQuerySchema>;
+
 export const EstimateCampaignResponseSchema = Type.Object({
   targetType: Type.String(),
+  targetAudience: Type.Optional(Type.String()),
   estimatedCount: Type.Integer(),
+  userCount: Type.Integer(),
+  deviceCount: Type.Integer(),
 });
 export type EstimateCampaignResponse = Static<typeof EstimateCampaignResponseSchema>;
+export const EstimateAudienceResponseSchema = EstimateCampaignResponseSchema;
+export type EstimateAudienceResponse = EstimateCampaignResponse;
 
 export const CampaignListQuerySchema = Type.Intersect([
   OffsetPaginationQuerySchema,
   Type.Object({
     status: Type.Optional(Type.String()),
+    cursor: Type.Optional(Type.String({ maxLength: 512 })),
   }),
 ]);
 export type CampaignListQuery = Static<typeof CampaignListQuerySchema>;
+export const ListBroadcastCampaignsQuerySchema = CampaignListQuerySchema;
+export type ListBroadcastCampaignsQuery = CampaignListQuery;
 
 export const CampaignListResponseSchema = Type.Object({
   items: Type.Array(NotificationCampaignResponseSchema),

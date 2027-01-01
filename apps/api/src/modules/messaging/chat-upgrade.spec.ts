@@ -568,8 +568,8 @@ describe('Messaging / Chat 5-Core Upgrades Integration Suite', () => {
     });
     createdConversationIds.push(conv.id);
 
-    // Initiate CHAT_ATTACHMENT voice note upload (audio/ogg)
-    const initVoice = await app.inject({
+    // Reject direct AUDIO upload initiation under strict Images & Documents policy
+    const rejectedAudioInit = await app.inject({
       method: 'POST',
       url: '/api/v1/media/uploads/initiate',
       headers: { authorization: `Bearer ${tokenA}` },
@@ -581,46 +581,58 @@ describe('Messaging / Chat 5-Core Upgrades Integration Suite', () => {
         purpose: 'CHAT_ATTACHMENT',
       },
     });
-    expect(initVoice.statusCode).toBe(200);
-    const voiceInit = initVoice.json();
-    expect(voiceInit.storageKey).toContain(`quarantine/${userA.id}/chat/`);
-    createdMediaAssetIds.push(voiceInit.assetId);
+    expect(rejectedAudioInit.statusCode).toBe(400);
 
-    // Mark voice asset ACTIVE cleanly
+    // Initiate CHAT_ATTACHMENT document upload (application/pdf)
+    const initDoc = await app.inject({
+      method: 'POST',
+      url: '/api/v1/media/uploads/initiate',
+      headers: { authorization: `Bearer ${tokenA}` },
+      payload: {
+        originalName: 'campaign_brief.pdf',
+        mimeType: 'application/pdf',
+        byteSize: 24576,
+        mediaType: 'DOCUMENT',
+        purpose: 'CHAT_ATTACHMENT',
+      },
+    });
+    expect(initDoc.statusCode).toBe(200);
+    const docInit = initDoc.json();
+    expect(docInit.storageKey).toContain(`quarantine/${userA.id}/chat/`);
+    createdMediaAssetIds.push(docInit.assetId);
+
+    // Mark document asset ACTIVE cleanly
     await prisma.mediaAsset.update({
-      where: { id: voiceInit.assetId },
+      where: { id: docInit.assetId },
       data: {
         status: 'ACTIVE',
         processingStage: 'READY',
-        storageKey: `chat/${userA.id}/${voiceInit.assetId}/original.ogg`,
-        durationSec: 12,
+        storageKey: `chat/${userA.id}/${docInit.assetId}/campaign_brief.pdf`,
       },
     });
 
-    // Send media-only message with empty caption
-    const voiceMsgRes = await app.inject({
+    // Send media-only message with document attachment
+    const docMsgRes = await app.inject({
       method: 'POST',
       url: `/api/v1/conversations/${conv.id}/messages`,
       headers: { authorization: `Bearer ${tokenA}` },
       payload: {
         clientMessageId: generateUuidV7(),
         content: '',
-        attachmentIds: [voiceInit.assetId],
+        attachmentIds: [docInit.assetId],
       },
     });
-    expect(voiceMsgRes.statusCode).toBe(201);
-    const voiceMsg = voiceMsgRes.json();
-    expect(voiceMsg.content).toBe('Sent a voice note');
-    expect(voiceMsg.attachments).toHaveLength(1);
-    expect(voiceMsg.attachments[0].mimeType).toBe('audio/ogg');
-    expect(voiceMsg.attachments[0].durationMs).toBe(12000);
-    expect(voiceMsg.attachments[0].downloadUrl).toBeTruthy();
-    expect(voiceMsg.attachments[0].expiresInSeconds).toBe(900);
+    expect(docMsgRes.statusCode).toBe(201);
+    const docMsg = docMsgRes.json();
+    expect(docMsg.attachments).toHaveLength(1);
+    expect(docMsg.attachments[0].mimeType).toBe('application/pdf');
+    expect(docMsg.attachments[0].downloadUrl).toBeTruthy();
+    expect(docMsg.attachments[0].expiresInSeconds).toBe(900);
 
     // Recipient can fetch signed media via GET /api/v1/media/:mediaId, outsider gets 403
     const peerMediaRes = await app.inject({
       method: 'GET',
-      url: `/api/v1/media/${voiceInit.assetId}`,
+      url: `/api/v1/media/${docInit.assetId}`,
       headers: { authorization: `Bearer ${tokenB}` },
     });
     expect(peerMediaRes.statusCode).toBe(200);
@@ -628,7 +640,7 @@ describe('Messaging / Chat 5-Core Upgrades Integration Suite', () => {
 
     const outsiderMediaRes = await app.inject({
       method: 'GET',
-      url: `/api/v1/media/${voiceInit.assetId}`,
+      url: `/api/v1/media/${docInit.assetId}`,
       headers: { authorization: `Bearer ${tokenOutsider}` },
     });
     expect(outsiderMediaRes.statusCode).toBe(403);

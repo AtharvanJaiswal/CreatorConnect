@@ -47,6 +47,22 @@ export const ObjectStorageProviderSchema = Type.Union([
 ]);
 export type ObjectStorageProviderType = Static<typeof ObjectStorageProviderSchema>;
 
+export const ExternalMediaProviderSchema = Type.Union([
+  Type.Literal('YOUTUBE'),
+  Type.Literal('VIMEO'),
+  Type.Literal('GOOGLE_DRIVE'),
+  Type.Literal('DROPBOX'),
+  Type.Literal('OTHER'),
+]);
+export type ExternalMediaProviderContract = Static<typeof ExternalMediaProviderSchema>;
+
+export const ExternalMediaLinkSchema = Type.Object({
+  url: Type.String({ minLength: 8, maxLength: 1024 }),
+  provider: ExternalMediaProviderSchema,
+  title: Type.Optional(Type.Union([Type.String({ maxLength: 160 }), Type.Null()])),
+});
+export type ExternalMediaLink = Static<typeof ExternalMediaLinkSchema>;
+
 export const RequestUploadUrlInputSchema = Type.Object({
   originalName: Type.String({ minLength: 1, maxLength: 255 }),
   mimeType: Type.String({ minLength: 3, maxLength: 100 }),

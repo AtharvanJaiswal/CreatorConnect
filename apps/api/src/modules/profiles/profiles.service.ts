@@ -292,7 +292,6 @@ export class ProfilesService {
 
     return {
       id: profile.id,
-      userId: profile.userId,
       displayName,
       avatarUrl: resolvedAvatarUrl,
       bannerUrl: banner.bannerUrl,
@@ -551,7 +550,6 @@ export class ProfilesService {
 
     return {
       id: profile.id,
-      userId: profile.userId,
       companyName: profile.companyName,
       avatarUrl: resolvedAvatarUrl,
       bannerUrl: banner.bannerUrl,

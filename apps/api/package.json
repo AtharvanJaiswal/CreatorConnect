@@ -28,7 +28,7 @@
     "@scalar/fastify-api-reference": "^1.25.105",
     "@sinclair/typebox": "^0.33.7",
     "@smithy/node-http-handler": "^4.12.1",
-    "bullmq": "^5.8.6",
+    "bullmq": "^6.9.13",
     "dotenv": "^16.4.5",
     "fastify": "^5.2.1",
     "fastify-plugin": "^5.0.1",
@@ -44,6 +44,6 @@
     "@types/node": "^20.14.12",
     "tsx": "^4.19.0",
     "typescript": "^5.5.4",
-    "vitest": "^2.1.1"
+    "vitest": "^4.1.12"
   }
 }

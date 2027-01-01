@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ALLOWED_UPLOAD_EXTENSIONS,
+  ALLOWED_UPLOAD_MIME_TYPES,
   buildProcessedDestinationKeys,
   buildQuarantineObjectKey,
   computeBoundedBackoffDelayMs,
+  DIRECT_UPLOAD_UNSUPPORTED_MESSAGE,
   isValidExternalHttpUrl,
   isValidPlainTextBuffer,
   MEDIA_TYPE_MAX_BYTES,
@@ -11,11 +14,12 @@ import {
   resolveMediaPurposePolicy,
   resolveMimePolicy,
   sanitizeDocumentStorageFilename,
+  validateExternalMediaLink,
   validateImageGeometryForPurpose,
 } from './media-policy.js';
 
 describe('media-policy shared strategy & formulas', () => {
-  it('allows all portfolio media types for PORTFOLIO_IMAGE while routing PROFILE_AVATAR through ASYNC_WORKER with 25 MiB raw ceiling', () => {
+  it('allows only images (jpg,png,webp) and documents (pdf,doc,docx,txt) and rejects video/audio', () => {
     const avatarPolicy = resolveMediaPurposePolicy('PROFILE_AVATAR');
     expect(avatarPolicy.allowedMediaTypes).toEqual(['IMAGE']);
     expect(avatarPolicy.maxBytesOverride).toBe(RAW_IMAGE_MAX_BYTES);
@@ -23,11 +27,36 @@ describe('media-policy shared strategy & formulas', () => {
     expect(MEDIA_TYPE_MAX_BYTES.IMAGE).toBe(25 * 1024 * 1024);
 
     const portfolioPolicy = resolveMediaPurposePolicy('PORTFOLIO_IMAGE');
-    expect(portfolioPolicy.allowedMediaTypes).toEqual(['IMAGE', 'AUDIO', 'DOCUMENT']);
+    expect(portfolioPolicy.allowedMediaTypes).toEqual(['IMAGE', 'DOCUMENT']);
     expect(portfolioPolicy.processingMode).toBe('ASYNC_WORKER');
     expect(MEDIA_TYPE_MAX_BYTES.DOCUMENT).toBe(25 * 1024 * 1024);
+
+    expect(ALLOWED_UPLOAD_MIME_TYPES).toEqual([
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+      'application/pdf',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'text/plain',
+    ]);
+    expect(ALLOWED_UPLOAD_EXTENSIONS).toEqual([
+      'jpg',
+      'jpeg',
+      'png',
+      'webp',
+      'pdf',
+      'doc',
+      'docx',
+      'txt',
+    ]);
+    expect(DIRECT_UPLOAD_UNSUPPORTED_MESSAGE).toContain(
+      'Only images (JPG, PNG, WebP) and documents',
+    );
     expect(resolveMimePolicy('application/pdf')?.mediaType).toBe('DOCUMENT');
-    expect(resolveMimePolicy('image/gif')?.mediaType).toBe('IMAGE');
+    expect(resolveMimePolicy('image/png')?.mediaType).toBe('IMAGE');
+    expect(resolveMimePolicy('image/gif')).toBeUndefined();
+    expect(resolveMimePolicy('audio/mpeg')).toBeUndefined();
     expect(resolveMimePolicy('video/mp4')).toBeUndefined();
     expect(resolveMimePolicy('video/webm')).toBeUndefined();
     expect(resolveMimePolicy('video/quicktime')).toBeUndefined();
@@ -139,6 +168,26 @@ describe('media-policy shared strategy & formulas', () => {
     expect(isValidExternalHttpUrl('https://user:pass@example.com', { allowHttp: true })).toBe(
       false,
     );
+
+    expect(validateExternalMediaLink('https://youtu.be/dQw4w9WgXcQ')).toEqual({
+      valid: true,
+      normalizedUrl: 'https://youtu.be/dQw4w9WgXcQ',
+      provider: 'YOUTUBE',
+    });
+    expect(validateExternalMediaLink('https://drive.google.com/file/d/abc/view')).toMatchObject({
+      valid: true,
+      provider: 'GOOGLE_DRIVE',
+    });
+    expect(validateExternalMediaLink('https://vimeo.com/123456')).toMatchObject({
+      valid: true,
+      provider: 'VIMEO',
+    });
+    expect(validateExternalMediaLink('https://www.dropbox.com/s/xyz/video.mp4')).toMatchObject({
+      valid: true,
+      provider: 'DROPBOX',
+    });
+    expect(validateExternalMediaLink('javascript:alert(1)').valid).toBe(false);
+    expect(validateExternalMediaLink('data:text/html,hi').valid).toBe(false);
   });
 
   it('supports DOC/DOCX/TXT document policies and strict image-only COMMUNITY_MEDIA routing', () => {

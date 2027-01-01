@@ -8,6 +8,15 @@ import {
 import { AssignmentResponseSchema } from './assignments.js';
 import { ProfileVisibilitySchema, PublicAvatarUrlSchema } from './profiles.js';
 
+export const RelationshipStateSchema = Type.Union([
+  Type.Literal('SELF'),
+  Type.Literal('NONE'),
+  Type.Literal('REQUESTED'),
+  Type.Literal('FOLLOWING'),
+  Type.Literal('FOLLOWS_YOU'),
+]);
+export type RelationshipState = Static<typeof RelationshipStateSchema>;
+
 // ==============================================================================
 // Assignments Search
 // ==============================================================================
@@ -88,6 +97,7 @@ export const DiscoveredCreatorResponseSchema = Type.Object({
   matchScore: Type.Number(),
   matchPercentage: Type.Integer({ minimum: 0, maximum: 100 }),
   matchExplanations: Type.Array(MatchExplanationResponseSchema),
+  relationshipState: Type.Optional(RelationshipStateSchema),
   createdAt: IsoDateTimeSchema,
   updatedAt: IsoDateTimeSchema,
 });
@@ -165,6 +175,7 @@ export const ModuleDProfileCardSchema = Type.Object({
   followersFormatted: Type.String(),
   followingCount: Type.Optional(Type.Integer()),
   isFollowing: Type.Optional(Type.Boolean()),
+  relationshipState: Type.Optional(RelationshipStateSchema),
   isVerified: Type.Boolean(),
   isOnline: Type.Boolean(),
   matchReason: Type.Optional(Type.String()),
@@ -216,6 +227,7 @@ export const AutocompleteResponseSchema = Type.Object({
       handle: Type.String(),
       role: Type.String(),
       avatarUrl: Type.Optional(PublicAvatarUrlSchema),
+      relationshipState: Type.Optional(RelationshipStateSchema),
     }),
   ),
 });
@@ -263,6 +275,7 @@ export const PublicProfileResponseSchema = Type.Object({
   followersFormatted: Type.String(),
   followingCount: Type.Optional(Type.Integer()),
   isFollowing: Type.Optional(Type.Boolean()),
+  relationshipState: Type.Optional(RelationshipStateSchema),
   rating: Type.Number(),
   reviewCount: Type.Integer(),
   collabsCompleted: Type.Integer(),

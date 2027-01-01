@@ -25,6 +25,7 @@ import type {
 } from '../../../../types/community';
 import { CommunityActionModal } from '../../../../components/community/CommunityActionModal';
 import { AuthButton } from '../../../../components/auth/AuthButton';
+import { DIRECT_UPLOAD_HELPER_NOTE } from '../../../../lib/external-media-links';
 
 const COMPOSER_TYPES: Array<{ key: UiCommunityPostType; label: string }> = [
   { key: 'DISCUSSION', label: 'Discussion' },
@@ -348,6 +349,7 @@ function NewCommunityPostContent() {
               {fieldErrors.body}
             </p>
           ) : null}
+          <p className="text-[11px] text-[#6F675E] mt-1.5">{DIRECT_UPLOAD_HELPER_NOTE}</p>
         </div>
 
         {/* Hashtags */}

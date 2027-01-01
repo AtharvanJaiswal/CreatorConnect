@@ -21,7 +21,8 @@
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
-    "db:provision-admin": "tsx prisma/scripts/provision-admin.ts"
+    "db:provision-admin": "tsx prisma/scripts/provision-admin.ts",
+    "db:cleanup-test-users": "tsx prisma/scripts/cleanup-test-users.ts"
   },
   "dependencies": {
     "@creatorconnect/contracts": "workspace:*",

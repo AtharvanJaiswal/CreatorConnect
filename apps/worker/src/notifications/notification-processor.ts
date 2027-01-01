@@ -217,6 +217,12 @@ export class NotificationProcessor {
           {
             actorId: intent.actorId ?? null,
             entityId: intent.entityId ?? conversationId,
+            assignmentId:
+              (intent.data && typeof intent.data.assignmentId === 'string'
+                ? intent.data.assignmentId
+                : null) ||
+              intent.entityId ||
+              conversationId,
             conversationId,
           },
           '/notifications',
@@ -230,6 +236,12 @@ export class NotificationProcessor {
             recipientId: intent.recipientId,
             actorId: intent.actorId ?? null,
             entityId: intent.entityId ?? conversationId,
+            assignmentId:
+              (intent.data && typeof intent.data.assignmentId === 'string'
+                ? intent.data.assignmentId
+                : null) ||
+              intent.entityId ||
+              conversationId,
             conversationId,
           },
           '',

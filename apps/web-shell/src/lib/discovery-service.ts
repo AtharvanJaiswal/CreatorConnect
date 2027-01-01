@@ -5,6 +5,10 @@ import type {
   CreateReportInput,
   DirectConversationResponse,
   DiscoverResponse,
+  FollowActionResponse,
+  FollowDecisionResponse,
+  FollowRequestsResponse,
+  FollowStatusResponse,
   ModuleDProfileCard,
   PublicProfileResponse,
   RecommendationsResponse,
@@ -291,24 +295,75 @@ export const discoveryService = {
     );
   },
 
+  async getFollowStatus(
+    targetUserId: string,
+    token?: string | null,
+  ): Promise<FollowStatusResponse> {
+    return apiClient.get<FollowStatusResponse>(`/api/v1/follows/${targetUserId}/status`, {
+      token,
+    });
+  },
+
   async isFollowingUser(targetUserId: string, token?: string | null): Promise<boolean> {
     try {
-      const res = await apiClient.get<{ isSaved: boolean }>(
-        `/api/v1/saved-creators/check/${targetUserId}`,
-        { token },
-      );
-      return Boolean(res.isSaved);
+      const res = await this.getFollowStatus(targetUserId, token);
+      return Boolean(res.following);
     } catch {
       return false;
     }
   },
 
+  async followTarget(
+    targetUserId: string,
+    token?: string | null,
+    mode?: 'follow' | 'request',
+  ): Promise<FollowActionResponse> {
+    return apiClient.post<FollowActionResponse>(
+      `/api/v1/follows/${targetUserId}`,
+      mode ? { mode } : {},
+      { token },
+    );
+  },
+
+  async unfollowTarget(targetUserId: string, token?: string | null): Promise<FollowActionResponse> {
+    return apiClient.delete<FollowActionResponse>(`/api/v1/follows/${targetUserId}`, { token });
+  },
+
+  async listFollowRequests(token?: string | null): Promise<FollowRequestsResponse> {
+    return apiClient.get<FollowRequestsResponse>('/api/v1/follows/requests', {
+      token,
+      params: { limit: 50 },
+    });
+  },
+
+  async acceptFollowRequest(
+    requesterUserId: string,
+    token?: string | null,
+  ): Promise<FollowDecisionResponse> {
+    return apiClient.post<FollowDecisionResponse>(
+      `/api/v1/follows/${requesterUserId}/accept`,
+      {},
+      { token },
+    );
+  },
+
+  async rejectFollowRequest(
+    requesterUserId: string,
+    token?: string | null,
+  ): Promise<FollowDecisionResponse> {
+    return apiClient.post<FollowDecisionResponse>(
+      `/api/v1/follows/${requesterUserId}/reject`,
+      {},
+      { token },
+    );
+  },
+
   async followUser(targetUserId: string, token?: string | null): Promise<void> {
-    await apiClient.post('/api/v1/saved-creators', { creatorId: targetUserId }, { token });
+    await this.followTarget(targetUserId, token);
   },
 
   async unfollowUser(targetUserId: string, token?: string | null): Promise<void> {
-    await apiClient.delete(`/api/v1/saved-creators/${targetUserId}`, { token });
+    await this.unfollowTarget(targetUserId, token);
   },
 
   async isUserBlocked(targetUserId: string, token?: string | null): Promise<boolean> {

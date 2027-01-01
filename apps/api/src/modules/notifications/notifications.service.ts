@@ -69,6 +69,24 @@ export class NotificationsService {
   }
 
   /**
+   * Enqueues any typed job onto the shared BullMQ `notifications` queue (DIP).
+   */
+  public async enqueueJob(
+    name: string,
+    data: Record<string, unknown>,
+    opts?: Record<string, unknown>,
+  ): Promise<void> {
+    if (!this.queue) return;
+    await (this.queue as any).add(name, data, {
+      attempts: 4,
+      backoff: { type: 'fcm-backoff' },
+      removeOnComplete: 1000,
+      removeOnFail: 500,
+      ...(opts || {}),
+    });
+  }
+
+  /**
    * Enqueues a typed notification intent onto the BullMQ `notifications` queue (DIP).
    * Retries up to 4 times using exponential backoff `min(1000 * 2^attempt, 60000)`.
    */

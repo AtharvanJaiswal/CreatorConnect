@@ -20,6 +20,7 @@ import { PersonDiscoveryCard } from '../../../components/discovery/PersonDiscove
 import { ConnectionRequestModal } from '../../../components/discovery/ConnectionRequestModal';
 import { ConnectionLimitModal } from '../../../components/discovery/ConnectionLimitModal';
 import { useConnectionOutreach } from '../../../components/discovery/useConnectionOutreach';
+import { useFollowRelationship } from '../../../components/discovery/useFollowRelationship';
 import { AuthButton } from '../../../components/auth/AuthButton';
 import { ResponsiveActionBar } from '../../../components/layout/ResponsiveActionBar';
 import { getResponsiveGridCols } from '../../../lib/responsive-utils';
@@ -27,7 +28,7 @@ import { getResponsiveGridCols } from '../../../lib/responsive-utils';
 function DiscoverContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { accessToken } = useAuth();
+  const { user, accessToken, isLoading: authLoading } = useAuth();
 
   const urlFilters = useMemo(() => deserializeDiscoveryFilters(searchParams), [searchParams]);
 
@@ -41,6 +42,8 @@ function DiscoverContent() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const outreach = useConnectionOutreach(accessToken);
+  const followRel = useFollowRelationship(items, setItems, accessToken);
+  const viewerUserId = user?.id ?? null;
 
   useEffect(() => {
     setQueryInput(urlFilters.q || '');
@@ -55,6 +58,7 @@ function DiscoverContent() {
   );
 
   useEffect(() => {
+    if (authLoading) return;
     const controller = new AbortController();
     setLoading(true);
     setErrorMsg(null);
@@ -67,8 +71,11 @@ function DiscoverContent() {
       })
       .then((res) => {
         if (!controller.signal.aborted) {
-          setItems(res.items);
-          setTotalCount(res.totalCount);
+          const visibleItems = viewerUserId
+            ? res.items.filter((i) => (i.userId || i.id) !== viewerUserId)
+            : res.items;
+          setItems(visibleItems);
+          setTotalCount(visibleItems.length);
           setNextCursor(res.nextCursor);
           setHasMore(res.hasMore);
         }
@@ -86,7 +93,7 @@ function DiscoverContent() {
     return () => {
       controller.abort();
     };
-  }, [urlFilters, accessToken]);
+  }, [urlFilters, accessToken, authLoading, viewerUserId]);
 
   const handleLoadMore = async () => {
     if (!nextCursor || loadingMore) return;
@@ -97,7 +104,10 @@ function DiscoverContent() {
         cursor: nextCursor,
         limit: 20,
       });
-      setItems((prev) => deduplicateCardsById(prev, res.items));
+      const visibleIncoming = viewerUserId
+        ? res.items.filter((i) => (i.userId || i.id) !== viewerUserId)
+        : res.items;
+      setItems((prev) => deduplicateCardsById(prev, visibleIncoming));
       setNextCursor(res.nextCursor);
       setHasMore(res.hasMore);
     } catch (err: unknown) {
@@ -239,12 +249,12 @@ function DiscoverContent() {
         ) : null}
       </div>
 
-      {errorMsg ? (
+      {errorMsg || followRel.followError ? (
         <div
           role="alert"
           className="rounded-[16px] border border-[#F6C4C0] bg-[#FDF0EE] px-4 py-3 text-[12.5px] font-semibold text-[#D8483C]"
         >
-          {errorMsg}
+          {errorMsg || followRel.followError}
         </div>
       ) : null}
 
@@ -283,16 +293,10 @@ function DiscoverContent() {
               <PersonDiscoveryCard
                 key={profile.id}
                 profile={profile}
+                currentUserId={viewerUserId}
                 highlighted={idx === 0}
-                actionLabel="Connect"
-                actionVariant={idx === 0 ? 'primary' : 'outline'}
-                onAction={(target) =>
-                  outreach.sendConnection({
-                    userId: target.userId || target.id,
-                    name: target.name,
-                    handle: target.handle,
-                  })
-                }
+                actionBusy={followRel.busyUserIds.has(profile.userId || profile.id)}
+                onFollowToggle={followRel.toggleFollow}
               />
             ))}
           </div>

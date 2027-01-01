@@ -182,6 +182,18 @@ export class PayoutsService {
         );
         return next;
       });
+      void notificationsService.enqueueSafe({
+        recipientId: rejected.userId,
+        actorId: adminUserId,
+        type: 'KYC_REJECTED',
+        title: 'KYC Verification Action Needed',
+        body: 'Action needed: KYC verification could not be approved',
+        entityType: 'PayoutAccount',
+        entityId: rejected.id,
+        deepLink: '/membership',
+        bucketTimestamp: `${rejected.id}:REJECTED`,
+        data: { payoutAccountId: rejected.id, reason: input.rejectionReason },
+      });
       return this.mapPayoutAccount(rejected);
     }
 
@@ -241,6 +253,19 @@ export class PayoutsService {
         tx,
       );
       return next;
+    });
+
+    void notificationsService.enqueueSafe({
+      recipientId: verified.userId,
+      actorId: adminUserId,
+      type: 'KYC_VERIFIED',
+      title: 'KYC Verified',
+      body: 'Your KYC verification is approved — withdrawals unlocked',
+      entityType: 'PayoutAccount',
+      entityId: verified.id,
+      deepLink: '/membership',
+      bucketTimestamp: `${verified.id}:VERIFIED`,
+      data: { payoutAccountId: verified.id },
     });
 
     return this.mapPayoutAccount(verified);
@@ -816,8 +841,11 @@ export class PayoutsService {
 
       void notificationsService.enqueueSafe({
         recipientId: dispatched.userId,
-        type: 'PAYOUT_UPDATED',
-        title: `Payout ${finalStatus === 'PROCESSED' ? 'Completed' : finalStatus === 'QUEUED' ? 'Queued' : 'Processing'}`,
+        type: finalStatus === 'PROCESSED' ? 'PAYOUT_COMPLETED' : 'PAYOUT_UPDATED',
+        title:
+          finalStatus === 'PROCESSED'
+            ? 'Payout Completed'
+            : `Payout ${finalStatus === 'QUEUED' ? 'Queued' : 'Processing'}`,
         body:
           finalStatus === 'PROCESSED'
             ? 'Your creator payout has been processed to your verified account.'
@@ -865,6 +893,17 @@ export class PayoutsService {
             tx,
           );
           return next;
+        });
+        void notificationsService.enqueueSafe({
+          recipientId: failed.userId,
+          type: 'PAYOUT_FAILED',
+          title: 'Payout Failed',
+          body: `Action needed: your payout request failed (${msg || 'gateway error'}). Balance has been restored.`,
+          entityType: 'PayoutRequest',
+          entityId: failed.id,
+          deepLink: '/membership',
+          bucketTimestamp: `${failed.id}:FAILED`,
+          data: { payoutRequestId: failed.id, status: 'FAILED', reason: msg },
         });
         return this.mapPayoutRequest(failed);
       }
@@ -1032,7 +1071,7 @@ export class PayoutsService {
       });
       void notificationsService.enqueueSafe({
         recipientId: updated.userId,
-        type: 'PAYOUT_UPDATED',
+        type: 'PAYOUT_COMPLETED',
         title: 'Payout Completed',
         body: 'Your creator payout has been settled to your bank/UPI account.',
         entityType: 'PayoutRequest',
@@ -1075,7 +1114,7 @@ export class PayoutsService {
       });
       void notificationsService.enqueueSafe({
         recipientId: updated.userId,
-        type: 'PAYOUT_UPDATED',
+        type: 'PAYOUT_FAILED',
         title: `Payout ${terminalStatus === 'REVERSED' ? 'Reversed' : 'Failed'}`,
         body: `Your payout request could not be completed (${reason}). Balance has been restored.`,
         entityType: 'PayoutRequest',
@@ -1116,6 +1155,21 @@ export class PayoutsService {
             processedAt: now,
           },
         });
+        void notificationsService.enqueueSafe({
+          recipientId: payout.userId,
+          type: 'PAYOUT_COMPLETED',
+          title: 'Payout Completed',
+          body: 'Your creator payout has been settled to your bank/UPI account.',
+          entityType: 'PayoutRequest',
+          entityId: payout.id,
+          deepLink: '/membership',
+          bucketTimestamp: `${payout.id}:WEBHOOK_PROCESSED`,
+          data: {
+            payoutRequestId: payout.id,
+            status: 'PROCESSED',
+            utr: payoutEntity?.utr || payout.utr,
+          },
+        });
       }
       return;
     }
@@ -1145,6 +1199,17 @@ export class PayoutsService {
           failureReason: reason,
           ...(terminalTarget === 'REVERSED' ? { reversedAt: now } : {}),
         },
+      });
+      void notificationsService.enqueueSafe({
+        recipientId: payout.userId,
+        type: 'PAYOUT_FAILED',
+        title: `Payout ${terminalTarget === 'REVERSED' ? 'Reversed' : 'Failed'}`,
+        body: `Your payout request could not be completed (${reason}). Balance has been restored.`,
+        entityType: 'PayoutRequest',
+        entityId: payout.id,
+        deepLink: '/membership',
+        bucketTimestamp: `${payout.id}:WEBHOOK_${terminalTarget}`,
+        data: { payoutRequestId: payout.id, status: terminalTarget, reason },
       });
     }
   }

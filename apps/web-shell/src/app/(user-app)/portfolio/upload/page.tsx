@@ -19,6 +19,7 @@ import { PortfolioQuotaModal } from '../../../../components/portfolio/PortfolioQ
 import { PortfolioWorkerGuard } from '../../../../components/portfolio/PortfolioWorkerGuard';
 import { AuthButton } from '../../../../components/auth/AuthButton';
 import { PageContainer } from '../../../../components/layout/PageContainer';
+import { DIRECT_UPLOAD_HELPER_NOTE } from '../../../../lib/external-media-links';
 
 interface QueueEntry {
   item: UploadQueueItem;
@@ -196,12 +197,15 @@ export default function PortfolioMediaUploadPage() {
               Upload Portfolio Media
             </h1>
             <p className="text-[13.5px] text-[#6F675E] mt-0.5">
-              Direct presigned S3 uploads with live virus scan &amp; thumbnail processing status.
+              {DIRECT_UPLOAD_HELPER_NOTE}{' '}
+              <Link href="/portfolio/add/link" className="font-bold text-[#14110F] underline">
+                Share external video / Drive link →
+              </Link>
             </p>
           </div>
 
           <span className="px-3 py-1 rounded-full bg-[#F2ECE1] text-[11.5px] font-bold text-[#14110F]">
-            Limits · JPG/PNG/WebP/GIF 25 MB · PDF 25 MB
+            Limits · JPG/PNG/WebP 25 MB · PDF/DOC/DOCX/TXT 25 MB
           </span>
         </div>
 

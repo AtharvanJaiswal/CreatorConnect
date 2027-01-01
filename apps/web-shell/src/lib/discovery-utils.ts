@@ -2,8 +2,32 @@ import type {
   CreatorProfileResponse,
   DiscoveredCreatorResponse,
   ModuleDProfileCard,
+  RelationshipState,
 } from '@creatorconnect/contracts';
+import {
+  FOLLOW_ACTION_MAP,
+  FollowStateMachine,
+  type FollowActionDescriptor,
+} from '@creatorconnect/utils';
 import { sanitizeRemoteImageUrl } from './responsive-utils';
+
+export { FOLLOW_ACTION_MAP, FollowStateMachine, type FollowActionDescriptor };
+
+export function resolveCardRelationshipState(
+  card: Pick<ModuleDProfileCard, 'relationshipState' | 'isFollowing'>,
+): RelationshipState {
+  if (card.relationshipState) {
+    return card.relationshipState;
+  }
+  return card.isFollowing ? 'FOLLOWING' : 'NONE';
+}
+
+export function formatCompactFollowersCount(count: number): string {
+  const safe = Math.max(0, Math.round(count));
+  if (safe >= 1_000_000) return `${(safe / 1_000_000).toFixed(1)}M`;
+  if (safe >= 1_000) return `${(safe / 1_000).toFixed(1)}K`;
+  return String(safe);
+}
 
 export type DiscoveryRoleTab = 'ALL' | 'CREATOR' | 'BRAND' | 'PROFESSIONAL' | 'PODCASTER';
 export type DiscoverySortOption = 'relevance' | 'rating' | 'rateAsc' | 'rateDesc' | 'newest';
@@ -269,6 +293,8 @@ export function mapDiscoveredCreatorToCard(item: DiscoveredCreatorResponse): Mod
     deliverableTags: tags,
     followersCount: 0,
     followersFormatted: '0',
+    isFollowing: item.relationshipState === 'FOLLOWING',
+    relationshipState: item.relationshipState ?? 'NONE',
     isVerified: item.isVerified,
     isOnline: item.isAvailable,
     ...(item.matchExplanations[0]?.summary

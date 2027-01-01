@@ -218,6 +218,7 @@ export default function ProjectDisputePage() {
                   </span>
                   <input
                     type="file"
+                    accept="image/jpeg,image/png,image/webp,application/pdf,.doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.txt,text/plain"
                     disabled={uploadingEvidence}
                     onChange={handleUploadEvidenceFile}
                     className="sr-only"

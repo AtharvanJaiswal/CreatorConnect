@@ -809,3 +809,83 @@ export class NotificationRepository implements INotificationRepository {
 }
 
 export const notificationRepository = new NotificationRepository();
+
+export function normalizeBroadcastAudience(raw?: string | null): string {
+  const value = (raw || 'ALL_USERS').trim().toUpperCase();
+  if (value === 'CREATORS' || value === 'CREATORS_ONLY') return 'CREATORS';
+  if (value === 'BRANDS' || value === 'BRANDS_ONLY') return 'BRANDS';
+  if (value === 'VERIFIED_ONLY') return 'VERIFIED_ONLY';
+  if (value === 'CITY') return 'CITY';
+  return 'ALL_USERS';
+}
+
+export function normalizeBroadcastChannels(
+  channels?: ReadonlyArray<string> | null,
+  channel?: string | null,
+): string[] {
+  const rawList =
+    channels && channels.length > 0
+      ? channels.map((c) => c.trim().toUpperCase())
+      : channel
+        ? [channel.trim().toUpperCase()]
+        : ['PUSH'];
+
+  const expanded = new Set<string>();
+  for (const item of rawList) {
+    if (item === 'BOTH') {
+      expanded.add('PUSH');
+      expanded.add('IN_APP');
+    } else if (item === 'PUSH' || item === 'IN_APP' || item === 'EMAIL') {
+      expanded.add(item);
+    }
+  }
+  return expanded.size > 0 ? Array.from(expanded) : ['PUSH'];
+}
+
+export function buildBroadcastAudienceWhere(
+  targetAudience: string,
+  targetCity?: string | null,
+): Prisma.UserWhereInput {
+  const normalized = normalizeBroadcastAudience(targetAudience);
+  switch (normalized) {
+    case 'CREATORS':
+      return {
+        status: 'ACTIVE',
+        userRoles: { some: { role: { name: 'CREATOR' } } },
+      };
+    case 'BRANDS':
+      return {
+        status: 'ACTIVE',
+        userRoles: { some: { role: { name: 'BRAND' } } },
+      };
+    case 'VERIFIED_ONLY':
+      return {
+        status: 'ACTIVE',
+        OR: [{ creatorProfile: { isVerified: true } }, { brandProfile: { isVerified: true } }],
+      };
+    case 'CITY': {
+      const city = (targetCity || '').trim();
+      if (!city) {
+        return { status: 'ACTIVE', id: { in: [] } };
+      }
+      return {
+        status: 'ACTIVE',
+        OR: [
+          { creatorProfile: { locationCity: { equals: city, mode: 'insensitive' } } },
+          { professionalProfile: { locationCity: { equals: city, mode: 'insensitive' } } },
+        ],
+      };
+    }
+    case 'ALL_USERS':
+    default:
+      return { status: 'ACTIVE' };
+  }
+}
+
+export function computeBroadcastDeliveryRate(
+  deliveredCount: number,
+  estimatedAudience: number,
+): number {
+  if (!estimatedAudience || estimatedAudience <= 0) return 0;
+  return Math.min(100, Math.round((Math.max(0, deliveredCount) / estimatedAudience) * 100));
+}

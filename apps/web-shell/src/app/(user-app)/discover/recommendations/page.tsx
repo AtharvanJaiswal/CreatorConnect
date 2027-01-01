@@ -16,17 +16,21 @@ import { PersonDiscoveryCard } from '../../../../components/discovery/PersonDisc
 import { ConnectionRequestModal } from '../../../../components/discovery/ConnectionRequestModal';
 import { ConnectionLimitModal } from '../../../../components/discovery/ConnectionLimitModal';
 import { useConnectionOutreach } from '../../../../components/discovery/useConnectionOutreach';
+import { useFollowRelationship } from '../../../../components/discovery/useFollowRelationship';
 
 export default function DiscoverRecommendationsPage() {
-  const { user, accessToken } = useAuth();
+  const { user, accessToken, isLoading: authLoading } = useAuth();
   const [ranked, setRanked] = useState<AnnotatedMatchCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const outreach = useConnectionOutreach(accessToken);
+  const followRel = useFollowRelationship(ranked, setRanked, accessToken);
+  const viewerUserId = user?.id ?? null;
   const primaryRole = user?.roles?.includes('BRAND') ? 'BRAND' : user?.roles?.[0] || 'CREATOR';
 
   useEffect(() => {
+    if (authLoading) return;
     let active = true;
     setLoading(true);
 
@@ -37,7 +41,10 @@ export default function DiscoverRecommendationsPage() {
       .then(([recRes, myProfiles]) => {
         if (!active) return;
         const context = extractMatchContext(myProfiles?.creator ?? null);
-        setRanked(rankRecommendationsByRules(recRes.items, context));
+        const visibleItems = viewerUserId
+          ? recRes.items.filter((i) => (i.userId || i.id) !== viewerUserId)
+          : recRes.items;
+        setRanked(rankRecommendationsByRules(visibleItems, context));
         setErrorMsg(null);
       })
       .catch((err: unknown) => {
@@ -52,7 +59,7 @@ export default function DiscoverRecommendationsPage() {
     return () => {
       active = false;
     };
-  }, [primaryRole, accessToken]);
+  }, [primaryRole, accessToken, authLoading, viewerUserId]);
 
   return (
     <div className="space-y-5 min-w-0">
@@ -71,12 +78,12 @@ export default function DiscoverRecommendationsPage() {
         </p>
       </div>
 
-      {errorMsg ? (
+      {errorMsg || followRel.followError ? (
         <div
           role="alert"
           className="rounded-[16px] border border-[#F6C4C0] bg-[#FDF0EE] px-4 py-3 text-[12.5px] font-semibold text-[#D8483C]"
         >
-          {errorMsg}
+          {errorMsg || followRel.followError}
         </div>
       ) : null}
 
@@ -101,17 +108,11 @@ export default function DiscoverRecommendationsPage() {
                 <PersonDiscoveryCard
                   key={item.id}
                   profile={item}
+                  currentUserId={viewerUserId}
                   highlighted={idx === 0}
                   matchReasons={item.computedMatchReasons}
-                  actionLabel="Connect"
-                  actionVariant={idx === 0 ? 'primary' : 'outline'}
-                  onAction={(target) =>
-                    outreach.sendConnection({
-                      userId: target.userId || target.id,
-                      name: target.name,
-                      handle: target.handle,
-                    })
-                  }
+                  actionBusy={followRel.busyUserIds.has(item.userId || item.id)}
+                  onFollowToggle={followRel.toggleFollow}
                 />
               ))}
             </div>

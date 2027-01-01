@@ -27,11 +27,13 @@ vi.mock('@aws-sdk/client-s3', () => {
     type = 'CopyObjectCommand';
     constructor(public input: any) {}
   }
+  const mockSend = vi.fn();
+  class MockS3Client {
+    send = mockSend;
+  }
 
   return {
-    S3Client: vi.fn().mockImplementation(() => ({
-      send: vi.fn(),
-    })),
+    S3Client: MockS3Client,
     GetObjectCommand: MockGetObjectCommand,
     PutObjectCommand: MockPutObjectCommand,
     DeleteObjectCommand: MockDeleteObjectCommand,

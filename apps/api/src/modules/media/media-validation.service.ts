@@ -6,7 +6,9 @@ import type {
   MediaUploadPurpose,
 } from '@creatorconnect/contracts';
 import {
+  ALLOWED_UPLOAD_MIME_TYPES,
   buildQuarantineObjectKey,
+  DIRECT_UPLOAD_UNSUPPORTED_MESSAGE,
   isValidPlainTextBuffer,
   MEDIA_TYPE_MAX_BYTES,
   MIME_POLICY_REGISTRY,
@@ -111,15 +113,22 @@ export class MediaValidationService {
     const normalizedMime = input.mimeType.trim().toLowerCase();
     const purpose: MediaUploadPurpose = input.purpose;
     const declaredMediaType = input.mediaType as string | undefined;
-    if (normalizedMime.startsWith('video/') || declaredMediaType === 'VIDEO') {
-      throw new BadRequestError(
-        'Video uploads are not supported. Only images and documents are allowed.',
-      );
+    const isAllowedMime = ALLOWED_UPLOAD_MIME_TYPES.includes(
+      normalizedMime as (typeof ALLOWED_UPLOAD_MIME_TYPES)[number],
+    );
+    if (
+      normalizedMime.startsWith('video/') ||
+      normalizedMime.startsWith('audio/') ||
+      declaredMediaType === 'VIDEO' ||
+      declaredMediaType === 'AUDIO' ||
+      !isAllowedMime
+    ) {
+      throw new BadRequestError(DIRECT_UPLOAD_UNSUPPORTED_MESSAGE);
     }
 
     const mimePolicy = resolveMimePolicy(normalizedMime);
     if (!mimePolicy) {
-      throw new BadRequestError(`Unsupported MIME type: ${input.mimeType}`);
+      throw new BadRequestError(DIRECT_UPLOAD_UNSUPPORTED_MESSAGE);
     }
 
     const mediaType: MediaType = input.mediaType || mimePolicy.mediaType;

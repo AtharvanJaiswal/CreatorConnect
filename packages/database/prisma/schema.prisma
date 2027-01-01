@@ -28,6 +28,11 @@ enum ProfileVisibility {
   PRIVATE
 }
 
+enum FollowStatus {
+  PENDING
+  ACCEPTED
+}
+
 enum AssignmentStatus {
   DRAFT
   PUBLISHED
@@ -217,6 +222,8 @@ enum NotificationType {
 
   // Firebase FCM Push + In-App Activity Notification Types
   FOLLOW
+  FOLLOW_REQUEST
+  FOLLOW_ACCEPTED
   CHAT_MESSAGE
   CHAT_MENTION
   COMMUNITY_LIKE
@@ -226,6 +233,14 @@ enum NotificationType {
   COLLAB_REQUEST
   COLLAB_ACCEPTED
   PAYOUT_UPDATED
+  PAYOUT_COMPLETED
+  PAYOUT_FAILED
+  ACCOUNT_VERIFIED
+  KYC_VERIFIED
+  KYC_REJECTED
+  APPLICATION_SUBMITTED
+  APPLICATION_SHORTLISTED
+  BROADCAST_ANNOUNCEMENT
   SYSTEM_ALERT
 }
 
@@ -360,6 +375,7 @@ model User {
   platformSettingsUpdated   PlatformSetting[]         @relation("PlatformSettingsUpdated")
   platformSettingAudits     PlatformSettingAudit[]    @relation("PlatformSettingAudits")
   notificationCampaigns     NotificationCampaign[]    @relation("NotificationCampaigns")
+  broadcastDeliveryLogs     BroadcastDeliveryLog[]    @relation("BroadcastDeliveryLogs")
 
   // Social Platform Verification Relations
   socialAccounts                SocialAccount[]
@@ -1071,15 +1087,20 @@ model DeviceToken {
 }
 
 model UserFollow {
-  id          String   @id @db.Uuid
-  followerId  String   @map("follower_id") @db.Uuid
-  followingId String   @map("following_id") @db.Uuid
-  createdAt   DateTime @default(now()) @map("created_at")
+  id          String       @id @db.Uuid
+  followerId  String       @map("follower_id") @db.Uuid
+  followingId String       @map("following_id") @db.Uuid
+  status      FollowStatus @default(ACCEPTED)
+  acceptedAt  DateTime?    @map("accepted_at")
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @default(now()) @updatedAt @map("updated_at")
 
   follower  User @relation("UserFollowers", fields: [followerId], references: [id], onDelete: Cascade)
   following User @relation("UserFollowing", fields: [followingId], references: [id], onDelete: Cascade)
 
   @@unique([followerId, followingId])
+  @@index([followerId, status])
+  @@index([followingId, status, createdAt(sort: Desc)])
   @@index([followingId, createdAt(sort: Desc)])
   @@map("user_follows")
 }
@@ -2292,23 +2313,47 @@ model NotificationCampaign {
   title               String    @db.VarChar(255)
   message             String    @db.Text
   targetType          String    @map("target_type") @db.VarChar(64)
+  targetCity          String?   @map("target_city") @db.VarChar(120)
+  deepLink            String?   @map("deep_link") @db.VarChar(512)
   channels            String[]  @map("channels")
   status              String    @default("DRAFT") @db.VarChar(32)
   scheduledAt         DateTime? @map("scheduled_at")
+  dispatchedAt        DateTime? @map("dispatched_at")
   estimatedRecipients Int       @default(0) @map("estimated_recipients")
   sentCount           Int       @default(0) @map("sent_count")
+  deliveredCount      Int       @default(0) @map("delivered_count")
   failedCount         Int       @default(0) @map("failed_count")
+  failureBreakdown    Json?     @map("failure_breakdown") @db.JsonB
   createdById         String    @map("created_by_id") @db.Uuid
   idempotencyKey      String?   @unique @map("idempotency_key") @db.VarChar(64)
   createdAt           DateTime  @default(now()) @map("created_at")
   updatedAt           DateTime  @updatedAt @map("updated_at")
 
-  createdBy User @relation("NotificationCampaigns", fields: [createdById], references: [id], onDelete: Restrict)
+  createdBy  User                   @relation("NotificationCampaigns", fields: [createdById], references: [id], onDelete: Restrict)
+  deliveries BroadcastDeliveryLog[]
 
   @@index([status])
   @@index([scheduledAt])
   @@index([createdById])
   @@map("notification_campaigns")
+}
+
+model BroadcastDeliveryLog {
+  id          String    @id @db.Uuid
+  campaignId  String    @map("campaign_id") @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  status      String    @db.VarChar(32)
+  errorCode   String?   @map("error_code") @db.VarChar(128)
+  deliveredAt DateTime? @map("delivered_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  campaign NotificationCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  user     User                 @relation("BroadcastDeliveryLogs", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, userId])
+  @@index([campaignId, status])
+  @@index([userId])
+  @@map("broadcast_delivery_logs")
 }
 
 // ==============================================================================

@@ -15,6 +15,7 @@ import {
   getMessageEditTimeRemainingMinutes,
   formatMessageTimestamp,
 } from '../../lib/messaging-workflow-service';
+import { ExternalLinkCards } from '../media/ExternalLinkCards';
 
 export interface ChatMessageBubbleProps {
   message: MessageResponse;
@@ -103,6 +104,7 @@ export function ChatMessageBubble({
             ) : (
               <>
                 <p className="whitespace-pre-wrap break-words">{message.content}</p>
+                <ExternalLinkCards text={message.content} compact />
                 {message.attachments && message.attachments.length > 0 && (
                   <div className="mt-2.5 flex flex-col gap-1.5">
                     {message.attachments.map((att, idx) => (

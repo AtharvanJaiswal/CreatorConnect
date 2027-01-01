@@ -1072,6 +1072,8 @@ describe('Monetization, Entitlements, Subscriptions, Commission & Dual-Approval 
       headers: { authorization: `Bearer ${creator2Token}` },
     });
     expect(creatorCatalog.statusCode).toBe(200);
+    expect(creatorCatalog.headers['x-ratelimit-limit']).toBeDefined();
+    expect(creatorCatalog.headers['x-ratelimit-remaining']).toBeDefined();
     expect(
       (creatorCatalog.json() as Array<{ targetRole: string }>).every(
         (p) => p.targetRole === 'CREATOR' || p.targetRole === 'BOTH',

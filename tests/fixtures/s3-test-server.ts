@@ -16,6 +16,45 @@ export interface LocalS3TestServer {
   close: () => Promise<void>;
 }
 
+export function applySafeCorsHeaders(req: http.IncomingMessage, res: http.ServerResponse): void {
+  res.setHeader('Vary', 'Origin');
+  switch (req.headers.origin) {
+    case 'http://localhost:3000':
+      res.setHeader('Access-Control-Allow-Origin', 'http://localhost:3000');
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      break;
+    case 'http://127.0.0.1:3000':
+      res.setHeader('Access-Control-Allow-Origin', 'http://127.0.0.1:3000');
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      break;
+    case 'http://localhost:3001':
+      res.setHeader('Access-Control-Allow-Origin', 'http://localhost:3001');
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      break;
+    case 'http://127.0.0.1:3001':
+      res.setHeader('Access-Control-Allow-Origin', 'http://127.0.0.1:3001');
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      break;
+    case 'http://localhost:3002':
+      res.setHeader('Access-Control-Allow-Origin', 'http://localhost:3002');
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      break;
+    case 'http://127.0.0.1:3002':
+      res.setHeader('Access-Control-Allow-Origin', 'http://127.0.0.1:3002');
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      break;
+    default:
+      // Unrecognized origin: omit CORS & credentials headers completely
+      break;
+  }
+  res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, PUT, POST, DELETE, OPTIONS');
+  res.setHeader(
+    'Access-Control-Allow-Headers',
+    'content-type, content-length, x-amz-checksum-sha256, authorization, x-amz-date, x-amz-security-token',
+  );
+  res.setHeader('Access-Control-Expose-Headers', 'ETag, x-amz-checksum-sha256');
+}
+
 /**
  * Ephemeral local S3-compatible HTTP server for testing real AWS SDK v3 SigV4
  * presigned PUT/GET URLs, HeadObject, CopyObject, DeleteObject, and browser CORS XHR
@@ -25,15 +64,7 @@ export async function startLocalS3TestServer(port = 0): Promise<LocalS3TestServe
   const objects = new Map<string, StoredS3Object>();
 
   const server = http.createServer((req, res) => {
-    const origin = req.headers.origin || '*';
-    res.setHeader('Access-Control-Allow-Origin', origin);
-    res.setHeader('Access-Control-Allow-Credentials', 'true');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, PUT, POST, DELETE, OPTIONS');
-    res.setHeader(
-      'Access-Control-Allow-Headers',
-      'content-type, content-length, x-amz-checksum-sha256, authorization, x-amz-date, x-amz-security-token',
-    );
-    res.setHeader('Access-Control-Expose-Headers', 'ETag, x-amz-checksum-sha256');
+    applySafeCorsHeaders(req, res);
 
     if (req.method === 'OPTIONS') {
       res.writeHead(204);

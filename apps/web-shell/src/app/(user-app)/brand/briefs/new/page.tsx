@@ -638,7 +638,7 @@ export default function NewBrandBriefPage() {
               </span>
               <input
                 type="file"
-                accept=".pdf,image/jpeg,image/png"
+                accept="image/jpeg,image/png,image/webp,application/pdf,.doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.txt,text/plain"
                 disabled={uploading}
                 onChange={handleAttachmentUpload}
                 className="sr-only"
