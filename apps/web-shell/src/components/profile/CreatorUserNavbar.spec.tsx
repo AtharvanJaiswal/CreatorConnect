@@ -74,6 +74,7 @@ describe('CreatorUserNavbar redesigned single-line navigation', () => {
     const html = renderToStaticMarkup(<CreatorUserNavbar />);
 
     expect(html).toContain('CreatorPeep');
+    expect(html).toContain('max-w-none');
     expect(html).toContain('Creator');
     expect(html).toContain('Home');
     expect(html).toContain('Discover');

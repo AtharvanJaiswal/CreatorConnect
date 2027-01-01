@@ -719,7 +719,7 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
     : false;
 
   return (
-    <div className="h-[calc(100dvh-4rem)] overflow-hidden flex flex-col bg-[#FAF6EF] border-x border-b border-[#DDD4C6] sm:mx-4 lg:mx-6 rounded-b-[24px] shadow-[0_18px_50px_rgba(20,17,15,0.08)] min-w-0">
+    <div className="w-full max-w-none px-0 h-[calc(100dvh-4rem)] overflow-hidden flex flex-col bg-[#FAF6EF] min-w-0">
       <div className="flex-1 min-h-0 overflow-hidden grid grid-cols-1 lg:grid-cols-[336px_1fr]">
         {/* Left Sidebar: visible on desktop always, or on mobile when not viewing detail */}
         <div

@@ -267,7 +267,7 @@ export function CreatorUserNavbar() {
   return (
     <>
       <header className="sticky top-0 z-40 h-16 w-full whitespace-nowrap border-b border-[#E8DFCE] bg-[#FAF6EE]/95 backdrop-blur-md">
-        <div className="mx-auto flex h-full w-full max-w-[1600px] items-center justify-between gap-2 px-3 sm:px-5 lg:px-6">
+        <div className="flex h-full w-full max-w-none items-center justify-between gap-2 px-4 lg:px-6 xl:px-8">
           {/* Left: Brand + Role Badge */}
           <div className="flex min-w-0 shrink-0 items-center gap-2.5">
             <Link

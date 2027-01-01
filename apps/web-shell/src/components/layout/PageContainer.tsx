@@ -23,7 +23,7 @@ export function PageContainer({
   as: Component = 'div',
   padded = true,
 }: PageContainerProps) {
-  const padClasses = padded ? 'px-[var(--page-pad-x,1rem)] py-5 sm:py-7' : '';
+  const padClasses = padded ? 'px-4 sm:px-6 lg:px-8 py-5 sm:py-7' : '';
 
   return (
     <Component
