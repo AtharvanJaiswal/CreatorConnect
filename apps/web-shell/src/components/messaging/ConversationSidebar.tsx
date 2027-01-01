@@ -84,8 +84,8 @@ export function ConversationSidebar({
   }, [sentRequests, qLower]);
 
   return (
-    <aside className="bg-white border-r border-[#E7E0D5] flex flex-col min-h-0">
-      <div className="p-5 pb-3.5 border-b border-[#E7E0D5] space-y-3">
+    <aside className="bg-white border-r border-[#E7E0D5] flex-1 flex flex-col min-h-0 overflow-hidden">
+      <div className="shrink-0 p-5 pb-3.5 border-b border-[#E7E0D5] space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h1 className="text-[21px] font-black tracking-[-0.025em] text-[#14110F]">Messages</h1>
           {onOpenNewChat ? (
@@ -230,7 +230,7 @@ export function ConversationSidebar({
         ) : null}
       </div>
 
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 min-h-0 overflow-y-auto">
         {activeTab === 'primary' ? (
           filteredConversations.length === 0 ? (
             <div className="p-6 text-center text-[12.5px] text-[#A39A8F]">
@@ -349,7 +349,7 @@ export function ConversationSidebar({
         )}
       </div>
 
-      <div className="p-3 border-t border-[#EFE9DF] bg-[#FAF6EF]">
+      <div className="shrink-0 p-3 border-t border-[#EFE9DF] bg-[#FAF6EF]">
         <Link
           href="/messages/support"
           className="inline-flex items-center justify-center gap-2 w-full h-9 rounded-full bg-white border border-[#E7E0D5] hover:border-[#14110F] text-[12px] font-extrabold text-[#14110F] transition-colors"

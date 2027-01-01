@@ -176,7 +176,7 @@ export function MessageComposer({
   const canSend = !disabled && !uploading && (Boolean(text.trim()) || attachments.length > 0);
 
   return (
-    <div className="bg-white border-t border-[#E7E0D5] px-4 sm:px-6 py-3.5 space-y-2">
+    <div className="shrink-0 bg-white border-t border-[#E7E0D5] px-4 sm:px-6 py-3.5 space-y-2">
       {uploadError ? (
         <div
           role="alert"

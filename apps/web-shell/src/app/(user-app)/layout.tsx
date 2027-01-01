@@ -11,6 +11,7 @@ import { OfflineBanner } from '../../components/common/OfflineBanner';
 import { PageContainer } from '../../components/layout/PageContainer';
 import { EntitlementGateModal } from '../../components/monetization/EntitlementGateModal';
 import { readBlockedAccountInfo } from '../../lib/onboarding-session';
+import { isMessagingWorkspaceRoute } from '../../lib/messaging-utils';
 
 export default function UserAppLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -33,14 +34,23 @@ export default function UserAppLayout({ children }: { children: React.ReactNode 
     router.replace('/login');
   };
 
+  const lockMessagingViewport = isMessagingWorkspaceRoute(pathname);
+
   return (
     <div
-      className={`${archivo.variable} ${instrumentSerif.variable} min-h-screen bg-[#FAF6EF] text-[#14110F] font-auth-sans selection:bg-[#FFD64A] selection:text-[#14110F]`}
+      className={`${archivo.variable} ${instrumentSerif.variable} ${
+        lockMessagingViewport ? 'h-dvh overflow-hidden flex flex-col' : 'min-h-screen'
+      } bg-[#FAF6EF] text-[#14110F] font-auth-sans selection:bg-[#FFD64A] selection:text-[#14110F]`}
     >
       <OfflineBanner />
       <CreatorUserNavbar />
 
-      <PageContainer as="main" variant={pathname?.startsWith('/messages') ? 'fluid' : 'default'}>
+      <PageContainer
+        as="main"
+        variant={pathname?.startsWith('/messages') ? 'fluid' : 'default'}
+        padded={!lockMessagingViewport}
+        className={lockMessagingViewport ? 'flex-1 min-h-0 overflow-hidden' : ''}
+      >
         {isLoading ? (
           <div aria-busy="true" aria-label="Loading workspace" className="space-y-4">
             <div className="h-28 rounded-[24px] bg-[#EFE9DF] animate-pulse" />

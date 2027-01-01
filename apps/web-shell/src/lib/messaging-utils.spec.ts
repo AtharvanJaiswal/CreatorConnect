@@ -10,6 +10,7 @@ import {
   filterConversations,
   formatAudioDuration,
   groupMessagesByDay,
+  isMessagingWorkspaceRoute,
   mergeMessagesMonotonic,
   reconcileOptimisticMessage,
   scanSafeChatViolation,
@@ -315,5 +316,20 @@ describe('messaging-utils', () => {
       'zara',
     );
     expect(filtered.map((c) => c.id)).toEqual(['c1']);
+  });
+
+  it('identifies locked split-pane /messages workspace routes accurately', () => {
+    expect(isMessagingWorkspaceRoute('/messages')).toBe(true);
+    expect(isMessagingWorkspaceRoute('/messages/empty')).toBe(true);
+    expect(isMessagingWorkspaceRoute('/messages/requests')).toBe(true);
+    expect(isMessagingWorkspaceRoute('/messages/requests/req-1')).toBe(true);
+    expect(isMessagingWorkspaceRoute('/messages/conv-123')).toBe(true);
+
+    expect(isMessagingWorkspaceRoute('/messages/conv-123/media')).toBe(false);
+    expect(isMessagingWorkspaceRoute('/messages/conv-123/preview')).toBe(false);
+    expect(isMessagingWorkspaceRoute('/messages/conv-123/settings')).toBe(false);
+    expect(isMessagingWorkspaceRoute('/messages/support')).toBe(false);
+    expect(isMessagingWorkspaceRoute('/discover')).toBe(false);
+    expect(isMessagingWorkspaceRoute(null)).toBe(false);
   });
 });

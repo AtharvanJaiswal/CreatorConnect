@@ -719,10 +719,12 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
     : false;
 
   return (
-    <div className="bg-[#FAF6EF] border border-[#DDD4C6] rounded-[24px] shadow-[0_18px_50px_rgba(20,17,15,0.08)] overflow-hidden min-w-0">
-      <div className="grid grid-cols-1 lg:grid-cols-[336px_1fr] min-h-[calc(100dvh-132px)]">
+    <div className="h-[calc(100dvh-4rem)] overflow-hidden flex flex-col bg-[#FAF6EF] border-x border-b border-[#DDD4C6] sm:mx-4 lg:mx-6 rounded-b-[24px] shadow-[0_18px_50px_rgba(20,17,15,0.08)] min-w-0">
+      <div className="flex-1 min-h-0 overflow-hidden grid grid-cols-1 lg:grid-cols-[336px_1fr]">
         {/* Left Sidebar: visible on desktop always, or on mobile when not viewing detail */}
-        <div className={isDetailRoute ? 'hidden lg:flex lg:flex-col' : 'flex flex-col'}>
+        <div
+          className={`min-h-0 overflow-hidden ${isDetailRoute ? 'hidden lg:flex lg:flex-col' : 'flex flex-col'}`}
+        >
           {loadingSidebar && primaryThreads.length === 0 && unifiedRequests.length === 0 ? (
             <InboxLoadingSkeleton />
           ) : (
@@ -760,7 +762,7 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
 
         {/* Right Pane */}
         <div
-          className={`flex flex-col bg-[#FAF6EF] ${!isDetailRoute && mode !== 'empty' ? 'hidden lg:flex' : 'flex'}`}
+          className={`flex-1 min-h-0 min-w-0 overflow-hidden flex flex-col bg-[#FAF6EF] ${!isDetailRoute && mode !== 'empty' ? 'hidden lg:flex' : 'flex'}`}
         >
           {mode === 'empty' ||
           (!isDetailRoute && mode === 'requests' && unifiedRequests.length === 0) ? (
@@ -833,7 +835,7 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
           ) : (
             <>
               {/* Thread Header */}
-              <div className="px-4 sm:px-6 py-3.5 bg-white border-b border-[#E7E0D5] flex items-center justify-between gap-3">
+              <div className="shrink-0 px-4 sm:px-6 py-3.5 bg-white border-b border-[#E7E0D5] flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   <Link
                     href={isPendingRequestThread ? '/messages/requests' : '/messages'}
@@ -942,7 +944,7 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
 
               {/* SafeChat & Blocked Banners */}
               {isBlocked && activePeerId ? (
-                <div className="bg-[#FDECEB] border-b border-[#F4C3BF] px-5 py-2.5 flex items-center justify-between text-[12px] font-extrabold text-[#D8483C]">
+                <div className="shrink-0 bg-[#FDECEB] border-b border-[#F4C3BF] px-5 py-2.5 flex items-center justify-between text-[12px] font-extrabold text-[#D8483C]">
                   <span>You have blocked this user</span>
                   <button
                     type="button"
@@ -959,7 +961,7 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
               ) : null}
 
               {!isPendingRequestThread && outboundMessageCount < 3 ? (
-                <div className="mx-4 sm:mx-6 mt-3 px-3.5 py-2 rounded-[12px] bg-[#FDECEB] border border-[#F4C3BF] text-[11.5px] font-semibold text-[#7B1E17] flex items-center gap-2">
+                <div className="shrink-0 mx-4 sm:mx-6 mt-3 px-3.5 py-2 rounded-[12px] bg-[#FDECEB] border border-[#F4C3BF] text-[11.5px] font-semibold text-[#7B1E17] flex items-center gap-2">
                   <Shield className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>
                     <strong>SafeChat Active:</strong> Keep agreements and payments inside
@@ -982,14 +984,14 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
               ) : null}
 
               {/* Thread + Optional Right Context Drawer */}
-              <div className="flex-1 flex min-h-0">
-                <div className="flex-1 flex flex-col min-w-0">
+              <div className="flex-1 flex min-h-0 overflow-hidden">
+                <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
                   {/* Scrollable Message History */}
                   <div
                     ref={messagesScrollRef}
                     onScroll={handleMessagesScroll}
                     aria-live="polite"
-                    className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 flex flex-col gap-3 max-h-[520px]"
+                    className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-5 flex flex-col gap-3"
                   >
                     {loadingOlder ? (
                       <div className="text-center text-[11.5px] font-bold text-[#6F675E] py-1">
@@ -1090,7 +1092,7 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
 
                   {/* Footer: Locked Decision Bar for Pending Requests vs. Voice Bar / Composer */}
                   {isPendingRequestThread ? (
-                    <div className="bg-white border-t border-[#E7E0D5] px-5 py-4 space-y-2.5">
+                    <div className="shrink-0 bg-white border-t border-[#E7E0D5] px-5 py-4 space-y-2.5">
                       <div className="grid grid-cols-2 gap-3 max-w-md mx-auto">
                         <AuthButton
                           variant="outline"
@@ -1197,7 +1199,7 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
                 </div>
 
                 {activeConv && !isPendingRequestThread && showContextDrawer ? (
-                  <div className="hidden xl:flex">
+                  <div className="hidden xl:flex min-h-0 overflow-hidden">
                     <ConversationContextDrawer
                       conversationId={activeConv.id}
                       briefTitle={pinnedBriefTitle}

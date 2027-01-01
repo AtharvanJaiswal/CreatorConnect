@@ -33,7 +33,7 @@ export function ConversationContextDrawer({
   return (
     <aside
       aria-label="Conversation brief and shared media context"
-      className="w-full lg:w-[310px] shrink-0 bg-white border-t lg:border-t-0 lg:border-l-[1.5px] border-[#EFE9DF] p-5 flex flex-col gap-5"
+      className="w-full lg:w-[310px] shrink-0 bg-white border-t lg:border-t-0 lg:border-l-[1.5px] border-[#EFE9DF] p-5 flex flex-col gap-5 min-h-0 overflow-y-auto"
     >
       <div>
         <div className="text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#A39A8F] mb-2">

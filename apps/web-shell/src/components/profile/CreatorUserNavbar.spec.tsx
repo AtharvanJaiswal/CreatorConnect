@@ -46,7 +46,6 @@ vi.mock('../notifications/NotificationBellDropdown', () => ({
 import {
   CreatorUserNavbar,
   buildNavItemsForRole,
-  getNavbarRoleCta,
   isNavItemActive,
   shouldAutoFetchInboxBadge,
 } from './CreatorUserNavbar';
@@ -70,7 +69,7 @@ describe('CreatorUserNavbar redesigned single-line navigation', () => {
     expect(shouldAutoFetchInboxBadge('/messages/requests')).toBe(true);
   });
 
-  it('renders single-line Creator navbar with expected items, CTA, drawer, and zero inbox fetch on SSR', () => {
+  it('renders single-line Creator navbar without duplicate CTA or active yellow dots', () => {
     navMock.pathname = '/home';
     const html = renderToStaticMarkup(<CreatorUserNavbar />);
 
@@ -83,8 +82,9 @@ describe('CreatorUserNavbar redesigned single-line navigation', () => {
     expect(html).toContain('Profile');
     expect(html).toContain('Plans');
     expect(html).toContain('href="/membership"');
-    expect(html).toContain('href="/collabs/new"');
-    expect(html).toContain('Post Collab');
+    expect(html).not.toContain('Post Collab');
+    expect(html).not.toContain('Post Brief');
+    expect(html).not.toContain('-bottom-1 left-1/2 h-1.5 w-1.5');
     expect(html).toContain('Search creators, briefs...');
     expect(html).toContain('Messages');
     expect(html).toContain('href="/messages"');
@@ -95,7 +95,7 @@ describe('CreatorUserNavbar redesigned single-line navigation', () => {
     expect(navMock.listConversations).not.toHaveBeenCalled();
   });
 
-  it('renders Brand navigation (Matchmaking + Post Brief) when user holds BRAND role', () => {
+  it('renders Brand navigation (Matchmaking) cleanly when user holds BRAND role', () => {
     navMock.roles = ['BRAND'];
     navMock.pathname = '/brand/home';
 
@@ -104,16 +104,12 @@ describe('CreatorUserNavbar redesigned single-line navigation', () => {
     expect(html).toContain('Brand');
     expect(html).toContain('Matchmaking');
     expect(html).toContain('href="/matchmaking"');
-    expect(html).toContain('Post Brief');
-    expect(html).toContain('href="/brand/briefs/new"');
+    expect(html).not.toContain('Post Brief');
   });
 
   it('builds encoded /discover search URLs and computes active / role helpers cleanly', () => {
     expect(buildDiscoverSearchHref('tech creators')).toBe('/discover?q=tech%20creators');
     expect(buildDiscoverSearchHref('  ')).toBe('/discover');
-
-    expect(getNavbarRoleCta(false)).toEqual({ label: 'Post Collab', href: '/collabs/new' });
-    expect(getNavbarRoleCta(true)).toEqual({ label: 'Post Brief', href: '/brand/briefs/new' });
 
     const creatorNav = buildNavItemsForRole(false);
     expect(creatorNav.find((item) => item.id === 'home')?.href).toBe('/home');

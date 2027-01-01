@@ -10,7 +10,6 @@ import {
   LogOut,
   Menu,
   MessageCircle,
-  Plus,
   Search,
   Settings,
   Sparkles,
@@ -113,12 +112,6 @@ export function isNavItemActive(
   );
 }
 
-export function getNavbarRoleCta(isBrand: boolean): { label: string; href: string } {
-  return isBrand
-    ? { label: 'Post Brief', href: '/brand/briefs/new' }
-    : { label: 'Post Collab', href: '/collabs/new' };
-}
-
 export function shouldAutoFetchInboxBadge(pathname: string | null | undefined): boolean {
   return Boolean(pathname?.startsWith('/messages'));
 }
@@ -139,7 +132,6 @@ export function CreatorUserNavbar() {
   const isBrand = roles.includes('BRAND');
   const homeHref = isBrand ? '/brand/home' : '/home';
   const navLinks = useMemo(() => buildNavItemsForRole(isBrand), [isBrand]);
-  const roleCta = useMemo(() => getNavbarRoleCta(isBrand), [isBrand]);
 
   const displayName =
     [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim() ||
@@ -298,7 +290,7 @@ export function CreatorUserNavbar() {
           {/* Center-Left: Desktop Primary Navigation (Single Line) */}
           <nav
             aria-label="Primary navigation"
-            className="hidden md:flex items-center gap-1 lg:gap-2 xl:gap-3"
+            className="hidden md:flex items-center gap-0.5 lg:gap-1 xl:gap-1.5"
           >
             {navLinks.map((item) => {
               const Icon = item.icon;
@@ -325,7 +317,7 @@ export function CreatorUserNavbar() {
                   key={item.id}
                   href={item.href}
                   aria-current={active ? 'page' : undefined}
-                  className={`relative inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs transition ${
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2 xl:px-2.5 py-1.5 text-xs transition ${
                     active
                       ? 'font-bold text-[#1C1A16]'
                       : 'font-medium text-[#5D5446] hover:bg-[#F2ECE1]/70 hover:text-[#1C1A16]'
@@ -333,19 +325,13 @@ export function CreatorUserNavbar() {
                 >
                   <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>{item.label}</span>
-                  {active && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute -bottom-1 left-1/2 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-[#F7CE46]"
-                    />
-                  )}
                 </Link>
               );
             })}
           </nav>
 
-          {/* Center-Right: Quick Search + Utility Actions + Role CTA */}
-          <div className="hidden md:flex shrink-0 items-center gap-2 lg:gap-2.5">
+          {/* Center-Right: Quick Search + Utility Actions */}
+          <div className="hidden md:flex shrink-0 items-center gap-1.5 lg:gap-2">
             <NavbarSearchInput />
 
             <Link
@@ -355,7 +341,7 @@ export function CreatorUserNavbar() {
               aria-label={
                 unreadMessagesCount > 0 ? `Messages (${unreadMessagesCount} unread)` : 'Messages'
               }
-              className={`relative flex h-9 w-9 items-center justify-center rounded-full border transition ${
+              className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition ${
                 isMessagesActive
                   ? 'border-[#1C1A16] bg-[#1C1A16] text-white'
                   : 'border-[#E6DEC8] bg-[#FAF6EE] text-[#1C1A16] hover:bg-[#F2ECE1]'
@@ -374,7 +360,7 @@ export function CreatorUserNavbar() {
             <Link
               href="/settings"
               aria-label="Settings"
-              className={`flex h-9 w-9 items-center justify-center rounded-full border transition ${
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition ${
                 isSettingsActive
                   ? 'border-[#1C1A16] bg-[#1C1A16] text-white'
                   : 'border-[#E6DEC8] bg-[#FAF6EE] text-[#1C1A16] hover:bg-[#F2ECE1]'
@@ -393,19 +379,11 @@ export function CreatorUserNavbar() {
               }}
             />
 
-            <Link
-              href={roleCta.href}
-              className="inline-flex items-center gap-1 rounded-full border border-[#E5B82E] bg-[#F7CE46] px-3.5 py-1.5 text-xs font-semibold text-[#1C1A16] shadow-sm transition hover:bg-[#F3C42D]"
-            >
-              <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{roleCta.label}</span>
-            </Link>
-
             <button
               type="button"
               onClick={handleLogout}
               aria-label="Log Out"
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#E6DEC8] bg-white/80 px-3 py-1.5 text-xs font-semibold text-[#1C1A16] transition hover:border-[#D5C9AE] hover:bg-white cursor-pointer"
+              className="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full border border-[#E6DEC8] bg-white/80 px-3 py-1.5 text-xs font-semibold text-[#1C1A16] transition hover:border-[#D5C9AE] hover:bg-white cursor-pointer"
             >
               <LogOut className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span className="hidden lg:inline">Log Out</span>
@@ -574,15 +552,6 @@ export function CreatorUserNavbar() {
           </div>
 
           <div className="space-y-2.5 border-t border-[#E8DFCE] pt-4">
-            <Link
-              href={roleCta.href}
-              onClick={() => setMobileMenuOpen(false)}
-              className="flex w-full items-center justify-center gap-1.5 rounded-full border border-[#E5B82E] bg-[#F7CE46] px-4 py-2.5 text-sm font-semibold text-[#1C1A16]"
-            >
-              <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{roleCta.label}</span>
-            </Link>
-
             <button
               type="button"
               onClick={handleLogout}

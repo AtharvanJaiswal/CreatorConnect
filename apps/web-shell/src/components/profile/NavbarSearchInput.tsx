@@ -63,7 +63,7 @@ export function NavbarSearchInput({ className = '' }: NavbarSearchInputProps) {
         role="search"
         aria-label="Global quick search"
         onSubmit={handleSubmit}
-        className="hidden xl:flex items-center w-52 2xl:w-64 rounded-full bg-[#F2ECE1] border border-[#E6DEC8] px-3 py-1.5 text-sm text-[#1C1A16] transition focus-within:border-[#CBB98D] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#F7CE46]/40"
+        className="hidden xl:flex items-center w-44 2xl:w-60 rounded-full bg-[#F2ECE1] border border-[#E6DEC8] px-3 py-1.5 text-sm text-[#1C1A16] transition focus-within:border-[#CBB98D] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#F7CE46]/40"
       >
         <Search className="h-3.5 w-3.5 shrink-0 text-[#7C7263]" aria-hidden="true" />
         <input

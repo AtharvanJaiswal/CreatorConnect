@@ -505,3 +505,20 @@ export function filterConversations(
     return haystack.includes(q);
   });
 }
+
+/**
+ * Identifies `/messages` split-pane workspace routes that should lock to `100dvh - 4rem`.
+ */
+export function isMessagingWorkspaceRoute(pathname: string | null | undefined): boolean {
+  if (!pathname) return false;
+  if (
+    pathname === '/messages' ||
+    pathname === '/messages/empty' ||
+    pathname === '/messages/requests'
+  ) {
+    return true;
+  }
+  if (!pathname.startsWith('/messages/')) return false;
+  if (pathname === '/messages/support') return false;
+  return !/^\/messages\/[^/]+\/(media|preview|settings)(\/|$)/.test(pathname);
+}
