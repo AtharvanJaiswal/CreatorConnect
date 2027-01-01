@@ -9,6 +9,7 @@ import { computeCityCooldown, validateBioText } from '../../../../lib/profile-va
 import { AuthButton } from '../../../../components/auth/AuthButton';
 import { AuthTextField } from '../../../../components/auth/AuthTextField';
 import { ProfileAvatarUploader } from '../../../../components/media/ProfileAvatarUploader';
+import { ProfileBannerUploader } from '../../../../components/profile/ProfileBannerUploader';
 import { ProfilePageHeader } from '../../../../components/profile/ProfileHeader';
 import { ProfileModal } from '../../../../components/profile/ProfileModal';
 import { UnsavedChangesModal } from '../../../../components/profile/UnsavedChangesModal';
@@ -22,6 +23,7 @@ export default function BasicInfoPage() {
   const [displayName, setDisplayName] = useState('');
   const [bio, setBio] = useState('');
   const [city, setCity] = useState('');
+  const [bannerUrl, setBannerUrl] = useState<string | null>(null);
   const [languages, setLanguages] = useState<string[]>([]);
   const [cityUpdatedAt, setCityUpdatedAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -61,10 +63,17 @@ export default function BasicInfoPage() {
           '';
         const serverCity =
           meProfiles.creator?.locationCity || meProfiles.professional?.locationCity || '';
+        const serverBannerUrl =
+          meProfiles.creator?.bannerUrl ||
+          meProfiles.professional?.bannerUrl ||
+          meProfiles.brand?.bannerUrl ||
+          meProfiles.podcaster?.bannerUrl ||
+          null;
 
         setDisplayName(name);
         setBio(serverBio);
         setCity(serverCity);
+        setBannerUrl(serverBannerUrl);
         setDraftCity(serverCity || CREATOR_HUB_CITIES[0]!);
         guard.markSavedSnapshot({ displayName: name, bio: serverBio, city: serverCity });
       })
@@ -189,7 +198,16 @@ export default function BasicInfoPage() {
           onSubmit={handleSave}
           className="bg-white border border-[#E7E0D5] rounded-[20px] p-6 shadow-[0_3px_12px_rgba(20,17,15,0.04)] space-y-5"
         >
-          <div className="pb-5 border-b border-[#E7E0D5]">
+          <div className="pb-5 border-b border-[#E7E0D5] space-y-5">
+            <ProfileBannerUploader
+              initialBannerUrl={bannerUrl}
+              token={accessToken}
+              onBannerUpdated={(nextUrl) => {
+                setBannerUrl(nextUrl);
+                void refreshUser();
+              }}
+            />
+
             <ProfileAvatarUploader
               initialAvatarUrl={user?.avatarUrl ?? null}
               displayName={displayName || user?.email || 'User'}

@@ -252,6 +252,9 @@ export default function ProfileSetupOverviewPage() {
 
             {!isBrand ? (
               <div className="mt-4 flex flex-wrap justify-end gap-2">
+                <AuthButton variant="outline" size="sm" onClick={() => router.push('/reviews')}>
+                  Verified Reviews
+                </AuthButton>
                 <AuthButton variant="outline" size="sm" onClick={() => router.push('/settings')}>
                   Settings &amp; Privacy
                 </AuthButton>
@@ -268,6 +271,9 @@ export default function ProfileSetupOverviewPage() {
               </div>
             ) : (
               <div className="mt-4 flex flex-wrap justify-end gap-2">
+                <AuthButton variant="outline" size="sm" onClick={() => router.push('/reviews')}>
+                  Verified Reviews
+                </AuthButton>
                 <AuthButton variant="outline" size="sm" onClick={() => router.push('/settings')}>
                   Settings &amp; Privacy
                 </AuthButton>

@@ -12,7 +12,6 @@ import {
   Flag,
   Image as ImageIcon,
   MapPin,
-  Mic,
   Reply,
   ShieldAlert,
   Sparkles,
@@ -389,7 +388,6 @@ export function MessagingActionModal({
                   bg: 'bg-[#FFD64A]',
                   Icon: Briefcase,
                 },
-                { key: 'VOICE' as const, label: 'Voice Note', bg: 'bg-[#A6CCF7]', Icon: Mic },
                 {
                   key: 'MILESTONE' as const,
                   label: 'Brief Milestone',
@@ -418,6 +416,9 @@ export function MessagingActionModal({
                 </button>
               ))}
             </div>
+            <p className="text-[11.5px] text-[#6F675E] text-center">
+              Share audio or video via an external link such as Drive or YouTube.
+            </p>
             <AuthButton variant="outline" size="sm" fullWidth onClick={onClose}>
               Cancel
             </AuthButton>

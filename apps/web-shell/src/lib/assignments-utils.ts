@@ -1,6 +1,50 @@
-import type { ProjectDeliverableResponse } from '@creatorconnect/contracts';
+import type { ProjectDeliverableResponse, ProjectStatus } from '@creatorconnect/contracts';
+import { formatAssignmentReferenceCode } from './admin-assignments-service';
 import { createClientMessageId } from './messaging-utils';
 import { ALLOWED_UPLOAD_MIME_TYPES, validateDirectUploadFile } from './external-media-links';
+
+export const PROJECT_STATUS_BADGE_MAP: Record<
+  ProjectStatus,
+  { label: string; badgeClass: string }
+> = {
+  IN_PROGRESS: {
+    label: 'In Progress',
+    badgeClass: 'bg-[#F2F8FF] text-[#1D4ED8] border-[#C9DDFB]',
+  },
+  SUBMITTED: {
+    label: 'Submitted',
+    badgeClass: 'bg-[#FFF5DD] text-[#C98A16] border-[#EED096]',
+  },
+  REVISION_REQUESTED: {
+    label: 'Revision Requested',
+    badgeClass: 'bg-[#FFF5DD] text-[#C98A16] border-[#EED096]',
+  },
+  APPROVED: {
+    label: 'Approved',
+    badgeClass: 'bg-[#E7F6EE] text-[#2E9E6B] border-[#B6E09B]',
+  },
+  COMPLETED: {
+    label: 'Completed',
+    badgeClass: 'bg-[#E7F6EE] text-[#2E9E6B] border-[#B6E09B]',
+  },
+  CANCELLED: {
+    label: 'Cancelled',
+    badgeClass: 'bg-[#FAF6EF] text-[#6F675E] border-[#E7E0D5]',
+  },
+  DISPUTED: {
+    label: 'Disputed',
+    badgeClass: 'bg-[#FDECEB] text-[#D8483C] border-[#F2BCB8]',
+  },
+};
+
+export function formatHashAssignmentCode(
+  id: string | null | undefined,
+  createdAt?: string | null,
+  explicitCode?: string | null,
+): string {
+  const code = formatAssignmentReferenceCode(id, createdAt, explicitCode);
+  return code.startsWith('#') ? code : `#${code}`;
+}
 
 export interface AssignmentUrlFilters {
   q?: string | undefined;

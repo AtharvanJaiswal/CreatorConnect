@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import type { AssignmentResponse } from '@creatorconnect/contracts';
+import { formatHashAssignmentCode } from '../../lib/assignments-utils';
 import { formatDeadlineCountdown } from '../../lib/discovery-utils';
 import { formatInrRangeFromPaise } from '../../lib/monetization/money-math';
 
@@ -57,13 +58,18 @@ export function AssignmentCard({
             </div>
           </div>
 
-          <span
-            className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${
-              isUrgent ? 'bg-[#FDECEB] text-[#D8483C]' : 'bg-[#F2ECE1] text-[#14110F]'
-            }`}
-          >
-            {deadlineLabel}
-          </span>
+          <div className="flex flex-col items-end gap-1 shrink-0">
+            <span className="px-2 py-0.5 rounded-full bg-[#FAF6EF] border border-[#E7E0D5] text-[10px] font-mono font-bold text-[#6F675E]">
+              {formatHashAssignmentCode(assignment.id, assignment.createdAt)}
+            </span>
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                isUrgent ? 'bg-[#FDECEB] text-[#D8483C]' : 'bg-[#F2ECE1] text-[#14110F]'
+              }`}
+            >
+              {deadlineLabel}
+            </span>
+          </div>
         </div>
 
         <h3 className="text-[17px] font-black text-[#14110F] leading-snug mb-1.5">

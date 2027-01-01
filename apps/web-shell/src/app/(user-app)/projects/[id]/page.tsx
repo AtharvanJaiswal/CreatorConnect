@@ -38,6 +38,7 @@ import { PendingReviewsCard } from '../../../../components/reviews/pending-revie
 import { ReviewSubmissionDialog } from '../../../../components/reviews/review-submission-dialog';
 import {
   computeMilestoneProgress,
+  formatHashAssignmentCode,
   generateAssignmentIdempotencyKey,
 } from '../../../../lib/assignments-utils';
 import {
@@ -391,6 +392,9 @@ export default function ProjectWorkspacePage() {
           <div className="bg-white border border-[#E7E0D5] rounded-[20px] p-5 flex flex-wrap items-center justify-between gap-4">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2 mb-1">
+                <span className="px-2.5 py-0.5 rounded-full bg-[#FAF6EF] border border-[#E7E0D5] text-[11px] font-mono font-bold text-[#6F675E]">
+                  {formatHashAssignmentCode(project.assignmentId, project.createdAt)}
+                </span>
                 <span className="px-2.5 py-0.5 rounded-full bg-[#E7F6EE] text-[#2E9E6B] text-[11px] font-extrabold">
                   {project.status.replace(/_/g, ' ')}
                 </span>

@@ -30,8 +30,10 @@ import type {
   PinCommunityPostInput,
   ReportResponse,
   SupportTicketResponse,
+  UpdateCommunityCommentInput,
   UpdateCommunityEventInput,
   UpdateCommunityInput,
+  UpdateCommunityPostInput,
   UserFollowedHubsResponse,
 } from '@creatorconnect/contracts';
 import { apiClient } from './api-client';
@@ -291,6 +293,29 @@ export const communityService = {
     );
   },
 
+  async updatePost(
+    id: string,
+    input: UpdateCommunityPostInput,
+    token?: string | null,
+  ): Promise<CommunityPostItem> {
+    return await apiClient.patch<CommunityPostItem>(
+      `/api/v1/community/posts/${encodeURIComponent(id)}`,
+      input,
+      { token },
+    );
+  },
+
+  async leaveCommunity(
+    idOrSlug: string,
+    token?: string | null,
+  ): Promise<{ communityId: string; membersCount: number }> {
+    return await apiClient.post<{ communityId: string; membersCount: number }>(
+      `/api/v1/communities/${encodeURIComponent(idOrSlug)}/leave`,
+      {},
+      { token },
+    );
+  },
+
   async applaudPost(
     id: string,
     token?: string | null,
@@ -335,6 +360,18 @@ export const communityService = {
   ): Promise<{ id: string; status: string; deletedAt: string }> {
     return await apiClient.delete<{ id: string; status: string; deletedAt: string }>(
       `/api/v1/community/comments/${encodeURIComponent(commentId)}`,
+      { token },
+    );
+  },
+
+  async updateComment(
+    commentId: string,
+    input: UpdateCommunityCommentInput,
+    token?: string | null,
+  ): Promise<CommunityCommentItem> {
+    return await apiClient.patch<CommunityCommentItem>(
+      `/api/v1/community/comments/${encodeURIComponent(commentId)}`,
+      input,
       { token },
     );
   },

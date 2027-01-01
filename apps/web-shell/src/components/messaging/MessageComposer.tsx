@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Loader2, Mic, Plus, Send, X } from 'lucide-react';
+import { Loader2, Plus, Send, X } from 'lucide-react';
 import { AuthButton } from '../auth/AuthButton';
 import { ShareContentPickerModal } from './ShareContentPickerModal';
 import {
@@ -268,18 +268,6 @@ export function MessageComposer({
           } disabled:opacity-60`}
         />
 
-        {onStartVoiceRecording ? (
-          <button
-            type="button"
-            disabled={disabled || uploading}
-            onClick={onStartVoiceRecording}
-            aria-label="Record voice note"
-            className="w-9 h-9 rounded-full border border-[#E7E0D5] bg-white hover:border-[#14110F] grid place-items-center text-[#14110F] shrink-0 disabled:opacity-45"
-          >
-            <Mic className="w-4 h-4" aria-hidden="true" />
-          </button>
-        ) : null}
-
         <AuthButton
           type="submit"
           variant="primary"
@@ -294,7 +282,10 @@ export function MessageComposer({
         </AuthButton>
       </form>
 
-      <p className="text-[11px] text-[#6F675E] px-1">{DIRECT_UPLOAD_HELPER_NOTE}</p>
+      <p className="text-[11px] text-[#6F675E] px-1">
+        {DIRECT_UPLOAD_HELPER_NOTE} Share audio or video via an external link such as Drive or
+        YouTube.
+      </p>
 
       <ShareContentPickerModal
         isOpen={pickerOpen}

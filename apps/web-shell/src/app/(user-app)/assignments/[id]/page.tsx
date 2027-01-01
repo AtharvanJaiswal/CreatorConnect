@@ -16,6 +16,7 @@ import { ConfirmActionDialog } from '../../../../components/common/ConfirmAction
 import { assignmentsWorkflowService } from '../../../../lib/assignments-workflow-service';
 import { messagingWorkflowService } from '../../../../lib/messaging-workflow-service';
 import { formatDeadlineCountdown } from '../../../../lib/discovery-utils';
+import { formatHashAssignmentCode } from '../../../../lib/assignments-utils';
 import { formatInrRangeFromPaise } from '../../../../lib/monetization/money-math';
 import { PitchSubmissionCard } from '../../../../components/assignments/PitchSubmissionCard';
 import { PitchSentModal } from '../../../../components/assignments/PitchSentModal';
@@ -214,9 +215,14 @@ export default function AssignmentDetailPage() {
             </div>
           </div>
 
-          <h1 className="text-[22px] sm:text-[24px] font-black text-[#14110F] leading-tight">
-            {assignment.title}
-          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="px-2.5 py-0.5 rounded-full bg-[#FAF6EF] border border-[#E7E0D5] text-[11px] font-mono font-bold text-[#6F675E]">
+              {formatHashAssignmentCode(assignment.id, assignment.createdAt)}
+            </span>
+            <h1 className="text-[22px] sm:text-[24px] font-black text-[#14110F] leading-tight">
+              {assignment.title}
+            </h1>
+          </div>
 
           <div className="bg-[#FFF9E6] border-[1.5px] border-[#FFE486] rounded-[16px] px-4 py-3.5 flex items-center justify-between gap-3">
             <div>

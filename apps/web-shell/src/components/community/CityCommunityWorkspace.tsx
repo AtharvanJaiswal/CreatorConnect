@@ -38,6 +38,8 @@ import { CommunityPostCard } from './CommunityPostCard';
 import { HubQuotaCard } from './HubQuotaCard';
 import { CommunityActionModal } from './CommunityActionModal';
 import { PanIndiaJoinDialog } from './PanIndiaJoinDialog';
+import { ProfileModal } from '../profile/ProfileModal';
+import { ConfirmActionDialog } from '../common/ConfirmActionDialog';
 import { AuthButton } from '../auth/AuthButton';
 
 export interface CityCommunityWorkspaceProps {
@@ -71,6 +73,11 @@ export function CityCommunityWorkspace({ routeCity }: CityCommunityWorkspaceProp
   const [modalBusy, setModalBusy] = useState(false);
   const [targetPost, setTargetPost] = useState<CommunityPost | null>(null);
   const [targetEvent, setTargetEvent] = useState<CommunityEvent | null>(null);
+  const [editTargetPost, setEditTargetPost] = useState<CommunityPost | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editBody, setEditBody] = useState('');
+  const [savingPostEdit, setSavingPostEdit] = useState(false);
+  const [leaveHubConfirmOpen, setLeaveHubConfirmOpen] = useState(false);
   const [pendingHubCity, setPendingHubCity] = useState<string>('Delhi');
   const [reportTargetPost, setReportTargetPost] = useState<CommunityPost | null>(null);
   const [panIndiaDismissed, setPanIndiaDismissed] = useState(false);
@@ -364,13 +371,24 @@ export function CityCommunityWorkspace({ routeCity }: CityCommunityWorkspaceProp
           ) : null}
         </div>
 
-        <Link
-          href="/community/rules"
-          className="inline-flex items-center gap-1.5 text-[12px] font-extrabold text-[#6F675E] hover:text-[#14110F]"
-        >
-          <Shield className="w-3.5 h-3.5 text-[#C98A16]" aria-hidden="true" />
-          <span>Hub Rules &amp; Moderators</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          {activeManagedCommunity?.viewerMembershipStatus === 'ACTIVE' ? (
+            <button
+              type="button"
+              onClick={() => setLeaveHubConfirmOpen(true)}
+              className="px-3 py-1.5 rounded-full bg-[#FAF6EF] border border-[#E7E0D5] hover:border-[#D8483C] text-[11.5px] font-extrabold text-[#D8483C] transition-colors"
+            >
+              Leave Hub
+            </button>
+          ) : null}
+          <Link
+            href="/community/rules"
+            className="inline-flex items-center gap-1.5 text-[12px] font-extrabold text-[#6F675E] hover:text-[#14110F]"
+          >
+            <Shield className="w-3.5 h-3.5 text-[#C98A16]" aria-hidden="true" />
+            <span>Hub Rules &amp; Moderators</span>
+          </Link>
+        </div>
       </div>
 
       {activeManagedCommunity &&
@@ -493,6 +511,11 @@ export function CityCommunityWorkspace({ routeCity }: CityCommunityWorkspaceProp
                       onDeleteRequest={(p) => {
                         setTargetPost(p);
                         setActiveDialog('DLG-69');
+                      }}
+                      onEditRequest={(p) => {
+                        setEditTargetPost(p);
+                        setEditTitle(p.title);
+                        setEditBody(p.body);
                       }}
                       onReportRequest={(p) => setReportTargetPost(p)}
                       onConvertToAssignment={(p) => {
@@ -739,6 +762,92 @@ export function CityCommunityWorkspace({ routeCity }: CityCommunityWorkspaceProp
         errorMessage={panIndiaJoinError}
         onJoin={handleJoinPanIndia}
         onDismiss={() => setPanIndiaDismissed(true)}
+      />
+
+      {/* Edit Post Modal */}
+      <ProfileModal
+        isOpen={Boolean(editTargetPost)}
+        onClose={() => setEditTargetPost(null)}
+        title="Edit Community Post"
+        description="Update your post headline or body details cleanly."
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!editTargetPost || !accessToken || !editTitle.trim() || !editBody.trim()) return;
+            setSavingPostEdit(true);
+            try {
+              const updated = await communityService.updatePost(
+                editTargetPost.id,
+                { title: editTitle.trim(), body: editBody.trim() },
+                accessToken,
+              );
+              setPosts((prev) =>
+                prev.map((p) => (p.id === updated.id ? enrichCommunityPost(updated) : p)),
+              );
+              setEditTargetPost(null);
+              setNoticeMsg('Post updated.');
+            } catch (err: unknown) {
+              setNoticeMsg(err instanceof Error ? err.message : 'Unable to update post.');
+            } finally {
+              setSavingPostEdit(false);
+            }
+          }}
+          className="space-y-3"
+        >
+          <input
+            type="text"
+            required
+            maxLength={200}
+            value={editTitle}
+            onChange={(e) => setEditTitle(e.target.value)}
+            aria-label="Post title"
+            className="w-full h-10 px-3.5 rounded-[12px] border border-[#E7E0D5] bg-[#FAF6EF] text-[13.5px] font-bold text-[#14110F]"
+          />
+          <textarea
+            rows={4}
+            required
+            maxLength={10000}
+            value={editBody}
+            onChange={(e) => setEditBody(e.target.value)}
+            aria-label="Post content"
+            className="w-full rounded-[12px] border border-[#E7E0D5] bg-[#FAF6EF] p-3 text-[13px] text-[#14110F]"
+          />
+          <div className="flex justify-end gap-2">
+            <AuthButton
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setEditTargetPost(null)}
+            >
+              Cancel
+            </AuthButton>
+            <AuthButton type="submit" variant="primary" size="sm" loading={savingPostEdit}>
+              Save Changes
+            </AuthButton>
+          </div>
+        </form>
+      </ProfileModal>
+
+      {/* Leave Hub Confirmation Dialog */}
+      <ConfirmActionDialog
+        isOpen={leaveHubConfirmOpen}
+        onClose={() => setLeaveHubConfirmOpen(false)}
+        onConfirm={async () => {
+          if (!activeManagedCommunity || !accessToken) return;
+          try {
+            await communityService.leaveCommunity(activeManagedCommunity.id, accessToken);
+            setLeaveHubConfirmOpen(false);
+            setNoticeMsg(`You have left ${activeManagedCommunity.name}.`);
+            await loadWorkspace();
+          } catch (err: unknown) {
+            setNoticeMsg(err instanceof Error ? err.message : 'Unable to leave hub.');
+          }
+        }}
+        title={`Leave ${activeManagedCommunity?.name || 'Community Hub'}?`}
+        description="You can re-join anytime according to the hub's membership policy."
+        confirmLabel="Leave Hub"
+        destructive
       />
     </div>
   );

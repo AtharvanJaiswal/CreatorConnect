@@ -33,7 +33,6 @@ import {
   groupMessagesByDay,
   mergeMessagesMonotonic,
   scanSafeChatViolation,
-  validateChatAttachment,
   type ChatMessageItem,
 } from '../../lib/messaging-utils';
 import { useChatSocket } from '../../hooks/useChatSocket';
@@ -44,7 +43,6 @@ import { PinnedBriefBar } from './PinnedBriefBar';
 import { MessageBubble } from './MessageBubble';
 import { TypingIndicatorBubble } from './TypingIndicatorBubble';
 import { MessageComposer, type UploadedAttachmentChip } from './MessageComposer';
-import { VoiceRecorderBar } from './VoiceRecorderBar';
 import { AttachmentPreviewModal } from './AttachmentPreviewModal';
 import { BlockReportModal } from '../discovery/BlockReportModal';
 import { MessagingActionModal, type AttachmentPickerCategory } from './MessagingActionModal';
@@ -66,6 +64,7 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
   const [primaryThreads, setPrimaryThreads] = useState<DirectConversationResponse[]>([]);
   const [pendingConvRequests, setPendingConvRequests] = useState<DirectConversationResponse[]>([]);
   const [chatRequests, setChatRequests] = useState<MessageRequestResponse[]>([]);
+  const [sentChatRequests, setSentChatRequests] = useState<MessageRequestResponse[]>([]);
   const [sidebarSearch, setSidebarSearch] = useState('');
   const [sidebarTab, setSidebarTab] = useState<'primary' | 'requests'>(
     mode === 'requests' || mode === 'request_detail' ? 'requests' : 'primary',
@@ -91,7 +90,6 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
   const [blockedDraftSnippet, setBlockedDraftSnippet] = useState<string | null>(null);
   const [fileErrorDetail, setFileErrorDetail] = useState<string | null>(null);
   const [replyDraftOverride, setReplyDraftOverride] = useState<string | null>(null);
-  const [recordingVoice, setRecordingVoice] = useState(false);
   const [sayHiTarget, setSayHiTarget] = useState<{ id: string; displayName: string } | null>(null);
   const [declineTarget, setDeclineTarget] = useState<RequestQueueItemModel | null>(null);
   const [showContextDrawer, setShowContextDrawer] = useState(true);
@@ -123,7 +121,7 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
   const loadSidebar = useCallback(async () => {
     if (!accessToken) return;
     try {
-      const [inboxRes, reqConvRes, chatReqRes] = await Promise.all([
+      const [inboxRes, reqConvRes, chatReqRes, sentReqRes] = await Promise.all([
         messagingWorkflowService.listConversations({ bucket: 'inbox', limit: 30 }, accessToken),
         messagingWorkflowService
           .listConversations({ bucket: 'requests', limit: 30 }, accessToken)
@@ -139,11 +137,19 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
             nextCursor: null,
             hasMore: false,
           })),
+        messagingWorkflowService
+          .listMessageRequests({ direction: 'outgoing', status: 'PENDING', limit: 30 }, accessToken)
+          .catch(() => ({
+            items: [] as MessageRequestResponse[],
+            nextCursor: null,
+            hasMore: false,
+          })),
       ]);
 
       setPrimaryThreads(inboxRes.items);
       setPendingConvRequests(reqConvRes.items);
       setChatRequests(chatReqRes.items);
+      setSentChatRequests(sentReqRes.items);
     } catch {
       // Preserve existing state silently if transient
     } finally {
@@ -357,6 +363,16 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
         loadConversationHistory(activeConv.id);
       }
     },
+    onConversationBlocked: (payload) => {
+      if (
+        (activeConv && payload?.conversationId === activeConv.id) ||
+        (activePeerId &&
+          (payload?.blockedId === activePeerId || payload?.blockerId === activePeerId))
+      ) {
+        setIsBlocked(true);
+      }
+      loadSidebar();
+    },
     onRequestEvent: () => {
       loadSidebar();
     },
@@ -516,6 +532,36 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
 
     return [...convItems, ...reqItems];
   }, [pendingConvRequests, chatRequests, user?.id]);
+
+  const unifiedSentRequests = useMemo<RequestQueueItemModel[]>(
+    () =>
+      sentChatRequests.map((r) => ({
+        id: r.id,
+        kind: 'message_request',
+        senderPeerId: r.recipientId,
+        senderName: r.senderProfile?.displayName || `Recipient ${r.recipientId.slice(0, 8)}`,
+        senderSubtitle: 'Outgoing Request',
+        senderAvatarUrl: r.senderProfile?.avatarUrl,
+        isVerified: Boolean(r.senderProfile?.isVerified),
+        previewText: r.initialMessage || 'Sent message request.',
+        timeLabel: formatConversationTime(r.createdAt),
+        href: `/messages/requests/${encodeURIComponent(r.id)}`,
+      })),
+    [sentChatRequests],
+  );
+
+  const handleCancelSentRequest = async (item: RequestQueueItemModel) => {
+    if (!accessToken || requestBusy) return;
+    setRequestBusy(true);
+    try {
+      await messagingWorkflowService.cancelMessageRequest(item.id, accessToken);
+      await loadSidebar();
+    } catch (err: unknown) {
+      setThreadError(err instanceof Error ? err.message : 'Failed to cancel outgoing request.');
+    } finally {
+      setRequestBusy(false);
+    }
+  };
 
   const handleAcceptRequestItem = async (item: RequestQueueItemModel) => {
     if (!accessToken || requestBusy) return;
@@ -695,6 +741,7 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
               }}
               conversations={primaryThreads}
               requests={unifiedRequests}
+              sentRequests={unifiedSentRequests}
               currentUserId={user?.id}
               activeConversationId={activeConv?.id}
               activeRequestId={requestId || activeChatRequest?.id}
@@ -706,6 +753,7 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
               onOpenNewChat={() => setNewChatOpen(true)}
               onAcceptRequest={handleAcceptRequestItem}
               onDeclineRequest={handleDeclineRequestItem}
+              onCancelSentRequest={(item) => void handleCancelSentRequest(item)}
             />
           )}
         </div>
@@ -1123,33 +1171,6 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
                         </div>
                       ) : null}
                     </div>
-                  ) : recordingVoice ? (
-                    <div className="p-4 bg-white border-t border-[#E7E0D5]">
-                      <VoiceRecorderBar
-                        onDiscard={() => setRecordingVoice(false)}
-                        onSendVoiceNote={async (voiceFile, durationSec) => {
-                          const check = validateChatAttachment(voiceFile);
-                          if (!check.valid) {
-                            setFileErrorDetail(check.error);
-                            setRecordingVoice(false);
-                            setActiveDialog('DLG-63');
-                            return;
-                          }
-                          const uploaded = await messagingWorkflowService.uploadChatAttachment(
-                            voiceFile,
-                            'AUDIO',
-                            accessToken ?? undefined,
-                          );
-                          setRecordingVoice(false);
-                          await executeOptimisticSend(
-                            createClientMessageId(),
-                            `🎙 Voice note (0:${durationSec < 10 ? `0${durationSec}` : durationSec})`,
-                            [uploaded],
-                            { skipSafeChat: true },
-                          );
-                        }}
-                      />
-                    </div>
                   ) : (
                     <MessageComposer
                       recipientName={activePeerName}
@@ -1162,7 +1183,6 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
                       onTypingChange={(typing) => {
                         if (activeConv) realtime.emitTyping(activeConv.id, typing);
                       }}
-                      onStartVoiceRecording={() => setRecordingVoice(true)}
                       onOpenAttachmentSheet={() => setActiveDialog('DLG-62')}
                       onSelectPickerCategoryRef={composerPickerCallbackRef}
                       onInvalidAttachment={(detail) => {

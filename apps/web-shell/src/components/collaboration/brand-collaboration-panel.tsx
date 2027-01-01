@@ -16,9 +16,11 @@ import {
   UserCheck,
 } from 'lucide-react';
 import type { ShortlistResponse, InvitationResponse } from '@creatorconnect/contracts';
+import { useAuth } from '../../providers/auth-provider';
 import { collaborationWorkflowService } from '../../lib/collaboration-workflow-service';
 
 export function BrandCollaborationPanel() {
+  const { accessToken } = useAuth();
   const [activeSubTab, setActiveSubTab] = useState<'shortlists' | 'invitations'>('shortlists');
   const [shortlists, setShortlists] = useState<ShortlistResponse[]>([]);
   const [selectedShortlist, setSelectedShortlist] = useState<ShortlistResponse | null>(null);
@@ -41,17 +43,25 @@ export function BrandCollaborationPanel() {
   const [isSubmittingInvite, setIsSubmittingInvite] = useState(false);
 
   useEffect(() => {
-    loadData();
-  }, []);
+    if (accessToken) {
+      void loadData();
+    } else {
+      setLoading(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accessToken]);
 
   async function loadData() {
+    if (!accessToken) return;
     setLoading(true);
     setError(null);
     try {
       const [shortlistsRes, invitesRes] = await Promise.all([
-        collaborationWorkflowService.listShortlists().catch(() => ({ items: [], total: 0 })),
         collaborationWorkflowService
-          .listSentInvitations()
+          .listShortlists(accessToken)
+          .catch(() => ({ items: [], total: 0 })),
+        collaborationWorkflowService
+          .listSentInvitations({}, accessToken)
           .catch(() => ({ items: [], nextCursor: null, total: 0 })),
       ]);
       setShortlists(shortlistsRes.items);
@@ -79,7 +89,10 @@ export function BrandCollaborationPanel() {
       if (newShortlistDesc.trim()) {
         payload.description = newShortlistDesc.trim();
       }
-      const created = await collaborationWorkflowService.createShortlist(payload);
+      const created = await collaborationWorkflowService.createShortlist(
+        payload,
+        accessToken ?? undefined,
+      );
       setShortlists([created, ...shortlists]);
       setSelectedShortlist(created);
       setNewShortlistName('');
@@ -95,7 +108,7 @@ export function BrandCollaborationPanel() {
   async function handleDeleteShortlist(id: string) {
     if (!confirm('Are you sure you want to delete this shortlist?')) return;
     try {
-      await collaborationWorkflowService.deleteShortlist(id);
+      await collaborationWorkflowService.deleteShortlist(id, accessToken ?? undefined);
       const remaining = shortlists.filter((s) => s.id !== id);
       setShortlists(remaining);
       setSelectedShortlist(remaining[0] || null);
@@ -106,9 +119,16 @@ export function BrandCollaborationPanel() {
 
   async function handleRemoveMember(shortlistId: string, creatorId: string) {
     try {
-      await collaborationWorkflowService.removeShortlistMember(shortlistId, creatorId);
+      await collaborationWorkflowService.removeShortlistMember(
+        shortlistId,
+        creatorId,
+        accessToken ?? undefined,
+      );
       // Reload shortlist
-      const updated = await collaborationWorkflowService.getShortlist(shortlistId);
+      const updated = await collaborationWorkflowService.getShortlist(
+        shortlistId,
+        accessToken ?? undefined,
+      );
       setSelectedShortlist(updated);
       setShortlists(shortlists.map((s) => (s.id === shortlistId ? updated : s)));
     } catch (err: any) {
@@ -123,12 +143,15 @@ export function BrandCollaborationPanel() {
     setIsSubmittingInvite(true);
     setError(null);
     try {
-      const created = await collaborationWorkflowService.createInvitation({
-        projectId: inviteProjectId.trim(),
-        creatorId: inviteTargetCreatorId,
-        message: inviteMessage.trim(),
-        expiresInDays: 7,
-      });
+      const created = await collaborationWorkflowService.createInvitation(
+        {
+          projectId: inviteProjectId.trim(),
+          creatorId: inviteTargetCreatorId,
+          message: inviteMessage.trim(),
+          expiresInDays: 7,
+        },
+        accessToken ?? undefined,
+      );
       setInvitations([created, ...invitations]);
       setInviteModalOpen(false);
       setInviteMessage('');
@@ -143,7 +166,7 @@ export function BrandCollaborationPanel() {
   async function handleWithdrawInvitation(invitationId: string) {
     if (!confirm('Withdraw this pending invitation?')) return;
     try {
-      await collaborationWorkflowService.withdrawInvitation(invitationId);
+      await collaborationWorkflowService.withdrawInvitation(invitationId, accessToken ?? undefined);
       setInvitations(
         invitations.map((inv) =>
           inv.id === invitationId ? { ...inv, status: 'WITHDRAWN' as any } : inv,

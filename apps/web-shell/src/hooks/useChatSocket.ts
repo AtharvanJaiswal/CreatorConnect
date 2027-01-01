@@ -23,6 +23,7 @@ export interface UseChatSocketOptions {
   onReceiptUpdate?:
     ((type: 'delivered' | 'read', event: ReceiptBroadcastEvent) => void) | undefined;
   onReconnectSync?: (() => void) | undefined;
+  onConversationBlocked?: ((payload: Record<string, unknown>) => void) | undefined;
   onRequestEvent?: (() => void) | undefined;
 }
 
@@ -52,6 +53,7 @@ export function useChatSocket({
   onMessageDeleted,
   onReceiptUpdate,
   onReconnectSync,
+  onConversationBlocked,
   onRequestEvent,
 }: UseChatSocketOptions): UseChatSocketResult {
   const [isConnected, setIsConnected] = useState(false);
@@ -70,6 +72,7 @@ export function useChatSocket({
     onMessageDeleted,
     onReceiptUpdate,
     onReconnectSync,
+    onConversationBlocked,
     onRequestEvent,
     currentUserId,
   });
@@ -79,6 +82,7 @@ export function useChatSocket({
     onMessageDeleted,
     onReceiptUpdate,
     onReconnectSync,
+    onConversationBlocked,
     onRequestEvent,
     currentUserId,
   };
@@ -168,6 +172,9 @@ export function useChatSocket({
       },
       onPresenceUpdated: (status) => {
         setPresenceMap((prev) => ({ ...prev, [status.userId]: status }));
+      },
+      onConversationBlocked: (payload) => {
+        callbacksRef.current.onConversationBlocked?.(payload);
       },
       onRequestEvent: () => {
         callbacksRef.current.onRequestEvent?.();

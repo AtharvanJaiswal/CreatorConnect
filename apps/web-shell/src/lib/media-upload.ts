@@ -393,6 +393,163 @@ export async function removeUserAvatar(token?: string | null): Promise<UserRespo
   return updated;
 }
 
+export async function bindBannerToUser(
+  mediaId: string,
+  token?: string | null,
+): Promise<UserResponse> {
+  const res = await fetch('/api/v1/users/me', {
+    method: 'PATCH',
+    headers: buildAuthHeaders(token, true),
+    body: JSON.stringify({ bannerMediaAssetId: mediaId }),
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorDetail(res, 'Failed to bind profile banner'));
+  }
+  const updated: UserResponse = await res.json();
+  apiClient.clearMeCache();
+  return updated;
+}
+
+export async function removeProfileBanner(
+  token?: string | null,
+): Promise<{ deleted: boolean; mediaId: string | null; bannerMediaAssetId: null }> {
+  const res = await fetch('/api/v1/profiles/banner', {
+    method: 'DELETE',
+    headers: buildAuthHeaders(token, false),
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorDetail(res, 'Failed to remove profile banner'));
+  }
+  apiClient.clearMeCache();
+  return res.json();
+}
+
+/**
+ * Orchestrates PROFILE_BANNER S3 upload via:
+ * 1. POST /api/v1/profiles/banner/upload-url
+ * 2. Direct PUT to presigned S3 URL
+ * 3. POST /api/v1/profiles/banner/:mediaId/confirm
+ * 4. Poll GET /api/v1/media/:mediaId until ACTIVE
+ */
+export async function executeBannerUploadFlow(params: {
+  file: File;
+  token?: string | null | undefined;
+  signal?: AbortSignal | undefined;
+  pollIntervalMs?: number | undefined;
+  pollTimeoutMs?: number | undefined;
+  onStateChange?: ((state: UploadProgressState) => void) | undefined;
+}): Promise<MediaAssetResponse> {
+  const {
+    file,
+    token,
+    signal,
+    pollIntervalMs = 800,
+    pollTimeoutMs = 45_000,
+    onStateChange,
+  } = params;
+
+  onStateChange?.({ stage: 'UPLOADING', percent: 5 });
+
+  const initRes = await fetch('/api/v1/profiles/banner/upload-url', {
+    method: 'POST',
+    headers: buildAuthHeaders(token, true),
+    ...(signal ? { signal } : {}),
+    body: JSON.stringify({
+      originalName: file.name,
+      mimeType: file.type,
+      byteSize: file.size,
+    }),
+  });
+
+  if (!initRes.ok) {
+    throw new Error(await parseErrorDetail(initRes, 'Failed to initiate banner upload'));
+  }
+
+  const initiated: InitiateUploadResult = await initRes.json();
+
+  await putToPresignedUrl({
+    uploadUrl: initiated.uploadUrl,
+    file,
+    requiredHeaders: initiated.requiredHeaders,
+    ...(signal ? { signal } : {}),
+    onProgress: (pct) => {
+      onStateChange?.({
+        stage: 'UPLOADING',
+        percent: Math.max(5, Math.min(95, pct)),
+        assetId: initiated.assetId,
+      });
+    },
+  });
+
+  onStateChange?.({
+    stage: 'SCANNING',
+    percent: 96,
+    assetId: initiated.assetId,
+  });
+
+  const confirmRes = await fetch(
+    `/api/v1/profiles/banner/${encodeURIComponent(initiated.assetId)}/confirm`,
+    {
+      method: 'POST',
+      headers: buildAuthHeaders(token, true),
+      ...(signal ? { signal } : {}),
+      body: JSON.stringify({}),
+    },
+  );
+
+  if (!confirmRes.ok) {
+    throw new Error(await parseErrorDetail(confirmRes, 'Banner upload confirmation failed'));
+  }
+
+  const deadline = Date.now() + pollTimeoutMs;
+  while (Date.now() < deadline) {
+    if (signal?.aborted) {
+      throw new DOMException('Upload cancelled by user', 'AbortError');
+    }
+
+    const assetRes = await fetch(`/api/v1/media/${encodeURIComponent(initiated.assetId)}`, {
+      method: 'GET',
+      headers: buildAuthHeaders(token, false),
+      ...(signal ? { signal } : {}),
+    });
+
+    if (!assetRes.ok) {
+      throw new Error(await parseErrorDetail(assetRes, 'Failed to check banner processing status'));
+    }
+
+    const asset: MediaAssetResponse = await assetRes.json();
+    if (asset.status === 'ACTIVE') {
+      onStateChange?.({
+        stage: 'READY',
+        percent: 100,
+        assetId: asset.id,
+        asset,
+      });
+      return asset;
+    }
+
+    if (asset.status === 'REJECTED_INVALID' || asset.status === 'DELETED') {
+      throw new Error(
+        asset.failureReason ||
+          'Uploaded banner image was rejected by security scanning or validation.',
+      );
+    }
+
+    onStateChange?.({
+      stage: asset.processingStage || 'SCANNING',
+      percent: asset.processingStage === 'PROCESSING' ? 98 : 96,
+      assetId: asset.id,
+      asset,
+    });
+
+    await new Promise((r) => setTimeout(r, pollIntervalMs));
+  }
+
+  throw new Error(
+    'Banner processing is taking longer than expected. Refresh momentarily to verify.',
+  );
+}
+
 export async function deleteMediaAsset(
   mediaId: string,
   token?: string | null,

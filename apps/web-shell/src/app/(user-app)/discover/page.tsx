@@ -147,6 +147,13 @@ function DiscoverContent() {
             </Link>
 
             <Link
+              href="/discover/saved"
+              className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-full bg-white border border-[#E7E0D5] hover:border-[#14110F] text-[12px] font-extrabold text-[#14110F]"
+            >
+              <span>Saved &amp; Shortlists</span>
+            </Link>
+
+            <Link
               href="/discover/recommendations"
               className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-full bg-[#FFD64A] hover:bg-[#F0C52F] text-[12px] font-extrabold text-[#14110F]"
             >

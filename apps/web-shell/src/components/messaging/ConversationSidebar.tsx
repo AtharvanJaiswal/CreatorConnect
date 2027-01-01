@@ -15,6 +15,7 @@ export interface ConversationSidebarProps {
   onTabChange?: ((tab: 'primary' | 'requests') => void) | undefined;
   conversations: DirectConversationResponse[];
   requests: RequestQueueItemModel[];
+  sentRequests?: RequestQueueItemModel[] | undefined;
   currentUserId: string | undefined;
   activeConversationId?: string | undefined;
   activeRequestId?: string | undefined;
@@ -26,6 +27,7 @@ export interface ConversationSidebarProps {
   onOpenNewChat?: (() => void) | undefined;
   onAcceptRequest?: ((item: RequestQueueItemModel) => void) | undefined;
   onDeclineRequest?: ((item: RequestQueueItemModel) => void) | undefined;
+  onCancelSentRequest?: ((item: RequestQueueItemModel) => void) | undefined;
 }
 
 export function ConversationSidebar({
@@ -33,6 +35,7 @@ export function ConversationSidebar({
   onTabChange,
   conversations,
   requests,
+  sentRequests = [],
   currentUserId,
   activeConversationId,
   activeRequestId,
@@ -44,8 +47,10 @@ export function ConversationSidebar({
   onOpenNewChat,
   onAcceptRequest,
   onDeclineRequest,
+  onCancelSentRequest,
 }: ConversationSidebarProps) {
   const [filter, setFilter] = useState<ConversationFilter>('all');
+  const [requestDirectionTab, setRequestDirectionTab] = useState<'received' | 'sent'>('received');
   const primaryUnread = useMemo(() => computeTotalUnreadCount(conversations), [conversations]);
   const unreadThreadsCount = useMemo(
     () => conversations.filter((c) => (c.unreadCount ?? 0) > 0).length,
@@ -69,6 +74,14 @@ export function ConversationSidebar({
         r.senderName.toLowerCase().includes(qLower) || r.previewText.toLowerCase().includes(qLower),
     );
   }, [requests, qLower]);
+
+  const filteredSentRequests = useMemo(() => {
+    if (!qLower) return sentRequests;
+    return sentRequests.filter(
+      (r) =>
+        r.senderName.toLowerCase().includes(qLower) || r.previewText.toLowerCase().includes(qLower),
+    );
+  }, [sentRequests, qLower]);
 
   return (
     <aside className="bg-white border-r border-[#E7E0D5] flex flex-col min-h-0">
@@ -245,27 +258,92 @@ export function ConversationSidebar({
             })
           )
         ) : (
-          <div className="space-y-3">
-            <div className="rounded-[12px] bg-[#F3EEFD] border-l-4 border-[#C9B6F7] px-3 py-2.5 text-[12px] text-[#3F3069]">
-              <strong>Message Requests:</strong> People outside accepted threads. Read receipts stay
-              hidden until you accept.
+          <div className="space-y-3 p-3">
+            <div className="grid grid-cols-2 gap-1.5 rounded-full bg-[#FAF6EF] border border-[#E7E0D5] p-1">
+              <button
+                type="button"
+                onClick={() => setRequestDirectionTab('received')}
+                className={`h-7 rounded-full text-[11.5px] font-extrabold transition-colors ${
+                  requestDirectionTab === 'received'
+                    ? 'bg-[#14110F] text-white'
+                    : 'text-[#6F675E] hover:text-[#14110F]'
+                }`}
+              >
+                Received ({requests.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setRequestDirectionTab('sent')}
+                className={`h-7 rounded-full text-[11.5px] font-extrabold transition-colors ${
+                  requestDirectionTab === 'sent'
+                    ? 'bg-[#14110F] text-white'
+                    : 'text-[#6F675E] hover:text-[#14110F]'
+                }`}
+              >
+                Sent ({sentRequests.length})
+              </button>
             </div>
 
-            {filteredRequests.length === 0 ? (
+            {requestDirectionTab === 'received' ? (
+              <>
+                <div className="rounded-[12px] bg-[#F3EEFD] border-l-4 border-[#C9B6F7] px-3 py-2.5 text-[12px] text-[#3F3069]">
+                  <strong>Message Requests:</strong> People outside accepted threads. Read receipts
+                  stay hidden until you accept.
+                </div>
+
+                {filteredRequests.length === 0 ? (
+                  <div className="p-6 text-center text-[12.5px] text-[#A39A8F]">
+                    No pending message requests right now.
+                  </div>
+                ) : (
+                  filteredRequests.map((req) => (
+                    <RequestQueueCard
+                      key={req.id}
+                      item={req}
+                      active={activeRequestId === req.id}
+                      busy={requestActionBusy}
+                      onAccept={(item) => onAcceptRequest?.(item)}
+                      onDecline={(item) => onDeclineRequest?.(item)}
+                    />
+                  ))
+                )}
+              </>
+            ) : filteredSentRequests.length === 0 ? (
               <div className="p-6 text-center text-[12.5px] text-[#A39A8F]">
-                No pending message requests right now.
+                No pending outgoing requests right now.
               </div>
             ) : (
-              filteredRequests.map((req) => (
-                <RequestQueueCard
-                  key={req.id}
-                  item={req}
-                  active={activeRequestId === req.id}
-                  busy={requestActionBusy}
-                  onAccept={(item) => onAcceptRequest?.(item)}
-                  onDecline={(item) => onDeclineRequest?.(item)}
-                />
-              ))
+              <div className="space-y-2.5">
+                {filteredSentRequests.map((req) => (
+                  <div
+                    key={req.id}
+                    className="rounded-[16px] border border-[#E7E0D5] bg-[#FAF6EF] p-3.5 space-y-2"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-black text-[#14110F] truncate">
+                          {req.senderName}
+                        </div>
+                        <div className="text-[11px] text-[#6F675E]">{req.timeLabel}</div>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full bg-[#FFF5DD] text-[#C98A16] text-[10px] font-extrabold shrink-0">
+                        Sent · Pending
+                      </span>
+                    </div>
+                    <p className="text-[12px] text-[#6F675E] line-clamp-2">{req.previewText}</p>
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        disabled={requestActionBusy}
+                        onClick={() => onCancelSentRequest?.(req)}
+                        className="h-7 px-3 rounded-full bg-white border border-[#F2BCB8] text-[11px] font-extrabold text-[#D8483C] hover:bg-[#FDECEB] disabled:opacity-50"
+                      >
+                        Cancel Request
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
             )}
           </div>
         )}

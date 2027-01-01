@@ -229,20 +229,25 @@ export default function CreatorHomePage() {
             <div className="h-3 w-44 rounded-full bg-[#F2ECE1]" />
           </div>
         ) : (
-          <HeroStatCard
-            variant="light"
-            eyebrow="Verified Brand Rating"
-            value={
-              ratingAvg !== null && ratingAvg !== undefined && reviewCount > 0
-                ? `${ratingAvg.toFixed(1)} ★`
-                : 'No reviews yet'
-            }
-            subtitle={
-              reviewCount > 0
-                ? `${reviewCount} published brand reviews · ${completedProjects} completed`
-                : `${Number(dashboard?.stats?.openBriefsCount ?? 0)} open briefs live now`
-            }
-          />
+          <Link
+            href="/reviews"
+            className="block rounded-[22px] transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14110F]"
+          >
+            <HeroStatCard
+              variant="light"
+              eyebrow="Verified Brand Rating"
+              value={
+                ratingAvg !== null && ratingAvg !== undefined && reviewCount > 0
+                  ? `${ratingAvg.toFixed(1)} ★`
+                  : 'No reviews yet'
+              }
+              subtitle={
+                reviewCount > 0
+                  ? `${reviewCount} published brand reviews · ${completedProjects} completed →`
+                  : `${Number(dashboard?.stats?.openBriefsCount ?? 0)} open briefs · View Reviews →`
+              }
+            />
+          </Link>
         )}
       </div>
 

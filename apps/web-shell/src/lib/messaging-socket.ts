@@ -45,6 +45,7 @@ export interface MessagingSocketHandlers {
   onMessageDelivered?: ((payload: ReceiptBroadcastEvent) => void) | undefined;
   onTyping?: ((payload: TypingBroadcastEvent) => void) | undefined;
   onPresenceUpdated?: ((payload: PresenceStatus) => void) | undefined;
+  onConversationBlocked?: ((payload: Record<string, unknown>) => void) | undefined;
   onRequestEvent?: ((eventType: string, payload: Record<string, unknown>) => void) | undefined;
 }
 
@@ -117,8 +118,13 @@ export function createMessagingSocketController(
     handlers.onRequestEvent?.('message_request:accepted', p);
   const onReqDeclined = (p: Record<string, unknown>) =>
     handlers.onRequestEvent?.('message_request:declined', p);
+  const onReqCancelled = (p: Record<string, unknown>) =>
+    handlers.onRequestEvent?.('message_request:cancelled', p);
+  const onReqExpired = (p: Record<string, unknown>) =>
+    handlers.onRequestEvent?.('message_request:expired', p);
   const onReqUpdated = (p: Record<string, unknown>) =>
     handlers.onRequestEvent?.('conversation:request_updated', p);
+  const onConversationBlocked = (p: Record<string, unknown>) => handlers.onConversationBlocked?.(p);
 
   socket.on('connect', handleConnect);
   socket.on('disconnect', handleDisconnect);
@@ -129,10 +135,13 @@ export function createMessagingSocketController(
   socket.on('message:read', onMessageRead);
   socket.on('message:delivered', onMessageDelivered);
   socket.on('conversation:typing', onTyping);
+  socket.on('conversation:blocked', onConversationBlocked);
   socket.on('presence:updated', onPresenceUpdated);
   socket.on('message_request:created', onReqCreated);
   socket.on('message_request:accepted', onReqAccepted);
   socket.on('message_request:declined', onReqDeclined);
+  socket.on('message_request:cancelled', onReqCancelled);
+  socket.on('message_request:expired', onReqExpired);
   socket.on('conversation:request_updated', onReqUpdated);
 
   if (socket.connected) {
@@ -193,10 +202,13 @@ export function createMessagingSocketController(
       socket.off('message:read', onMessageRead);
       socket.off('message:delivered', onMessageDelivered);
       socket.off('conversation:typing', onTyping);
+      socket.off('conversation:blocked', onConversationBlocked);
       socket.off('presence:updated', onPresenceUpdated);
       socket.off('message_request:created', onReqCreated);
       socket.off('message_request:accepted', onReqAccepted);
       socket.off('message_request:declined', onReqDeclined);
+      socket.off('message_request:cancelled', onReqCancelled);
+      socket.off('message_request:expired', onReqExpired);
       socket.off('conversation:request_updated', onReqUpdated);
       release();
     },

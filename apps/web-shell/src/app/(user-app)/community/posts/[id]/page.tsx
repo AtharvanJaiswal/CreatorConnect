@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   CornerDownRight,
+  Edit3,
   Flag,
   Heart,
   MessageSquare,
@@ -27,6 +28,7 @@ import { ModuleStateView } from '../../../../../components/applications-invites/
 import { sanitizeRemoteImageUrl } from '../../../../../lib/responsive-utils';
 import { CommunityActionModal } from '../../../../../components/community/CommunityActionModal';
 import { ReportAbuseDialog } from '../../../../../components/messaging/report-abuse-dialog';
+import { ProfileModal } from '../../../../../components/profile/ProfileModal';
 import { AuthButton } from '../../../../../components/auth/AuthButton';
 import { ExternalLinkCards } from '../../../../../components/media/ExternalLinkCards';
 
@@ -50,6 +52,12 @@ export default function CommunityPostDetailPage() {
   const [hiddenModalOpen, setHiddenModalOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [modalBusy, setModalBusy] = useState(false);
+  const [editPostOpen, setEditPostOpen] = useState(false);
+  const [editPostTitle, setEditPostTitle] = useState('');
+  const [editPostBody, setEditPostBody] = useState('');
+  const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
+  const [editCommentText, setEditCommentText] = useState('');
+  const [savingCommentEdit, setSavingCommentEdit] = useState(false);
 
   const loadPostDetail = useCallback(async () => {
     if (!accessToken || !postId) {
@@ -282,14 +290,28 @@ export default function CommunityPostDetailPage() {
                       <span>Report</span>
                     </button>
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => setDeleteModalOpen(true)}
-                      className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#FDECEB] border border-[#F2BCB8] text-[11.5px] font-extrabold text-[#D8483C]"
-                    >
-                      <Trash2 className="w-3 h-3" aria-hidden="true" />
-                      <span>Delete</span>
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditPostTitle(post.title);
+                          setEditPostBody(post.body);
+                          setEditPostOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#FAF6EF] border border-[#E7E0D5] hover:border-[#14110F] text-[11.5px] font-extrabold text-[#14110F]"
+                      >
+                        <Edit3 className="w-3 h-3" aria-hidden="true" />
+                        <span>Edit</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteModalOpen(true)}
+                        className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#FDECEB] border border-[#F2BCB8] text-[11.5px] font-extrabold text-[#D8483C]"
+                      >
+                        <Trash2 className="w-3 h-3" aria-hidden="true" />
+                        <span>Delete</span>
+                      </button>
+                    </>
                   )}
                 </div>
               </div>
@@ -401,19 +423,85 @@ export default function CommunityPostDetailPage() {
                                 Reply
                               </button>
                               {isOwnComment ? (
-                                <button
-                                  type="button"
-                                  onClick={() => void handleDeleteComment(comment.id)}
-                                  aria-label="Delete reply"
-                                  className="text-[11px] font-extrabold text-[#D8483C]"
-                                >
-                                  Delete
-                                </button>
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingCommentId(comment.id);
+                                      setEditCommentText(comment.content);
+                                    }}
+                                    aria-label="Edit reply"
+                                    className="text-[11px] font-extrabold text-[#14110F] hover:underline"
+                                  >
+                                    Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleDeleteComment(comment.id)}
+                                    aria-label="Delete reply"
+                                    className="text-[11px] font-extrabold text-[#D8483C]"
+                                  >
+                                    Delete
+                                  </button>
+                                </>
                               ) : null}
                             </div>
                           </div>
 
-                          <p className="text-[12.5px] text-[#6F675E]">{comment.content}</p>
+                          {editingCommentId === comment.id ? (
+                            <form
+                              onSubmit={async (e) => {
+                                e.preventDefault();
+                                if (!accessToken || !editCommentText.trim()) return;
+                                setSavingCommentEdit(true);
+                                try {
+                                  const updated = await communityService.updateComment(
+                                    comment.id,
+                                    { content: editCommentText.trim() },
+                                    accessToken,
+                                  );
+                                  setComments((prev) =>
+                                    prev.map((c) => (c.id === updated.id ? updated : c)),
+                                  );
+                                  setEditingCommentId(null);
+                                  setNoticeMsg('Reply updated.');
+                                } catch (err: unknown) {
+                                  setNoticeMsg(
+                                    err instanceof Error ? err.message : 'Unable to update reply.',
+                                  );
+                                } finally {
+                                  setSavingCommentEdit(false);
+                                }
+                              }}
+                              className="space-y-2 mt-2"
+                            >
+                              <textarea
+                                rows={2}
+                                required
+                                value={editCommentText}
+                                onChange={(e) => setEditCommentText(e.target.value)}
+                                className="w-full rounded-[10px] border border-[#E7E0D5] bg-white p-2 text-[12.5px] text-[#14110F]"
+                              />
+                              <div className="flex justify-end gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingCommentId(null)}
+                                  className="text-[11px] font-bold text-[#6F675E]"
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="submit"
+                                  disabled={savingCommentEdit}
+                                  className="px-3 py-1 rounded-full bg-[#14110F] text-white text-[11px] font-bold disabled:opacity-50"
+                                >
+                                  {savingCommentEdit ? 'Saving…' : 'Save'}
+                                </button>
+                              </div>
+                            </form>
+                          ) : (
+                            <p className="text-[12.5px] text-[#6F675E]">{comment.content}</p>
+                          )}
 
                           <div className="mt-2 flex items-center gap-2">
                             <button
@@ -564,6 +652,68 @@ export default function CommunityPostDetailPage() {
           }}
         />
       ) : null}
+
+      <ProfileModal
+        isOpen={editPostOpen}
+        onClose={() => setEditPostOpen(false)}
+        title="Edit Post"
+        description="Refine your post title or body."
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!post || !accessToken || !editPostTitle.trim() || !editPostBody.trim()) return;
+            setModalBusy(true);
+            try {
+              const updated = await communityService.updatePost(
+                post.id,
+                { title: editPostTitle.trim(), body: editPostBody.trim() },
+                accessToken,
+              );
+              setPost(enrichCommunityPost(updated));
+              setEditPostOpen(false);
+              setNoticeMsg('Post updated.');
+            } catch (err: unknown) {
+              setNoticeMsg(err instanceof Error ? err.message : 'Unable to update post.');
+            } finally {
+              setModalBusy(false);
+            }
+          }}
+          className="space-y-3"
+        >
+          <input
+            type="text"
+            required
+            maxLength={200}
+            value={editPostTitle}
+            onChange={(e) => setEditPostTitle(e.target.value)}
+            aria-label="Edit post title"
+            className="w-full h-10 px-3.5 rounded-[12px] border border-[#E7E0D5] bg-[#FAF6EF] text-[13.5px] font-bold text-[#14110F]"
+          />
+          <textarea
+            rows={5}
+            required
+            maxLength={10000}
+            value={editPostBody}
+            onChange={(e) => setEditPostBody(e.target.value)}
+            aria-label="Edit post content"
+            className="w-full rounded-[12px] border border-[#E7E0D5] bg-[#FAF6EF] p-3 text-[13px] text-[#14110F]"
+          />
+          <div className="flex justify-end gap-2">
+            <AuthButton
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setEditPostOpen(false)}
+            >
+              Cancel
+            </AuthButton>
+            <AuthButton type="submit" variant="primary" size="sm" loading={modalBusy}>
+              Save Changes
+            </AuthButton>
+          </div>
+        </form>
+      </ProfileModal>
     </div>
   );
 }

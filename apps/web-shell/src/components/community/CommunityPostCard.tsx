@@ -6,6 +6,7 @@ import {
   ArrowUpRight,
   Calendar,
   CheckCircle2,
+  Edit3,
   Flag,
   Heart,
   MapPin,
@@ -28,6 +29,7 @@ export interface CommunityPostCardProps {
   currentUserId?: string | null | undefined;
   onApplaud?: ((postId: string) => void) | undefined;
   onDeleteRequest?: ((post: CommunityPost) => void) | undefined;
+  onEditRequest?: ((post: CommunityPost) => void) | undefined;
   onReportRequest?: ((post: CommunityPost) => void) | undefined;
   onConvertToAssignment?: ((post: CommunityPost) => void) | undefined;
   onRsvpClick?: ((post: CommunityPost) => void) | undefined;
@@ -39,6 +41,7 @@ export const CommunityPostCard = React.memo(function CommunityPostCard({
   currentUserId,
   onApplaud,
   onDeleteRequest,
+  onEditRequest,
   onReportRequest,
   onConvertToAssignment,
   onRsvpClick,
@@ -259,6 +262,17 @@ export const CommunityPostCard = React.memo(function CommunityPostCard({
               <span>Open Thread →</span>
             </Link>
           )}
+
+          {isOwner && onEditRequest ? (
+            <button
+              type="button"
+              onClick={() => onEditRequest(post)}
+              aria-label="Edit post"
+              className="w-7 h-7 rounded-full border border-[#E7E0D5] bg-[#FAF6EF] text-[#14110F] grid place-items-center hover:border-[#14110F]"
+            >
+              <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          ) : null}
 
           {isOwner && onDeleteRequest ? (
             <button
