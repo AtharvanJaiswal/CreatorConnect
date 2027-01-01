@@ -62,12 +62,7 @@ const DEDUPLICATED_ME_PATHS = new Set([
   '/api/v1/profiles/creator/me',
   '/api/v1/profiles/creator/completion',
 ]);
-const TAXONOMY_PATHS = new Set([
-  '/api/v1/discovery/categories',
-  '/api/v1/discovery/skills',
-  '/api/v1/categories',
-  '/api/v1/skills',
-]);
+const TAXONOMY_PATHS = new Set(['/api/v1/discovery/categories', '/api/v1/discovery/skills']);
 
 function extractApiPathname(pathOrUrl: string): string {
   try {

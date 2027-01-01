@@ -37,7 +37,10 @@ export default function BrandHomePage() {
     setLoading(true);
     Promise.all([
       dashboardService.getBrandHomeBundle(accessToken),
-      fetchPendingReviews(accessToken).catch(() => []),
+      fetchPendingReviews(accessToken).catch((err) => {
+        console.warn('[brand/home] Pending reviews lookup failed:', err);
+        return [];
+      }),
     ])
       .then(([data, pendingRevs]) => {
         if (active) {

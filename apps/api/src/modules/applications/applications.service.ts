@@ -462,13 +462,13 @@ export class ApplicationsService {
       });
 
       const rejectedApplicantIds: Array<{ applicationId: string; applicantId: string }> = [];
-      for (const compApp of competingApps) {
-        const rejectRes = await tx.application.updateMany({
+      if (competingApps.length > 0) {
+        const competingIds = competingApps.map((c) => c.id);
+        await tx.application.updateMany({
           where: {
-            id: compApp.id,
+            id: { in: competingIds },
             assignmentId,
-            status: compApp.status,
-            version: compApp.version,
+            status: { in: ['SUBMITTED', 'UNDER_REVIEW', 'SHORTLISTED'] },
           },
           data: {
             status: 'REJECTED',
@@ -476,20 +476,21 @@ export class ApplicationsService {
           },
         });
 
-        if (rejectRes.count === 1) {
+        await tx.applicationStatusHistory.createMany({
+          data: competingApps.map((compApp) => ({
+            id: generateUuidV7(),
+            applicationId: compApp.id,
+            fromStatus: compApp.status,
+            toStatus: 'REJECTED',
+            actorId: brandUserId,
+            reason: 'POSITION_FILLED',
+          })),
+        });
+
+        for (const compApp of competingApps) {
           rejectedApplicantIds.push({
             applicationId: compApp.id,
             applicantId: compApp.applicantId,
-          });
-          await tx.applicationStatusHistory.create({
-            data: {
-              id: generateUuidV7(),
-              applicationId: compApp.id,
-              fromStatus: compApp.status,
-              toStatus: 'REJECTED',
-              actorId: brandUserId,
-              reason: 'POSITION_FILLED',
-            },
           });
         }
       }

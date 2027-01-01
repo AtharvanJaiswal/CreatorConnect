@@ -21,6 +21,8 @@ export interface ConversationSidebarProps {
   activeRequestId?: string | undefined;
   searchQuery: string;
   onSearchQueryChange: (q: string) => void;
+  sidebarError?: string | null | undefined;
+  onRetrySidebar?: (() => void) | undefined;
   presenceMap?: Record<string, PresenceStatus> | undefined;
   typingUsersByConv?: Record<string, string[]> | undefined;
   requestActionBusy?: boolean | undefined;
@@ -41,6 +43,8 @@ export function ConversationSidebar({
   activeRequestId,
   searchQuery,
   onSearchQueryChange,
+  sidebarError,
+  onRetrySidebar,
   presenceMap = {},
   typingUsersByConv = {},
   requestActionBusy = false,
@@ -231,6 +235,23 @@ export function ConversationSidebar({
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto">
+        {sidebarError ? (
+          <div
+            role="alert"
+            className="m-3 rounded-[14px] border border-[#F2BCB8] bg-[#FDECEB] px-3.5 py-2.5 text-[12px] text-[#7B1E17] flex items-center justify-between gap-2"
+          >
+            <span className="font-semibold">{sidebarError}</span>
+            {onRetrySidebar ? (
+              <button
+                type="button"
+                onClick={onRetrySidebar}
+                className="shrink-0 font-extrabold text-[#D8483C] underline"
+              >
+                Retry
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         {activeTab === 'primary' ? (
           filteredConversations.length === 0 ? (
             <div className="p-6 text-center text-[12.5px] text-[#A39A8F]">

@@ -665,6 +665,84 @@ export const subscriptionsRoutes: FastifyPluginAsync<SubscriptionsRoutesOptions>
 
   // Admin Monetization Audit Trail
   fastify.get(
+    '/api/v1/admin/subscriptions/webhooks',
+    {
+      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+      preHandler: [
+        fastify.authenticate,
+        fastify.rateLimit({
+          endpoint: 'admin-subscriptions-webhooks-list',
+          max: 60,
+          windowSeconds: 60,
+          onRedisFailure: 'bounded-fallback',
+          fallbackMax: 30,
+        }),
+        fastify.requireAdminPermission(['subscriptions.read', 'subscriptions.manage']),
+      ],
+      schema: {
+        description: 'Admin: Lists recent Razorpay webhook ingestion logs',
+        tags: ['Admin Subscriptions'],
+        security: [{ bearerAuth: [] }],
+        response: {
+          200: Type.Array(
+            Type.Object({
+              id: Type.String(),
+              provider: Type.String(),
+              eventType: Type.String(),
+              externalEventId: Type.Union([Type.String(), Type.Null()]),
+              status: Type.String(),
+              attempts: Type.Integer(),
+              errorMessage: Type.Union([Type.String(), Type.Null()]),
+              payload: Type.Any(),
+              receivedAt: Type.String(),
+              createdAt: Type.String(),
+            }),
+          ),
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (_request, reply) => {
+      return reply.status(200).send(await webhookSvc.adminListWebhookEvents(50));
+    },
+  );
+
+  fastify.post<{ Params: IdParam }>(
+    '/api/v1/admin/subscriptions/webhooks/:id/retry',
+    {
+      config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
+      preHandler: [
+        fastify.authenticate,
+        fastify.rateLimit({
+          endpoint: 'admin-subscriptions-webhooks-retry',
+          max: 20,
+          windowSeconds: 60,
+          onRedisFailure: 'fail-closed',
+        }),
+        fastify.requireAdminPermission('subscriptions.manage'),
+      ],
+      schema: {
+        description: 'Admin: Retries dispatching a stored Razorpay webhook event log',
+        tags: ['Admin Subscriptions'],
+        security: [{ bearerAuth: [] }],
+        params: IdParamSchema,
+        response: {
+          200: WebhookIngestResponseSchema,
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          404: ProblemDetailsSchema,
+          409: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const result = await webhookSvc.adminRetryWebhookEvent(request.user.id, request.params.id);
+      return reply.status(200).send(result);
+    },
+  );
+
+  fastify.get(
     '/api/v1/admin/monetization/audit-logs',
     {
       preHandler: [

@@ -73,12 +73,10 @@ export const dashboardService = {
   },
 
   getTalentProjects(token?: string | null): Promise<ProjectResponse[]> {
-    return apiClient
-      .get<ProjectResponse[]>('/api/v1/projects', {
-        token,
-        params: { role: 'talent' },
-      })
-      .catch(() => [] as ProjectResponse[]);
+    return apiClient.get<ProjectResponse[]>('/api/v1/projects', {
+      token,
+      params: { role: 'talent' },
+    });
   },
 
   getUserReputation(
@@ -86,9 +84,9 @@ export const dashboardService = {
     token?: string | null,
   ): Promise<ReputationSummaryResponse | null> {
     if (!userId) return Promise.resolve(null);
-    return apiClient
-      .get<ReputationSummaryResponse>(`/api/v1/users/${userId}/reputation`, { token })
-      .catch(() => null);
+    return apiClient.get<ReputationSummaryResponse>(`/api/v1/users/${userId}/reputation`, {
+      token,
+    });
   },
 
   async getCreatorCompletionPercentage(
@@ -121,8 +119,14 @@ export const dashboardService = {
   ): Promise<CreatorDashboardBundle> {
     const [dashboard, projects, reputation, computedPct] = await Promise.all([
       this.getCreatorDashboard(token),
-      this.getTalentProjects(token),
-      this.getUserReputation(userId, token),
+      this.getTalentProjects(token).catch((err) => {
+        console.warn('[dashboard] Failed to load talent projects:', err);
+        return [] as ProjectResponse[];
+      }),
+      this.getUserReputation(userId, token).catch((err) => {
+        console.warn('[dashboard] Failed to load reputation summary:', err);
+        return null;
+      }),
       this.getCreatorCompletionPercentage(token, preloadedUser),
     ]);
 
@@ -143,15 +147,11 @@ export const dashboardService = {
         token,
         params: { role: 'BRAND' },
       }),
-      apiClient
-        .get<AssignmentResponse[]>('/api/v1/assignments/mine', { token })
-        .catch(() => [] as AssignmentResponse[]),
-      apiClient
-        .get<ProjectResponse[]>('/api/v1/projects', {
-          token,
-          params: { role: 'client' },
-        })
-        .catch(() => [] as ProjectResponse[]),
+      apiClient.get<AssignmentResponse[]>('/api/v1/assignments/mine', { token }),
+      apiClient.get<ProjectResponse[]>('/api/v1/projects', {
+        token,
+        params: { role: 'client' },
+      }),
     ]);
 
     return {

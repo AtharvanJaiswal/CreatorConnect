@@ -85,6 +85,15 @@ export default function CreatorHomePage() {
       .then((res) => {
         if (active) setProjects(res);
       })
+      .catch((err: unknown) => {
+        console.warn('[home] Failed to load talent projects:', err);
+        if (active) {
+          setErrorMsg(
+            (prev) =>
+              prev || (err instanceof Error ? err.message : 'Unable to load active projects.'),
+          );
+        }
+      })
       .finally(() => {
         if (active) setProjectsLoading(false);
       });
@@ -93,6 +102,15 @@ export default function CreatorHomePage() {
       .getUserReputation(userId, accessToken)
       .then((res) => {
         if (active) setReputation(res);
+      })
+      .catch((err: unknown) => {
+        console.warn('[home] Failed to load reputation summary:', err);
+        if (active) {
+          setErrorMsg(
+            (prev) =>
+              prev || (err instanceof Error ? err.message : 'Unable to load reputation metrics.'),
+          );
+        }
       })
       .finally(() => {
         if (active) setReputationLoading(false);
@@ -117,8 +135,8 @@ export default function CreatorHomePage() {
             setPortfolioCount(ownerPortfolio.quotaUsed);
           }
         })
-        .catch(() => {
-          // Non-fatal optional count
+        .catch((err) => {
+          console.warn('[home] Optional portfolio quota lookup failed:', err);
         });
     }
 

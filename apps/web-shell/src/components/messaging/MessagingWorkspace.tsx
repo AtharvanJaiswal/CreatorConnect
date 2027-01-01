@@ -19,6 +19,11 @@ import type {
   SendMessageInput,
 } from '@creatorconnect/contracts';
 import { useAuth } from '../../providers/auth-provider';
+import {
+  useMessagingSessionOptional,
+  useMessagingSessionState,
+  type MessagingSessionContextValue,
+} from '../../providers/messaging-session-provider';
 import { apiClient } from '../../lib/api-client';
 import { sanitizeRemoteImageUrl } from '../../lib/responsive-utils';
 import {
@@ -35,7 +40,6 @@ import {
   scanSafeChatViolation,
   type ChatMessageItem,
 } from '../../lib/messaging-utils';
-import { useChatSocket } from '../../hooks/useChatSocket';
 import { InboxLoadingSkeleton } from './inbox-loading-skeleton';
 import { ConversationSidebar } from './ConversationSidebar';
 import { ConversationContextDrawer } from './ConversationContextDrawer';
@@ -57,19 +61,45 @@ export interface MessagingWorkspaceProps {
   requestId?: string | undefined;
 }
 
-export function MessagingWorkspace({ mode, conversationId, requestId }: MessagingWorkspaceProps) {
+export function MessagingWorkspace(props: MessagingWorkspaceProps) {
+  const sharedSession = useMessagingSessionOptional();
+  if (sharedSession) {
+    return <MessagingWorkspaceBody {...props} session={sharedSession} />;
+  }
+  return <StandaloneMessagingWorkspace {...props} />;
+}
+
+function StandaloneMessagingWorkspace(props: MessagingWorkspaceProps) {
+  const session = useMessagingSessionState();
+  return <MessagingWorkspaceBody {...props} session={session} />;
+}
+
+function MessagingWorkspaceBody({
+  mode,
+  conversationId,
+  requestId,
+  session,
+}: MessagingWorkspaceProps & { session: MessagingSessionContextValue }) {
   const router = useRouter();
   const { user, accessToken } = useAuth();
+  const {
+    primaryThreads,
+    pendingConvRequests,
+    chatRequests,
+    sentChatRequests,
+    loadingSidebar,
+    sidebarError,
+    realtime,
+    loadSidebar,
+    applyLocalMessageToSidebar,
+    markThreadReadLocally,
+    registerThreadCallbacks,
+  } = session;
 
-  const [primaryThreads, setPrimaryThreads] = useState<DirectConversationResponse[]>([]);
-  const [pendingConvRequests, setPendingConvRequests] = useState<DirectConversationResponse[]>([]);
-  const [chatRequests, setChatRequests] = useState<MessageRequestResponse[]>([]);
-  const [sentChatRequests, setSentChatRequests] = useState<MessageRequestResponse[]>([]);
   const [sidebarSearch, setSidebarSearch] = useState('');
   const [sidebarTab, setSidebarTab] = useState<'primary' | 'requests'>(
     mode === 'requests' || mode === 'request_detail' ? 'requests' : 'primary',
   );
-  const [loadingSidebar, setLoadingSidebar] = useState(true);
 
   // Active thread state
   const [activeConv, setActiveConv] = useState<DirectConversationResponse | null>(null);
@@ -80,6 +110,7 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
   const [hasMoreOlder, setHasMoreOlder] = useState(false);
   const [loadingThread, setLoadingThread] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
+  const [olderMessagesError, setOlderMessagesError] = useState<string | null>(null);
   const [isBlocked, setIsBlocked] = useState(false);
   const [threadError, setThreadError] = useState<string | null>(null);
 
@@ -115,68 +146,28 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
   );
 
   const messagesScrollRef = useRef<HTMLDivElement | null>(null);
+  const pendingConvRequestsRef = useRef(pendingConvRequests);
+  pendingConvRequestsRef.current = pendingConvRequests;
 
   const activeThreadId = conversationId || null;
 
-  const loadSidebar = useCallback(async () => {
-    if (!accessToken) return;
-    try {
-      const [inboxRes, reqConvRes, chatReqRes, sentReqRes] = await Promise.all([
-        messagingWorkflowService.listConversations({ bucket: 'inbox', limit: 30 }, accessToken),
-        messagingWorkflowService
-          .listConversations({ bucket: 'requests', limit: 30 }, accessToken)
-          .catch(() => ({
-            items: [] as DirectConversationResponse[],
-            nextCursor: null,
-            hasMore: false,
-          })),
-        messagingWorkflowService
-          .listMessageRequests({ direction: 'incoming', status: 'PENDING', limit: 30 }, accessToken)
-          .catch(() => ({
-            items: [] as MessageRequestResponse[],
-            nextCursor: null,
-            hasMore: false,
-          })),
-        messagingWorkflowService
-          .listMessageRequests({ direction: 'outgoing', status: 'PENDING', limit: 30 }, accessToken)
-          .catch(() => ({
-            items: [] as MessageRequestResponse[],
-            nextCursor: null,
-            hasMore: false,
-          })),
-      ]);
-
-      setPrimaryThreads(inboxRes.items);
-      setPendingConvRequests(reqConvRes.items);
-      setChatRequests(chatReqRes.items);
-      setSentChatRequests(sentReqRes.items);
-    } catch {
-      // Preserve existing state silently if transient
-    } finally {
-      setLoadingSidebar(false);
-    }
-  }, [accessToken]);
-
-  useEffect(() => {
-    loadSidebar();
-  }, [loadSidebar]);
-
   // Auto-select first conversation on /messages when mode === 'inbox' and threads exist
   useEffect(() => {
-    if (mode === 'inbox' && !loadingSidebar) {
+    if (mode === 'inbox' && !loadingSidebar && !sidebarError) {
       if (primaryThreads.length > 0 && primaryThreads[0]) {
         router.replace(`/messages/${encodeURIComponent(primaryThreads[0].id)}`);
       } else {
         router.replace('/messages/empty');
       }
     }
-  }, [mode, loadingSidebar, primaryThreads, router]);
+  }, [mode, loadingSidebar, sidebarError, primaryThreads, router]);
 
   const loadConversationHistory = useCallback(
     async (convId: string) => {
       if (!accessToken) return;
       setLoadingThread(true);
       setThreadError(null);
+      setOlderMessagesError(null);
       setPinnedBriefTitle(null);
       setActiveChatRequest(null);
 
@@ -202,14 +193,16 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
           setIsBlocked(blk.isBlocked);
         }
 
-        // Load pinned brief title if assignmentId or collaborationRequestId exists
+        // Load optional pinned brief title if assignmentId or collaborationRequestId exists
         if (conv.assignmentId) {
           apiClient
             .get<{ title: string }>(`/api/v1/assignments/${conv.assignmentId}`, {
               token: accessToken,
             })
             .then((a) => setPinnedBriefTitle(a.title))
-            .catch(() => {});
+            .catch((err) => {
+              console.warn('[messages] Optional linked brief fetch failed:', err);
+            });
         } else if (conv.collaborationRequestId) {
           apiClient
             .get<{ title: string }>(
@@ -217,7 +210,9 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
               { token: accessToken },
             )
             .then((c) => setPinnedBriefTitle(c.title))
-            .catch(() => {});
+            .catch((err) => {
+              console.warn('[messages] Optional linked collab fetch failed:', err);
+            });
         }
 
         // Scroll to bottom on open
@@ -235,9 +230,12 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
             conv.requestStatus === 'NONE') &&
           latest.senderId !== user?.id
         ) {
+          markThreadReadLocally(convId);
           messagingWorkflowService
             .markConversationRead(convId, latest.sequence, accessToken)
-            .catch(() => {});
+            .catch((err) => {
+              console.warn('[messages] markConversationRead failed:', err);
+            });
         }
       } catch (err: unknown) {
         setThreadError(err instanceof Error ? err.message : 'Unable to load conversation.');
@@ -245,16 +243,16 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
         setLoadingThread(false);
       }
     },
-    [accessToken, user?.id],
+    [accessToken, user?.id, markThreadReadLocally],
   );
 
-  // Load either conversation thread or standalone chat request
+  // Load either conversation thread or standalone chat request (never retrigger on sidebar updates)
   useEffect(() => {
     if (!accessToken) return;
     if (mode === 'conversation' && activeThreadId) {
       loadConversationHistory(activeThreadId);
     } else if (mode === 'request_detail' && requestId) {
-      const pendingConv = pendingConvRequests.find((c) => c.id === requestId);
+      const pendingConv = pendingConvRequestsRef.current.find((c) => c.id === requestId);
       if (pendingConv) {
         loadConversationHistory(requestId);
         return;
@@ -276,107 +274,102 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
           setLoadingThread(false);
         });
     }
-  }, [mode, activeThreadId, requestId, accessToken, pendingConvRequests, loadConversationHistory]);
+  }, [mode, activeThreadId, requestId, accessToken, loadConversationHistory]);
 
-  const contactUserIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const c of primaryThreads) {
-      const peerId = getPeerParticipantId(c, user?.id);
-      if (peerId) ids.add(peerId);
-    }
-    if (activeConv) {
-      const peerId = getPeerParticipantId(activeConv, user?.id);
-      if (peerId) ids.add(peerId);
-    }
-    return Array.from(ids);
-  }, [primaryThreads, activeConv, user?.id]);
-
-  const realtime = useChatSocket({
-    accessToken,
-    currentUserId: user?.id,
-    activeConversationId: activeConv?.id ?? null,
-    contactUserIds,
-    onMessageReceived: (incoming) => {
-      if (activeConv && incoming.conversationId === activeConv.id) {
-        setMessages((prev) => mergeMessagesMonotonic(prev, [incoming]));
-        if (
-          incoming.senderId !== user?.id &&
-          (activeConv.requestStatus === 'ACCEPTED' ||
-            !activeConv.requestStatus ||
-            activeConv.requestStatus === 'NONE')
-        ) {
-          realtime.emitRead(activeConv.id, incoming.sequence);
-          messagingWorkflowService
-            .markConversationRead(activeConv.id, incoming.sequence, accessToken ?? undefined)
-            .catch(() => {});
+  useEffect(() => {
+    return registerThreadCallbacks({
+      activeConversationId: activeConv?.id ?? activeThreadId ?? null,
+      onMessageReceived: (incoming) => {
+        if (activeConv && incoming.conversationId === activeConv.id) {
+          setMessages((prev) => mergeMessagesMonotonic(prev, [incoming]));
+          if (
+            incoming.senderId !== user?.id &&
+            (activeConv.requestStatus === 'ACCEPTED' ||
+              !activeConv.requestStatus ||
+              activeConv.requestStatus === 'NONE')
+          ) {
+            realtime.emitRead(activeConv.id, incoming.sequence);
+            markThreadReadLocally(activeConv.id);
+            messagingWorkflowService
+              .markConversationRead(activeConv.id, incoming.sequence, accessToken ?? undefined)
+              .catch((err) => {
+                console.warn('[messages] markConversationRead failed:', err);
+              });
+          }
+          requestAnimationFrame(() => {
+            const el = messagesScrollRef.current;
+            if (el) el.scrollTop = el.scrollHeight;
+          });
         }
-        requestAnimationFrame(() => {
-          const el = messagesScrollRef.current;
-          if (el) el.scrollTop = el.scrollHeight;
-        });
-      }
-      loadSidebar();
-    },
-    onMessageUpdated: (ev) => {
-      if (activeConv && ev.conversationId === activeConv.id) {
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === ev.messageId
-              ? { ...m, content: ev.content, status: 'EDITED', updatedAt: ev.updatedAt }
-              : m,
-          ),
-        );
-      }
-    },
-    onMessageDeleted: (ev) => {
-      if (activeConv && ev.conversationId === activeConv.id) {
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === ev.messageId
-              ? {
-                  ...m,
-                  content: '[This message was deleted]',
-                  status: 'DELETED',
-                  deletedAt: ev.deletedAt,
-                }
-              : m,
-          ),
-        );
-      }
-    },
-    onReceiptUpdate: (type, ev) => {
-      if (activeConv && ev.conversationId === activeConv.id && ev.userId !== user?.id) {
-        setMessages((prev) =>
-          prev.map((m) => {
-            if (m.senderId !== user?.id) return m;
-            if (BigInt(m.sequence || '0') > BigInt(ev.sequence || '0')) return m;
-            if (type === 'read') return { ...m, deliveryStatus: 'READ' };
-            if (m.deliveryStatus !== 'READ') return { ...m, deliveryStatus: 'DELIVERED' };
-            return m;
-          }),
-        );
-      }
-    },
-    onReconnectSync: () => {
-      loadSidebar();
-      if (activeConv) {
-        loadConversationHistory(activeConv.id);
-      }
-    },
-    onConversationBlocked: (payload) => {
-      if (
-        (activeConv && payload?.conversationId === activeConv.id) ||
-        (activePeerId &&
-          (payload?.blockedId === activePeerId || payload?.blockerId === activePeerId))
-      ) {
-        setIsBlocked(true);
-      }
-      loadSidebar();
-    },
-    onRequestEvent: () => {
-      loadSidebar();
-    },
-  });
+      },
+      onMessageUpdated: (ev) => {
+        if (activeConv && ev.conversationId === activeConv.id) {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === ev.messageId
+                ? { ...m, content: ev.content, status: 'EDITED', updatedAt: ev.updatedAt }
+                : m,
+            ),
+          );
+        }
+      },
+      onMessageDeleted: (ev) => {
+        if (activeConv && ev.conversationId === activeConv.id) {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === ev.messageId
+                ? {
+                    ...m,
+                    content: '[This message was deleted]',
+                    status: 'DELETED',
+                    deletedAt: ev.deletedAt,
+                  }
+                : m,
+            ),
+          );
+        }
+      },
+      onReceiptUpdate: (type, ev) => {
+        if (activeConv && ev.conversationId === activeConv.id && ev.userId !== user?.id) {
+          setMessages((prev) =>
+            prev.map((m) => {
+              if (m.senderId !== user?.id) return m;
+              if (BigInt(m.sequence || '0') > BigInt(ev.sequence || '0')) return m;
+              if (type === 'read') return { ...m, deliveryStatus: 'READ' };
+              if (m.deliveryStatus !== 'READ') return { ...m, deliveryStatus: 'DELIVERED' };
+              return m;
+            }),
+          );
+        }
+      },
+      onReconnectSync: () => {
+        if (activeConv) {
+          loadConversationHistory(activeConv.id);
+        }
+      },
+      onConversationBlocked: (payload) => {
+        const peerId = activeConv
+          ? getPeerParticipantId(activeConv, user?.id)
+          : activeChatRequest?.senderId || null;
+        if (
+          (activeConv && payload?.conversationId === activeConv.id) ||
+          (peerId && (payload?.blockedId === peerId || payload?.blockerId === peerId))
+        ) {
+          setIsBlocked(true);
+        }
+      },
+    });
+  }, [
+    registerThreadCallbacks,
+    activeConv,
+    activeThreadId,
+    activeChatRequest?.senderId,
+    user?.id,
+    accessToken,
+    realtime,
+    markThreadReadLocally,
+    loadConversationHistory,
+  ]);
 
   // Infinite scroll upward for older messages
   const handleMessagesScroll = async () => {
@@ -389,6 +382,7 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
     const prevHeight = el.scrollHeight;
     const prevTop = el.scrollTop;
     setLoadingOlder(true);
+    setOlderMessagesError(null);
     try {
       const olderRes = await messagingWorkflowService.listMessages(
         activeConv.id,
@@ -404,8 +398,11 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
           node.scrollTop = node.scrollHeight - prevHeight + prevTop;
         }
       });
-    } catch {
-      // Non-fatal pagination error
+    } catch (err: unknown) {
+      console.error('[messages] Failed to load earlier messages:', err);
+      setOlderMessagesError(
+        err instanceof Error ? err.message : 'Unable to load earlier messages.',
+      );
     } finally {
       setLoadingOlder(false);
     }
@@ -479,8 +476,9 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
         sendPayload,
         accessToken,
       );
-      setMessages((prev) => mergeMessagesMonotonic(prev, [{ ...sent, localState: 'SENT' }]));
-      loadSidebar();
+      const finalized = { ...sent, localState: 'SENT' as const };
+      setMessages((prev) => mergeMessagesMonotonic(prev, [finalized]));
+      applyLocalMessageToSidebar(finalized, activeConv.id);
     } catch (err: unknown) {
       const status = (err as { status?: number })?.status;
       if (status === 403) {
@@ -749,6 +747,8 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
               activeRequestId={requestId || activeChatRequest?.id}
               searchQuery={sidebarSearch}
               onSearchQueryChange={setSidebarSearch}
+              sidebarError={sidebarError}
+              onRetrySidebar={() => void loadSidebar()}
               presenceMap={realtime.presenceMap}
               typingUsersByConv={realtime.typingUsersByConv}
               requestActionBusy={requestBusy}
@@ -996,6 +996,13 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
                     {loadingOlder ? (
                       <div className="text-center text-[11.5px] font-bold text-[#6F675E] py-1">
                         Loading earlier messages…
+                      </div>
+                    ) : olderMessagesError ? (
+                      <div
+                        role="alert"
+                        className="rounded-[12px] border border-[#F2BCB8] bg-[#FDECEB] px-3 py-2 text-center text-[11.5px] font-semibold text-[#D8483C]"
+                      >
+                        {olderMessagesError}
                       </div>
                     ) : null}
 

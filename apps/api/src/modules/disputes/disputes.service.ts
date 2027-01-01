@@ -156,17 +156,15 @@ export class DisputesService {
 
       // 4. Attach initial evidence assets if provided
       if (input.evidenceMediaAssetIds && input.evidenceMediaAssetIds.length > 0) {
-        for (const assetId of input.evidenceMediaAssetIds) {
-          await tx.disputeEvidence.create({
-            data: {
-              id: generateUuidV7(),
-              disputeId,
-              uploadedById: callerUserId,
-              mediaAssetId: assetId,
-              title: `Evidence: ${assetId}`,
-            },
-          });
-        }
+        await tx.disputeEvidence.createMany({
+          data: input.evidenceMediaAssetIds.map((assetId) => ({
+            id: generateUuidV7(),
+            disputeId,
+            uploadedById: callerUserId,
+            mediaAssetId: assetId,
+            title: `Evidence: ${assetId}`,
+          })),
+        });
       }
 
       // 5. Transactional Outbox Event

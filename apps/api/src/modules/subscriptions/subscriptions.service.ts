@@ -767,18 +767,16 @@ export class SubscriptionsService {
       });
 
       if (input.entitlements && input.entitlements.length > 0) {
-        for (const ent of input.entitlements) {
-          await tx.planEntitlement.create({
-            data: {
-              id: generateUuidV7(),
-              scope: 'PLAN_OVERRIDE',
-              planVersionId: created.id,
-              featureKey: ent.featureKey,
-              targetRole: (ent.targetRole as TargetRole | undefined) || plan.targetRole,
-              value: ent.value,
-            },
-          });
-        }
+        await tx.planEntitlement.createMany({
+          data: input.entitlements.map((ent) => ({
+            id: generateUuidV7(),
+            scope: 'PLAN_OVERRIDE' as const,
+            planVersionId: created.id,
+            featureKey: ent.featureKey,
+            targetRole: (ent.targetRole as TargetRole | undefined) || plan.targetRole,
+            value: ent.value,
+          })),
+        });
       }
 
       await this.settingsSvc.recordAudit(
@@ -817,34 +815,69 @@ export class SubscriptionsService {
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
-      for (const ent of input.entitlements) {
-        const def = await tx.featureDefinition.findUnique({ where: { key: ent.featureKey } });
-        if (!def) {
-          throw new BadRequestError(`Unknown featureKey '${ent.featureKey}'.`);
+      if (input.entitlements.length > 0) {
+        const featureKeys = Array.from(new Set(input.entitlements.map((e) => e.featureKey)));
+        const [defs, existingRows] = await Promise.all([
+          tx.featureDefinition.findMany({
+            where: { key: { in: featureKeys } },
+            select: { key: true },
+          }),
+          tx.planEntitlement.findMany({
+            where: {
+              scope: 'PLAN_OVERRIDE',
+              planVersionId,
+              featureKey: { in: featureKeys },
+            },
+          }),
+        ]);
+
+        const validKeys = new Set(defs.map((d) => d.key));
+        for (const ent of input.entitlements) {
+          if (!validKeys.has(ent.featureKey)) {
+            throw new BadRequestError(`Unknown featureKey '${ent.featureKey}'.`);
+          }
         }
 
-        const existingEnt = await tx.planEntitlement.findFirst({
-          where: { scope: 'PLAN_OVERRIDE', planVersionId, featureKey: ent.featureKey },
-        });
-        if (existingEnt) {
-          await tx.planEntitlement.update({
-            where: { id: existingEnt.id },
-            data: {
-              value: ent.value,
-              ...(ent.targetRole ? { targetRole: ent.targetRole } : {}),
-            },
-          });
-        } else {
-          await tx.planEntitlement.create({
-            data: {
+        const existingByKey = new Map(existingRows.map((row) => [row.featureKey, row]));
+        const toCreate: Array<{
+          id: string;
+          scope: 'PLAN_OVERRIDE';
+          planVersionId: string;
+          featureKey: string;
+          targetRole: TargetRole;
+          value: string;
+        }> = [];
+        const toUpdate: Array<Promise<unknown>> = [];
+
+        for (const ent of input.entitlements) {
+          const existingEnt = existingByKey.get(ent.featureKey);
+          if (existingEnt) {
+            toUpdate.push(
+              tx.planEntitlement.update({
+                where: { id: existingEnt.id },
+                data: {
+                  value: ent.value,
+                  ...(ent.targetRole ? { targetRole: ent.targetRole } : {}),
+                },
+              }),
+            );
+          } else {
+            toCreate.push({
               id: generateUuidV7(),
               scope: 'PLAN_OVERRIDE',
               planVersionId,
               featureKey: ent.featureKey,
               targetRole: ent.targetRole || version.plan.targetRole,
               value: ent.value,
-            },
-          });
+            });
+          }
+        }
+
+        if (toCreate.length > 0) {
+          await tx.planEntitlement.createMany({ data: toCreate });
+        }
+        if (toUpdate.length > 0) {
+          await Promise.all(toUpdate);
         }
       }
 

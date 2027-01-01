@@ -215,6 +215,53 @@ export const payoutsRoutes: FastifyPluginAsync<PayoutsRoutesOptions> = async (fa
     },
   );
 
+  fastify.get<{ Params: IdParam }>(
+    '/api/v1/admin/payouts/accounts/:id/details',
+    {
+      config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+      preHandler: [
+        fastify.authenticate,
+        fastify.rateLimit({
+          endpoint: 'admin-payout-account-details',
+          max: 30,
+          windowSeconds: 60,
+          onRedisFailure: 'fail-closed',
+        }),
+        fastify.requireAdminPermission(['payouts.read', 'payouts.verify']),
+      ],
+      schema: {
+        description: 'Admin: Returns decrypted Bank/UPI KYC details for verification review',
+        tags: ['Admin Payouts'],
+        security: [{ bearerAuth: [] }],
+        params: IdParamSchema,
+        response: {
+          200: Type.Intersect([
+            PayoutAccountResponseSchema,
+            Type.Object({
+              accountNumber: Type.Union([Type.String(), Type.Null()]),
+              ifscCode: Type.Union([Type.String(), Type.Null()]),
+              vpa: Type.Union([Type.String(), Type.Null()]),
+              panNumber: Type.Union([Type.String(), Type.Null()]),
+              verifiedByAdminId: Type.Union([Type.String(), Type.Null()]),
+              verifiedAt: Type.Union([Type.String(), Type.Null()]),
+              creatorUserId: Type.String(),
+            }),
+          ]),
+          401: ProblemDetailsSchema,
+          403: ProblemDetailsSchema,
+          404: ProblemDetailsSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const details = await service.adminGetPayoutAccountDetails(
+        request.user.id,
+        request.params.id,
+      );
+      return reply.status(200).send(details);
+    },
+  );
+
   fastify.post<{ Params: IdParam; Body: AdminVerifyPayoutAccountInput }>(
     '/api/v1/admin/payouts/accounts/:id/verify',
     {

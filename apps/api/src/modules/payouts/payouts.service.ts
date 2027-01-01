@@ -144,6 +144,57 @@ export class PayoutsService {
     return rows.map((r) => this.mapPayoutAccount(r));
   }
 
+  public async adminGetPayoutAccountDetails(
+    adminUserId: string,
+    accountId: string,
+  ): Promise<
+    PayoutAccountResponse & {
+      accountNumber: string | null;
+      ifscCode: string | null;
+      vpa: string | null;
+      panNumber: string | null;
+      verifiedByAdminId: string | null;
+      verifiedAt: string | null;
+      creatorUserId: string;
+    }
+  > {
+    const account = await this.accountRepo.findByIdWithUser(accountId);
+    if (!account || !account.isActive) {
+      throw new NotFoundError('Payout account not found.');
+    }
+
+    const accountNumber = account.encryptedAccountNumber
+      ? this.cryptoSvc.decrypt(account.encryptedAccountNumber)
+      : null;
+    const ifscCode = account.encryptedIfscCode
+      ? this.cryptoSvc.decrypt(account.encryptedIfscCode)
+      : null;
+    const vpa = account.encryptedVpa ? this.cryptoSvc.decrypt(account.encryptedVpa) : null;
+    const panNumber = account.encryptedPanNumber
+      ? this.cryptoSvc.decrypt(account.encryptedPanNumber)
+      : null;
+
+    await this.settingsSvc.recordAudit({
+      actorUserId: adminUserId,
+      actorRole: 'ADMIN',
+      action: 'PAYOUT_ACCOUNT_DETAILS_VIEWED',
+      entityType: 'PayoutAccount',
+      entityId: account.id,
+      afterJson: { creatorUserId: account.userId, accountType: account.accountType },
+    });
+
+    return {
+      ...this.mapPayoutAccount(account),
+      accountNumber,
+      ifscCode,
+      vpa,
+      panNumber,
+      verifiedByAdminId: account.verifiedByAdminId ?? null,
+      verifiedAt: account.verifiedAt ? account.verifiedAt.toISOString() : null,
+      creatorUserId: account.userId,
+    };
+  }
+
   public async adminVerifyPayoutAccount(
     adminUserId: string,
     accountId: string,

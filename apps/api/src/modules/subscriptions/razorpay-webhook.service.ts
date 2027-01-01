@@ -1,7 +1,11 @@
 import crypto from 'node:crypto';
 import { getPrismaClient, type Prisma, type PrismaClient } from '@creatorconnect/database';
 import { canonicalJsonStringify, generateUuidV7 } from '@creatorconnect/utils';
-import { WebhookSignatureVerificationError } from '../../errors/app-error.js';
+import {
+  ConflictError,
+  NotFoundError,
+  WebhookSignatureVerificationError,
+} from '../../errors/app-error.js';
 import {
   entitlementService,
   type EntitlementService,
@@ -163,6 +167,91 @@ export class RazorpayWebhookService {
     }
 
     return result;
+  }
+
+  public async adminListWebhookEvents(limit = 50) {
+    const safeLimit = Math.min(Math.max(Number.isFinite(limit) ? limit : 50, 1), 100);
+    const logs = await this.prisma.webhookEventLog.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: safeLimit,
+    });
+    return logs.map((log) => ({
+      id: log.id,
+      provider: log.provider,
+      eventType: log.eventType,
+      externalEventId: log.eventId,
+      status: log.status,
+      attempts: log.attemptCount,
+      errorMessage: log.lastError ?? null,
+      payload: log.rawPayload,
+      receivedAt: log.createdAt.toISOString(),
+      createdAt: log.createdAt.toISOString(),
+    }));
+  }
+
+  public async adminRetryWebhookEvent(adminUserId: string, webhookLogId: string) {
+    const existing = await this.prisma.webhookEventLog.findUnique({
+      where: { id: webhookLogId },
+    });
+    if (!existing) {
+      throw new NotFoundError('Webhook event log not found.');
+    }
+    if (existing.status === 'PROCESSED') {
+      throw new ConflictError('Webhook event has already been processed.');
+    }
+
+    const touchedUserIds = new Set<string>();
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.webhookEventLog.update({
+          where: { id: existing.id },
+          data: { status: 'PROCESSING', attemptCount: { increment: 1 } },
+        });
+
+        const impactedUsers = await this.dispatchEvent(tx, existing.eventType, existing.rawPayload);
+        for (const uid of impactedUsers) touchedUserIds.add(uid);
+
+        await tx.webhookEventLog.update({
+          where: { id: existing.id },
+          data: {
+            status: 'PROCESSED',
+            lastError: null,
+            processedAt: new Date(),
+          },
+        });
+
+        await this.settingsSvc.recordAudit(
+          {
+            actorUserId: adminUserId,
+            actorRole: 'ADMIN',
+            action: 'WEBHOOK_EVENT_RETRIED',
+            entityType: 'WebhookEventLog',
+            entityId: existing.id,
+            afterJson: { eventId: existing.eventId, eventType: existing.eventType },
+          },
+          tx,
+        );
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Webhook retry dispatch failed';
+      await this.prisma.webhookEventLog
+        .update({
+          where: { id: existing.id },
+          data: {
+            status: 'FAILED',
+            attemptCount: { increment: 1 },
+            lastError: msg.slice(0, 1000),
+          },
+        })
+        .catch(() => {});
+      throw err;
+    }
+
+    for (const uid of touchedUserIds) {
+      await this.entitlements.invalidateUserCache(uid);
+    }
+
+    return { received: true, eventId: existing.eventId, status: 'PROCESSED' };
   }
 
   public async dispatchEvent(

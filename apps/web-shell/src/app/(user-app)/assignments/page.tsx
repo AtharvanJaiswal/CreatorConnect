@@ -28,6 +28,7 @@ function AssignmentsFeedContent() {
 
   const [queryInput, setQueryInput] = useState(urlFilters.q || '');
   const [categories, setCategories] = useState<CategoryResponse[]>([]);
+  const [taxonomyLoaded, setTaxonomyLoaded] = useState(false);
   const [assignments, setAssignments] = useState<AssignmentResponse[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -56,7 +57,12 @@ function AssignmentsFeedContent() {
       .then((res) => {
         if (active) setCategories(res.categories);
       })
-      .catch(() => {});
+      .catch((err) => {
+        console.warn('[assignments] Failed to load category taxonomy:', err);
+      })
+      .finally(() => {
+        if (active) setTaxonomyLoaded(true);
+      });
 
     if (accessToken) {
       assignmentsWorkflowService
@@ -64,7 +70,9 @@ function AssignmentsFeedContent() {
         .then((apps) => {
           if (active) setMyAppCount(apps.length);
         })
-        .catch(() => {});
+        .catch((err) => {
+          console.warn('[assignments] Failed to load my application count:', err);
+        });
     }
 
     return () => {
@@ -81,6 +89,9 @@ function AssignmentsFeedContent() {
   }, [urlFilters.category, categories]);
 
   useEffect(() => {
+    if (urlFilters.category && !taxonomyLoaded) {
+      return;
+    }
     let active = true;
     setLoading(true);
     setErrorMsg(null);
@@ -116,7 +127,7 @@ function AssignmentsFeedContent() {
     return () => {
       active = false;
     };
-  }, [urlFilters, matchedCategoryId, accessToken]);
+  }, [urlFilters, matchedCategoryId, taxonomyLoaded, accessToken]);
 
   const handleLoadMore = async () => {
     if (!nextCursor || loadingMore) return;

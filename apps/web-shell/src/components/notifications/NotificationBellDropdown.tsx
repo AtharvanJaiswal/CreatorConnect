@@ -6,8 +6,13 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Bell, CheckCheck, ChevronRight, Sparkles, X } from 'lucide-react';
 import type { NotificationItem } from '@creatorconnect/contracts';
 import { useAuth } from '../../providers/auth-provider';
+import { useNotificationsOptional } from '../../providers/notifications-provider';
 import { dashboardService } from '../../lib/dashboard-service';
-import { useFirebaseNotifications } from '../../hooks/useFirebaseNotifications';
+import {
+  useFirebaseNotifications,
+  type ForegroundToast,
+  type PushPermissionState,
+} from '../../hooks/useFirebaseNotifications';
 import { resolveNotificationDeepLink } from '../discovery/NotificationRow';
 
 export function shouldIncludeInNotificationBell(item: Pick<NotificationItem, 'type'>): boolean {
@@ -48,79 +53,44 @@ function formatRelativeTime(iso: string): string {
   return `${Math.floor(hours / 24)}d`;
 }
 
-export function NotificationBellDropdown() {
-  const { user, accessToken } = useAuth();
+interface NotificationBellViewProps {
+  unreadCount: number;
+  items: NotificationItem[];
+  loading: boolean;
+  markingAll: boolean;
+  error: string | null;
+  isConfigured: boolean;
+  permission: PushPermissionState;
+  registering: boolean;
+  foregroundToast?: ForegroundToast | null;
+  dismissToast?: () => void;
+  onRefresh: () => void;
+  onMarkItemRead: (id: string) => Promise<void>;
+  onMarkAllRead: () => Promise<void>;
+  onEnablePush: () => Promise<unknown>;
+}
+
+function NotificationBellView({
+  unreadCount,
+  items,
+  loading,
+  markingAll,
+  error,
+  isConfigured,
+  permission,
+  registering,
+  foregroundToast = null,
+  dismissToast,
+  onRefresh,
+  onMarkItemRead,
+  onMarkAllRead,
+  onEnablePush,
+}: NotificationBellViewProps) {
   const pathname = usePathname();
   const router = useRouter();
-
   const [open, setOpen] = useState(false);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const [items, setItems] = useState<NotificationItem[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [markingAll, setMarkingAll] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const knownIdsRef = useRef<Set<string>>(new Set());
-
   const isNotificationsActive = pathname === '/notifications';
-
-  const fetchNotifications = useCallback(async () => {
-    if (!accessToken || !user?.id) return;
-    setLoading(true);
-    try {
-      const res = await dashboardService.listNotifications({ limit: 8 }, accessToken);
-      const bellItems = filterBellNotifications(res.items || []);
-      for (const item of bellItems) {
-        knownIdsRef.current.add(item.id);
-      }
-      setItems(bellItems);
-      setUnreadCount(res.unreadCount ?? 0);
-    } catch {
-      // Non-blocking navbar fetch
-    } finally {
-      setLoading(false);
-    }
-  }, [accessToken, user?.id]);
-
-  useEffect(() => {
-    void fetchNotifications();
-  }, [fetchNotifications]);
-
-  const handleNotificationNew = useCallback((incoming: NotificationItem) => {
-    if (!shouldIncludeInNotificationBell(incoming)) return;
-    const isDuplicate = knownIdsRef.current.has(incoming.id);
-    knownIdsRef.current.add(incoming.id);
-    setItems((prev) => {
-      const filtered = prev.filter((item) => item.id !== incoming.id);
-      return [incoming, ...filtered].slice(0, 8);
-    });
-    if (!isDuplicate && !incoming.readAt) {
-      setUnreadCount((prev) => prev + 1);
-    }
-  }, []);
-
-  const handleNotificationUpdated = useCallback((updated: NotificationItem) => {
-    if (!shouldIncludeInNotificationBell(updated)) return;
-    knownIdsRef.current.add(updated.id);
-    setItems((prev) => {
-      const exists = prev.some((item) => item.id === updated.id);
-      if (!exists) return [updated, ...prev].slice(0, 8);
-      return prev.map((item) => (item.id === updated.id ? updated : item));
-    });
-  }, []);
-
-  const {
-    isConfigured,
-    permission,
-    registering,
-    foregroundToast,
-    dismissToast,
-    enableBrowserPush,
-  } = useFirebaseNotifications({
-    userId: user?.id,
-    accessToken,
-    onNotificationNew: handleNotificationNew,
-    onNotificationUpdated: handleNotificationUpdated,
-  });
 
   useEffect(() => {
     if (!open) return;
@@ -135,33 +105,10 @@ export function NotificationBellDropdown() {
 
   const handleItemClick = async (item: NotificationItem) => {
     setOpen(false);
-    if (!item.readAt && accessToken) {
-      setItems((prev) =>
-        prev.map((row) =>
-          row.id === item.id ? { ...row, readAt: new Date().toISOString() } : row,
-        ),
-      );
-      setUnreadCount((prev) => Math.max(0, prev - 1));
-      try {
-        await dashboardService.markNotificationRead(item.id, accessToken);
-      } catch {
-        // Already updated optimistically
-      }
+    if (!item.readAt) {
+      await onMarkItemRead(item.id);
     }
     router.push(resolveNotificationDeepLink(item));
-  };
-
-  const handleMarkAllRead = async () => {
-    if (!accessToken || unreadCount === 0) return;
-    setMarkingAll(true);
-    try {
-      await dashboardService.markAllNotificationsRead(accessToken);
-      const nowIso = new Date().toISOString();
-      setItems((prev) => prev.map((row) => (row.readAt ? row : { ...row, readAt: nowIso })));
-      setUnreadCount(0);
-    } finally {
-      setMarkingAll(false);
-    }
   };
 
   return (
@@ -171,7 +118,7 @@ export function NotificationBellDropdown() {
         onClick={() => {
           const next = !open;
           setOpen(next);
-          if (next) void fetchNotifications();
+          if (next) onRefresh();
         }}
         aria-label="Notifications"
         aria-expanded={open}
@@ -193,7 +140,7 @@ export function NotificationBellDropdown() {
         ) : null}
       </button>
 
-      {foregroundToast && !open ? (
+      {foregroundToast && !open && dismissToast ? (
         <div
           role="status"
           className="fixed bottom-4 right-4 z-50 max-w-xs w-full rounded-[16px] border-[1.5px] border-[#14110F] bg-white p-3.5 shadow-lg flex items-start gap-2.5"
@@ -235,7 +182,7 @@ export function NotificationBellDropdown() {
             </div>
             <button
               type="button"
-              onClick={handleMarkAllRead}
+              onClick={() => void onMarkAllRead()}
               disabled={markingAll || unreadCount === 0}
               className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold border border-[#E7E0D5] bg-white text-[#14110F] hover:border-[#14110F] disabled:opacity-40"
             >
@@ -252,7 +199,7 @@ export function NotificationBellDropdown() {
               <button
                 type="button"
                 disabled={registering}
-                onClick={() => void enableBrowserPush()}
+                onClick={() => void onEnablePush()}
                 className="shrink-0 rounded-full bg-[#FFD64A] border border-[#14110F] px-2.5 py-1 text-[11px] font-extrabold text-[#14110F] hover:brightness-95 disabled:opacity-50"
               >
                 {registering ? 'Enabling…' : 'Enable'}
@@ -261,7 +208,18 @@ export function NotificationBellDropdown() {
           ) : null}
 
           <div className="max-h-[360px] overflow-y-auto divide-y divide-[#F3EDE3]">
-            {loading && items.length === 0 ? (
+            {error && items.length === 0 ? (
+              <div role="alert" className="p-5 text-center space-y-2">
+                <p className="text-[12px] font-semibold text-[#D8483C]">{error}</p>
+                <button
+                  type="button"
+                  onClick={onRefresh}
+                  className="text-[11.5px] font-bold text-[#14110F] underline"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : loading && items.length === 0 ? (
               <div className="p-6 text-center text-[12px] text-[#6F675E]">Loading alerts…</div>
             ) : items.length === 0 ? (
               <div className="p-6 text-center text-[12px] text-[#6F675E]">
@@ -311,4 +269,142 @@ export function NotificationBellDropdown() {
       ) : null}
     </div>
   );
+}
+
+function StandaloneNotificationBellDropdown() {
+  const { user, accessToken } = useAuth();
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [items, setItems] = useState<NotificationItem[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [markingAll, setMarkingAll] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const knownIdsRef = useRef<Set<string>>(new Set());
+
+  const fetchNotifications = useCallback(async () => {
+    if (!accessToken || !user?.id) return;
+    setLoading(true);
+    try {
+      const res = await dashboardService.listNotifications({ limit: 8 }, accessToken);
+      const bellItems = filterBellNotifications(res.items || []);
+      for (const item of bellItems) {
+        knownIdsRef.current.add(item.id);
+      }
+      setItems(bellItems);
+      setUnreadCount(res.unreadCount ?? 0);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load notifications.');
+    } finally {
+      setLoading(false);
+    }
+  }, [accessToken, user?.id]);
+
+  useEffect(() => {
+    void fetchNotifications();
+  }, [fetchNotifications]);
+
+  const handleNotificationNew = useCallback((incoming: NotificationItem) => {
+    if (!shouldIncludeInNotificationBell(incoming)) return;
+    const isDuplicate = knownIdsRef.current.has(incoming.id);
+    knownIdsRef.current.add(incoming.id);
+    setItems((prev) => {
+      const filtered = prev.filter((item) => item.id !== incoming.id);
+      return [incoming, ...filtered].slice(0, 8);
+    });
+    if (!isDuplicate && !incoming.readAt) {
+      setUnreadCount((prev) => prev + 1);
+    }
+  }, []);
+
+  const handleNotificationUpdated = useCallback((updated: NotificationItem) => {
+    if (!shouldIncludeInNotificationBell(updated)) return;
+    knownIdsRef.current.add(updated.id);
+    setItems((prev) => {
+      const exists = prev.some((item) => item.id === updated.id);
+      if (!exists) return [updated, ...prev].slice(0, 8);
+      return prev.map((item) => (item.id === updated.id ? updated : item));
+    });
+  }, []);
+
+  const {
+    isConfigured,
+    permission,
+    registering,
+    foregroundToast,
+    dismissToast,
+    enableBrowserPush,
+  } = useFirebaseNotifications({
+    userId: user?.id,
+    accessToken,
+    onNotificationNew: handleNotificationNew,
+    onNotificationUpdated: handleNotificationUpdated,
+  });
+
+  const markItemRead = async (id: string) => {
+    if (!accessToken) return;
+    setItems((prev) =>
+      prev.map((row) => (row.id === id ? { ...row, readAt: new Date().toISOString() } : row)),
+    );
+    setUnreadCount((prev) => Math.max(0, prev - 1));
+    try {
+      await dashboardService.markNotificationRead(id, accessToken);
+    } catch (err) {
+      console.warn('[notifications] Failed to mark notification read:', err);
+    }
+  };
+
+  const markAllRead = async () => {
+    if (!accessToken || unreadCount === 0) return;
+    setMarkingAll(true);
+    try {
+      await dashboardService.markAllNotificationsRead(accessToken);
+      const nowIso = new Date().toISOString();
+      setItems((prev) => prev.map((row) => (row.readAt ? row : { ...row, readAt: nowIso })));
+      setUnreadCount(0);
+    } finally {
+      setMarkingAll(false);
+    }
+  };
+
+  return (
+    <NotificationBellView
+      unreadCount={unreadCount}
+      items={items}
+      loading={loading}
+      markingAll={markingAll}
+      error={error}
+      isConfigured={isConfigured}
+      permission={permission}
+      registering={registering}
+      foregroundToast={foregroundToast}
+      dismissToast={dismissToast}
+      onRefresh={() => void fetchNotifications()}
+      onMarkItemRead={markItemRead}
+      onMarkAllRead={markAllRead}
+      onEnablePush={enableBrowserPush}
+    />
+  );
+}
+
+export function NotificationBellDropdown() {
+  const shared = useNotificationsOptional();
+  if (shared) {
+    return (
+      <NotificationBellView
+        unreadCount={shared.unreadCount}
+        items={shared.items}
+        loading={shared.loading}
+        markingAll={shared.markingAll}
+        error={shared.error}
+        isConfigured={shared.isConfigured}
+        permission={shared.permission}
+        registering={shared.registering}
+        onRefresh={() => void shared.fetchNotifications()}
+        onMarkItemRead={shared.markItemRead}
+        onMarkAllRead={shared.markAllRead}
+        onEnablePush={shared.enableBrowserPush}
+      />
+    );
+  }
+  return <StandaloneNotificationBellDropdown />;
 }
