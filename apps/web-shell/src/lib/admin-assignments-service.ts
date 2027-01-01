@@ -378,7 +378,7 @@ export async function fetchProjectDetailWorkspace(
           })
         : Promise.resolve(null),
       permissions.canReadAudit && !hasInlineAudit
-        ? apiClient.get<AdminAuditLogResponse>('/api/v1/admin/audit-logs', {
+        ? apiClient.get<AdminAuditLogResponse>('/api/v1/admin/audit', {
             params: { entity: 'Project', search: projectId, limit: 30 },
           })
         : Promise.resolve(null),

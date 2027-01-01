@@ -202,7 +202,7 @@ describe('Admin Assignments & Project Detail Governance', () => {
       if (path === '/api/v1/admin/refunds') {
         return { items: [], total: 0, page: 1, limit: 100, totalPages: 1 };
       }
-      if (path === '/api/v1/admin/audit-logs') {
+      if (path === '/api/v1/admin/audit') {
         return {
           items: [
             {

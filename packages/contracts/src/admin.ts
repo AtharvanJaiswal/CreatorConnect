@@ -294,7 +294,7 @@ export const CreateNotificationCampaignRequestSchema = Type.Object({
   targetCity: Type.Optional(Type.String({ maxLength: 120 })),
   channel: Type.Optional(BroadcastChannelOptionSchema),
   channels: Type.Optional(Type.Array(BroadcastChannelOptionSchema, { minItems: 1 })),
-  deepLink: Type.Optional(Type.String({ maxLength: 512 })),
+  deepLink: Type.Optional(Type.Union([Type.String({ maxLength: 512 }), Type.Null()])),
   scheduledAt: Type.Optional(Type.String({ format: 'date-time' })),
   idempotencyKey: Type.Optional(Type.String({ minLength: 10, maxLength: 64 })),
 });

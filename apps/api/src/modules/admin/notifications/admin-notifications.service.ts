@@ -15,7 +15,7 @@ import type {
   EstimateAudienceResponse,
   NotificationCampaignResponse,
 } from '@creatorconnect/contracts';
-import { NotFoundError, BadRequestError } from '../../../errors/app-error.js';
+import { AppError, NotFoundError, BadRequestError } from '../../../errors/app-error.js';
 import {
   notificationsService,
   type NotificationsService,
@@ -147,6 +147,35 @@ export class AdminNotificationsService {
     return res.userCount;
   }
 
+  private async enqueueCampaignJob(
+    campaignId: string,
+    opts: { jobId: string; delay?: number },
+  ): Promise<void> {
+    try {
+      await this.notificationsSvc.enqueueJob('dispatch-broadcast-campaign', { campaignId }, opts);
+    } catch (err) {
+      console.error('[AdminNotificationsService] Failed to enqueue broadcast campaign', {
+        campaignId,
+        jobId: opts.jobId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      await this.prisma.notificationCampaign
+        .update({
+          where: { id: campaignId },
+          data: { status: 'FAILED' },
+        })
+        .catch(() => {});
+      throw new AppError(
+        503,
+        'BROADCAST_QUEUE_UNAVAILABLE',
+        'Broadcast Queue Unavailable',
+        `Failed to enqueue notification broadcast campaign: ${
+          err instanceof Error ? err.message : 'Queue unavailable'
+        }`,
+      );
+    }
+  }
+
   public async createCampaign(
     input: CreateNotificationCampaignRequest,
     adminUserId: string,
@@ -226,14 +255,10 @@ export class AdminNotificationsService {
       const delayMs =
         isScheduled && scheduledDate ? Math.max(0, scheduledDate.getTime() - now.getTime()) : 0;
 
-      await this.notificationsSvc.enqueueJob(
-        'dispatch-broadcast-campaign',
-        { campaignId: campaign.id },
-        {
-          jobId: `broadcast:${campaign.id}`,
-          ...(delayMs > 0 ? { delay: delayMs } : {}),
-        },
-      );
+      await this.enqueueCampaignJob(campaign.id, {
+        jobId: `broadcast_${campaign.id}`,
+        ...(delayMs > 0 ? { delay: delayMs } : {}),
+      });
     }
 
     return this.formatCampaign(campaign);
@@ -297,11 +322,9 @@ export class AdminNotificationsService {
       },
     });
 
-    await this.notificationsSvc.enqueueJob(
-      'dispatch-broadcast-campaign',
-      { campaignId: updated.id },
-      { jobId: `broadcast:${updated.id}:manual` },
-    );
+    await this.enqueueCampaignJob(updated.id, {
+      jobId: `broadcast_${updated.id}_manual`,
+    });
 
     await this.prisma.auditLog.create({
       data: {

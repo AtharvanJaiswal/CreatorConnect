@@ -88,8 +88,156 @@ describe('AdminNotificationsService Broadcast Campaigns Unit Tests', () => {
     expect(enqueueJob).toHaveBeenCalledWith(
       'dispatch-broadcast-campaign',
       { campaignId: created.id },
-      expect.objectContaining({ jobId: `broadcast:${created.id}` }),
+      expect.objectContaining({ jobId: `broadcast_${created.id}` }),
     );
+  });
+
+  it('normalizes empty deepLink to null, strips colons from BullMQ jobId, and marks FAILED on transient enqueue error', async () => {
+    const now = new Date('2027-01-01T06:30:00.000Z');
+    const enqueueJob = vi.fn().mockResolvedValue(undefined);
+    const updateCampaign = vi.fn().mockResolvedValue({});
+    const mockPrisma = {
+      user: { count: vi.fn().mockResolvedValue(15) },
+      deviceToken: { count: vi.fn().mockResolvedValue(6) },
+      notificationCampaign: {
+        create: vi.fn(async ({ data }: any) => ({
+          ...data,
+          sentCount: 0,
+          deliveredCount: 0,
+          failedCount: 0,
+          createdAt: now,
+          updatedAt: now,
+        })),
+        update: updateCampaign,
+      },
+      auditLog: { create: vi.fn().mockResolvedValue({}) },
+    } as any;
+
+    const svc = new AdminNotificationsService(mockPrisma, { enqueueJob } as any);
+
+    const created = await svc.createCampaign(
+      {
+        title: 'Happy Year!!!',
+        body: 'near year ki khushi mein maintain breaks',
+        channel: 'BOTH',
+        targetAudience: 'ALL_USERS',
+        deepLink: '   ',
+      },
+      adminId,
+      { dispatchNow: true },
+    );
+
+    expect(created.deepLink).toBeNull();
+    expect(created.status).toBe('QUEUED');
+    expect(enqueueJob).toHaveBeenCalledTimes(1);
+    const [, , jobOpts] = enqueueJob.mock.calls[0];
+    expect(jobOpts.jobId).toBe(`broadcast_${created.id}`);
+    expect(jobOpts.jobId).not.toContain(':');
+
+    // Verify transient enqueue failure updates campaign status to FAILED and returns 503
+    enqueueJob.mockRejectedValueOnce(new Error('Redis connection reset'));
+    await expect(
+      svc.createCampaign(
+        {
+          title: 'Happy Year Retry',
+          body: 'near year ki khushi mein maintain breaks',
+          channel: 'BOTH',
+          targetAudience: 'ALL_USERS',
+          deepLink: '',
+        },
+        adminId,
+        { dispatchNow: true },
+      ),
+    ).rejects.toMatchObject({
+      statusCode: 503,
+      code: 'BROADCAST_QUEUE_UNAVAILABLE',
+    });
+
+    expect(updateCampaign).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { status: 'FAILED' },
+      }),
+    );
+  });
+
+  it('POST /api/v1/admin/notifications/broadcasts validates empty deepLink and BOTH/ALL_USERS payload and returns 201', async () => {
+    const Fastify = (await import('fastify')).default;
+    const { adminNotificationsRoutes } = await import('./admin-notifications.routes.js');
+    const { NotificationsService } = await import('../../notifications/notifications.service.js');
+
+    const now = new Date('2027-01-01T06:30:00.000Z');
+    const queueAdd = vi.fn().mockImplementation(async (_name: string, _data: any, opts: any) => {
+      if (typeof opts?.jobId === 'string' && opts.jobId.includes(':')) {
+        throw new Error('Custom Id cannot contain :');
+      }
+      return {};
+    });
+    const notifSvc = new NotificationsService({} as any, {} as any, { add: queueAdd } as any);
+
+    // Belt-and-suspenders guard: enqueueJob strips any accidental ':' from custom jobId
+    await notifSvc.enqueueJob('dispatch-broadcast-campaign', { campaignId: 'x' }, { jobId: 'a:b' });
+    expect(queueAdd).toHaveBeenLastCalledWith(
+      'dispatch-broadcast-campaign',
+      { campaignId: 'x' },
+      expect.objectContaining({ jobId: 'a_b' }),
+    );
+    queueAdd.mockClear();
+
+    const mockPrisma = {
+      user: { count: vi.fn().mockResolvedValue(12) },
+      deviceToken: { count: vi.fn().mockResolvedValue(4) },
+      notificationCampaign: {
+        create: vi.fn(async ({ data }: any) => ({
+          ...data,
+          sentCount: 0,
+          deliveredCount: 0,
+          failedCount: 0,
+          createdAt: now,
+          updatedAt: now,
+        })),
+        update: vi.fn().mockResolvedValue({}),
+      },
+      auditLog: { create: vi.fn().mockResolvedValue({}) },
+    } as any;
+
+    const app = Fastify();
+    app.decorate('authenticate', async (request: any) => {
+      request.user = { id: adminId, role: 'ADMIN' };
+    });
+    app.decorate('requireAdminPermission', () => async () => {});
+
+    await app.register(adminNotificationsRoutes, {
+      notificationsSvc: new AdminNotificationsService(mockPrisma, notifSvc),
+    });
+
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/admin/notifications/broadcasts',
+      payload: {
+        title: 'Happy Year!!!',
+        body: 'near year ki khushi mein maintain breaks',
+        channel: 'BOTH',
+        targetAudience: 'ALL_USERS',
+        deepLink: '',
+      },
+    });
+
+    expect(res.statusCode).toBe(201);
+    const json = res.json();
+    expect(json.title).toBe('Happy Year!!!');
+    expect(json.deepLink).toBeNull();
+    expect(json.channel).toBe('BOTH');
+    expect(json.channels).toEqual(['PUSH', 'IN_APP']);
+    expect(json.status).toBe('QUEUED');
+    expect(queueAdd).toHaveBeenCalledWith(
+      'dispatch-broadcast-campaign',
+      { campaignId: json.id },
+      expect.objectContaining({
+        jobId: `broadcast_${json.id}`,
+      }),
+    );
+
+    await app.close();
   });
 
   it('rejects CITY campaigns missing targetCity and unsafe javascript: deepLinks', async () => {

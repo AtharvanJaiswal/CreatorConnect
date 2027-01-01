@@ -77,13 +77,17 @@ export class NotificationsService {
     opts?: Record<string, unknown>,
   ): Promise<void> {
     if (!this.queue) return;
-    await (this.queue as any).add(name, data, {
+    const jobOpts: Record<string, unknown> = {
       attempts: 4,
       backoff: { type: 'fcm-backoff' },
       removeOnComplete: 1000,
       removeOnFail: 500,
       ...(opts || {}),
-    });
+    };
+    if (typeof jobOpts.jobId === 'string') {
+      jobOpts.jobId = jobOpts.jobId.replace(/:/g, '_');
+    }
+    await (this.queue as any).add(name, data, jobOpts);
   }
 
   /**
