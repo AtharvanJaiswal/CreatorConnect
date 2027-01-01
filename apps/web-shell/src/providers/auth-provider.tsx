@@ -1,15 +1,13 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import type { Session } from '@supabase/supabase-js';
 import type { UserResponse } from '@creatorconnect/contracts';
 import { createClient } from '../lib/supabase';
 import { ApiError, apiClient } from '../lib/api-client';
-import {
-  buildGoogleOAuthRedirectUrl,
-  parseLoginIdentifier,
-  sanitizeRedirectPath,
-} from '../lib/auth-validation';
+import { buildGoogleOAuthRedirectUrl, parseLoginIdentifier } from '../lib/auth-validation';
+import { resolvePostLoginRoute, sanitizeInternalRedirectPath } from '../lib/auth-redirect';
 import {
   clearBlockedAccountInfo,
   clearOAuthNextPath,
@@ -27,6 +25,7 @@ interface AuthResult {
   error: string | null;
   status?: number | undefined;
   isNewUser?: boolean | undefined;
+  user?: UserResponse | null | undefined;
 }
 
 interface AuthContextType {
@@ -90,6 +89,8 @@ async function readProblemDetail(res: Response, fallback: string): Promise<strin
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
   const [supabase] = useState(() => createClient());
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<UserResponse | null>(null);
@@ -99,6 +100,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authError, setAuthError] = useState<string | null>(null);
   const [sessionExpired, setSessionExpired] = useState<boolean>(false);
   const hadSessionRef = useRef<boolean>(false);
+  const wasAuthenticatedRef = useRef<boolean>(false);
   const tokenRef = useRef<string | null>(null);
   const resolvedTokenRef = useRef<string | null>(null);
   const resolvedAuthSubRef = useRef<string | null>(null);
@@ -132,7 +134,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setAuthError(null);
         setSessionExpired(false);
         hadSessionRef.current = true;
-        return { error: null, isNewUser: false };
+        return { error: null, isNewUser: false, user: data };
       } catch (err: unknown) {
         if (err instanceof ApiError) {
           failedStatus = err.status;
@@ -166,7 +168,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setSessionExpired(false);
           hadSessionRef.current = true;
           clearPreferredRole();
-          return { error: null, isNewUser: createdNewUser };
+          return { error: null, isNewUser: createdNewUser, user: syncData.user };
         }
 
         if (syncRes.status === 409) {
@@ -345,9 +347,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         tokenRef.current = data.session.access_token;
         setSessionExpired(false);
         const profileRes = await fetchUserProfile(data.session.access_token);
-        if (profileRes.error) {
-          return profileRes;
-        }
+        return profileRes;
       }
 
       return { error: null };
@@ -487,10 +487,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const signInWithGoogle = async (nextPath = '/signup/consent'): Promise<AuthResult> => {
+  const signInWithGoogle = async (nextPath = '/home'): Promise<AuthResult> => {
     try {
-      const safeNext = sanitizeRedirectPath(nextPath, '/signup/consent');
-      saveOAuthNextPath(safeNext.startsWith('/admin') ? '/dashboard' : safeNext);
+      const safeNext = sanitizeInternalRedirectPath(nextPath, '/home');
+      saveOAuthNextPath(safeNext);
       const redirectTo =
         typeof window !== 'undefined'
           ? buildGoogleOAuthRedirectUrl(window.location.origin)
@@ -639,6 +639,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setIsNewUser(false);
     setAuthError(null);
   };
+
+  // Auto-redirect when transitioning from unauthenticated -> authenticated on /login or /
+  useEffect(() => {
+    const isAuthenticated = Boolean(!isLoading && user);
+    const transitionedToAuth = !wasAuthenticatedRef.current && isAuthenticated;
+    wasAuthenticatedRef.current = isAuthenticated;
+
+    if (!transitionedToAuth || !user) return;
+    if (pathname !== '/login' && pathname !== '/') return;
+    if (typeof window !== 'undefined' && pathname === '/') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.has('code') || params.has('error') || params.has('error_description')) {
+        return;
+      }
+    }
+    router.replace(resolvePostLoginRoute({ ...user, isNewUser }));
+  }, [isLoading, user, isNewUser, pathname, router]);
 
   const refreshUser = async (prefetchedUser?: UserResponse | null) => {
     const activeToken = tokenRef.current || getTestAccessToken();

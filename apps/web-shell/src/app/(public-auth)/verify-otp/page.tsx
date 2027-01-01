@@ -9,6 +9,7 @@ import { OtpInput } from '../../../components/auth/OtpInput';
 import { AuthButton } from '../../../components/auth/AuthButton';
 import { OtpLimitReachedDialog } from '../../../components/ui/auth-dialogs';
 import { isRateLimitedOtpError, normalizeIndianPhone } from '../../../lib/auth-validation';
+import { resolvePostLoginRoute } from '../../../lib/auth-redirect';
 import {
   clearOtpLockout,
   clearPendingPhone,
@@ -111,7 +112,12 @@ function VerifyOtpInner() {
 
         clearOtpLockout();
         clearPendingPhone();
-        router.replace(res.isNewUser ? '/signup/consent' : '/dashboard');
+        router.replace(
+          resolvePostLoginRoute({
+            roles: res.user?.roles,
+            isNewUser: res.isNewUser,
+          }),
+        );
       } finally {
         setIsVerifying(false);
       }

@@ -6,7 +6,8 @@ import { useAuth } from '../../../../providers/auth-provider';
 import { CenteredAuthStage } from '../../../../components/auth/SplitAuthLayout';
 import { StepDotsIndicator } from '../../../../components/auth/StepDotsIndicator';
 import { AuthButton } from '../../../../components/auth/AuthButton';
-import { sanitizeRedirectPath } from '../../../../lib/auth-validation';
+import type { UserResponse } from '@creatorconnect/contracts';
+import { resolvePostLoginRoute, sanitizeInternalRedirectPath } from '../../../../lib/auth-redirect';
 import { clearOAuthNextPath, readOAuthNextPath } from '../../../../lib/onboarding-session';
 
 function parseHashCallbackParams(): { error: string | null; accessToken: string | null } {
@@ -27,8 +28,8 @@ function GoogleAuthHandoffInner() {
 
   const code = searchParams.get('code');
   const queryError = searchParams.get('error_description') || searchParams.get('error');
-  const requestedNext = sanitizeRedirectPath(searchParams.get('next'), '/signup/consent');
-  const safeRequestedNext = requestedNext.startsWith('/admin') ? '/dashboard' : requestedNext;
+  const requestedNext = sanitizeInternalRedirectPath(searchParams.get('next'), '/home');
+  const safeRequestedNext = requestedNext;
 
   const initiatedRef = useRef(false);
   const handledCodeRef = useRef<string | null>(null);
@@ -41,15 +42,17 @@ function GoogleAuthHandoffInner() {
   const [isRetrying, setIsRetrying] = useState(false);
 
   const routeAfterSync = useCallback(
-    (isNewUser?: boolean) => {
+    (isNewUser?: boolean, syncedUser?: UserResponse | null) => {
       const storedNext = readOAuthNextPath();
       clearOAuthNextPath();
-      const target = isNewUser
-        ? '/signup/consent'
-        : sanitizeRedirectPath(storedNext, safeRequestedNext);
-      router.replace(target.startsWith('/admin') ? '/dashboard' : target);
+      const effectiveUser = syncedUser ?? user;
+      const target = resolvePostLoginRoute(
+        { roles: effectiveUser?.roles, isNewUser },
+        storedNext ?? safeRequestedNext,
+      );
+      router.replace(target);
     },
-    [router, safeRequestedNext],
+    [router, safeRequestedNext, user],
   );
 
   const launchOAuth = useCallback(async () => {
@@ -112,7 +115,7 @@ function GoogleAuthHandoffInner() {
           setErrorMsg(res.error);
           return;
         }
-        routeAfterSync(res.isNewUser);
+        routeAfterSync(res.isNewUser, res.user);
       })();
       return;
     }
@@ -121,7 +124,7 @@ function GoogleAuthHandoffInner() {
     if (hashInfo.accessToken) {
       if (isLoading) return;
       if (user) {
-        routeAfterSync(false);
+        routeAfterSync(false, user);
         return;
       }
       if (session?.access_token) {

@@ -9,6 +9,7 @@ interface LandingRoleDeckProps {
   previousRole: LandingRoleConfig | null;
   transitionSeq: number;
   isPaused: boolean;
+  authenticatedHomeHref?: string | null | undefined;
   onSelectRole: (index: number) => void;
   onTogglePause: () => void;
 }
@@ -19,6 +20,7 @@ export function LandingRoleDeck({
   previousRole,
   transitionSeq,
   isPaused,
+  authenticatedHomeHref = null,
   onSelectRole,
   onTogglePause,
 }: LandingRoleDeckProps) {
@@ -94,7 +96,10 @@ export function LandingRoleDeck({
       </div>
 
       <div className={styles.ctaRow}>
-        <Link href={buildRoleLoginHref(activeRole.id)} className={styles.ctaMain}>
+        <Link
+          href={authenticatedHomeHref ?? buildRoleLoginHref(activeRole.id)}
+          className={styles.ctaMain}
+        >
           {activeRole.cta}
         </Link>
         <button

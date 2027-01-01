@@ -10,13 +10,14 @@ import { CenteredAuthStage } from '../../../../components/auth/SplitAuthLayout';
 import { AuthTextField } from '../../../../components/auth/AuthTextField';
 import { AuthButton } from '../../../../components/auth/AuthButton';
 import { clearBlockedAccountInfo } from '../../../../lib/onboarding-session';
+import { resolvePostLoginRoute } from '../../../../lib/auth-redirect';
 
 /**
  * B11: Reactivate Deactivated Account (POST /api/v1/users/me/reactivate).
  */
 export default function ReactivateAccountPage() {
   const router = useRouter();
-  const { accessToken, refreshUser } = useAuth();
+  const { user, accessToken, refreshUser } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -70,7 +71,7 @@ export default function ReactivateAccountPage() {
 
       clearBlockedAccountInfo();
       await refreshUser();
-      router.replace('/dashboard');
+      router.replace(resolvePostLoginRoute(user));
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : 'Reactivation failed.');
     } finally {

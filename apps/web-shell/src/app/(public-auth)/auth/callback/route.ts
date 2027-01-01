@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
-import { sanitizeRedirectPath } from '../../../../lib/auth-validation';
+import { sanitizeInternalRedirectPath } from '../../../../lib/auth-redirect';
 import { validateSupabaseConfig } from '../../../../lib/env';
 
 export async function GET(request: NextRequest) {
@@ -9,8 +9,10 @@ export async function GET(request: NextRequest) {
   const code = searchParams.get('code');
   const oauthError = searchParams.get('error_description') || searchParams.get('error');
   const rawNext = searchParams.get('next');
-  const nextPath = rawNext ? sanitizeRedirectPath(rawNext, '/') : '/';
-  const safeNextPath = nextPath.startsWith('/admin') ? '/dashboard' : nextPath;
+  // Forward safely through root '/' so AuthProvider/CreateTogetherLanding resolves role-aware Home (/home or /brand/home)
+  const sanitizedNext = rawNext ? sanitizeInternalRedirectPath(rawNext, '/') : '/';
+  const safeNextPath =
+    sanitizedNext === '/home' || sanitizedNext === '/brand/home' ? sanitizedNext : '/';
 
   if (oauthError) {
     return NextResponse.redirect(

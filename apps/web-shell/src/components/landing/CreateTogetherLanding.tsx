@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '../../providers/auth-provider';
 import { clearOAuthNextPath, readOAuthNextPath } from '../../lib/onboarding-session';
-import { sanitizeRedirectPath } from '../../lib/auth-validation';
+import { resolvePostLoginRoute } from '../../lib/auth-redirect';
 import {
   LANDING_ROLES,
   LOGIN_ROUTE,
@@ -73,11 +73,7 @@ export function CreateTogetherLanding() {
 
     if (user) {
       clearOAuthNextPath();
-      const target = isNewUser
-        ? '/signup/consent'
-        : sanitizeRedirectPath(storedOAuthNext, '/dashboard');
-      const safeTarget = target.startsWith('/admin') ? '/dashboard' : target;
-      router.replace(safeTarget);
+      router.replace(resolvePostLoginRoute({ ...user, isNewUser }, storedOAuthNext));
       return;
     }
 
@@ -270,6 +266,7 @@ export function CreateTogetherLanding() {
   );
 
   const activeRole = LANDING_ROLES[activeIdx] ?? LANDING_ROLES[0]!;
+  const authenticatedHomeHref = user ? resolvePostLoginRoute({ ...user, isNewUser }) : null;
 
   return (
     <div
@@ -290,7 +287,16 @@ export function CreateTogetherLanding() {
           Instant Web Workspace
         </div>
         <div className={styles.topActions}>
-          <Link href={LOGIN_ROUTE} className={styles.pillBtn}>
+          <Link
+            href={authenticatedHomeHref ?? LOGIN_ROUTE}
+            onClick={(e) => {
+              if (authenticatedHomeHref) {
+                e.preventDefault();
+                router.replace(authenticatedHomeHref);
+              }
+            }}
+            className={styles.pillBtn}
+          >
             Log in
           </Link>
           <Link href={SIGNUP_ROUTE} className={`${styles.pillBtn} ${styles.pillBtnYellow}`}>
@@ -317,6 +323,7 @@ export function CreateTogetherLanding() {
           previousRole={previousRole}
           transitionSeq={transitionSeq}
           isPaused={isPaused || prefersReducedMotion}
+          authenticatedHomeHref={authenticatedHomeHref}
           onSelectRole={selectRole}
           onTogglePause={() => setIsPaused((prev) => !prev)}
         />

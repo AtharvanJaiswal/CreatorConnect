@@ -9,7 +9,8 @@ import { AuthTextField } from '../../../components/auth/AuthTextField';
 import { AuthButton } from '../../../components/auth/AuthButton';
 import { GateDialog } from '../../../components/common/GateDialog';
 import { detectBlockedAccountStatus } from '../../../lib/catalogue-rules';
-import { parseLoginIdentifier, sanitizeRedirectPath } from '../../../lib/auth-validation';
+import { parseLoginIdentifier } from '../../../lib/auth-validation';
+import { resolvePostLoginRoute } from '../../../lib/auth-redirect';
 
 const MAX_LOGIN_ATTEMPTS = 5;
 
@@ -36,9 +37,7 @@ function LoginInner() {
   // Redirect already-authenticated users cleanly away from /login
   useEffect(() => {
     if (isLoading || !user || suspendedDetail) return;
-    const rawNext = sanitizeRedirectPath(searchParams.get('next'), '/dashboard');
-    const safeTarget = rawNext.startsWith('/admin') ? '/dashboard' : rawNext;
-    router.replace(isNewUser ? '/signup/consent' : safeTarget);
+    router.replace(resolvePostLoginRoute({ ...user, isNewUser }, searchParams.get('next')));
   }, [isLoading, user, isNewUser, suspendedDetail, searchParams, router]);
 
   const parsed = parseLoginIdentifier(identifier);
@@ -74,10 +73,15 @@ function LoginInner() {
         return;
       }
 
-      // Isolate user portal: never route into /admin/* from public login
-      const rawNext = sanitizeRedirectPath(searchParams.get('next'), '/dashboard');
-      const safeTarget = rawNext.startsWith('/admin') ? '/dashboard' : rawNext;
-      router.replace(safeTarget);
+      router.replace(
+        resolvePostLoginRoute(
+          {
+            roles: res.user?.roles ?? user?.roles,
+            isNewUser: res.isNewUser ?? isNewUser,
+          },
+          searchParams.get('next'),
+        ),
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -178,9 +182,7 @@ function LoginInner() {
         size="sm"
         fullWidth
         onClick={() => {
-          const rawNext = sanitizeRedirectPath(searchParams.get('next'), '/dashboard');
-          const safeTarget = rawNext.startsWith('/admin') ? '/dashboard' : rawNext;
-          router.push(`/auth/google?next=${encodeURIComponent(safeTarget)}`);
+          router.push('/auth/google');
         }}
       >
         Continue with Google
