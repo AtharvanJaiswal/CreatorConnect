@@ -9,6 +9,8 @@ import {
   ORBIT_SCALE_CONFIG,
   buildRoleLoginHref,
   computeOrbitItemPose,
+  computeOrbitPoint,
+  getOrbitGeometry,
 } from './landing-roles';
 
 vi.mock('next/navigation', () => ({
@@ -79,6 +81,28 @@ describe('CreateTogetherLanding (WEB-01)', () => {
     expect(back.scale).toBeCloseTo(ORBIT_SCALE_CONFIG.baseDepthScale, 2);
     expect(back.opacity).toBeCloseTo(0.56, 2);
     expect(front.zIndex).toBeGreaterThan(back.zIndex);
+    expect(front.transform).toContain('translate3d(');
+  });
+
+  it('computes mobile (<768px) and desktop (>=768px) orbit geometry from ORBIT_STAGE_CONFIG cleanly', () => {
+    expect(computeOrbitPoint(0, 140, 64)).toEqual({ x: 140, y: 0 });
+
+    const mobileSmall = getOrbitGeometry({ viewportWidth: 360, arenaWidth: 360, arenaHeight: 244 });
+    expect(mobileSmall.isMobile).toBe(true);
+    expect(mobileSmall.rx).toBeCloseTo(129.6, 1);
+    expect(mobileSmall.ry).toBe(68);
+    expect(mobileSmall.iconSizePx).toBe(46);
+
+    const mobileWide = getOrbitGeometry({ viewportWidth: 640, arenaWidth: 640, arenaHeight: 244 });
+    expect(mobileWide.isMobile).toBe(true);
+    expect(mobileWide.rx).toBe(140);
+    expect(mobileWide.ry).toBe(68);
+
+    const desktop = getOrbitGeometry({ viewportWidth: 1280, arenaWidth: 940, arenaHeight: 470 });
+    expect(desktop.isMobile).toBe(false);
+    expect(desktop.rx).toBe(348);
+    expect(desktop.ry).toBe(142);
+    expect(desktop.iconSizePx).toBe(118);
   });
 
   it('renders SSR HTML cleanly with semantic tabs, static image paths, direct auth links, and strict CSP hygiene', () => {

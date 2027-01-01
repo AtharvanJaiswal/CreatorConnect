@@ -73,6 +73,25 @@ export const ORBIT_COUNT = LANDING_ROLES.length;
 export const ORBIT_STEP_RAD = (Math.PI * 2) / ORBIT_COUNT;
 export const ORBIT_FRONT_ANGLE = Math.PI / 2;
 export const ORBIT_ANGULAR_SPEED = (Math.PI * 2) / 10800;
+export const MOBILE_ORBIT_BREAKPOINT_PX = 768;
+
+export const ORBIT_STAGE_CONFIG = {
+  mobile: {
+    maxRx: 140,
+    rxViewportFactor: 0.36,
+    minRy: 58,
+    maxRy: 68,
+    ryArenaFactor: 0.28,
+    iconSizePx: 46,
+  },
+  desktop: {
+    maxRx: 348,
+    rxArenaFactor: 0.375,
+    maxRy: 142,
+    ryArenaFactor: 0.34,
+    iconSizePx: 118,
+  },
+} as const;
 
 export const ORBIT_SCALE_CONFIG = {
   baseDepthScale: 0.62,
@@ -82,6 +101,49 @@ export const ORBIT_SCALE_CONFIG = {
   centerLiftPx: 8,
   maxScale: 0.62 + 0.42 + 0.24,
 } as const;
+
+export interface OrbitPoint {
+  x: number;
+  y: number;
+}
+
+export function computeOrbitPoint(angleRad: number, rx: number, ry: number): OrbitPoint {
+  return {
+    x: Math.cos(angleRad) * rx,
+    y: Math.sin(angleRad) * ry,
+  };
+}
+
+export interface OrbitGeometry {
+  isMobile: boolean;
+  rx: number;
+  ry: number;
+  iconSizePx: number;
+}
+
+export function getOrbitGeometry(params: {
+  viewportWidth: number;
+  arenaWidth: number;
+  arenaHeight: number;
+}): OrbitGeometry {
+  const { viewportWidth, arenaWidth, arenaHeight } = params;
+  const isMobile = viewportWidth > 0 && viewportWidth < MOBILE_ORBIT_BREAKPOINT_PX;
+
+  if (isMobile) {
+    const mobileCfg = ORBIT_STAGE_CONFIG.mobile;
+    const rx = Math.min(viewportWidth * mobileCfg.rxViewportFactor, mobileCfg.maxRx);
+    const ry = Math.max(
+      mobileCfg.minRy,
+      Math.min(mobileCfg.maxRy, arenaHeight * mobileCfg.ryArenaFactor),
+    );
+    return { isMobile: true, rx, ry, iconSizePx: mobileCfg.iconSizePx };
+  }
+
+  const desktopCfg = ORBIT_STAGE_CONFIG.desktop;
+  const rx = Math.min(desktopCfg.maxRx, arenaWidth * desktopCfg.rxArenaFactor);
+  const ry = Math.min(desktopCfg.maxRy, arenaHeight * desktopCfg.ryArenaFactor);
+  return { isMobile: false, rx, ry, iconSizePx: desktopCfg.iconSizePx };
+}
 
 export interface OrbitPose {
   x: number;
@@ -103,7 +165,8 @@ export function computeOrbitItemPose(params: {
 }): OrbitPose {
   const { index, currentAngle, rx, ry, minFrontY, nowMs = 0, staticMode = false } = params;
   const angle = currentAngle + index * ORBIT_STEP_RAD;
-  const x = Math.cos(angle) * rx;
+  const point = computeOrbitPoint(angle, rx, ry);
+  const x = point.x;
   const z = (Math.sin(angle) + 1) / 2;
   const frontness = Math.pow(z, 2.2);
   const focusWeight = Math.pow(z, ORBIT_SCALE_CONFIG.centerExponent);
@@ -111,7 +174,7 @@ export function computeOrbitItemPose(params: {
   const centerBoost = ORBIT_SCALE_CONFIG.centerBoost * focusWeight;
   const scale = depthScale + centerBoost;
   const centerLift = -ORBIT_SCALE_CONFIG.centerLiftPx * focusWeight;
-  const rawY = Math.sin(angle) * ry - 12 + frontness * 28;
+  const rawY = point.y - 12 + frontness * 28;
   const safeY = Math.max(rawY, minFrontY);
   const y = rawY * (1 - frontness) + safeY * frontness + centerLift;
   const opacity = 0.56 + z * 0.44;
@@ -127,6 +190,6 @@ export function computeOrbitItemPose(params: {
     scale,
     opacity,
     zIndex,
-    transform: `translate(calc(-50% + ${x.toFixed(1)}px), calc(-50% + ${(y + sway).toFixed(1)}px)) rotate(${tilt.toFixed(1)}deg) scale(${scale.toFixed(3)})`,
+    transform: `translate3d(calc(-50% + ${x.toFixed(1)}px), calc(-50% + ${(y + sway).toFixed(1)}px), 0) rotate(${tilt.toFixed(1)}deg) scale(${scale.toFixed(3)})`,
   };
 }

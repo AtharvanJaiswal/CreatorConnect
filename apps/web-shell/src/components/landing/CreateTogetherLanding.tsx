@@ -9,6 +9,7 @@ import { sanitizeRedirectPath } from '../../lib/auth-validation';
 import {
   LANDING_ROLES,
   LOGIN_ROUTE,
+  MOBILE_ORBIT_BREAKPOINT_PX,
   ORBIT_ANGULAR_SPEED,
   ORBIT_COUNT,
   ORBIT_FRONT_ANGLE,
@@ -16,6 +17,7 @@ import {
   ORBIT_STEP_RAD,
   SIGNUP_ROUTE,
   computeOrbitItemPose,
+  getOrbitGeometry,
   type LandingRoleConfig,
 } from './landing-roles';
 import { LandingBackgroundScenes } from './LandingBackgroundScenes';
@@ -125,11 +127,19 @@ export function CreateTogetherLanding() {
     [commitActiveIndex],
   );
 
-  // Align 3D mobile frame right below the center logo
+  // Align 3D mobile frame right below the center logo on desktop; mobile CSS handles compact preview sizing
   const positionMobileFrame = useCallback(() => {
     const logoEl = logoRef.current;
     const phoneEl = phoneRef.current;
     if (!logoEl || !phoneEl) return;
+
+    const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1024;
+    if (viewportWidth < MOBILE_ORBIT_BREAKPOINT_PX) {
+      phoneTopPxRef.current = 0;
+      phoneEl.style.top = '';
+      return;
+    }
+
     const logoRect = logoEl.getBoundingClientRect();
     const desiredTop = Math.round(logoRect.bottom + 20);
     phoneTopPxRef.current = desiredTop;
@@ -142,17 +152,22 @@ export function CreateTogetherLanding() {
     if (!arenaEl) return;
 
     const arenaRect = arenaEl.getBoundingClientRect();
-    const rx = Math.min(348, arenaRect.width * 0.375);
-    const ry = Math.min(142, arenaRect.height * 0.34);
+    const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : arenaRect.width;
+    const geometry = getOrbitGeometry({
+      viewportWidth,
+      arenaWidth: arenaRect.width,
+      arenaHeight: arenaRect.height,
+    });
+    const { rx, ry, iconSizePx, isMobile } = geometry;
     const arenaCenterY = arenaRect.top + arenaRect.height / 2;
-    const imgWrapSize = typeof window !== 'undefined' && window.innerWidth <= 720 ? 78 : 118;
-    const notchSafeBottom = (phoneTopPxRef.current || arenaCenterY + 60) + 68;
-    const minFrontY =
-      notchSafeBottom +
-      (imgWrapSize * ORBIT_SCALE_CONFIG.maxScale) / 2 +
-      ORBIT_SCALE_CONFIG.centerLiftPx +
-      6 -
-      arenaCenterY;
+    const minFrontY = isMobile
+      ? -ry
+      : (phoneTopPxRef.current || arenaCenterY + 60) +
+        68 +
+        (iconSizePx * ORBIT_SCALE_CONFIG.maxScale) / 2 +
+        ORBIT_SCALE_CONFIG.centerLiftPx +
+        6 -
+        arenaCenterY;
 
     let eyeTargetX = 0;
     let eyeTargetY = 2;
@@ -189,12 +204,19 @@ export function CreateTogetherLanding() {
   }, []);
 
   useEffect(() => {
-    positionMobileFrame();
-    applyOrbitFrame(typeof performance !== 'undefined' ? performance.now() : 0, true);
+    const syncLayout = () => {
+      positionMobileFrame();
+      applyOrbitFrame(
+        typeof performance !== 'undefined' ? performance.now() : 0,
+        pausedRef.current,
+      );
+    };
 
-    window.addEventListener('resize', positionMobileFrame);
+    syncLayout();
+
+    window.addEventListener('resize', syncLayout);
     return () => {
-      window.removeEventListener('resize', positionMobileFrame);
+      window.removeEventListener('resize', syncLayout);
     };
   }, [positionMobileFrame, applyOrbitFrame, activeIdx]);
 
