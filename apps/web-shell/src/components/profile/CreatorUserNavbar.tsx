@@ -1,15 +1,123 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { LogOut, Menu, MessageSquare, Settings, X } from 'lucide-react';
+import {
+  Compass,
+  Handshake,
+  Home,
+  LogOut,
+  Menu,
+  MessageCircle,
+  Plus,
+  Search,
+  Settings,
+  Sparkles,
+  User,
+  Users,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 import { useAuth } from '../../providers/auth-provider';
-import { CcLogoSquare } from '../ui/cc-brand';
-import { AuthButton } from '../auth/AuthButton';
 import { messagingWorkflowService } from '../../lib/messaging-workflow-service';
-import { NotificationBellDropdown } from '../notifications/NotificationBellDropdown';
 import { computeTotalUnreadCount } from '../../lib/messaging-utils';
+import { CcLogoSquare } from '../ui/cc-brand';
+import { NotificationBellDropdown } from '../notifications/NotificationBellDropdown';
+import { NavbarSearchInput, buildDiscoverSearchHref } from './NavbarSearchInput';
+import { NavbarUserMenu, USER_MENU_LINKS } from './NavbarUserMenu';
+import { sanitizeRemoteImageUrl } from '../../lib/responsive-utils';
+
+export interface NavbarItemConfig {
+  id: 'home' | 'discover' | 'collab' | 'community' | 'profile' | 'plans';
+  label: string;
+  href: string;
+  icon: LucideIcon;
+  matchPrefixes: readonly string[];
+  variant?: 'default' | 'pill';
+}
+
+export const NAV_ITEMS_CONFIG: readonly NavbarItemConfig[] = [
+  {
+    id: 'home',
+    label: 'Home',
+    href: '/home',
+    icon: Home,
+    matchPrefixes: ['/home', '/brand/home', '/welcome', '/dashboard'],
+  },
+  {
+    id: 'discover',
+    label: 'Discover',
+    href: '/discover',
+    icon: Compass,
+    matchPrefixes: ['/discover'],
+  },
+  {
+    id: 'collab',
+    label: 'Collab',
+    href: '/collabs',
+    icon: Handshake,
+    matchPrefixes: ['/collabs', '/collaborations', '/discover/collabs'],
+    variant: 'pill',
+  },
+  {
+    id: 'community',
+    label: 'Community',
+    href: '/community',
+    icon: Users,
+    matchPrefixes: ['/community'],
+  },
+  {
+    id: 'profile',
+    label: 'Profile',
+    href: '/profile/setup',
+    icon: User,
+    matchPrefixes: ['/profile'],
+  },
+  {
+    id: 'plans',
+    label: 'Plans',
+    href: '/membership',
+    icon: Sparkles,
+    matchPrefixes: ['/membership', '/matchmaking'],
+  },
+] as const;
+
+export function buildNavItemsForRole(isBrand: boolean): NavbarItemConfig[] {
+  return NAV_ITEMS_CONFIG.map((item) => {
+    if (item.id === 'home') {
+      return {
+        ...item,
+        href: isBrand ? '/brand/home' : '/home',
+      };
+    }
+    if (item.id === 'plans' && isBrand) {
+      return {
+        ...item,
+        label: 'Matchmaking',
+        href: '/matchmaking',
+      };
+    }
+    return item;
+  });
+}
+
+export function isNavItemActive(
+  pathname: string | null | undefined,
+  item: Pick<NavbarItemConfig, 'href' | 'matchPrefixes'>,
+): boolean {
+  if (!pathname) return false;
+  if (pathname === item.href) return true;
+  return item.matchPrefixes.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+}
+
+export function getNavbarRoleCta(isBrand: boolean): { label: string; href: string } {
+  return isBrand
+    ? { label: 'Post Brief', href: '/brand/briefs/new' }
+    : { label: 'Post Collab', href: '/collabs/new' };
+}
 
 export function shouldAutoFetchInboxBadge(pathname: string | null | undefined): boolean {
   return Boolean(pathname?.startsWith('/messages'));
@@ -21,9 +129,25 @@ export function CreatorUserNavbar() {
   const { user, accessToken, signOut } = useAuth();
   const [unreadMessagesCount, setUnreadMessagesCount] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileSearchQuery, setMobileSearchQuery] = useState('');
   const drawerRef = useRef<HTMLDialogElement | null>(null);
+  const menuButtonRef = useRef<HTMLButtonElement | null>(null);
   const inflightInboxCountRef = useRef<Promise<void> | null>(null);
   const lastInboxCountFetchAtRef = useRef<number>(0);
+
+  const roles = Array.isArray(user?.roles) ? user.roles : [];
+  const isBrand = roles.includes('BRAND');
+  const homeHref = isBrand ? '/brand/home' : '/home';
+  const navLinks = useMemo(() => buildNavItemsForRole(isBrand), [isBrand]);
+  const roleCta = useMemo(() => getNavbarRoleCta(isBrand), [isBrand]);
+
+  const displayName =
+    [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim() ||
+    user?.email?.split('@')[0] ||
+    'Creator';
+  const initial = displayName.charAt(0).toUpperCase();
+  const emailHandle = user?.email ? `@${user.email.split('@')[0]}` : null;
+  const safeAvatarUrl = sanitizeRemoteImageUrl(user?.avatarUrl);
 
   const refreshUnreadMessagesCount = useCallback(
     (force = false) => {
@@ -60,6 +184,56 @@ export function CreatorUserNavbar() {
   );
 
   useEffect(() => {
+    setMobileMenuOpen(false);
+    drawerRef.current?.close();
+  }, [pathname]);
+
+  useEffect(() => {
+    const dialog = drawerRef.current;
+    if (!dialog) return;
+
+    if (mobileMenuOpen) {
+      if (!dialog.open && typeof dialog.showModal === 'function') {
+        dialog.showModal();
+      }
+      document.body.style.overflow = 'hidden';
+    } else {
+      if (dialog.open && typeof dialog.close === 'function') {
+        dialog.close();
+      }
+      document.body.style.overflow = '';
+    }
+
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [mobileMenuOpen]);
+
+  useEffect(() => {
+    const dialog = drawerRef.current;
+    if (!dialog) return;
+
+    const handleCancel = (event: Event) => {
+      event.preventDefault();
+      setMobileMenuOpen(false);
+      menuButtonRef.current?.focus();
+    };
+    const handleClickBackdrop = (event: MouseEvent) => {
+      if (event.target === dialog) {
+        setMobileMenuOpen(false);
+        menuButtonRef.current?.focus();
+      }
+    };
+
+    dialog.addEventListener('cancel', handleCancel);
+    dialog.addEventListener('click', handleClickBackdrop);
+    return () => {
+      dialog.removeEventListener('cancel', handleCancel);
+      dialog.removeEventListener('click', handleClickBackdrop);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!accessToken) {
       setUnreadMessagesCount(0);
       lastInboxCountFetchAtRef.current = 0;
@@ -71,337 +245,355 @@ export function CreatorUserNavbar() {
     if (shouldAutoFetchInboxBadge(pathname)) {
       refreshUnreadMessagesCount(true);
     }
+
+    const handleUnreadSync = () => {
+      refreshUnreadMessagesCount(true);
+    };
+    window.addEventListener('cc:messages-updated', handleUnreadSync);
+
+    return () => {
+      window.removeEventListener('cc:messages-updated', handleUnreadSync);
+    };
   }, [accessToken, pathname, refreshUnreadMessagesCount]);
 
-  useEffect(() => {
+  const handleLogout = async () => {
     setMobileMenuOpen(false);
-    drawerRef.current?.close();
-  }, [pathname]);
+    await signOut();
+    router.replace('/login');
+  };
 
-  useEffect(() => {
-    const dialog = drawerRef.current;
-    if (!dialog) return;
-    if (mobileMenuOpen) {
-      if (!dialog.open && typeof dialog.showModal === 'function') {
-        dialog.showModal();
-      }
-    } else if (dialog.open && typeof dialog.close === 'function') {
-      dialog.close();
-    }
-  }, [mobileMenuOpen]);
+  const handleMobileSearchSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const targetHref = buildDiscoverSearchHref(mobileSearchQuery);
+    setMobileMenuOpen(false);
+    router.push(targetHref);
+  };
 
-  const roles = Array.isArray(user?.roles) ? user.roles : [];
-  const isBrand = roles.includes('BRAND');
-  const displayName =
-    [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim() ||
-    user?.email?.split('@')[0] ||
-    'Creator';
-  const initials = displayName
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() || '')
-    .join('');
-
-  const homeHref = isBrand ? '/brand/home' : '/home';
-  const isHomeActive =
-    pathname === '/home' ||
-    pathname === '/brand/home' ||
-    pathname === '/welcome' ||
-    pathname === '/dashboard';
-  const isDiscoverActive =
-    pathname?.startsWith('/discover') && !pathname?.startsWith('/discover/collabs');
-  const isCommunityActive = pathname?.startsWith('/community');
-  const isMembershipActive = pathname?.startsWith('/membership');
-  const isMessagesActive = pathname?.startsWith('/messages');
-  const isNotificationsActive = pathname === '/notifications';
-  const isSettingsActive = pathname?.startsWith('/settings');
-  const isProfileActive =
-    (pathname?.startsWith('/profile') ||
-      pathname?.startsWith('/onboarding') ||
-      pathname?.startsWith('/portfolio')) &&
-    !isHomeActive;
+  const isMessagesActive = Boolean(pathname?.startsWith('/messages'));
+  const isSettingsActive = Boolean(pathname?.startsWith('/settings'));
 
   return (
-    <header className="border-b border-[#E7E0D5] bg-white/90 backdrop-blur-sm sticky top-0 z-30">
-      <div className="max-w-[1600px] mx-auto px-[var(--page-pad-x,1rem)] h-16 flex items-center justify-between gap-2 sm:gap-4 min-w-0">
-        <Link
-          href={homeHref}
-          className="inline-flex items-center gap-2 sm:gap-2.5 font-black text-[14px] sm:text-[15px] tracking-[-0.02em] text-[#14110F] min-w-0"
-        >
-          <CcLogoSquare size="sm" className="shrink-0" />
-          <span className="truncate">CreatorPeep</span>
-        </Link>
-
-        <nav
-          aria-label="Primary user navigation"
-          className="hidden lg:flex items-center gap-5 text-[12.5px] font-bold shrink-0"
-        >
-          <Link
-            href={homeHref}
-            className={`transition-colors ${
-              isHomeActive
-                ? 'text-[#14110F] border-b-2 border-[#FFD64A] pb-0.5'
-                : 'text-[#6F675E] hover:text-[#14110F]'
-            }`}
-          >
-            Home
-          </Link>
-
-          <Link
-            href="/discover"
-            className={`transition-colors ${
-              isDiscoverActive
-                ? 'text-[#14110F] border-b-2 border-[#FFD64A] pb-0.5'
-                : 'text-[#6F675E] hover:text-[#14110F]'
-            }`}
-          >
-            Discover
-          </Link>
-
-          {isBrand ? (
+    <>
+      <header className="sticky top-0 z-40 h-16 w-full whitespace-nowrap border-b border-[#E8DFCE] bg-[#FAF6EE]/95 backdrop-blur-md">
+        <div className="mx-auto flex h-full w-full max-w-[1600px] items-center justify-between gap-2 px-3 sm:px-5 lg:px-6">
+          {/* Left: Brand + Role Badge */}
+          <div className="flex min-w-0 shrink-0 items-center gap-2.5">
             <Link
-              href="/matchmaking"
-              className="inline-flex items-center px-3 py-1 rounded-full bg-[#14110F] text-[#FFD64A] text-[12px] font-extrabold shadow-xs hover:bg-[#2A2521] transition-colors"
+              href={homeHref}
+              className="flex shrink-0 items-center gap-2 text-base font-bold tracking-tight text-[#1C1A16] transition hover:opacity-90"
             >
-              ✦ Matchmaking
+              <CcLogoSquare size="sm" />
+              <span className="truncate font-extrabold">CreatorPeep</span>
             </Link>
-          ) : (
-            <Link
-              href="/discover/collabs"
-              className="inline-flex items-center px-3 py-1 rounded-full bg-[#FFD64A] border-[1.5px] border-[#14110F] text-[#14110F] text-[12px] font-extrabold hover:bg-[#F0C52F] transition-colors"
+
+            <span
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-[#F3ECE0] px-2.5 py-0.5 text-[11px] font-semibold text-[#8A6D1D]"
+              aria-label={`Active role: ${isBrand ? 'Brand' : 'Creator'}`}
             >
-              Collab
-            </Link>
-          )}
-
-          <Link
-            href="/community"
-            className={`transition-colors ${
-              isCommunityActive
-                ? 'text-[#14110F] border-b-2 border-[#FFD64A] pb-0.5'
-                : 'text-[#6F675E] hover:text-[#14110F]'
-            }`}
-          >
-            Community
-          </Link>
-
-          <Link
-            href="/profile/setup"
-            className={`transition-colors ${
-              isProfileActive
-                ? 'text-[#14110F] border-b-2 border-[#FFD64A] pb-0.5'
-                : 'text-[#6F675E] hover:text-[#14110F]'
-            }`}
-          >
-            Profile
-          </Link>
-
-          <Link
-            href="/membership"
-            className={`transition-colors ${
-              isMembershipActive
-                ? 'text-[#14110F] border-b-2 border-[#FFD64A] pb-0.5'
-                : 'text-[#6F675E] hover:text-[#14110F]'
-            }`}
-          >
-            Plans
-          </Link>
-        </nav>
-
-        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-          <Link
-            href="/messages"
-            onMouseEnter={() => refreshUnreadMessagesCount()}
-            onFocus={() => refreshUnreadMessagesCount()}
-            className={`inline-flex items-center justify-center gap-1.5 min-h-[36px] sm:min-h-0 px-2.5 sm:px-3 py-1 rounded-full border-[1.5px] text-[11.5px] font-extrabold transition-colors ${
-              isMessagesActive
-                ? 'bg-[#FFD64A] border-[#14110F] text-[#14110F]'
-                : 'bg-[#FAF6EF] border-[#14110F] text-[#14110F] hover:bg-[#F2ECE1]'
-            }`}
-          >
-            <MessageSquare className="w-3.5 h-3.5 sm:hidden" aria-hidden="true" />
-            <span className="sr-only sm:not-sr-only">Messages</span>
-            {unreadMessagesCount > 0 ? (
-              <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#FFD64A] text-[#14110F] text-[10.5px] font-black inline-grid place-items-center">
-                {unreadMessagesCount}
-              </span>
-            ) : null}
-          </Link>
-
-          <NotificationBellDropdown />
-
-          <Link
-            href="/settings"
-            aria-label="Account Settings"
-            title="Account Settings"
-            className={`hidden sm:inline-flex w-9 h-9 rounded-full border items-center justify-center transition-colors shrink-0 ${
-              isSettingsActive
-                ? 'bg-[#FFD64A] border-[#14110F] text-[#14110F]'
-                : 'bg-[#FAF6EF] border-[#E7E0D5] text-[#14110F] hover:border-[#14110F]'
-            }`}
-          >
-            <Settings className="w-4 h-4" aria-hidden="true" />
-          </Link>
-
-          <Link
-            href="/profile/setup"
-            className="hidden sm:inline-flex items-center gap-2 text-[12.5px] font-bold text-[#14110F] hover:opacity-80"
-          >
-            <span className="w-7 h-7 rounded-full bg-[#FFD64A] border-[1.5px] border-[#14110F] grid place-items-center text-[11px] font-black">
-              {initials || 'CC'}
+              <span className="h-1.5 w-1.5 rounded-full bg-[#8A6D1D]" aria-hidden="true" />
+              <span>{isBrand ? 'Brand' : 'Creator'}</span>
             </span>
-            <span className="hidden xl:inline max-w-[130px] truncate">{displayName}</span>
-          </Link>
+          </div>
 
-          {user ? (
-            <div className="hidden md:inline-flex">
-              <AuthButton
-                variant="outline"
-                size="sm"
-                onClick={async () => {
-                  await signOut();
-                  router.replace('/login');
-                }}
-              >
-                <span className="inline-flex items-center gap-1">
-                  <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Log Out</span>
-                </span>
-              </AuthButton>
-            </div>
-          ) : null}
-
-          <button
-            type="button"
-            aria-label="Open navigation menu"
-            aria-expanded={mobileMenuOpen}
-            onClick={() => setMobileMenuOpen(true)}
-            className="lg:hidden w-10 h-10 rounded-full border border-[#E7E0D5] bg-[#FAF6EF] text-[#14110F] flex items-center justify-center hover:border-[#14110F] transition-colors shrink-0"
+          {/* Center-Left: Desktop Primary Navigation (Single Line) */}
+          <nav
+            aria-label="Primary navigation"
+            className="hidden md:flex items-center gap-1 lg:gap-2 xl:gap-3"
           >
-            <Menu className="w-4 h-4" aria-hidden="true" />
-          </button>
-        </div>
-      </div>
+            {navLinks.map((item) => {
+              const Icon = item.icon;
+              const active = isNavItemActive(pathname, item);
 
-      <dialog
-        ref={drawerRef}
-        aria-label="Mobile navigation drawer"
-        className="cc-drawer shadow-[0_24px_60px_rgba(20,17,15,0.28)]"
-        onCancel={(event) => {
-          event.preventDefault();
-          setMobileMenuOpen(false);
-        }}
-        onClick={(event) => {
-          if (event.target === drawerRef.current) {
-            setMobileMenuOpen(false);
-          }
-        }}
-      >
-        <div className="flex flex-col h-full bg-white text-[#14110F]">
-          <div className="px-4 h-16 border-b border-[#E7E0D5] flex items-center justify-between gap-2 shrink-0">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="w-8 h-8 rounded-full bg-[#FFD64A] border-[1.5px] border-[#14110F] grid place-items-center text-[11px] font-black shrink-0">
-                {initials || 'CC'}
-              </span>
-              <span className="text-[13.5px] font-extrabold truncate">{displayName}</span>
-            </div>
+              if (item.variant === 'pill') {
+                return (
+                  <Link
+                    key={item.id}
+                    href={item.href}
+                    aria-current={active ? 'page' : undefined}
+                    className={`inline-flex items-center gap-1.5 rounded-full border border-[#E5B82E] bg-[#F7CE46] px-3.5 py-1.5 text-xs font-semibold text-[#1C1A16] shadow-sm transition hover:bg-[#F3C42D] ${
+                      active ? 'ring-2 ring-[#1C1A16]/15' : ''
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              }
+
+              return (
+                <Link
+                  key={item.id}
+                  href={item.href}
+                  aria-current={active ? 'page' : undefined}
+                  className={`relative inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs transition ${
+                    active
+                      ? 'font-bold text-[#1C1A16]'
+                      : 'font-medium text-[#5D5446] hover:bg-[#F2ECE1]/70 hover:text-[#1C1A16]'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{item.label}</span>
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -bottom-1 left-1/2 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-[#F7CE46]"
+                    />
+                  )}
+                </Link>
+              );
+            })}
+          </nav>
+
+          {/* Center-Right: Quick Search + Utility Actions + Role CTA */}
+          <div className="hidden md:flex shrink-0 items-center gap-2 lg:gap-2.5">
+            <NavbarSearchInput />
+
+            <Link
+              href="/messages"
+              onMouseEnter={() => refreshUnreadMessagesCount(false)}
+              onFocus={() => refreshUnreadMessagesCount(false)}
+              aria-label={
+                unreadMessagesCount > 0 ? `Messages (${unreadMessagesCount} unread)` : 'Messages'
+              }
+              className={`relative flex h-9 w-9 items-center justify-center rounded-full border transition ${
+                isMessagesActive
+                  ? 'border-[#1C1A16] bg-[#1C1A16] text-white'
+                  : 'border-[#E6DEC8] bg-[#FAF6EE] text-[#1C1A16] hover:bg-[#F2ECE1]'
+              }`}
+            >
+              <MessageCircle className="h-4 w-4" aria-hidden="true" />
+              {unreadMessagesCount > 0 && (
+                <span className="absolute -right-1 -top-1 inline-flex min-w-[18px] h-[18px] items-center justify-center rounded-full bg-[#F7CE46] px-1 text-[10px] font-bold text-[#1C1A16] ring-2 ring-[#FAF6EE]">
+                  {unreadMessagesCount > 99 ? '99+' : unreadMessagesCount}
+                </span>
+              )}
+            </Link>
+
+            <NotificationBellDropdown />
+
+            <Link
+              href="/settings"
+              aria-label="Settings"
+              className={`flex h-9 w-9 items-center justify-center rounded-full border transition ${
+                isSettingsActive
+                  ? 'border-[#1C1A16] bg-[#1C1A16] text-white'
+                  : 'border-[#E6DEC8] bg-[#FAF6EE] text-[#1C1A16] hover:bg-[#F2ECE1]'
+              }`}
+            >
+              <Settings className="h-4 w-4" aria-hidden="true" />
+            </Link>
+
+            <NavbarUserMenu
+              pathname={pathname}
+              userSummary={{
+                displayName,
+                initial,
+                handle: emailHandle,
+                avatarUrl: user?.avatarUrl ?? null,
+              }}
+            />
+
+            <Link
+              href={roleCta.href}
+              className="inline-flex items-center gap-1 rounded-full border border-[#E5B82E] bg-[#F7CE46] px-3.5 py-1.5 text-xs font-semibold text-[#1C1A16] shadow-sm transition hover:bg-[#F3C42D]"
+            >
+              <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{roleCta.label}</span>
+            </Link>
 
             <button
               type="button"
-              autoFocus
-              aria-label="Close navigation menu"
-              onClick={() => setMobileMenuOpen(false)}
-              className="w-10 h-10 rounded-full border border-[#E7E0D5] bg-[#FAF6EF] flex items-center justify-center text-[#14110F] hover:border-[#14110F] shrink-0"
+              onClick={handleLogout}
+              aria-label="Log Out"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#E6DEC8] bg-white/80 px-3 py-1.5 text-xs font-semibold text-[#1C1A16] transition hover:border-[#D5C9AE] hover:bg-white cursor-pointer"
             >
-              <X className="w-4 h-4" aria-hidden="true" />
+              <LogOut className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="hidden lg:inline">Log Out</span>
             </button>
           </div>
 
-          <nav
-            aria-label="Mobile navigation links"
-            className="flex-1 overflow-y-auto px-4 py-4 space-y-1.5"
-          >
-            {[
-              { href: homeHref, label: 'Home', active: isHomeActive },
-              { href: '/discover', label: 'Discover', active: isDiscoverActive },
-              isBrand
-                ? {
-                    href: '/matchmaking',
-                    label: '✦ Matchmaking',
-                    active: pathname?.startsWith('/matchmaking'),
-                  }
-                : {
-                    href: '/discover/collabs',
-                    label: 'Collab',
-                    active: pathname?.startsWith('/discover/collabs'),
-                  },
-              { href: '/community', label: 'Community', active: isCommunityActive },
-              {
-                href: isBrand ? '/brand/briefs' : '/assignments',
-                label: isBrand ? 'Briefs & Projects' : 'Assignments',
-                active:
-                  pathname?.startsWith('/assignments') ||
-                  pathname?.startsWith('/brand/briefs') ||
-                  pathname?.startsWith('/projects'),
-              },
-              {
-                href: '/applications',
-                label: 'Applications',
-                active: pathname?.startsWith('/applications'),
-              },
-              {
-                href: '/invites',
-                label: 'Invites',
-                active: pathname?.startsWith('/invites'),
-              },
-              {
-                href: '/portfolio',
-                label: 'Portfolio',
-                active: pathname?.startsWith('/portfolio'),
-              },
-              { href: '/profile/setup', label: 'Profile', active: isProfileActive },
-              {
-                href: '/membership',
-                label: isBrand ? 'Plans & Billing' : 'Membership & Payouts',
-                active: isMembershipActive,
-              },
-              { href: '/messages', label: 'Messages', active: isMessagesActive },
-              { href: '/notifications', label: 'Notifications', active: isNotificationsActive },
-              { href: '/settings', label: 'Settings & Privacy', active: isSettingsActive },
-            ].map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setMobileMenuOpen(false)}
-                className={`flex items-center justify-between min-h-[44px] px-3.5 rounded-[14px] text-[13.5px] font-bold transition-colors ${
-                  item.active
-                    ? 'bg-[#FFD64A] text-[#14110F] border border-[#14110F]'
-                    : 'bg-[#FAF6EF] text-[#14110F] border border-transparent hover:border-[#E7E0D5]'
-                }`}
-              >
-                <span>{item.label}</span>
-              </Link>
-            ))}
-          </nav>
+          {/* Mobile Action Bar (< 768px) */}
+          <div className="flex md:hidden shrink-0 items-center gap-1.5">
+            <NotificationBellDropdown />
 
-          {user ? (
-            <div className="p-4 border-t border-[#E7E0D5] bg-[#FAF6EF] shrink-0">
+            <Link
+              href="/messages"
+              onMouseEnter={() => refreshUnreadMessagesCount(false)}
+              onFocus={() => refreshUnreadMessagesCount(false)}
+              aria-label="Messages"
+              className={`relative flex h-9 w-9 items-center justify-center rounded-full border transition ${
+                isMessagesActive
+                  ? 'border-[#1C1A16] bg-[#1C1A16] text-white'
+                  : 'border-[#E6DEC8] bg-white/80 text-[#1C1A16] hover:bg-[#F2ECE1]'
+              }`}
+            >
+              <MessageCircle className="h-4 w-4" aria-hidden="true" />
+              {unreadMessagesCount > 0 && (
+                <span className="absolute -right-1 -top-1 inline-flex min-w-[16px] h-[16px] items-center justify-center rounded-full bg-[#F7CE46] px-1 text-[9px] font-bold text-[#1C1A16]">
+                  {unreadMessagesCount > 99 ? '99+' : unreadMessagesCount}
+                </span>
+              )}
+            </Link>
+
+            <button
+              ref={menuButtonRef}
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open navigation menu"
+              aria-expanded={mobileMenuOpen}
+              aria-controls="cc-mobile-nav-drawer"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#E6DEC8] bg-white/80 text-[#1C1A16] hover:bg-[#F2ECE1]"
+            >
+              <Menu className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Mobile Drawer (< 768px) */}
+      <dialog
+        ref={drawerRef}
+        id="cc-mobile-nav-drawer"
+        aria-label="Navigation menu"
+        className="cc-drawer ml-auto h-full max-h-screen w-full max-w-xs border-l border-[#E8DFCE] bg-[#FAF6EE] p-0 text-[#1C1A16] shadow-2xl"
+      >
+        <div className="flex h-full flex-col justify-between p-5">
+          <div className="space-y-5 overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-[#E8DFCE] pb-4">
+              <div className="flex items-center gap-2.5 min-w-0">
+                {safeAvatarUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={safeAvatarUrl}
+                    alt={displayName}
+                    className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-[#E6DEC8]"
+                  />
+                ) : (
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F7CE46] text-xs font-bold text-[#1C1A16]">
+                    {initial}
+                  </span>
+                )}
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-[#1C1A16]">{displayName}</p>
+                  <p className="text-[11px] font-medium text-[#8A6D1D]">
+                    • {isBrand ? 'Brand' : 'Creator'}
+                  </p>
+                </div>
+              </div>
               <button
                 type="button"
-                onClick={async () => {
+                onClick={() => {
                   setMobileMenuOpen(false);
-                  await signOut();
-                  router.replace('/login');
+                  menuButtonRef.current?.focus();
                 }}
-                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-full border-[1.5px] border-[#14110F] bg-white text-[13px] font-extrabold text-[#14110F] hover:bg-[#F2ECE1] transition-colors"
+                aria-label="Close navigation menu"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-[#E6DEC8] bg-white text-[#1C1A16] hover:bg-[#F2ECE1]"
               >
-                <LogOut className="w-4 h-4" aria-hidden="true" />
-                <span>Log Out</span>
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
-          ) : null}
+
+            <form
+              role="search"
+              onSubmit={handleMobileSearchSubmit}
+              className="flex items-center rounded-full border border-[#E6DEC8] bg-[#F2ECE1] px-3 py-2"
+            >
+              <Search className="h-4 w-4 shrink-0 text-[#7C7263]" aria-hidden="true" />
+              <input
+                type="search"
+                value={mobileSearchQuery}
+                onChange={(e) => setMobileSearchQuery(e.target.value)}
+                placeholder="Search creators, briefs..."
+                aria-label="Search creators, briefs"
+                className="ml-2 w-full min-w-0 bg-transparent text-xs text-[#1C1A16] placeholder:text-[#7C7263] focus:outline-none"
+              />
+            </form>
+
+            <nav aria-label="Mobile navigation" className="flex flex-col gap-1.5">
+              {navLinks.map((item) => {
+                const Icon = item.icon;
+                const active = isNavItemActive(pathname, item);
+                return (
+                  <Link
+                    key={item.id}
+                    href={item.href}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
+                      item.variant === 'pill'
+                        ? 'border border-[#E5B82E] bg-[#F7CE46] font-semibold text-[#1C1A16]'
+                        : active
+                          ? 'bg-[#1C1A16] font-semibold text-white'
+                          : 'text-[#4C4539] hover:bg-[#F2ECE1] hover:text-[#1C1A16]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>{item.label}</span>
+                    </span>
+                  </Link>
+                );
+              })}
+
+              <Link
+                href="/messages"
+                onClick={() => setMobileMenuOpen(false)}
+                className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
+                  isMessagesActive
+                    ? 'bg-[#1C1A16] font-semibold text-white'
+                    : 'text-[#4C4539] hover:bg-[#F2ECE1] hover:text-[#1C1A16]'
+                }`}
+              >
+                <span className="flex items-center gap-2.5">
+                  <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Messages</span>
+                </span>
+                {unreadMessagesCount > 0 && (
+                  <span className="rounded-full bg-[#F7CE46] px-2 py-0.5 text-xs font-bold text-[#1C1A16]">
+                    {unreadMessagesCount > 99 ? '99+' : unreadMessagesCount}
+                  </span>
+                )}
+              </Link>
+
+              <div className="my-2 border-t border-[#E8DFCE] pt-2">
+                {USER_MENU_LINKS.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="flex items-center gap-2.5 rounded-xl px-3.5 py-2 text-xs font-medium text-[#5D5446] hover:bg-[#F2ECE1] hover:text-[#1C1A16]"
+                    >
+                      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>{item.label}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </nav>
+          </div>
+
+          <div className="space-y-2.5 border-t border-[#E8DFCE] pt-4">
+            <Link
+              href={roleCta.href}
+              onClick={() => setMobileMenuOpen(false)}
+              className="flex w-full items-center justify-center gap-1.5 rounded-full border border-[#E5B82E] bg-[#F7CE46] px-4 py-2.5 text-sm font-semibold text-[#1C1A16]"
+            >
+              <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{roleCta.label}</span>
+            </Link>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="flex w-full items-center justify-center gap-2 rounded-full border border-[#E6DEC8] bg-white px-4 py-2.5 text-sm font-semibold text-[#1C1A16] hover:bg-[#F2ECE1]"
+            >
+              <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Log Out</span>
+            </button>
+          </div>
         </div>
       </dialog>
-    </header>
+    </>
   );
 }
