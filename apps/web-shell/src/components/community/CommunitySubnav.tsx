@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 import { Compass, Plus } from 'lucide-react';
 import { slugifyCity } from '../../lib/community-utils';
 
-export type CommunityFeedTabKey = 'ALL' | 'DISCUSSION' | 'OPPORTUNITY' | 'EVENT';
+export type CommunityFeedTabKey = 'ALL' | 'DISCUSSION' | 'OPPORTUNITY' | 'EVENT' | 'MEMBERS';
 
 export interface CommunitySubnavProps {
   activeCity?: string | null | undefined;
@@ -79,6 +79,13 @@ export function CommunitySubnav({
               className={chipClass(resolvedTab === 'EVENT')}
             >
               Events
+            </button>
+            <button
+              type="button"
+              onClick={() => onSelectFeedTab('MEMBERS')}
+              className={chipClass(resolvedTab === 'MEMBERS')}
+            >
+              Members
             </button>
           </>
         ) : (

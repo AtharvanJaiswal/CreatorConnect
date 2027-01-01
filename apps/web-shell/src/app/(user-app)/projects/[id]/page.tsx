@@ -53,7 +53,13 @@ import {
   requestCancellation,
   withdrawCancellation,
 } from '../../../../lib/disputes-workflow-service';
-import { formatInrFromPaise, rupeesInputToPaise } from '../../../../lib/monetization/money-math';
+import { escrowService } from '../../../../lib/monetization/escrow-service';
+import {
+  formatInrFromPaise,
+  paiseToRupees,
+  rupeesInputToPaise,
+} from '../../../../lib/monetization/money-math';
+import { EscrowQuoteCalculator } from '../../../../components/monetization/EscrowQuoteCalculator';
 import { MilestoneProgressTrack } from '../../../../components/assignments/MilestoneProgressTrack';
 import { ProfileModal } from '../../../../components/profile/ProfileModal';
 import { ConfirmActionDialog } from '../../../../components/common/ConfirmActionDialog';
@@ -300,6 +306,39 @@ export default function ProjectWorkspacePage() {
     }
   };
 
+  const handleFundEscrow = async () => {
+    if (!project || !accessToken) return;
+    const remainingPaise = Math.max(0, project.totalAmount - (escrow?.balance ?? 0));
+    const amountToFund = remainingPaise >= 100 ? remainingPaise : project.totalAmount;
+    if (amountToFund < 100) {
+      setErrorMsg('Project contract value must be at least ₹1 to fund escrow.');
+      return;
+    }
+
+    setBusyId('fund-escrow');
+    setErrorMsg(null);
+    setNoticeMsg(null);
+    try {
+      const { escrow: updatedEscrow } = await escrowService.fundProjectEscrow(
+        {
+          projectId: project.id,
+          amountPaise: amountToFund,
+          projectTitle: project.title,
+          userName: [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim() || undefined,
+          userEmail: user?.email || undefined,
+        },
+        accessToken,
+      );
+      setEscrow({ balance: updatedEscrow.balance, currency: updatedEscrow.currency });
+      setNoticeMsg('Project escrow funded and verified.');
+      await loadWorkspace();
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to complete escrow funding.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const handleReleaseEscrow = async () => {
     if (!project || !accessToken) return;
     setBusyId('escrow');
@@ -533,6 +572,23 @@ export default function ProjectWorkspacePage() {
                   </div>
                 </div>
 
+                {isBrandClient && !isCompleted && (escrow?.balance ?? 0) < project.totalAmount ? (
+                  <AuthButton
+                    variant="primary"
+                    size="sm"
+                    fullWidth
+                    loading={busyId === 'fund-escrow'}
+                    disabled={Boolean(busyId)}
+                    onClick={handleFundEscrow}
+                  >
+                    Fund Escrow (
+                    {formatInrFromPaise(
+                      Math.max(100, project.totalAmount - (escrow?.balance ?? 0)),
+                    )}
+                    )
+                  </AuthButton>
+                ) : null}
+
                 {isBrandClient && canReleaseEscrow(deliverables, escrow?.balance ?? 0) ? (
                   <AuthButton
                     variant="primary"
@@ -555,6 +611,14 @@ export default function ProjectWorkspacePage() {
                   <span>Download Tax Invoice (GST · Backend Pending)</span>
                 </button>
               </div>
+
+              <EscrowQuoteCalculator
+                compact
+                title="Fee & GST Breakdown"
+                initialRupees={paiseToRupees(project.totalAmount)}
+                defaultPerspective={isBrandClient ? 'BRAND' : 'CREATOR'}
+                accessToken={accessToken}
+              />
 
               {/* Post-completion Review Card */}
               <div className="bg-white border border-[#E7E0D5] rounded-[20px] p-5 space-y-3">

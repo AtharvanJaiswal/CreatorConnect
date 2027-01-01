@@ -139,6 +139,12 @@ export function DiscoverCollabsWorkspace({ mode = 'collabs' }: DiscoverCollabsWo
             >
               ← City Community Hub
             </Link>
+            <Link
+              href="/collabs"
+              className="text-[12px] font-extrabold text-[#14110F] bg-[#FFF5DD] border border-[#EED096] px-2.5 py-0.5 rounded-full hover:bg-[#FFD64A] transition-colors"
+            >
+              Collab Requests Board →
+            </Link>
           </div>
           <h1 className="text-[28px] sm:text-[32px] font-black tracking-[-0.03em] text-[#14110F] leading-tight">
             {mode === 'radar' ? (

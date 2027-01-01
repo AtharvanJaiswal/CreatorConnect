@@ -105,8 +105,12 @@ export default function BrandCompanyDetailsPage() {
         accessToken,
       );
 
-      if (typeof window !== 'undefined' && normalizedGstin) {
-        window.sessionStorage.setItem(GSTIN_SESSION_KEY, normalizedGstin);
+      if (typeof window !== 'undefined') {
+        if (normalizedGstin) {
+          window.sessionStorage.setItem(GSTIN_SESSION_KEY, normalizedGstin);
+        } else {
+          window.sessionStorage.removeItem(GSTIN_SESSION_KEY);
+        }
       }
 
       guard.markSavedSnapshot({

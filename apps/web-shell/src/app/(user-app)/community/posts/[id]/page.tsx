@@ -300,6 +300,15 @@ export default function CommunityPostDetailPage() {
               <p className="text-[13.5px] text-[#6F675E] leading-relaxed whitespace-pre-wrap">
                 {post.body}
               </p>
+              {sanitizeRemoteImageUrl(post.mediaUrl) ? (
+                <div className="mt-3">
+                  <img
+                    src={sanitizeRemoteImageUrl(post.mediaUrl)!}
+                    alt={post.title}
+                    className="w-full max-h-[420px] object-contain rounded-[16px] border border-[#E7E0D5] bg-[#FAF6EF]"
+                  />
+                </div>
+              ) : null}
               <ExternalLinkCards text={post.body} />
 
               {post.tags?.length > 0 ? (

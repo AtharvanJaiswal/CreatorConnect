@@ -252,6 +252,9 @@ export default function ProfileSetupOverviewPage() {
 
             {!isBrand ? (
               <div className="mt-4 flex flex-wrap justify-end gap-2">
+                <AuthButton variant="outline" size="sm" onClick={() => router.push('/settings')}>
+                  Settings &amp; Privacy
+                </AuthButton>
                 <AuthButton variant="primary" size="sm" onClick={() => router.push('/portfolio')}>
                   Manage Portfolio →
                 </AuthButton>
@@ -263,7 +266,13 @@ export default function ProfileSetupOverviewPage() {
                   Manage / Add Roles →
                 </AuthButton>
               </div>
-            ) : null}
+            ) : (
+              <div className="mt-4 flex flex-wrap justify-end gap-2">
+                <AuthButton variant="outline" size="sm" onClick={() => router.push('/settings')}>
+                  Settings &amp; Privacy
+                </AuthButton>
+              </div>
+            )}
           </div>
 
           <ProfilePreviewCard

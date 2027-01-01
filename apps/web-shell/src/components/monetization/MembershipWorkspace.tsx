@@ -15,6 +15,7 @@ import { MembershipDialogs, type ModuleLDialogId } from './MembershipDialogs';
 import { MembershipPlansCheckoutSection } from './MembershipPlansCheckoutSection';
 import { MembershipStatusInvoicesSection } from './MembershipStatusInvoicesSection';
 import { CreatorPayoutsSection } from './CreatorPayoutsSection';
+import { EscrowQuoteCalculator } from './EscrowQuoteCalculator';
 import { StatusPill } from './StatusPill';
 
 export type MembershipTabKey =
@@ -281,6 +282,15 @@ export function MembershipWorkspace({ checkoutAdapter }: MembershipWorkspaceProp
                 onToast={showToast}
               />
             )}
+
+          {activeTab === 'plans' || activeTab === 'wallet' ? (
+            <EscrowQuoteCalculator
+              initialRupees="10000"
+              defaultPerspective={isBrand ? 'BRAND' : 'CREATOR'}
+              accessToken={accessToken}
+              initialQuote={sampleQuote}
+            />
+          ) : null}
         </>
       )}
 

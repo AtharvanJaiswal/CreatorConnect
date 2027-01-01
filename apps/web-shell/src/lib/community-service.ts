@@ -21,7 +21,9 @@ import type {
   DiscoverResponse,
   EventRsvpResponse,
   HubFollowResponse,
+  InitiateMediaUploadResponse,
   JoinCommunityResponse,
+  MediaAssetResponse,
   MessageRequestResponse,
   ModerateCommunityPostInput,
   ModerateMembershipDecisionInput,
@@ -35,6 +37,8 @@ import type {
 import { apiClient } from './api-client';
 import { parseAdminApiError, type AdminErrorState } from './admin-error';
 import { toApiPostType } from './community-utils';
+import { validateDirectUploadFile } from './external-media-links';
+import { putToPresignedUrl } from './media-upload';
 import type { UiCommunityPostType } from '../types/community';
 
 export function formatCommunityAdminError(
@@ -106,6 +110,87 @@ export const communityService = {
     );
   },
 
+  async listCommunityMembers(
+    idOrSlug: string,
+    params: CommunityMemberListQuery = {},
+    token?: string | null,
+  ): Promise<CommunityMemberListResponse> {
+    return await apiClient.get<CommunityMemberListResponse>(
+      `/api/v1/communities/${encodeURIComponent(idOrSlug)}/members`,
+      {
+        token,
+        params: {
+          ...(params.role ? { role: params.role } : {}),
+          ...(params.status ? { status: params.status } : {}),
+          ...(params.cursor ? { cursor: params.cursor } : {}),
+          ...(params.limit !== undefined ? { limit: params.limit } : {}),
+          ...(params.includeTotal !== undefined ? { includeTotal: params.includeTotal } : {}),
+        },
+      },
+    );
+  },
+
+  async uploadCommunityPostImage(
+    file: File,
+    token?: string | null,
+    onProgress?: (percent: number) => void,
+  ): Promise<MediaAssetResponse> {
+    const check = validateDirectUploadFile(file, {
+      maxBytes: 10 * 1024 * 1024,
+      imagesOnly: true,
+    });
+    if (!check.valid) {
+      throw new Error(check.error || 'Only JPEG, PNG, and WebP images up to 10 MiB are allowed.');
+    }
+
+    const initiated = await apiClient.post<InitiateMediaUploadResponse>(
+      '/api/v1/communities/media/upload-url',
+      {
+        originalName: file.name,
+        mimeType: check.mimeType,
+        byteSize: file.size,
+      },
+      { token },
+    );
+
+    await putToPresignedUrl({
+      uploadUrl: initiated.uploadUrl,
+      file,
+      requiredHeaders: initiated.requiredHeaders || {},
+      ...(onProgress ? { onProgress } : {}),
+    });
+
+    let asset = await apiClient.post<MediaAssetResponse>(
+      `/api/v1/communities/media/${encodeURIComponent(initiated.assetId)}/confirm`,
+      {},
+      { token },
+    );
+
+    const maxPolls = 15;
+    for (let i = 0; i < maxPolls; i += 1) {
+      if (asset.status === 'ACTIVE' || asset.processingStage === 'READY') {
+        return asset;
+      }
+      if (
+        asset.status === 'REJECTED_INVALID' ||
+        asset.status === 'QUARANTINED' ||
+        asset.processingStage === 'FAILED' ||
+        asset.processingStage === 'REJECTED'
+      ) {
+        throw new Error(
+          asset.failureReason || 'Uploaded image did not pass security verification.',
+        );
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      asset = await apiClient.get<MediaAssetResponse>(
+        `/api/v1/communities/media/${encodeURIComponent(initiated.assetId)}`,
+        { token },
+      );
+    }
+
+    return asset;
+  },
+
   async getFollowedHubs(token?: string | null): Promise<UserFollowedHubsResponse> {
     return await apiClient.get<UserFollowedHubsResponse>('/api/v1/community/hubs/following', {
       token,
@@ -169,6 +254,7 @@ export const communityService = {
       tags?: string[] | undefined;
       linkedAssignmentId?: string | undefined;
       linkedEventId?: string | undefined;
+      mediaAssetId?: string | undefined;
     },
     token?: string | null,
   ): Promise<CommunityPostItem> {
@@ -189,6 +275,7 @@ export const communityService = {
         ...(mergedTags && mergedTags.length > 0 ? { tags: mergedTags } : {}),
         ...(input.linkedAssignmentId ? { linkedAssignmentId: input.linkedAssignmentId } : {}),
         ...(input.linkedEventId ? { linkedEventId: input.linkedEventId } : {}),
+        ...(input.mediaAssetId ? { mediaAssetId: input.mediaAssetId } : {}),
       },
       { token },
     );

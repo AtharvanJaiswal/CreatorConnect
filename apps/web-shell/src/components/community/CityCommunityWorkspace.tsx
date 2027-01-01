@@ -33,6 +33,7 @@ import type {
 import { ModuleStateView } from '../applications-invites/ModuleStateView';
 import { ReportAbuseDialog } from '../messaging/report-abuse-dialog';
 import { CommunitySubnav, type CommunityFeedTabKey } from './CommunitySubnav';
+import { CommunityMembersPanel } from './CommunityMembersPanel';
 import { CommunityPostCard } from './CommunityPostCard';
 import { HubQuotaCard } from './HubQuotaCard';
 import { CommunityActionModal } from './CommunityActionModal';
@@ -141,7 +142,7 @@ export function CityCommunityWorkspace({ routeCity }: CityCommunityWorkspaceProp
               : feedCity
                 ? { city: feedCity }
                 : {}),
-            ...(tab !== 'ALL' ? { type: tab } : {}),
+            ...(tab !== 'ALL' && tab !== 'MEMBERS' ? { type: tab } : {}),
             limit: 18,
           },
           accessToken,
@@ -189,7 +190,7 @@ export function CityCommunityWorkspace({ routeCity }: CityCommunityWorkspaceProp
       const res = await communityService.listPosts(
         {
           ...(feedCity ? { city: feedCity } : {}),
-          ...(tab !== 'ALL' ? { type: tab } : {}),
+          ...(tab !== 'ALL' && tab !== 'MEMBERS' ? { type: tab } : {}),
           cursor: nextCursor,
           limit: 18,
         },
@@ -456,7 +457,9 @@ export function CityCommunityWorkspace({ routeCity }: CityCommunityWorkspaceProp
       <ModuleStateView
         loading={loading}
         error={errorMsg}
-        isEmpty={!loading && !errorMsg && posts.length === 0 && events.length === 0}
+        isEmpty={
+          !loading && !errorMsg && tab !== 'MEMBERS' && posts.length === 0 && events.length === 0
+        }
         emptyTitle={activeCity ? `No posts yet in ${activeCity} Hub` : 'No community posts yet'}
         emptyDescription="Start a conversation, ask city creators for studio recommendations, or share a paid collaboration call."
         emptyAction={
@@ -468,56 +471,68 @@ export function CityCommunityWorkspace({ routeCity }: CityCommunityWorkspaceProp
         onRetry={() => void loadWorkspace()}
       >
         <div className="grid grid-cols-1 lg:grid-cols-[1.6fr_0.95fr] gap-5 items-start">
-          {/* Feed Posts Grid */}
+          {/* Feed Posts Grid or Members Directory */}
           <div className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {posts.map((post) => (
-                <CommunityPostCard
-                  key={post.id}
-                  post={post}
-                  currentUserId={user?.id}
-                  onApplaud={(postId) => void handleApplaud(postId)}
-                  onDeleteRequest={(p) => {
-                    setTargetPost(p);
-                    setActiveDialog('DLG-69');
-                  }}
-                  onReportRequest={(p) => setReportTargetPost(p)}
-                  onConvertToAssignment={(p) => {
-                    setTargetPost(p);
-                    setActiveDialog('DLG-73');
-                  }}
-                  onRsvpClick={(p) => {
-                    if (p.linkedEvent) {
-                      const matched = events.find((e) => e.id === p.linkedEventId);
-                      if (matched) {
-                        setTargetEvent(matched);
-                        setActiveDialog('DLG-72');
-                        return;
-                      }
-                    }
-                    router.push(
-                      p.linkedEventId
-                        ? `/community/events/${p.linkedEventId}`
-                        : '/community/events',
-                    );
-                  }}
-                />
-              ))}
-            </div>
+            {tab === 'MEMBERS' ? (
+              <CommunityMembersPanel
+                communityIdOrSlug={
+                  activeManagedCommunity?.id || activeManagedCommunity?.slug || routeCity || null
+                }
+                communityName={activeManagedCommunity?.name || activeCity}
+                accessToken={accessToken}
+              />
+            ) : (
+              <>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {posts.map((post) => (
+                    <CommunityPostCard
+                      key={post.id}
+                      post={post}
+                      currentUserId={user?.id}
+                      onApplaud={(postId) => void handleApplaud(postId)}
+                      onDeleteRequest={(p) => {
+                        setTargetPost(p);
+                        setActiveDialog('DLG-69');
+                      }}
+                      onReportRequest={(p) => setReportTargetPost(p)}
+                      onConvertToAssignment={(p) => {
+                        setTargetPost(p);
+                        setActiveDialog('DLG-73');
+                      }}
+                      onRsvpClick={(p) => {
+                        if (p.linkedEvent) {
+                          const matched = events.find((e) => e.id === p.linkedEventId);
+                          if (matched) {
+                            setTargetEvent(matched);
+                            setActiveDialog('DLG-72');
+                            return;
+                          }
+                        }
+                        router.push(
+                          p.linkedEventId
+                            ? `/community/events/${p.linkedEventId}`
+                            : '/community/events',
+                        );
+                      }}
+                    />
+                  ))}
+                </div>
 
-            {hasMore ? (
-              <div className="flex justify-center pt-2">
-                <AuthButton
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  loading={loadingMore}
-                  onClick={() => void handleLoadMore()}
-                >
-                  Load Older Posts
-                </AuthButton>
-              </div>
-            ) : null}
+                {hasMore ? (
+                  <div className="flex justify-center pt-2">
+                    <AuthButton
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      loading={loadingMore}
+                      onClick={() => void handleLoadMore()}
+                    >
+                      Load Older Posts
+                    </AuthButton>
+                  </div>
+                ) : null}
+              </>
+            )}
           </div>
 
           {/* Right Rail: Upcoming City Events + 5-City Hub Quota Card */}

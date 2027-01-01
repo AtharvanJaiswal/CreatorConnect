@@ -3,7 +3,7 @@
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Info, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeft, ImagePlus, Info, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { useAuth } from '../../../../providers/auth-provider';
 import { apiClient } from '../../../../lib/api-client';
 import { communityService } from '../../../../lib/community-service';
@@ -25,7 +25,10 @@ import type {
 } from '../../../../types/community';
 import { CommunityActionModal } from '../../../../components/community/CommunityActionModal';
 import { AuthButton } from '../../../../components/auth/AuthButton';
-import { DIRECT_UPLOAD_HELPER_NOTE } from '../../../../lib/external-media-links';
+import {
+  DIRECT_UPLOAD_HELPER_NOTE,
+  WEB_DIRECT_IMAGE_ACCEPT,
+} from '../../../../lib/external-media-links';
 
 const COMPOSER_TYPES: Array<{ key: UiCommunityPostType; label: string }> = [
   { key: 'DISCUSSION', label: 'Discussion' },
@@ -63,6 +66,12 @@ function NewCommunityPostContent() {
 
   const [brandPostsThisWeek, setBrandPostsThisWeek] = useState(0);
   const [activeDialog, setActiveDialog] = useState<CommunityDialogId | null>(null);
+  const [uploadedAssetId, setUploadedAssetId] = useState<string | null>(null);
+  const [uploadedImageName, setUploadedImageName] = useState<string | null>(null);
+  const [uploadedPreviewUrl, setUploadedPreviewUrl] = useState<string | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<number>(0);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   const isBrandUser = Array.isArray(user?.roles) && user.roles.includes('BRAND');
   const brandPromoQuota = computeBrandPromoQuota(brandPostsThisWeek, BRAND_WEEKLY_PROMO_LIMIT);
@@ -121,6 +130,28 @@ function NewCommunityPostContent() {
     }
   };
 
+  const handleImageSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !accessToken) return;
+
+    setUploadingImage(true);
+    setUploadError(null);
+    setUploadProgress(0);
+    try {
+      const asset = await communityService.uploadCommunityPostImage(file, accessToken, (pct) => {
+        setUploadProgress(pct);
+      });
+      setUploadedAssetId(asset.id);
+      setUploadedImageName(asset.originalName || file.name);
+      setUploadedPreviewUrl(asset.thumbnailUrl || asset.previewUrl || asset.url || null);
+    } catch (err: unknown) {
+      setUploadError(err instanceof Error ? err.message : 'Unable to upload post image.');
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
   const handlePublish = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitError(null);
@@ -156,6 +187,7 @@ function NewCommunityPostContent() {
           type: postType,
           ...(selectedCommunityId ? { communityId: selectedCommunityId } : {}),
           ...(city.trim() ? { city: city.trim() } : {}),
+          ...(uploadedAssetId ? { mediaAssetId: uploadedAssetId } : {}),
           tags: validation.sanitizedTags,
         },
         accessToken,
@@ -373,13 +405,75 @@ function NewCommunityPostContent() {
           ) : null}
         </div>
 
-        {/* Contract Honesty Guardrail: Text-only schema notice */}
-        <div className="rounded-[14px] border-[1.5px] border-[#EED096] bg-gradient-to-r from-[#FFF5DD] to-[#FDF6E8] px-3.5 py-2.5 text-[11.5px] text-[#6E5118] flex items-start gap-2">
-          <Info className="w-4 h-4 shrink-0 mt-0.5 text-[#C98A16]" aria-hidden="true" />
-          <span>
-            <strong>Text &amp; linked items only:</strong> Community post schema does not yet
-            support direct media file attachments. Link assignments or events cleanly instead.
-          </span>
+        {/* Community Image Upload (JPEG / PNG / WebP, max 10 MiB) */}
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#6F675E]">
+              Attach Image (Optional · JPEG, PNG, WebP · Max 10 MiB)
+            </span>
+            {uploadedAssetId ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setUploadedAssetId(null);
+                  setUploadedImageName(null);
+                  setUploadedPreviewUrl(null);
+                }}
+                className="inline-flex items-center gap-1 text-[11.5px] font-extrabold text-[#D8483C]"
+              >
+                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Remove Image</span>
+              </button>
+            ) : null}
+          </div>
+
+          <label className="flex items-center justify-between gap-3 rounded-[14px] border-[1.5px] border-dashed border-[#C9C0B5] bg-[#FAF6EF] px-4 py-3 cursor-pointer hover:border-[#14110F] transition-colors">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <ImagePlus className="w-4 h-4 text-[#C98A16] shrink-0" aria-hidden="true" />
+              <span className="text-[12.5px] font-bold text-[#14110F] truncate">
+                {uploadingImage
+                  ? `Uploading & scanning image (${uploadProgress}%)…`
+                  : uploadedImageName
+                    ? `Attached: ${uploadedImageName}`
+                    : 'Choose an image to attach to this community post'}
+              </span>
+            </div>
+            <span className="px-3 py-1 rounded-full bg-white border border-[#E7E0D5] text-[11px] font-extrabold text-[#14110F] shrink-0">
+              Browse
+            </span>
+            <input
+              type="file"
+              accept={WEB_DIRECT_IMAGE_ACCEPT}
+              disabled={uploadingImage || submitting}
+              onChange={(e) => void handleImageSelect(e)}
+              className="sr-only"
+            />
+          </label>
+
+          {uploadedPreviewUrl ? (
+            <div className="rounded-[14px] border border-[#E7E0D5] bg-[#FAF6EF] p-2">
+              <img
+                src={uploadedPreviewUrl}
+                alt={uploadedImageName || 'Uploaded post preview'}
+                className="max-h-56 w-auto rounded-[10px] object-contain"
+              />
+            </div>
+          ) : null}
+
+          {uploadError ? (
+            <p role="alert" className="text-[11.5px] font-bold text-[#D8483C]">
+              {uploadError}
+            </p>
+          ) : null}
+
+          <div className="rounded-[14px] border-[1.5px] border-[#EED096] bg-gradient-to-r from-[#FFF5DD] to-[#FDF6E8] px-3.5 py-2.5 text-[11.5px] text-[#6E5118] flex items-start gap-2">
+            <Info className="w-4 h-4 shrink-0 mt-0.5 text-[#C98A16]" aria-hidden="true" />
+            <span>
+              Community uploads support <strong>JPEG, PNG, and WebP images</strong> up to 10 MiB
+              (automatically scanned &amp; EXIF-stripped). Paste YouTube/Drive links in post details
+              for videos or documents.
+            </span>
+          </div>
         </div>
 
         {submitError ? (

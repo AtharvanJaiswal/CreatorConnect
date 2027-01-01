@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { LogOut, Menu, MessageSquare, X } from 'lucide-react';
+import { LogOut, Menu, MessageSquare, Settings, X } from 'lucide-react';
 import { useAuth } from '../../providers/auth-provider';
 import { CcLogoSquare } from '../ui/cc-brand';
 import { AuthButton } from '../auth/AuthButton';
@@ -114,6 +114,7 @@ export function CreatorUserNavbar() {
   const isMembershipActive = pathname?.startsWith('/membership');
   const isMessagesActive = pathname?.startsWith('/messages');
   const isNotificationsActive = pathname === '/notifications';
+  const isSettingsActive = pathname?.startsWith('/settings');
   const isProfileActive =
     (pathname?.startsWith('/profile') ||
       pathname?.startsWith('/onboarding') ||
@@ -228,6 +229,19 @@ export function CreatorUserNavbar() {
           </Link>
 
           <NotificationBellDropdown />
+
+          <Link
+            href="/settings"
+            aria-label="Account Settings"
+            title="Account Settings"
+            className={`hidden sm:inline-flex w-9 h-9 rounded-full border items-center justify-center transition-colors shrink-0 ${
+              isSettingsActive
+                ? 'bg-[#FFD64A] border-[#14110F] text-[#14110F]'
+                : 'bg-[#FAF6EF] border-[#E7E0D5] text-[#14110F] hover:border-[#14110F]'
+            }`}
+          >
+            <Settings className="w-4 h-4" aria-hidden="true" />
+          </Link>
 
           <Link
             href="/profile/setup"
@@ -353,6 +367,7 @@ export function CreatorUserNavbar() {
               },
               { href: '/messages', label: 'Messages', active: isMessagesActive },
               { href: '/notifications', label: 'Notifications', active: isNotificationsActive },
+              { href: '/settings', label: 'Settings & Privacy', active: isSettingsActive },
             ].map((item) => (
               <Link
                 key={item.href}

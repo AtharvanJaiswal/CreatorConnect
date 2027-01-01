@@ -158,6 +158,16 @@ export const CommunityPostCard = React.memo(function CommunityPostCard({
         {post.body}
       </p>
 
+      {sanitizeRemoteImageUrl(post.mediaUrl) ? (
+        <Link href={`/community/posts/${post.id}`} className="block mt-3">
+          <img
+            src={sanitizeRemoteImageUrl(post.mediaUrl)!}
+            alt={post.title}
+            className="w-full max-h-52 object-cover rounded-[14px] border border-[#E7E0D5]"
+          />
+        </Link>
+      ) : null}
+
       {/* Tags */}
       {Array.isArray(post.tags) && post.tags.length > 0 ? (
         <div className="flex flex-wrap gap-1.5 mt-3">

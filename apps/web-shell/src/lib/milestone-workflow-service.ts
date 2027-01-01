@@ -386,24 +386,6 @@ export async function reviewDeliverable(
 }
 
 /**
- * API Transport: Fetch Escrow Balance
- */
-export async function fetchEscrowBalance(
-  projectId: string,
-  token?: string | null,
-): Promise<{ balance: number; currency: string }> {
-  const headers: Record<string, string> = {};
-  if (token) headers['Authorization'] = `Bearer ${token}`;
-
-  const res = await fetch(`/api/v1/payments/projects/${projectId}/escrow/balance`, { headers });
-  if (!res.ok) {
-    const errorMsg = await parseApiError(res, 'Could not retrieve escrow balance.');
-    throw new Error(errorMsg);
-  }
-  return res.json();
-}
-
-/**
  * API Transport: Release Escrow (Client / Admin Action)
  */
 export async function releaseEscrow(
