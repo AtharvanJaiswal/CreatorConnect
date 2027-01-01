@@ -38,6 +38,35 @@ export function rupeesInputToPaise(rupeesInput: string | number): number {
   return Math.round(parsed * 100);
 }
 
+/**
+ * Converts integer paise back into whole INR rupees for UI form prefills.
+ */
+export function paiseToRupees(paise: number): number {
+  if (!Number.isFinite(paise) || paise <= 0) return 0;
+  return Math.round(Math.trunc(paise) / 100);
+}
+
+/**
+ * Formats a min–max minor-unit (paise) budget range cleanly using Indian grouping.
+ */
+export function formatInrRangeFromPaise(
+  minPaise?: number | null,
+  maxPaise?: number | null,
+): string {
+  const hasMin = typeof minPaise === 'number' && Number.isFinite(minPaise) && minPaise > 0;
+  const hasMax = typeof maxPaise === 'number' && Number.isFinite(maxPaise) && maxPaise > 0;
+  if (hasMin && hasMax && minPaise !== maxPaise) {
+    return `${formatInrWholeFromPaise(minPaise!)} – ${formatInrWholeFromPaise(maxPaise!)}`;
+  }
+  if (hasMin) {
+    return formatInrWholeFromPaise(minPaise!);
+  }
+  if (hasMax) {
+    return `Up to ${formatInrWholeFromPaise(maxPaise!)}`;
+  }
+  return 'Custom quote';
+}
+
 export interface CheckoutPreviewInput {
   basePricePaise: number;
   discountType?: 'PERCENT' | 'FLAT' | 'FLAT_PAISA' | 'FREE_TRIAL_DAYS' | null | undefined;
@@ -132,6 +161,8 @@ export function calculateCommissionBreakdown(
   const platformFeePaise = Math.floor((projectAmountPaise * commissionBps) / 10000);
   const gstOnFeePaise = Math.floor((platformFeePaise * gstOnCommissionBps) / 10000);
 
+  const totalFeeWithGstPaise = platformFeePaise + gstOnFeePaise;
+
   if (input.payerMode === 'BRAND_ADDED') {
     return {
       projectAmountPaise,
@@ -141,7 +172,7 @@ export function calculateCommissionBreakdown(
       brandGstPaise: gstOnFeePaise,
       creatorFeePaise: 0,
       creatorGstPaise: 0,
-      brandTotalPayablePaise: projectAmountPaise + platformFeePaise + gstOnFeePaise,
+      brandTotalPayablePaise: projectAmountPaise + totalFeeWithGstPaise,
       creatorNetReceivablePaise: projectAmountPaise,
     };
   }
@@ -149,8 +180,10 @@ export function calculateCommissionBreakdown(
   if (input.payerMode === 'SPLIT') {
     const brandFeePaise = Math.floor(platformFeePaise / 2);
     const creatorFeePaise = platformFeePaise - brandFeePaise;
-    const brandGstPaise = Math.floor((brandFeePaise * gstOnCommissionBps) / 10000);
-    const creatorGstPaise = gstOnFeePaise - brandGstPaise;
+    const creatorTotalSharePaise = Math.floor((totalFeeWithGstPaise * 5000) / 10000);
+    const brandTotalSharePaise = totalFeeWithGstPaise - creatorTotalSharePaise;
+    const brandGstPaise = brandTotalSharePaise - brandFeePaise;
+    const creatorGstPaise = creatorTotalSharePaise - creatorFeePaise;
 
     return {
       projectAmountPaise,
@@ -160,11 +193,8 @@ export function calculateCommissionBreakdown(
       brandGstPaise,
       creatorFeePaise,
       creatorGstPaise,
-      brandTotalPayablePaise: projectAmountPaise + brandFeePaise + brandGstPaise,
-      creatorNetReceivablePaise: Math.max(
-        0,
-        projectAmountPaise - creatorFeePaise - creatorGstPaise,
-      ),
+      brandTotalPayablePaise: projectAmountPaise + brandTotalSharePaise,
+      creatorNetReceivablePaise: Math.max(0, projectAmountPaise - creatorTotalSharePaise),
     };
   }
 

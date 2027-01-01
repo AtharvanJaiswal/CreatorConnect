@@ -148,10 +148,14 @@ export function validateGstin(gstin: string): string | null {
   return null;
 }
 
-const PROFICIENCY_CYCLE: readonly SkillProficiency[] = ['BEGINNER', 'INTERMEDIATE', 'EXPERT'];
+const PROFICIENCY_CYCLE: readonly SkillProficiency[] = [
+  'BEGINNER',
+  'INTERMEDIATE',
+  'ADVANCED',
+  'EXPERT',
+];
 
 export function cycleSkillProficiency(current: SkillProficiency): SkillProficiency {
-  if (current === 'ADVANCED') return 'EXPERT';
   const idx = PROFICIENCY_CYCLE.indexOf(current);
   if (idx === -1) return 'BEGINNER';
   return PROFICIENCY_CYCLE[(idx + 1) % PROFICIENCY_CYCLE.length]!;

@@ -118,7 +118,7 @@ export default function SignupEmailPage() {
             type="email"
             autoComplete="username"
             spellCheck={false}
-            placeholder="you@creatorconnect.in"
+            placeholder="you@creatorpeep.in"
             value={email}
             onChange={(e) => {
               setEmail(e.target.value);

@@ -4,7 +4,9 @@ import {
   calculateCommissionBreakdown,
   calculateQuotaPercentage,
   formatInrFromPaise,
+  formatInrRangeFromPaise,
   formatInrWholeFromPaise,
+  paiseToRupees,
   resolveQuotaTone,
   rupeesInputToPaise,
 } from './money-math';
@@ -15,6 +17,10 @@ describe('Module L money-math (strict integer paise)', () => {
     expect(formatInrFromPaise(1845000)).toBe('₹18,450.00');
     expect(formatInrWholeFromPaise(49900)).toBe('₹499');
     expect(rupeesInputToPaise('1000')).toBe(100000);
+    expect(paiseToRupees(100000)).toBe(1000);
+    expect(paiseToRupees(rupeesInputToPaise('18450'))).toBe(18450);
+    expect(formatInrRangeFromPaise(1_000_000, 1_500_000)).toBe('₹10,000 – ₹15,000');
+    expect(formatInrRangeFromPaise(125_050, 125_050)).toBe('₹1,250.50');
   });
 
   it('computes PERCENT coupon with cap, FLAT coupon, 100%-off bypass, and gstInclusive true/false', () => {
@@ -93,6 +99,21 @@ describe('Module L money-math (strict integer paise)', () => {
     expect(split.creatorGstPaise).toBe(900);
     expect(split.brandTotalPayablePaise).toBe(105_900);
     expect(split.creatorNetReceivablePaise).toBe(94_100);
+
+    // Odd-paisa SPLIT edge case parity with backend commission-calculator.service.ts:
+    // projectAmount=5_500, fee=55, gst=9, totalWithGst=64 -> creatorShare=32, brandShare=32
+    const oddSplit = calculateCommissionBreakdown({
+      projectAmountPaise: 5_500,
+      commissionBps: 100,
+      gstOnCommissionBps: 1800,
+      payerMode: 'SPLIT',
+    });
+    expect(oddSplit.platformFeePaise).toBe(55);
+    expect(oddSplit.gstOnFeePaise).toBe(9);
+    expect(oddSplit.brandFeePaise + oddSplit.creatorFeePaise).toBe(oddSplit.platformFeePaise);
+    expect(oddSplit.brandGstPaise + oddSplit.creatorGstPaise).toBe(oddSplit.gstOnFeePaise);
+    expect(oddSplit.brandTotalPayablePaise).toBe(5_532);
+    expect(oddSplit.creatorNetReceivablePaise).toBe(5_468);
   });
 
   it('handles unlimited null/negative quota limits without dividing by zero', () => {

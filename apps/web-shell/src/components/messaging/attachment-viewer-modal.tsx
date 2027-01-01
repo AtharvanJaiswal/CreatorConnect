@@ -11,6 +11,7 @@ export interface AttachmentViewerModalProps {
   token?: string | null | undefined;
   originMessage?: MessageResponse | undefined;
   peerName?: string | undefined;
+  peerAvatarUrl?: string | null | undefined;
   allAttachments?:
     | Array<{ id: string; fileName?: string | undefined; mediaAssetId?: string | undefined }>
     | undefined;
@@ -25,6 +26,7 @@ export function AttachmentViewerModal({
   token,
   originMessage,
   peerName,
+  peerAvatarUrl,
   allAttachments,
   onSelectAttachment,
 }: AttachmentViewerModalProps) {
@@ -81,6 +83,7 @@ export function AttachmentViewerModal({
           onClose={onClose}
           originMessage={originMessage}
           peerName={peerName}
+          peerAvatarUrl={peerAvatarUrl}
           allAttachments={allAttachments}
           onSelectAttachment={onSelectAttachment}
         />

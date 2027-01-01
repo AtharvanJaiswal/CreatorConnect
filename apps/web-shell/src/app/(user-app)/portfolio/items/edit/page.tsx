@@ -17,6 +17,7 @@ import {
 import { BrandTagBadge } from '../../../../../components/portfolio/BrandTagBadge';
 import { TagVerifiedBrandModal } from '../../../../../components/portfolio/TagVerifiedBrandModal';
 import { DeletePortfolioModal } from '../../../../../components/portfolio/DeletePortfolioModal';
+import { PortfolioMediaUploader } from '../../../../../components/media/PortfolioMediaUploader';
 import { UnsavedChangesModal } from '../../../../../components/profile/UnsavedChangesModal';
 import { useUnsavedChangesGuard } from '../../../../../components/profile/useUnsavedChangesGuard';
 import { AuthButton } from '../../../../../components/auth/AuthButton';
@@ -339,6 +340,19 @@ function EditPortfolioItemInner() {
                 </button>
               ))}
             </div>
+          </div>
+
+          <div>
+            <span className="block text-[10.5px] font-extrabold uppercase tracking-[0.08em] text-[#A39A8F] mb-2">
+              Attached Media
+            </span>
+            <PortfolioMediaUploader
+              portfolioItemId={item.id}
+              initialVisibility={visibility}
+              initialMedia={item.media ?? []}
+              token={accessToken}
+              onVisibilityChanged={(nextVis) => setVisibility(nextVis)}
+            />
           </div>
 
           <AuthButton type="submit" variant="primary" size="md" fullWidth disabled={saving}>

@@ -101,9 +101,10 @@ export function MembershipPlansCheckoutSection({
   const fallbackOrderSummary = useMemo(() => {
     const base = selectedVersion?.pricePaise ?? 0;
     const gstInclusive = selectedVersion?.gstInclusive ?? true;
+    const gstBps = selectedVersion?.gstBps ?? 1800;
     return calculateCheckoutPreview({
       basePricePaise: base,
-      gstBps: 1800,
+      gstBps,
       gstInclusive,
     });
   }, [selectedVersion]);
@@ -215,8 +216,10 @@ export function MembershipPlansCheckoutSection({
         },
         modal: {
           ondismiss: () => {
+            void monetizationService.abortCheckout(res.subscriptionId, accessToken).catch(() => {});
             onOpenDialog('DLG-81', {
-              errorDetail: 'Checkout dismissed before completion. No charge was captured.',
+              errorDetail:
+                'Checkout dismissed before completion. No charge was captured and any reserved promo code has been released.',
             });
           },
         },

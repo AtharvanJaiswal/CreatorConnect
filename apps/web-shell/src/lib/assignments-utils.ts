@@ -1,5 +1,6 @@
 import type { ProjectDeliverableResponse } from '@creatorconnect/contracts';
 import { createClientMessageId } from './messaging-utils';
+import { ALLOWED_UPLOAD_MIME_TYPES, validateDirectUploadFile } from './external-media-links';
 
 export interface AssignmentUrlFilters {
   q?: string | undefined;
@@ -49,7 +50,7 @@ export interface FeeValidationResult {
 }
 
 const MAX_WIZARD_ATTACHMENT_BYTES = 10 * 1024 * 1024;
-const ALLOWED_WIZARD_MIMES = new Set(['application/pdf', 'image/jpeg', 'image/jpg', 'image/png']);
+const ALLOWED_WIZARD_MIMES = new Set<string>(ALLOWED_UPLOAD_MIME_TYPES);
 
 /**
  * Generates an Idempotency-Key UUID once per logical mutation.
@@ -270,11 +271,9 @@ export function validateWizardAttachmentFile(file: Pick<File, 'name' | 'type' | 
   valid: boolean;
   error: string | null;
 } {
-  if (!ALLOWED_WIZARD_MIMES.has((file.type || '').toLowerCase())) {
-    return { valid: false, error: 'Only PDF, JPG, and PNG brief attachments are allowed.' };
-  }
-  if (file.size <= 0 || file.size > MAX_WIZARD_ATTACHMENT_BYTES) {
-    return { valid: false, error: 'Brief attachment must be between 1 B and 10 MB.' };
+  const checked = validateDirectUploadFile(file, { maxBytes: MAX_WIZARD_ATTACHMENT_BYTES });
+  if (!checked.valid) {
+    return { valid: false, error: checked.error };
   }
   return { valid: true, error: null };
 }

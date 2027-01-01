@@ -21,7 +21,7 @@ export function resolveCommunityScope(
     return community.scope;
   }
   const normalizedSlug = community.slug.trim().toLowerCase();
-  return normalizedSlug === 'pan-india' || normalizedSlug === 'creatorconnect-india'
+  return normalizedSlug === 'pan-india' || normalizedSlug === 'creatorpeep-india'
     ? 'NATIONAL'
     : 'LOCAL';
 }

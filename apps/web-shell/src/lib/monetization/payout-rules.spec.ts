@@ -19,8 +19,12 @@ describe('Module L payout-rules (validation, modes, TDS & dual-approval)', () =>
     expect(isValidUpiVpa('aarav.mehta@okaxis')).toBe(true);
     expect(isValidUpiVpa('invalid-vpa')).toBe(false);
 
+    expect(isValidBankAccountNumber('123456789')).toBe(true);
     expect(isValidBankAccountNumber('12345678901234')).toBe(true);
-    expect(isValidBankAccountNumber('123')).toBe(false);
+    expect(isValidBankAccountNumber('123456789012345678')).toBe(true);
+    expect(isValidBankAccountNumber('123456')).toBe(false);
+    expect(isValidBankAccountNumber('12345678')).toBe(false);
+    expect(isValidBankAccountNumber('12345678901234567890')).toBe(false);
 
     expect(isValidPanNumber('ABCDE1234F')).toBe(true);
     expect(isValidPanNumber('12345ABCDE')).toBe(false);

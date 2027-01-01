@@ -11,11 +11,8 @@ import type {
 } from '@creatorconnect/contracts';
 import { useAuth } from '../../../providers/auth-provider';
 import { computeCreatorProjectMetrics, dashboardService } from '../../../lib/dashboard-service';
-import {
-  formatDeadlineCountdown,
-  formatInrCompact,
-  formatInrExact,
-} from '../../../lib/discovery-utils';
+import { formatDeadlineCountdown, formatInrCompact } from '../../../lib/discovery-utils';
+import { formatInrFromPaise } from '../../../lib/monetization/money-math';
 import { HeroStatCard } from '../../../components/discovery/HeroStatCard';
 import { ResponsiveActionBar } from '../../../components/layout/ResponsiveActionBar';
 import { BriefSummaryCard } from '../../../components/discovery/BriefSummaryCard';
@@ -257,7 +254,7 @@ export default function CreatorHomePage() {
             <div className="bg-white border border-[#E7E0D5] rounded-[20px] p-5 shadow-[0_3px_12px_rgba(20,17,15,0.04)] flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="text-[11px] font-extrabold uppercase tracking-[0.07em] text-[#A39A8F]">
-                  D02 · Professional Showcase
+                  Professional Showcase
                 </div>
                 <div className="text-[16px] font-extrabold text-[#14110F] mt-0.5">
                   {portfolioCount !== null
@@ -281,7 +278,7 @@ export default function CreatorHomePage() {
             <div className="bg-white border border-[#E7E0D5] rounded-[20px] p-5 shadow-[0_3px_12px_rgba(20,17,15,0.04)] flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="text-[11px] font-extrabold uppercase tracking-[0.07em] text-[#A39A8F]">
-                  D03 · Podcast Studio
+                  Podcast Studio
                 </div>
                 <div className="text-[16px] font-extrabold text-[#14110F] mt-0.5">
                   Suggested editors, sound engineers &amp; guests
@@ -338,14 +335,14 @@ export default function CreatorHomePage() {
                     </div>
                     <div className="text-[12.5px] text-[#6F675E] mt-0.5">
                       {activeDeliverable.title} · Total{' '}
-                      {formatInrExact(Math.round((activeDeliverable.totalAmount || 0) / 100))}
+                      {formatInrFromPaise(activeDeliverable.totalAmount || 0)}
                       {pendingDeliverable?.dueDate
                         ? ` · ${formatDeadlineCountdown(pendingDeliverable.dueDate)}`
                         : ''}
                     </div>
                   </div>
                   <Link
-                    href="/notifications"
+                    href={`/projects/${encodeURIComponent(activeDeliverable.id)}`}
                     className="inline-flex items-center justify-center min-h-[34px] px-4 rounded-full bg-[#14110F] text-white text-[12px] font-extrabold hover:bg-[#2A2521]"
                   >
                     View Status
@@ -520,7 +517,7 @@ export default function CreatorHomePage() {
                 className="inline-flex items-center gap-1.5 mt-3 text-[12px] font-extrabold text-[#14110F] underline"
               >
                 <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Complete L1 Profile (DLG-20)</span>
+                <span>Complete Profile</span>
               </button>
             ) : null}
           </div>

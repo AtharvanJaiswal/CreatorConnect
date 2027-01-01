@@ -111,7 +111,7 @@ export default function SavedProfilesPage() {
             onClick={handleUndo}
             className="px-3 py-1 rounded-full bg-[#FFD64A] text-[#14110F] text-[11.5px] font-extrabold"
           >
-            Undo (DLG-28)
+            Undo
           </button>
         </div>
       ) : null}

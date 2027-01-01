@@ -3,7 +3,8 @@
 import React from 'react';
 import Link from 'next/link';
 import type { AssignmentResponse } from '@creatorconnect/contracts';
-import { formatDeadlineCountdown, formatInrRange } from '../../lib/discovery-utils';
+import { formatDeadlineCountdown } from '../../lib/discovery-utils';
+import { formatInrRangeFromPaise } from '../../lib/monetization/money-math';
 
 export interface AssignmentCardProps {
   assignment: AssignmentResponse;
@@ -25,7 +26,7 @@ export function AssignmentCard({
     deadlineLabel.includes('today') ||
     deadlineLabel.startsWith('1 ') ||
     deadlineLabel.startsWith('2 ');
-  const budgetText = formatInrRange(assignment.budgetMin, assignment.budgetMax);
+  const budgetText = formatInrRangeFromPaise(assignment.budgetMin, assignment.budgetMax);
   const resolvedCta = ctaLabel || (featured ? 'Apply Now' : 'View Brief');
 
   return (

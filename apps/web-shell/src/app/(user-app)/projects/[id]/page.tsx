@@ -30,10 +30,12 @@ import { discoveryService } from '../../../../lib/discovery-service';
 import { messagingWorkflowService } from '../../../../lib/messaging-workflow-service';
 import {
   canSubmitReview,
+  isWithin48Hours,
   fetchProjectReviews,
-  submitProjectReview,
 } from '../../../../lib/reviews-workflow-service';
 import { PublicReviewsSection } from '../../../../components/reviews/PublicReviewsSection';
+import { PendingReviewsCard } from '../../../../components/reviews/pending-reviews-card';
+import { ReviewSubmissionDialog } from '../../../../components/reviews/review-submission-dialog';
 import {
   computeMilestoneProgress,
   generateAssignmentIdempotencyKey,
@@ -51,7 +53,7 @@ import {
   requestCancellation,
   withdrawCancellation,
 } from '../../../../lib/disputes-workflow-service';
-import { formatInrExact } from '../../../../lib/discovery-utils';
+import { formatInrFromPaise, rupeesInputToPaise } from '../../../../lib/monetization/money-math';
 import { MilestoneProgressTrack } from '../../../../components/assignments/MilestoneProgressTrack';
 import { ProfileModal } from '../../../../components/profile/ProfileModal';
 import { ConfirmActionDialog } from '../../../../components/common/ConfirmActionDialog';
@@ -82,6 +84,7 @@ export default function ProjectWorkspacePage() {
   const [uploadedFilename, setUploadedFilename] = useState<string | null>(null);
   const [uploadingFile, setUploadingFile] = useState(false);
 
+  const [reviewDialogOpen, setReviewDialogOpen] = useState(false);
   // Review deliverable modal state
   const [reviewTarget, setReviewTarget] = useState<ProjectDeliverableResponse | null>(null);
   const [reviewAction, setReviewAction] = useState<'APPROVE' | 'REQUEST_REVISION'>('APPROVE');
@@ -92,11 +95,6 @@ export default function ProjectWorkspacePage() {
   const [milestoneTitle, setMilestoneTitle] = useState('');
   const [milestoneInr, setMilestoneInr] = useState('');
   const [milestoneDue, setMilestoneDue] = useState('');
-
-  // Final review form state
-  const [rating, setRating] = useState(5);
-  const [feedback, setFeedback] = useState('');
-  const [submittingReview, setSubmittingReview] = useState(false);
 
   // Cancellation & Dispute controls (G10 / DLG-47)
   const [cancellations, setCancellations] = useState<ProjectCancellationResponse[]>([]);
@@ -270,7 +268,7 @@ export default function ProjectWorkspacePage() {
   const handleAddMilestone = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!project || !accessToken) return;
-    const minorAmount = Math.round(Number(milestoneInr) * 100);
+    const minorAmount = rupeesInputToPaise(milestoneInr);
     if (!milestoneTitle.trim() || !Number.isFinite(minorAmount) || minorAmount < 100) {
       setErrorMsg('Enter milestone title and valid INR amount.');
       return;
@@ -317,28 +315,6 @@ export default function ProjectWorkspacePage() {
     }
   };
 
-  const handleReviewSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!project || !accessToken) return;
-    setSubmittingReview(true);
-    setErrorMsg(null);
-    try {
-      const review = await submitProjectReview(
-        project.id,
-        { rating, feedback: feedback.trim() },
-        accessToken,
-      );
-      setExistingReview(review);
-      setNoticeMsg(
-        'Review submitted (DLG-76). Both reviews reveal once both parties submit or after 14 days.',
-      );
-    } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to submit review.');
-    } finally {
-      setSubmittingReview(false);
-    }
-  };
-
   return (
     <PageContainer padded={false} className="pb-12">
       <Link
@@ -380,7 +356,7 @@ export default function ProjectWorkspacePage() {
                   {project.status.replace(/_/g, ' ')}
                 </span>
                 <span className="text-[12px] text-[#6F675E]">
-                  Contract Value: {formatInrExact(Math.round(project.totalAmount / 100))}
+                  Contract Value: {formatInrFromPaise(project.totalAmount)}
                 </span>
               </div>
               <h1 className="text-[22px] font-black text-[#14110F]">{project.title}</h1>
@@ -546,15 +522,13 @@ export default function ProjectWorkspacePage() {
                   <div className="flex justify-between">
                     <span className="text-[#6F675E]">Contract Total</span>
                     <strong className="text-[#14110F]">
-                      {formatInrExact(Math.round(project.totalAmount / 100))}
+                      {formatInrFromPaise(project.totalAmount)}
                     </strong>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-[#6F675E]">Current Escrow Held</span>
                     <strong className="text-[#2E9E6B]">
-                      {escrow
-                        ? formatInrExact(Math.round(escrow.balance / 100))
-                        : 'Pending funding'}
+                      {escrow ? formatInrFromPaise(escrow.balance) : 'Pending funding'}
                     </strong>
                   </div>
                 </div>
@@ -590,9 +564,22 @@ export default function ProjectWorkspacePage() {
                 </div>
 
                 {existingReview ? (
-                  <div className="rounded-[14px] bg-[#E7F6EE] p-3 text-[12.5px] text-[#2E9E6B] font-semibold">
-                    You submitted {existingReview.rating}/5 ★ — &ldquo;{existingReview.feedback}
-                    &rdquo;
+                  <div className="space-y-2.5">
+                    <div className="rounded-[14px] bg-[#E7F6EE] p-3 text-[12.5px] text-[#2E9E6B] font-semibold">
+                      You submitted {existingReview.rating}/5 ★ — &ldquo;{existingReview.feedback}
+                      &rdquo;
+                    </div>
+                    {isWithin48Hours(existingReview.createdAt) ? (
+                      <AuthButton
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        fullWidth
+                        onClick={() => setReviewDialogOpen(true)}
+                      >
+                        Edit Verified Review (48h window)
+                      </AuthButton>
+                    ) : null}
                   </div>
                 ) : canSubmitReview(
                     project.status,
@@ -600,40 +587,20 @@ export default function ProjectWorkspacePage() {
                     existingReview,
                     isBrandClient || isTalent,
                   ) ? (
-                  <form onSubmit={handleReviewSubmit} className="space-y-3">
-                    <div className="flex items-center gap-1.5">
-                      {[1, 2, 3, 4, 5].map((star) => (
-                        <button
-                          key={star}
-                          type="button"
-                          onClick={() => setRating(star)}
-                          className={`px-2.5 py-1 rounded-full text-[12px] font-extrabold border ${
-                            rating >= star
-                              ? 'bg-[#FFD64A] border-[#14110F] text-[#14110F]'
-                              : 'bg-white border-[#E7E0D5] text-[#A39A8F]'
-                          }`}
-                        >
-                          {star}★
-                        </button>
-                      ))}
-                    </div>
-                    <textarea
-                      rows={3}
-                      value={feedback}
-                      onChange={(e) => setFeedback(e.target.value)}
-                      placeholder="Share verified collaboration feedback (min 10 characters)…"
-                      className="w-full rounded-[12px] border border-[#E7E0D5] bg-[#FAF6EF] p-2.5 text-[12.5px] text-[#14110F]"
-                    />
+                  <div className="space-y-2.5">
+                    <p className="text-[12px] text-[#6F675E]">
+                      Share your overall rating, sub-ratings, and written collaboration feedback.
+                    </p>
                     <AuthButton
-                      type="submit"
+                      type="button"
                       variant="dark"
                       size="sm"
                       fullWidth
-                      disabled={submittingReview}
+                      onClick={() => setReviewDialogOpen(true)}
                     >
-                      {submittingReview ? 'Submitting Review…' : 'Submit Verified Review'}
+                      Write Verified Review
                     </AuthButton>
-                  </form>
+                  </div>
                 ) : (
                   <p className="text-[12px] text-[#6F675E]">
                     Verified reviews unlock once all deliverables approve and the project reaches{' '}
@@ -641,6 +608,11 @@ export default function ProjectWorkspacePage() {
                   </p>
                 )}
               </div>
+
+              <PendingReviewsCard
+                accessToken={accessToken}
+                onReviewSubmitted={() => void loadWorkspace()}
+              />
 
               {counterpartyReviews.length > 0 ? (
                 <PublicReviewsSection
@@ -872,6 +844,27 @@ export default function ProjectWorkspacePage() {
           await loadWorkspace();
         }}
       />
+
+      {project ? (
+        <ReviewSubmissionDialog
+          isOpen={reviewDialogOpen}
+          onClose={() => setReviewDialogOpen(false)}
+          projectId={project.id}
+          projectTitle={project.title}
+          recipientName={counterparty?.name || (isBrandClient ? 'Hired Talent' : 'Brand Client')}
+          existingReview={existingReview}
+          accessToken={accessToken}
+          onSuccess={(savedReview) => {
+            setExistingReview(savedReview);
+            setNoticeMsg(
+              existingReview
+                ? 'Review updated successfully.'
+                : 'Verified review submitted. Reviews reveal once both parties submit or after 14 days.',
+            );
+            void loadWorkspace();
+          }}
+        />
+      ) : null}
     </PageContainer>
   );
 }

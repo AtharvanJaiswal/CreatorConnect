@@ -18,6 +18,7 @@ import {
   type BriefWizardDraft,
 } from '../../../../../lib/assignments-utils';
 import { formatInrExact } from '../../../../../lib/discovery-utils';
+import { rupeesInputToPaise } from '../../../../../lib/monetization/money-math';
 import { BriefWizardStepper } from '../../../../../components/assignments/BriefWizardStepper';
 import { AuthButton } from '../../../../../components/auth/AuthButton';
 import { PageContainer } from '../../../../../components/layout/PageContainer';
@@ -196,8 +197,8 @@ export default function NewBrandBriefPage() {
           description: `${draft.description.trim()}${attachmentNotes}`.slice(0, 10000),
           ...(draft.categoryId ? { categoryId: draft.categoryId } : {}),
           budgetType: Number(draft.budgetMin) === Number(draft.budgetMax) ? 'FIXED' : 'RANGE',
-          budgetMin: Number(draft.budgetMin),
-          budgetMax: Number(draft.budgetMax),
+          budgetMin: rupeesInputToPaise(draft.budgetMin),
+          budgetMax: rupeesInputToPaise(draft.budgetMax),
           currency: 'INR',
           deadline: new Date(`${draft.deadlineDate}T23:59:59.000Z`).toISOString(),
           isRemote: draft.workMode === 'REMOTE',
@@ -628,13 +629,15 @@ export default function NewBrandBriefPage() {
         {step === 4 ? (
           <div className="space-y-4">
             <div className="text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#A39A8F]">
-              4. Upload Moodboards &amp; Brand References (Optional, Max 10 MB PDF/JPG/PNG)
+              4. Upload Moodboards &amp; Brand References (Optional, Images &amp; Docs up to 10 MB)
             </div>
 
             <label className="flex flex-col items-center justify-center gap-2 rounded-[16px] border-2 border-dashed border-[#D8D1C6] bg-[#FAF6EF] p-6 cursor-pointer hover:border-[#14110F] transition-colors">
               <UploadCloud className="w-7 h-7 text-[#6F675E]" aria-hidden="true" />
               <span className="text-[13px] font-extrabold text-[#14110F]">
-                {uploading ? 'Uploading to S3…' : 'Choose PDF, JPG, or PNG reference file'}
+                {uploading
+                  ? 'Uploading to S3…'
+                  : 'Choose image or document (JPG, PNG, WebP, PDF, DOC, DOCX, TXT)'}
               </span>
               <input
                 type="file"

@@ -8,7 +8,8 @@ import { useAuth } from '../../../../providers/auth-provider';
 import { assignmentsWorkflowService } from '../../../../lib/assignments-workflow-service';
 import { dashboardService } from '../../../../lib/dashboard-service';
 import { BRIEF_STATUS_META } from '../../../../lib/assignments-config';
-import { formatDeadlineCountdown, formatInrRange } from '../../../../lib/discovery-utils';
+import { formatDeadlineCountdown } from '../../../../lib/discovery-utils';
+import { formatInrRangeFromPaise } from '../../../../lib/monetization/money-math';
 import { canPostAssignment } from '../../../../lib/catalogue-rules';
 import { ConfirmActionDialog } from '../../../../components/common/ConfirmActionDialog';
 
@@ -219,7 +220,7 @@ export default function BrandBriefsCockpitPage() {
 
                   <h2 className="text-[18px] font-black text-[#14110F]">{brief.title}</h2>
                   <div className="text-[12.5px] text-[#6F675E] mt-1">
-                    Budget: {formatInrRange(brief.budgetMin, brief.budgetMax)} ·{' '}
+                    Budget: {formatInrRangeFromPaise(brief.budgetMin, brief.budgetMax)} ·{' '}
                     {brief.requirements.length} Requirements ·{' '}
                     {brief.location || (brief.isRemote ? 'Remote' : 'India')}
                   </div>

@@ -399,7 +399,7 @@ export function AccountBlockedSheet({
 
           <div className="space-y-2.5">
             <Link
-              href="/contact-support"
+              href="/messages/support"
               className="w-full h-12 rounded-full bg-[#14110F] hover:bg-[#2A2420] text-[#FFD64A] font-bold text-sm flex items-center justify-center gap-2 transition-all shadow-sm"
             >
               <span>Submit Expedited Appeal</span>

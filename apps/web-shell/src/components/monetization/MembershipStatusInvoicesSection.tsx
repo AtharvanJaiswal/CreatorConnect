@@ -143,22 +143,6 @@ export function MembershipStatusInvoicesSection({
                 ).
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() =>
-                onPreviewGate({
-                  code: 'QUOTA_EXCEEDED',
-                  featureKey: isBrand ? 'brand.active_briefs_limit' : 'creator.daily_pitch_limit',
-                  usedCount: 5,
-                  limitValue: 5,
-                  upgradePrompt:
-                    'You have reached your current plan quota. Upgrade your tier for higher daily limits.',
-                })
-              }
-              className="rounded-full border border-[#E8E1D6] bg-[#F2EDE4] hover:border-[#161311] px-3 py-1 text-[11.5px] font-bold text-[#161311]"
-            >
-              Preview Quota Lock (DLG-87)
-            </button>
           </div>
 
           {roleFiltered.length === 0 ? (
@@ -232,14 +216,14 @@ export function MembershipStatusInvoicesSection({
                 </tr>
               ) : (
                 payments.map((p) => {
-                  const statusTone =
-                    p.status === 'CAPTURED'
-                      ? 'ok'
-                      : p.status === 'REFUNDED'
-                        ? 'warn'
-                        : p.status === 'FAILED'
-                          ? 'err'
-                          : 'muted';
+                  const isCapturedOrSucceeded = p.status === 'CAPTURED' || p.status === 'SUCCEEDED';
+                  const statusTone = isCapturedOrSucceeded
+                    ? 'ok'
+                    : p.status === 'REFUNDED'
+                      ? 'warn'
+                      : p.status === 'FAILED'
+                        ? 'err'
+                        : 'muted';
                   return (
                     <tr key={p.id}>
                       <td className="py-3.5 px-4 font-mono font-bold text-[#161311]">
@@ -269,7 +253,7 @@ export function MembershipStatusInvoicesSection({
                             <Download className="w-3 h-3" aria-hidden="true" />
                             <span>Receipt</span>
                           </button>
-                          {p.status === 'CAPTURED' && p.netPaidPaise > 0 ? (
+                          {isCapturedOrSucceeded && p.netPaidPaise > 0 ? (
                             <button
                               type="button"
                               onClick={() => onOpenDialog('DLG-85', { targetInvoice: p })}

@@ -20,6 +20,7 @@ import type {
 } from '@creatorconnect/contracts';
 import { useAuth } from '../../providers/auth-provider';
 import { apiClient } from '../../lib/api-client';
+import { sanitizeRemoteImageUrl } from '../../lib/responsive-utils';
 import {
   formatConversationTime,
   getPeerDisplayName,
@@ -487,6 +488,7 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
       return {
         id: c.id,
         kind: 'conversation_request',
+        senderPeerId: peer?.userId ?? null,
         senderName: getPeerDisplayName(c, user?.id),
         senderSubtitle:
           [peer?.profile?.role, peer?.profile?.location].filter(Boolean).join(' · ') ||
@@ -502,6 +504,7 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
     const reqItems: RequestQueueItemModel[] = chatRequests.map((r) => ({
       id: r.id,
       kind: 'message_request',
+      senderPeerId: r.senderId,
       senderName: r.senderProfile?.displayName || `User ${r.senderId.slice(0, 8)}`,
       senderSubtitle: r.senderProfile?.role || 'CreatorPeep Member',
       senderAvatarUrl: r.senderProfile?.avatarUrl,
@@ -552,9 +555,10 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
       } else {
         await messagingWorkflowService.declineMessageRequest(declineTarget.id, {}, accessToken);
       }
-      if (alsoBlock && activePeerId) {
+      const blockPeerId = declineTarget.senderPeerId || activePeerId;
+      if (alsoBlock && blockPeerId) {
         await messagingWorkflowService
-          .blockUser(activePeerId, 'Declined and blocked request', accessToken)
+          .blockUser(blockPeerId, 'Declined and blocked request', accessToken)
           .catch(() => {});
       }
       setActiveDialog(null);
@@ -658,6 +662,9 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
   const activePeerName = activeConv
     ? getPeerDisplayName(activeConv, user?.id)
     : activeChatRequest?.senderProfile?.displayName || 'Member';
+  const activePeerAvatarUrl = sanitizeRemoteImageUrl(
+    activePeer?.profile?.avatarUrl ?? activeChatRequest?.senderProfile?.avatarUrl ?? null,
+  );
   const activePeerOnline = activePeerId
     ? Boolean(realtime.presenceMap[activePeerId]?.isOnline)
     : false;
@@ -789,9 +796,17 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
                   </Link>
 
                   <div className="relative shrink-0">
-                    <div className="w-10 h-10 rounded-full bg-[#14110F] text-white grid place-items-center text-[14px] font-black border-2 border-white">
-                      {activePeerName.slice(0, 1).toUpperCase() || 'C'}
-                    </div>
+                    {activePeerAvatarUrl ? (
+                      <img
+                        src={activePeerAvatarUrl}
+                        alt={activePeerName}
+                        className="w-10 h-10 rounded-full object-cover border-2 border-white bg-white"
+                      />
+                    ) : (
+                      <div className="w-10 h-10 rounded-full bg-[#14110F] text-white grid place-items-center text-[14px] font-black border-2 border-white">
+                        {activePeerName.slice(0, 1).toUpperCase() || 'C'}
+                      </div>
+                    )}
                     {!isPendingRequestThread && activePeerOnline ? (
                       <span className="absolute right-0 bottom-0 w-2.5 h-2.5 rounded-full bg-[#2E9E6B] border-2 border-white" />
                     ) : null}
@@ -936,9 +951,17 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
 
                     {isPendingRequestThread ? (
                       <div className="rounded-[20px] bg-white border border-[#E7E0D5] p-5 text-center max-w-md mx-auto">
-                        <div className="w-14 h-14 rounded-full bg-[#FFB6C8] text-[#14110F] grid place-items-center text-[18px] font-black mx-auto mb-2.5 border-2 border-white shadow-xs">
-                          {activePeerName.slice(0, 1).toUpperCase() || 'R'}
-                        </div>
+                        {activePeerAvatarUrl ? (
+                          <img
+                            src={activePeerAvatarUrl}
+                            alt={activePeerName}
+                            className="w-14 h-14 rounded-full object-cover mx-auto mb-2.5 border-2 border-white shadow-xs bg-white"
+                          />
+                        ) : (
+                          <div className="w-14 h-14 rounded-full bg-[#FFB6C8] text-[#14110F] grid place-items-center text-[18px] font-black mx-auto mb-2.5 border-2 border-white shadow-xs">
+                            {activePeerName.slice(0, 1).toUpperCase() || 'R'}
+                          </div>
+                        )}
                         <div className="text-[16px] font-black text-[#14110F]">
                           {activePeerName}
                         </div>
@@ -1300,28 +1323,47 @@ export function MessagingWorkspace({ mode, conversationId, requestId }: Messagin
             </div>
           ) : (
             <div className="max-h-60 overflow-y-auto space-y-1.5">
-              {recipientResults.map((rec) => (
-                <button
-                  key={rec.id}
-                  type="button"
-                  onClick={() => {
-                    setSayHiTarget({ id: rec.id, displayName: rec.displayName });
-                    setNewChatOpen(false);
-                    setActiveDialog('DLG-56');
-                  }}
-                  className="w-full text-left p-2.5 rounded-[14px] hover:bg-[#FAF6EF] border border-transparent hover:border-[#E7E0D5] flex items-center justify-between gap-3"
-                >
-                  <div className="min-w-0">
-                    <div className="text-[13px] font-extrabold text-[#14110F] truncate">
-                      {rec.displayName} {rec.isVerified ? '✓' : ''}
+              {recipientResults.map((rec) => {
+                const recAvatarUrl = sanitizeRemoteImageUrl(rec.avatarUrl);
+                return (
+                  <button
+                    key={rec.id}
+                    type="button"
+                    onClick={() => {
+                      setSayHiTarget({ id: rec.id, displayName: rec.displayName });
+                      setNewChatOpen(false);
+                      setActiveDialog('DLG-56');
+                    }}
+                    className="w-full text-left p-2.5 rounded-[14px] hover:bg-[#FAF6EF] border border-transparent hover:border-[#E7E0D5] flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {recAvatarUrl ? (
+                        <img
+                          src={recAvatarUrl}
+                          alt={rec.displayName}
+                          className="w-9 h-9 rounded-full object-cover border border-[#E7E0D5] shrink-0 bg-white"
+                        />
+                      ) : (
+                        <span
+                          aria-hidden="true"
+                          className="w-9 h-9 rounded-full bg-[#14110F] text-white grid place-items-center text-[12px] font-black shrink-0"
+                        >
+                          {rec.displayName.slice(0, 1).toUpperCase() || 'C'}
+                        </span>
+                      )}
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-extrabold text-[#14110F] truncate">
+                          {rec.displayName} {rec.isVerified ? '✓' : ''}
+                        </div>
+                        <div className="text-[11px] text-[#6F675E]">{rec.role || 'Member'}</div>
+                      </div>
                     </div>
-                    <div className="text-[11px] text-[#6F675E]">{rec.role || 'Member'}</div>
-                  </div>
-                  <span className="px-3 py-1 rounded-full bg-[#FFD64A] text-[11px] font-extrabold text-[#14110F]">
-                    Message
-                  </span>
-                </button>
-              ))}
+                    <span className="px-3 py-1 rounded-full bg-[#FFD64A] text-[11px] font-extrabold text-[#14110F] shrink-0">
+                      Message
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>

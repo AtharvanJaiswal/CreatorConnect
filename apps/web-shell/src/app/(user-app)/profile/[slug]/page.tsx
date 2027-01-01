@@ -172,6 +172,7 @@ export default function PublicCreatorProfilePage() {
         handle={profile.handle}
         subtitle={[profile.city, profile.state].filter(Boolean).join(', ')}
         avatarUrl={profile.avatarUrl}
+        coverUrl={(profile as { bannerUrl?: string | null }).bannerUrl ?? profile.coverUrl}
         isVerified={profile.isVerified}
         badgeText={`Verified ${profile.role === 'CREATOR' ? 'Creator' : profile.role}`}
         actions={

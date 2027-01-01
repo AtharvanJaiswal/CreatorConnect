@@ -21,6 +21,7 @@ import {
   formatMessageTimestamp,
   messagingWorkflowService,
 } from '../../lib/messaging-workflow-service';
+import { sanitizeRemoteImageUrl } from '../../lib/responsive-utils';
 
 export interface AttachmentViewerProps {
   conversationId: string;
@@ -29,6 +30,7 @@ export interface AttachmentViewerProps {
   onClose?: (() => void) | undefined;
   originMessage?: MessageResponse | undefined;
   peerName?: string | undefined;
+  peerAvatarUrl?: string | null | undefined;
   allAttachments?:
     | Array<{ id: string; fileName?: string | undefined; mediaAssetId?: string | undefined }>
     | undefined;
@@ -43,10 +45,12 @@ export function AttachmentViewer({
   onClose,
   originMessage,
   peerName = 'Creator',
+  peerAvatarUrl,
   allAttachments,
   onSelectAttachment,
   standalone = false,
 }: AttachmentViewerProps) {
+  const safePeerAvatarUrl = sanitizeRemoteImageUrl(peerAvatarUrl);
   const [downloadInfo, setDownloadInfo] = React.useState<AttachmentDownloadResponse | null>(null);
   const [loading, setLoading] = React.useState<boolean>(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -480,9 +484,17 @@ export function AttachmentViewer({
                 Sender Provenance
               </span>
               <div className="flex items-center gap-3 p-3 bg-[#FAF2EE] rounded-2xl border border-[#EFE9DF]">
-                <div className="w-10 h-10 rounded-full bg-[#725C00] text-white flex items-center justify-center font-bold text-sm shrink-0">
-                  {peerName.slice(0, 1).toUpperCase()}
-                </div>
+                {safePeerAvatarUrl ? (
+                  <img
+                    src={safePeerAvatarUrl}
+                    alt={peerName}
+                    className="w-10 h-10 rounded-full object-cover border border-[#E7E0D5] shrink-0 bg-white"
+                  />
+                ) : (
+                  <div className="w-10 h-10 rounded-full bg-[#725C00] text-white flex items-center justify-center font-bold text-sm shrink-0">
+                    {peerName.slice(0, 1).toUpperCase()}
+                  </div>
+                )}
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
                     <span className="font-bold text-xs text-[#14110F] truncate">{peerName}</span>

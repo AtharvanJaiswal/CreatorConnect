@@ -15,7 +15,8 @@ import { canApplyToAssignment } from '../../../../lib/catalogue-rules';
 import { ConfirmActionDialog } from '../../../../components/common/ConfirmActionDialog';
 import { assignmentsWorkflowService } from '../../../../lib/assignments-workflow-service';
 import { messagingWorkflowService } from '../../../../lib/messaging-workflow-service';
-import { formatDeadlineCountdown, formatInrRange } from '../../../../lib/discovery-utils';
+import { formatDeadlineCountdown } from '../../../../lib/discovery-utils';
+import { formatInrRangeFromPaise } from '../../../../lib/monetization/money-math';
 import { PitchSubmissionCard } from '../../../../components/assignments/PitchSubmissionCard';
 import { PitchSentModal } from '../../../../components/assignments/PitchSentModal';
 import { PitchLimitModal } from '../../../../components/assignments/PitchLimitModal';
@@ -223,7 +224,7 @@ export default function AssignmentDetailPage() {
                 Project Budget
               </div>
               <div className="text-[20px] font-black text-[#14110F]">
-                {formatInrRange(assignment.budgetMin, assignment.budgetMax)}
+                {formatInrRangeFromPaise(assignment.budgetMin, assignment.budgetMax)}
               </div>
             </div>
             <span className="px-3 py-1 rounded-full bg-[#FFF5DD] text-[#C98A16] text-[11.5px] font-extrabold">

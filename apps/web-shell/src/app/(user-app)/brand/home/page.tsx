@@ -6,7 +6,7 @@ import { Loader2, Sparkles } from 'lucide-react';
 import type { ModuleDProfileCard } from '@creatorconnect/contracts';
 import { useAuth } from '../../../../providers/auth-provider';
 import { dashboardService, type BrandDashboardBundle } from '../../../../lib/dashboard-service';
-import { formatInrRange } from '../../../../lib/discovery-utils';
+import { formatInrRangeFromPaise } from '../../../../lib/monetization/money-math';
 import { PersonDiscoveryCard } from '../../../../components/discovery/PersonDiscoveryCard';
 import { ConnectionRequestModal } from '../../../../components/discovery/ConnectionRequestModal';
 import { ConnectionLimitModal } from '../../../../components/discovery/ConnectionLimitModal';
@@ -229,7 +229,7 @@ export default function BrandHomePage() {
                       >
                         <div className="text-[15px] font-extrabold text-[#14110F]">{a.title}</div>
                         <div className="text-[12px] text-[#6F675E] mt-0.5">
-                          {formatInrRange(a.budgetMin, a.budgetMax)} · {a.status}
+                          {formatInrRangeFromPaise(a.budgetMin, a.budgetMax)} · {a.status}
                         </div>
                       </div>
                     ))}

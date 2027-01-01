@@ -42,7 +42,7 @@ export default function AccountBlockedPage() {
 
     if (!accessToken) {
       setAppealError(
-        'No active appeal endpoint session token is available; please sign in or email support@creatorconnect.in with your registered account email.',
+        'No active appeal endpoint session token is available; please sign in or email support@creatorpeep.in with your registered account email.',
       );
       return;
     }
@@ -57,16 +57,16 @@ export default function AccountBlockedPage() {
           Authorization: `Bearer ${accessToken}`,
         },
         body: JSON.stringify({
-          subject: 'Account Suspension Appeal (B10 / DLG-99)',
-          category: 'SAFETY_APPEAL',
-          message: appealText.trim().slice(0, 1000),
+          subject: 'Account Suspension Appeal',
+          category: 'TRUST_SAFETY',
+          description: appealText.trim().slice(0, 1000),
         }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw new Error(
           err.detail ||
-            'Support ticket endpoint unavailable while account is suspended. Please contact support@creatorconnect.in.',
+            'Support ticket endpoint unavailable while account is suspended. Please contact support@creatorpeep.in.',
         );
       }
       setAppealOpen(false);

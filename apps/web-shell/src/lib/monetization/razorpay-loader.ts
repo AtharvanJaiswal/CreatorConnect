@@ -137,10 +137,21 @@ export function createBrowserRazorpayAdapter(): CheckoutAdapter {
       if (typeof RazorpayCtor !== 'function') {
         throw new Error('Razorpay Checkout is unavailable in this browser.');
       }
-      const instance = new RazorpayCtor(options);
-      instance.on?.('payment.failed', () => {
+      let dismissed = false;
+      const triggerDismiss = () => {
+        if (dismissed) return;
+        dismissed = true;
         options.modal?.ondismiss?.();
-      });
+      };
+      const wrappedOptions: RazorpayCheckoutOptions = {
+        ...options,
+        modal: {
+          ...options.modal,
+          ondismiss: triggerDismiss,
+        },
+      };
+      const instance = new RazorpayCtor(wrappedOptions);
+      instance.on?.('payment.failed', triggerDismiss);
       instance.open();
     },
   };

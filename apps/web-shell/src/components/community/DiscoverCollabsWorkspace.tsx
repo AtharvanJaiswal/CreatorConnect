@@ -131,7 +131,7 @@ export function DiscoverCollabsWorkspace({ mode = 'collabs' }: DiscoverCollabsWo
         <div>
           <div className="flex items-center gap-2 mb-1">
             <span className="px-2.5 py-0.5 rounded-full bg-[#FFD64A] border border-[#14110F] text-[10.5px] font-black text-[#14110F]">
-              J04 · COLLABS &amp; RADAR
+              COLLABS &amp; RADAR
             </span>
             <Link
               href="/community"

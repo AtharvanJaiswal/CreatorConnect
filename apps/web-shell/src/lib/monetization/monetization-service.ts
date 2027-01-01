@@ -1,5 +1,6 @@
 import type {
   CancelSubscriptionInput,
+  CouponDto,
   CouponPreviewInput,
   CouponPreviewResponse,
   CreatePayoutAccountInput,
@@ -56,6 +57,24 @@ export class MonetizationService {
     return apiClient.post<CouponPreviewResponse>('/api/v1/coupons/preview', input, {
       token,
     });
+  }
+
+  public listCoupons(token?: string | null, signal?: AbortSignal): Promise<CouponDto[]> {
+    return apiClient.get<CouponDto[]>('/api/v1/coupons', {
+      token,
+      ...(signal ? { signal } : {}),
+    });
+  }
+
+  public abortCheckout(
+    subscriptionId: string,
+    token?: string | null,
+  ): Promise<UserSubscriptionDto> {
+    return apiClient.post<UserSubscriptionDto>(
+      `/api/v1/subscriptions/${encodeURIComponent(subscriptionId)}/abort`,
+      {},
+      { token },
+    );
   }
 
   public checkout(

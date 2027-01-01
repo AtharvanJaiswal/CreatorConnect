@@ -128,7 +128,7 @@ function LoginInner() {
           type="text"
           autoComplete="username"
           spellCheck={false}
-          placeholder="you@creatorconnect.in or 9876543210"
+          placeholder="you@creatorpeep.in or 9876543210"
           value={identifier}
           onChange={(e) => {
             setIdentifier(e.target.value);

@@ -42,6 +42,7 @@ export function MembershipWorkspace({ checkoutAdapter }: MembershipWorkspaceProp
   const { entitlements, refresh: refreshEntitlements } = useEntitlements();
   const {
     plans,
+    coupons,
     subscriptions,
     walletSummary,
     payoutAccounts,
@@ -126,6 +127,11 @@ export function MembershipWorkspace({ checkoutAdapter }: MembershipWorkspaceProp
   };
 
   const activeSub = subscriptions?.active ?? null;
+  const communityHubEntitlement = entitlements?.features?.['community.max_joined_hubs'];
+  const communityHubLimit =
+    typeof communityHubEntitlement?.typedValue === 'number'
+      ? communityHubEntitlement.typedValue
+      : null;
   const displayName =
     [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim() ||
     user?.email?.split('@')[0] ||
@@ -140,7 +146,11 @@ export function MembershipWorkspace({ checkoutAdapter }: MembershipWorkspaceProp
             <StatusPill tone={activeSub ? 'ok' : 'muted'}>
               {activeSub?.planName || entitlements?.subscription?.planName || 'Free Tier'}
             </StatusPill>
-            <StatusPill tone="muted">2 / 2 community limit</StatusPill>
+            {communityHubLimit !== null ? (
+              <StatusPill tone="muted">
+                {communityHubEntitlement?.usedCount ?? 0} / {communityHubLimit} community hubs
+              </StatusPill>
+            ) : null}
           </div>
           <h1 className="cc-h1 font-extrabold tracking-[-0.03em] text-[#161311] m-0">
             {isBrand ? 'Membership, Plans & Billing' : 'Membership, Earnings & Payouts'}
@@ -285,13 +295,19 @@ export function MembershipWorkspace({ checkoutAdapter }: MembershipWorkspaceProp
         errorDetail={dialogCtx.errorDetail}
         pollTimedOut={dialogCtx.pollTimedOut}
         targetInvoice={dialogCtx.targetInvoice}
+        availableCoupons={coupons}
         boostDays={dialogCtx.boostDays}
         boostPriceRupees={dialogCtx.boostPriceRupees}
         submitting={dialogSubmitting}
         onClose={() => setActiveDialog(null)}
+        onApplyCoupon={(code) => {
+          navigateTab('checkout');
+          showToast(`Promo code ${code} copied — enter ${code} on the Checkout summary card.`);
+        }}
         onRefreshStatus={async () => {
-          await handleRefreshAll();
-          if (subscriptions?.active) {
+          const [latestBundle] = await Promise.all([refreshBilling(), refreshEntitlements()]);
+          await refreshPayouts().catch(() => {});
+          if (latestBundle?.active) {
             setActiveDialog('DLG-82');
           }
         }}

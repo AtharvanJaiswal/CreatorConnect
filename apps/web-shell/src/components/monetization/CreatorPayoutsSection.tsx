@@ -511,7 +511,6 @@ export function CreatorPayoutsSection({
           valueRupees={withdrawRupees}
           minPaise={minPaise}
           maxPaise={maxWithdrawablePaise}
-          quickPresetPaise={2_800_000}
           onChangeRupees={setWithdrawRupees}
         />
 

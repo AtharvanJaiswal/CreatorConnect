@@ -9,6 +9,7 @@ import { sanitizeRemoteImageUrl } from '../../lib/responsive-utils';
 export interface RequestQueueItemModel {
   id: string;
   kind: 'message_request' | 'conversation_request';
+  senderPeerId?: string | null | undefined;
   senderName: string;
   senderSubtitle: string;
   senderAvatarUrl?: string | null | undefined;

@@ -27,7 +27,11 @@ import {
   validateProposalInput,
 } from '../../../../../lib/applications-invites-utils';
 import { createClientMessageId } from '../../../../../lib/messaging-utils';
-import { formatInrExact, formatInrRange } from '../../../../../lib/discovery-utils';
+import {
+  formatInrRangeFromPaise,
+  formatInrWholeFromPaise,
+  paiseToRupees,
+} from '../../../../../lib/monetization/money-math';
 import { ModuleHSubnav } from '../../../../../components/applications-invites/ModuleHSubnav';
 import { ModuleStateView } from '../../../../../components/applications-invites/ModuleStateView';
 import { ProposalSummaryCard } from '../../../../../components/applications-invites/ProposalSummaryCard';
@@ -88,8 +92,8 @@ export default function ApplyAssignmentPage() {
       setExistingApp(matchedExisting);
       setMonthlyUsedCount(countApplicationsInCurrentMonth(myApps));
 
-      const defaultFee =
-        brief.budgetMax > 0 ? brief.budgetMax : brief.budgetMin > 0 ? brief.budgetMin : 15000;
+      const budgetInr = paiseToRupees(brief.budgetMax > 0 ? brief.budgetMax : brief.budgetMin);
+      const defaultFee = budgetInr > 0 ? budgetInr : 15000;
       setFeeInrRaw((prev) => prev || String(defaultFee));
 
       const brandProfile = await applicationsInvitesService
@@ -121,7 +125,10 @@ export default function ApplyAssignmentPage() {
   const briefBudgetPaise = useMemo(
     () =>
       assignment
-        ? rupeesToPaise(assignment.budgetMax > 0 ? assignment.budgetMax : assignment.budgetMin)
+        ? Math.max(
+            0,
+            Math.trunc(assignment.budgetMax > 0 ? assignment.budgetMax : assignment.budgetMin),
+          )
         : 0,
     [assignment],
   );
@@ -360,7 +367,8 @@ export default function ApplyAssignmentPage() {
                   </span>
                 </div>
                 <div className="text-[11px] text-[#A39A8F] mt-1">
-                  Client budget: {formatInrRange(assignment.budgetMin, assignment.budgetMax)}
+                  Client budget:{' '}
+                  {formatInrRangeFromPaise(assignment.budgetMin, assignment.budgetMax)}
                 </div>
               </div>
 
@@ -427,7 +435,7 @@ export default function ApplyAssignmentPage() {
               briefTitle={assignment.title}
               brandName={brandName}
               locationLabel={assignment.location || (assignment.isRemote ? 'Remote' : 'India')}
-              briefBudgetLabel={formatInrRange(assignment.budgetMin, assignment.budgetMax)}
+              briefBudgetLabel={formatInrRangeFromPaise(assignment.budgetMin, assignment.budgetMax)}
               proposedRatePaise={proposedRatePaise}
               submitting={submitting}
               disabled={Boolean(existingApp)}
@@ -445,7 +453,7 @@ export default function ApplyAssignmentPage() {
         appliedDateLabel={
           existingApp ? new Date(existingApp.createdAt).toLocaleDateString('en-IN') : undefined
         }
-        amountLabel={existingApp ? formatInrExact(existingApp.proposedRate) : undefined}
+        amountLabel={existingApp ? formatInrWholeFromPaise(existingApp.proposedRate) : undefined}
         detailText={quotaDetail ?? undefined}
         onClose={() => setActiveDialog(null)}
         onConfirm={() => {

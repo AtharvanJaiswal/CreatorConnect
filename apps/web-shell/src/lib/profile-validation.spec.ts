@@ -64,9 +64,10 @@ describe('profile-validation', () => {
     expect(validateGstin('INVALID-GST')).toContain('15-character Indian GSTIN');
   });
 
-  it('cycles skill proficiency BEGINNER -> INTERMEDIATE -> EXPERT -> BEGINNER', () => {
+  it('cycles skill proficiency BEGINNER -> INTERMEDIATE -> ADVANCED -> EXPERT -> BEGINNER', () => {
     expect(cycleSkillProficiency('BEGINNER')).toBe('INTERMEDIATE');
-    expect(cycleSkillProficiency('INTERMEDIATE')).toBe('EXPERT');
+    expect(cycleSkillProficiency('INTERMEDIATE')).toBe('ADVANCED');
+    expect(cycleSkillProficiency('ADVANCED')).toBe('EXPERT');
     expect(cycleSkillProficiency('EXPERT')).toBe('BEGINNER');
   });
 

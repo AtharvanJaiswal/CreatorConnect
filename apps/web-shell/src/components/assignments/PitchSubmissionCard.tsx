@@ -8,7 +8,11 @@ import {
   checkProposedFeeBounds,
   generateAssignmentIdempotencyKey,
 } from '../../lib/assignments-utils';
-import { formatInrRange } from '../../lib/discovery-utils';
+import {
+  formatInrRangeFromPaise,
+  paiseToRupees,
+  rupeesInputToPaise,
+} from '../../lib/monetization/money-math';
 
 export interface PitchSubmissionCardProps {
   assignmentId: string;
@@ -35,8 +39,13 @@ export function PitchSubmissionCard({
   alreadyApplied = false,
   onSubmitPitch,
 }: PitchSubmissionCardProps) {
+  const budgetMinInr = paiseToRupees(budgetMin);
+  const budgetMaxInr = paiseToRupees(budgetMax);
+
   const [feeRaw, setFeeRaw] = useState(
-    budgetMin > 0 ? String(Math.round((budgetMin + Math.max(budgetMin, budgetMax)) / 2)) : '',
+    budgetMinInr > 0
+      ? String(Math.round((budgetMinInr + Math.max(budgetMinInr, budgetMaxInr)) / 2))
+      : '',
   );
   const [coverLetter, setCoverLetter] = useState('');
   const [selectedPortfolioId, setSelectedPortfolioId] = useState(portfolioItems[0]?.id || '');
@@ -46,8 +55,8 @@ export function PitchSubmissionCard({
   const idempotencyKeyRef = useRef<string>(generateAssignmentIdempotencyKey());
 
   const feeCheck = useMemo(
-    () => checkProposedFeeBounds(feeRaw, budgetMin, budgetMax),
-    [feeRaw, budgetMin, budgetMax],
+    () => checkProposedFeeBounds(feeRaw, budgetMinInr, budgetMaxInr),
+    [feeRaw, budgetMinInr, budgetMaxInr],
   );
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -74,7 +83,7 @@ export function PitchSubmissionCard({
     setErrorMsg(null);
     try {
       await onSubmitPitch({
-        proposedRate: Math.round(Number(feeRaw)),
+        proposedRate: rupeesInputToPaise(feeRaw),
         coverLetter: enrichedCover,
         idempotencyKey: idempotencyKeyRef.current,
       });
@@ -135,7 +144,7 @@ export function PitchSubmissionCard({
             />
           </div>
           <div className="text-[11px] text-[#A39A8F] mt-1">
-            Client budget: {formatInrRange(budgetMin, budgetMax)}
+            Client budget: {formatInrRangeFromPaise(budgetMin, budgetMax)}
           </div>
           {feeRaw && feeCheck.warning ? (
             <div className="text-[11.5px] font-semibold text-[#C98A16] mt-1">

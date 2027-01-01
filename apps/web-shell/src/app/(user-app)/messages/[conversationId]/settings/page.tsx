@@ -18,6 +18,7 @@ import {
   messagingWorkflowService,
 } from '../../../../../lib/messaging-workflow-service';
 import { computeMuteUntilIso } from '../../../../../lib/messaging-utils';
+import { sanitizeRemoteImageUrl } from '../../../../../lib/responsive-utils';
 import type { MessagingDialogId, MuteDuration } from '../../../../../types/messaging';
 import { ModuleStateView } from '../../../../../components/applications-invites/ModuleStateView';
 import { MessagingActionModal } from '../../../../../components/messaging/MessagingActionModal';
@@ -265,12 +266,20 @@ export default function ConversationSettingsPage() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
             {/* Profile Summary Card */}
             <section className="bg-white border-[1.5px] border-[#E7E0D5] rounded-[20px] p-6 shadow-[0_2px_10px_rgba(20,17,15,0.035)] flex flex-col items-center text-center">
-              <span
-                aria-hidden="true"
-                className="w-16 h-16 rounded-[18px] bg-[#14110F] text-white grid place-items-center text-[24px] font-black mb-3"
-              >
-                {peerName.trim().slice(0, 1).toUpperCase() || 'C'}
-              </span>
+              {sanitizeRemoteImageUrl(peer?.profile?.avatarUrl) ? (
+                <img
+                  src={sanitizeRemoteImageUrl(peer?.profile?.avatarUrl)!}
+                  alt={peerName}
+                  className="w-16 h-16 rounded-[18px] object-cover border border-[#E7E0D5] mb-3 bg-white"
+                />
+              ) : (
+                <span
+                  aria-hidden="true"
+                  className="w-16 h-16 rounded-[18px] bg-[#14110F] text-white grid place-items-center text-[24px] font-black mb-3"
+                >
+                  {peerName.trim().slice(0, 1).toUpperCase() || 'C'}
+                </span>
+              )}
 
               <h1 className="text-[18px] font-black text-[#14110F] inline-flex items-center gap-1.5">
                 <span>{peerName}</span>

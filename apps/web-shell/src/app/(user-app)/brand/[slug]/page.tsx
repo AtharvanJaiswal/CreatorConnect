@@ -163,6 +163,7 @@ export default function PublicBrandProfilePage() {
         handle={profile.handle}
         subtitle={subtitle}
         avatarUrl={profile.avatarUrl}
+        coverUrl={(profile as { bannerUrl?: string | null }).bannerUrl ?? profile.coverUrl}
         isVerified={profile.isVerified}
         badgeText="Brand Verified ✓"
         actions={

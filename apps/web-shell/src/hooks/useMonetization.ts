@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type {
+  CouponDto,
   PaymentQuoteResponse,
   PayoutAccountResponse,
   PayoutRequestResponse,
@@ -80,6 +81,7 @@ export async function pollSubscriptionUntilActivated(params: {
 
 export interface UseMonetizationState {
   plans: SubscriptionPlanDto[];
+  coupons: CouponDto[];
   subscriptions: MySubscriptionsBundle | null;
   walletSummary: PayoutWalletSummaryResponse | null;
   payoutAccounts: PayoutAccountResponse[];
@@ -89,7 +91,7 @@ export interface UseMonetizationState {
   loading: boolean;
   error: string | null;
   refreshAll: () => Promise<void>;
-  refreshBilling: () => Promise<void>;
+  refreshBilling: () => Promise<MySubscriptionsBundle | null>;
   refreshPayouts: () => Promise<void>;
 }
 
@@ -100,6 +102,7 @@ export function useMonetization(): UseMonetizationState {
   const targetRole: TargetRole = isBrand ? 'BRAND' : 'CREATOR';
 
   const [plans, setPlans] = useState<SubscriptionPlanDto[]>([]);
+  const [coupons, setCoupons] = useState<CouponDto[]>([]);
   const [subscriptions, setSubscriptions] = useState<MySubscriptionsBundle | null>(null);
   const [walletSummary, setWalletSummary] = useState<PayoutWalletSummaryResponse | null>(null);
   const [payoutAccounts, setPayoutAccounts] = useState<PayoutAccountResponse[]>([]);
@@ -110,18 +113,21 @@ export function useMonetization(): UseMonetizationState {
   const [error, setError] = useState<string | null>(null);
 
   const refreshBilling = useCallback(
-    async (signal?: AbortSignal) => {
-      if (!user || !accessToken) return;
-      const [planRows, subBundle, quote] = await Promise.all([
+    async (signal?: AbortSignal): Promise<MySubscriptionsBundle | null> => {
+      if (!user || !accessToken) return null;
+      const [planRows, subBundle, couponRows, quote] = await Promise.all([
         monetizationService.listPlans(targetRole, accessToken, signal),
         monetizationService.getMySubscriptions(accessToken, signal),
+        monetizationService.listCoupons(accessToken, signal).catch(() => [] as CouponDto[]),
         monetizationService.getPaymentQuote(100_000, accessToken, signal).catch(() => null),
       ]);
       if (!signal?.aborted) {
         setPlans(planRows);
         setSubscriptions(subBundle);
+        setCoupons(couponRows);
         if (quote) setSampleQuote(quote);
       }
+      return subBundle;
     },
     [user, accessToken, targetRole],
   );
@@ -177,6 +183,7 @@ export function useMonetization(): UseMonetizationState {
 
   return {
     plans,
+    coupons,
     subscriptions,
     walletSummary,
     payoutAccounts,

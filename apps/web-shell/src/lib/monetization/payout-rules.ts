@@ -2,7 +2,7 @@ import type { PayoutAccountType, PayoutMode } from '@creatorconnect/contracts';
 
 export const IFSC_REGEX = /^[A-Z]{4}0[A-Z0-9]{6}$/;
 export const UPI_VPA_REGEX = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z]{2,64}$/;
-export const BANK_ACCOUNT_NUMBER_REGEX = /^[0-9]{6,32}$/;
+export const BANK_ACCOUNT_NUMBER_REGEX = /^\d{9,18}$/;
 export const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
 
 export const DEFAULT_DUAL_APPROVAL_THRESHOLD_PAISE = 2_500_000; // ₹25,000

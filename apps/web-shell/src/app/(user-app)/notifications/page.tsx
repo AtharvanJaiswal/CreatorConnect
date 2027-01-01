@@ -11,12 +11,14 @@ import { NotificationRow } from '../../../components/discovery/NotificationRow';
 import { AuthButton } from '../../../components/auth/AuthButton';
 import { NotificationPreferencesPanel } from '../../../components/notifications/NotificationPreferencesPanel';
 
-function isApplicationNotification(n: NotificationItem): boolean {
+function isApplicationOrNetworkNotification(n: NotificationItem): boolean {
   return (
     n.type.startsWith('APPLICATION_') ||
     n.type.startsWith('COLLAB_') ||
     n.type === 'ASSIGNMENT_OFFER' ||
-    n.type.startsWith('INVITATION_')
+    n.type.startsWith('INVITATION_') ||
+    n.type.startsWith('FOLLOW') ||
+    n.type.startsWith('CONNECTION')
   );
 }
 
@@ -106,10 +108,10 @@ export default function NotificationsInboxPage() {
 
   const visibleItems = useMemo(() => {
     if (activeTab === 'APPLICATIONS') {
-      return items.filter(isApplicationNotification);
+      return items.filter(isApplicationOrNetworkNotification);
     }
     if (activeTab === 'SYSTEM') {
-      return items.filter((n) => !isApplicationNotification(n));
+      return items.filter((n) => !isApplicationOrNetworkNotification(n));
     }
     return items;
   }, [items, activeTab]);

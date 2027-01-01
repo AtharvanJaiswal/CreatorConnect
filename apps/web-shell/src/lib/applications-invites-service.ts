@@ -12,12 +12,8 @@ import type {
 } from '@creatorconnect/contracts';
 import { APPLICATION_STATUS_META } from './assignments-config';
 import { apiClient } from './api-client';
-import {
-  deriveTimelineSteps,
-  getInviteExpiryState,
-  paiseToRupees,
-  rupeesToPaise,
-} from './applications-invites-utils';
+import { deriveTimelineSteps, getInviteExpiryState } from './applications-invites-utils';
+import { paiseToRupees, rupeesInputToPaise } from './monetization/money-math';
 import { createClientMessageId } from './messaging-utils';
 import { isUuidLike } from './discovery-utils';
 import type {
@@ -45,8 +41,8 @@ export function mapApplicationToViewModel(
 ): ApplicationViewModel {
   const assignment = options?.assignment;
   const meta = APPLICATION_STATUS_META[raw.status] || APPLICATION_STATUS_META.SUBMITTED;
-  // Existing Module G assignment/application tables store INR integers; normalize into integer paise for UI calculations.
-  const proposedRatePaise = rupeesToPaise(raw.proposedRate);
+  // Backend MinorUnitsSchema stores proposedRate in integer paise.
+  const proposedRatePaise = Math.max(0, Math.trunc(raw.proposedRate));
   const canWithdraw =
     raw.status === 'SUBMITTED' || raw.status === 'UNDER_REVIEW' || raw.status === 'SHORTLISTED';
   const canOpenChat = raw.status === 'SHORTLISTED' || raw.status === 'ACCEPTED';
@@ -62,7 +58,7 @@ export function mapApplicationToViewModel(
     locationLabel: assignment?.location || (assignment?.isRemote ? 'Remote' : 'India'),
     coverLetter: raw.coverLetter,
     proposedRatePaise,
-    proposedRateInr: raw.proposedRate,
+    proposedRateInr: paiseToRupees(proposedRatePaise),
     status: raw.status,
     statusLabel: meta.label,
     createdAt: raw.createdAt,
@@ -78,13 +74,14 @@ export function mapInvitationToViewModel(
   raw: InvitationResponse,
   now: Date = new Date(),
 ): InvitationViewModel {
+  const totalAmountPaise = Math.max(0, Math.trunc(raw.project.totalAmount));
   return {
     raw,
     id: raw.id,
     projectId: raw.projectId,
     projectTitle: raw.project.title,
-    totalAmountPaise: rupeesToPaise(raw.project.totalAmount),
-    totalAmountInr: raw.project.totalAmount,
+    totalAmountPaise,
+    totalAmountInr: paiseToRupees(totalAmountPaise),
     status: raw.status,
     message: raw.message,
     expiresAt: raw.expiresAt,
@@ -128,10 +125,10 @@ export const applicationsInvitesService = {
             .join('\n')}`
         : '';
 
-    const proposedRatePaise = rupeesToPaise(input.proposedRateInr);
+    const proposedRatePaise = rupeesInputToPaise(input.proposedRateInr);
     const body = {
       coverLetter: `${input.coverLetter.trim()}${sampleNote}`,
-      proposedRate: Math.max(1, paiseToRupees(proposedRatePaise)),
+      proposedRate: Math.max(100, proposedRatePaise),
       currency: 'INR' as const,
       ...(input.durationDays ? { durationDays: input.durationDays } : {}),
     };

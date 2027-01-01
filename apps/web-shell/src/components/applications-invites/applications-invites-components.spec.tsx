@@ -24,7 +24,7 @@ const SAMPLE_INVITE: InvitationViewModel = {
     project: {
       id: 'proj-1',
       title: 'Monsoon Trail Run Campaign',
-      totalAmount: 35000,
+      totalAmount: 3_500_000,
       currency: 'INR',
       status: 'IN_PROGRESS',
     },

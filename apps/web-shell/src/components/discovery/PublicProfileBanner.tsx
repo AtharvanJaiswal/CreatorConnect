@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { CheckCircle2 } from 'lucide-react';
+import { sanitizeRemoteImageUrl } from '../../lib/responsive-utils';
 
 export interface PublicProfileBannerProps {
   variant: 'creator' | 'brand';
@@ -9,6 +10,7 @@ export interface PublicProfileBannerProps {
   handle: string;
   subtitle: string;
   avatarUrl?: string | null | undefined;
+  coverUrl?: string | null | undefined;
   isVerified: boolean;
   badgeText?: string | undefined;
   actions?: React.ReactNode;
@@ -20,11 +22,14 @@ export function PublicProfileBanner({
   handle,
   subtitle,
   avatarUrl,
+  coverUrl,
   isVerified,
   badgeText,
   actions,
 }: PublicProfileBannerProps) {
   const isBrand = variant === 'brand';
+  const safeAvatarUrl = sanitizeRemoteImageUrl(avatarUrl);
+  const safeCoverUrl = sanitizeRemoteImageUrl(coverUrl);
   const initials = name
     .split(/\s+/)
     .slice(0, 2)
@@ -41,6 +46,13 @@ export function PublicProfileBanner({
             : 'linear-gradient(135deg, #FFD64A 0%, #FFE082 44%, #FFB6C8 100%)',
         }}
       >
+        {safeCoverUrl ? (
+          <img
+            src={safeCoverUrl}
+            alt={`${name} cover banner`}
+            className="absolute inset-0 w-full h-full object-cover"
+          />
+        ) : null}
         <div
           aria-hidden="true"
           className="absolute inset-0 pointer-events-none"
@@ -66,9 +78,9 @@ export function PublicProfileBanner({
 
       <div className="px-6 sm:px-8 pt-3.5 pb-5 flex flex-wrap items-start justify-between gap-4 relative z-10">
         <div className="flex items-start gap-4">
-          {avatarUrl ? (
+          {safeAvatarUrl ? (
             <img
-              src={avatarUrl}
+              src={safeAvatarUrl}
               alt={name}
               className="w-24 h-24 rounded-full -mt-[62px] shrink-0 object-cover border-4 border-white shadow-[0_10px_26px_rgba(20,17,15,0.16)] bg-white"
             />
@@ -80,7 +92,7 @@ export function PublicProfileBanner({
                   : 'bg-[#FFD64A] text-[#14110F]'
               }`}
             >
-              {initials || 'CC'}
+              {initials || 'CP'}
             </div>
           )}
 

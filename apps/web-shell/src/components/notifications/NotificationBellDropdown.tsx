@@ -8,20 +8,34 @@ import type { NotificationItem } from '@creatorconnect/contracts';
 import { useAuth } from '../../providers/auth-provider';
 import { dashboardService } from '../../lib/dashboard-service';
 import { useFirebaseNotifications } from '../../hooks/useFirebaseNotifications';
+import { resolveNotificationDeepLink } from '../discovery/NotificationRow';
 
-function resolveDeepLink(item: NotificationItem): string {
-  const withLink = item as NotificationItem & { deepLink?: string | null };
-  if (withLink.deepLink && withLink.deepLink.startsWith('/')) {
-    return withLink.deepLink;
+export function shouldIncludeInNotificationBell(item: Pick<NotificationItem, 'type'>): boolean {
+  return item.type !== 'CHAT_MESSAGE';
+}
+
+export function filterBellNotifications(
+  items: ReadonlyArray<NotificationItem>,
+): NotificationItem[] {
+  return items.filter(shouldIncludeInNotificationBell);
+}
+
+export function applyIncomingNotificationToBellState(
+  prevItems: ReadonlyArray<NotificationItem>,
+  prevUnreadCount: number,
+  incoming: NotificationItem,
+  knownIds: Set<string>,
+): { items: NotificationItem[]; unreadCount: number } {
+  if (!shouldIncludeInNotificationBell(incoming)) {
+    return { items: [...prevItems], unreadCount: prevUnreadCount };
   }
-  const data = (item.data || {}) as Record<string, unknown>;
-  if (typeof data.deepLink === 'string' && data.deepLink.startsWith('/')) {
-    return data.deepLink;
-  }
-  if (typeof data.conversationId === 'string') {
-    return `/messages/${data.conversationId}`;
-  }
-  return '/notifications';
+  const alreadyKnown = knownIds.has(incoming.id);
+  knownIds.add(incoming.id);
+  const filtered = prevItems.filter((item) => item.id !== incoming.id);
+  return {
+    items: [incoming, ...filtered].slice(0, 8),
+    unreadCount: alreadyKnown || incoming.readAt ? prevUnreadCount : prevUnreadCount + 1,
+  };
 }
 
 function formatRelativeTime(iso: string): string {
@@ -45,6 +59,7 @@ export function NotificationBellDropdown() {
   const [loading, setLoading] = useState(false);
   const [markingAll, setMarkingAll] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const knownIdsRef = useRef<Set<string>>(new Set());
 
   const isNotificationsActive = pathname === '/notifications';
 
@@ -53,7 +68,11 @@ export function NotificationBellDropdown() {
     setLoading(true);
     try {
       const res = await dashboardService.listNotifications({ limit: 8 }, accessToken);
-      setItems(res.items || []);
+      const bellItems = filterBellNotifications(res.items || []);
+      for (const item of bellItems) {
+        knownIdsRef.current.add(item.id);
+      }
+      setItems(bellItems);
       setUnreadCount(res.unreadCount ?? 0);
     } catch {
       // Non-blocking navbar fetch
@@ -67,14 +86,21 @@ export function NotificationBellDropdown() {
   }, [fetchNotifications]);
 
   const handleNotificationNew = useCallback((incoming: NotificationItem) => {
+    if (!shouldIncludeInNotificationBell(incoming)) return;
+    const isDuplicate = knownIdsRef.current.has(incoming.id);
+    knownIdsRef.current.add(incoming.id);
     setItems((prev) => {
       const filtered = prev.filter((item) => item.id !== incoming.id);
       return [incoming, ...filtered].slice(0, 8);
     });
-    setUnreadCount((prev) => prev + 1);
+    if (!isDuplicate && !incoming.readAt) {
+      setUnreadCount((prev) => prev + 1);
+    }
   }, []);
 
   const handleNotificationUpdated = useCallback((updated: NotificationItem) => {
+    if (!shouldIncludeInNotificationBell(updated)) return;
+    knownIdsRef.current.add(updated.id);
     setItems((prev) => {
       const exists = prev.some((item) => item.id === updated.id);
       if (!exists) return [updated, ...prev].slice(0, 8);
@@ -122,7 +148,7 @@ export function NotificationBellDropdown() {
         // Already updated optimistically
       }
     }
-    router.push(resolveDeepLink(item));
+    router.push(resolveNotificationDeepLink(item));
   };
 
   const handleMarkAllRead = async () => {
