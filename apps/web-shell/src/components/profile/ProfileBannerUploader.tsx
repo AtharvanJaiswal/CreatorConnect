@@ -15,6 +15,7 @@ import {
   BANNER_ALLOWED_MIME_TYPES,
   BANNER_TARGET_HEIGHT,
   BANNER_TARGET_WIDTH,
+  computeBannerCropRect,
   cropImageToBannerBlob,
   validateBannerSourceFile,
 } from '../../lib/banner-crop';
@@ -38,13 +39,13 @@ export function ProfileBannerUploader({
   onBannerUpdated,
 }: ProfileBannerUploaderProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const [confirmedBannerUrl, setConfirmedBannerUrl] = useState<string | null>(
     sanitizeRemoteImageUrl(initialBannerUrl),
   );
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [previewObjectUrl, setPreviewObjectUrl] = useState<string | null>(null);
   const [focalYPercent, setFocalYPercent] = useState<number>(50);
   const [uploadState, setUploadState] = useState<UploadProgressState>({
     stage: 'IDLE',
@@ -54,17 +55,61 @@ export function ProfileBannerUploader({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isRemoving, setIsRemoving] = useState(false);
 
+  const clearPreviewCanvas = () => {
+    const canvas = previewCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    ctx?.clearRect(0, 0, canvas.width, canvas.height);
+  };
+
   useEffect(() => {
     setConfirmedBannerUrl(sanitizeRemoteImageUrl(initialBannerUrl));
   }, [initialBannerUrl]);
 
   useEffect(() => {
+    if (!selectedFile) {
+      clearPreviewCanvas();
+      return;
+    }
+    if (typeof createImageBitmap !== 'function') return;
+
+    let cancelled = false;
+    void createImageBitmap(selectedFile)
+      .then((bitmap) => {
+        if (cancelled) {
+          bitmap.close();
+          return;
+        }
+        const canvas = previewCanvasRef.current;
+        if (canvas) {
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            const crop = computeBannerCropRect(bitmap.width, bitmap.height, 50, focalYPercent);
+            ctx.fillStyle = '#14110F';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(
+              bitmap,
+              crop.sx,
+              crop.sy,
+              crop.sw,
+              crop.sh,
+              0,
+              0,
+              canvas.width,
+              canvas.height,
+            );
+          }
+        }
+        bitmap.close();
+      })
+      .catch(() => {
+        // Ignore transient decode errors while updating local canvas preview
+      });
+
     return () => {
-      if (previewObjectUrl) {
-        URL.revokeObjectURL(previewObjectUrl);
-      }
+      cancelled = true;
     };
-  }, [previewObjectUrl]);
+  }, [selectedFile, focalYPercent]);
 
   const isBusy =
     uploadState.stage === 'UPLOADING' ||
@@ -83,28 +128,17 @@ export function ProfileBannerUploader({
     if (!check.valid) {
       setErrorMessage(check.error || 'Invalid banner file.');
       setSelectedFile(null);
+      clearPreviewCanvas();
       return;
-    }
-
-    if (previewObjectUrl) {
-      URL.revokeObjectURL(previewObjectUrl);
     }
 
     setSelectedFile(file);
     setFocalYPercent(50);
-    setPreviewObjectUrl(
-      typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
-        ? URL.createObjectURL(file)
-        : null,
-    );
   };
 
   const handleCancelSelection = () => {
-    if (previewObjectUrl) {
-      URL.revokeObjectURL(previewObjectUrl);
-    }
+    clearPreviewCanvas();
     setSelectedFile(null);
-    setPreviewObjectUrl(null);
     setErrorMessage(null);
   };
 
@@ -134,11 +168,8 @@ export function ProfileBannerUploader({
 
       const nextUrl = sanitizeRemoteImageUrl(asset.previewUrl || asset.url || asset.thumbnailUrl);
       setConfirmedBannerUrl(nextUrl);
-      if (previewObjectUrl) {
-        URL.revokeObjectURL(previewObjectUrl);
-      }
+      clearPreviewCanvas();
       setSelectedFile(null);
-      setPreviewObjectUrl(null);
       setStatusMessage('Cover banner cropped to 1584×396 and updated.');
       onBannerUpdated?.(nextUrl, asset);
     } catch (err: unknown) {
@@ -176,7 +207,7 @@ export function ProfileBannerUploader({
     }
   };
 
-  const activePreview = previewObjectUrl || confirmedBannerUrl;
+  const safeConfirmedBannerUrl = sanitizeRemoteImageUrl(confirmedBannerUrl);
 
   return (
     <div className="space-y-3" data-testid="profile-banner-uploader">
@@ -232,11 +263,19 @@ export function ProfileBannerUploader({
 
       {/* 4:1 Aspect Ratio Preview Box */}
       <div className="relative w-full aspect-[4/1] rounded-[18px] overflow-hidden border-[1.5px] border-[#E7E0D5] bg-gradient-to-r from-[#14110F] via-[#2B2520] to-[#3B3228]">
-        {activePreview ? (
+        {selectedFile ? (
+          <canvas
+            ref={previewCanvasRef}
+            width={BANNER_TARGET_WIDTH}
+            height={BANNER_TARGET_HEIGHT}
+            role="img"
+            aria-label="Selected profile banner 4:1 preview"
+            className="w-full h-full object-cover"
+          />
+        ) : safeConfirmedBannerUrl ? (
           <img
-            src={activePreview}
+            src={safeConfirmedBannerUrl}
             alt="Profile banner preview"
-            style={{ objectPosition: `center ${previewObjectUrl ? focalYPercent : 50}%` }}
             className="w-full h-full object-cover"
           />
         ) : (
@@ -247,7 +286,7 @@ export function ProfileBannerUploader({
           </div>
         )}
 
-        {previewObjectUrl ? (
+        {selectedFile ? (
           <div className="pointer-events-none absolute inset-0 border-2 border-dashed border-[#FFD64A] flex items-end justify-between p-2.5 bg-black/15">
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#14110F]/85 text-[#FFD64A] text-[10.5px] font-extrabold">
               <Crop className="w-3 h-3" aria-hidden="true" />

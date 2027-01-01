@@ -109,5 +109,14 @@ describe('ProfileBannerUploader & cropImageToBannerBlob', () => {
     expect(html).toContain('1584×396');
     expect(html).toContain('Change Banner');
     expect(html).toContain('Reset Default');
+    expect(html).toContain('src="https://cdn.example.com/banner.webp"');
+
+    const unsafeHtml = renderToStaticMarkup(
+      React.createElement(ProfileBannerUploader, {
+        initialBannerUrl: 'javascript:alert(1)',
+      }),
+    );
+    expect(unsafeHtml).not.toContain('javascript:');
+    expect(unsafeHtml).not.toContain('<img');
   });
 });
