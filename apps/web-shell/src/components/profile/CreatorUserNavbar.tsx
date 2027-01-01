@@ -11,8 +11,6 @@ import {
   Menu,
   MessageCircle,
   Search,
-  Settings,
-  Sparkles,
   User,
   Users,
   X,
@@ -21,14 +19,13 @@ import {
 import { useAuth } from '../../providers/auth-provider';
 import { messagingWorkflowService } from '../../lib/messaging-workflow-service';
 import { computeTotalUnreadCount } from '../../lib/messaging-utils';
-import { CcLogoSquare } from '../ui/cc-brand';
 import { NotificationBellDropdown } from '../notifications/NotificationBellDropdown';
 import { NavbarSearchInput, buildDiscoverSearchHref } from './NavbarSearchInput';
 import { NavbarUserMenu, USER_MENU_LINKS } from './NavbarUserMenu';
 import { sanitizeRemoteImageUrl } from '../../lib/responsive-utils';
 
 export interface NavbarItemConfig {
-  id: 'home' | 'discover' | 'collab' | 'community' | 'profile' | 'plans';
+  id: 'home' | 'discover' | 'collab' | 'community' | 'profile';
   label: string;
   href: string;
   icon: LucideIcon;
@@ -73,13 +70,6 @@ export const NAV_ITEMS_CONFIG: readonly NavbarItemConfig[] = [
     icon: User,
     matchPrefixes: ['/profile'],
   },
-  {
-    id: 'plans',
-    label: 'Plans',
-    href: '/membership',
-    icon: Sparkles,
-    matchPrefixes: ['/membership', '/matchmaking'],
-  },
 ] as const;
 
 export function buildNavItemsForRole(isBrand: boolean): NavbarItemConfig[] {
@@ -88,13 +78,6 @@ export function buildNavItemsForRole(isBrand: boolean): NavbarItemConfig[] {
       return {
         ...item,
         href: isBrand ? '/brand/home' : '/home',
-      };
-    }
-    if (item.id === 'plans' && isBrand) {
-      return {
-        ...item,
-        label: 'Matchmaking',
-        href: '/matchmaking',
       };
     }
     return item;
@@ -137,7 +120,7 @@ export function CreatorUserNavbar() {
     [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim() ||
     user?.email?.split('@')[0] ||
     'Creator';
-  const initial = displayName.charAt(0).toUpperCase();
+  const initial = displayName.charAt(0).toUpperCase() || 'C';
   const emailHandle = user?.email ? `@${user.email.split('@')[0]}` : null;
   const safeAvatarUrl = sanitizeRemoteImageUrl(user?.avatarUrl);
 
@@ -262,115 +245,109 @@ export function CreatorUserNavbar() {
   };
 
   const isMessagesActive = Boolean(pathname?.startsWith('/messages'));
-  const isSettingsActive = Boolean(pathname?.startsWith('/settings'));
 
   return (
     <>
-      <header className="sticky top-0 z-40 h-16 w-full whitespace-nowrap border-b border-[#E8DFCE] bg-[#FAF6EE]/95 backdrop-blur-md">
-        <div className="flex h-full w-full max-w-none items-center justify-between gap-2 px-4 lg:px-6 xl:px-8">
-          {/* Left: Brand + Role Badge */}
-          <div className="flex min-w-0 shrink-0 items-center gap-2.5">
-            <Link
-              href={homeHref}
-              className="flex shrink-0 items-center gap-2 text-base font-bold tracking-tight text-[#1C1A16] transition hover:opacity-90"
-            >
-              <CcLogoSquare size="sm" />
-              <span className="truncate font-extrabold">CreatorPeep</span>
-            </Link>
-
-            <span
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-[#F3ECE0] px-2.5 py-0.5 text-[11px] font-semibold text-[#8A6D1D]"
-              aria-label={`Active role: ${isBrand ? 'Brand' : 'Creator'}`}
-            >
-              <span className="h-1.5 w-1.5 rounded-full bg-[#8A6D1D]" aria-hidden="true" />
-              <span>{isBrand ? 'Brand' : 'Creator'}</span>
-            </span>
-          </div>
-
-          {/* Center-Left: Desktop Primary Navigation (Single Line) */}
-          <nav
-            aria-label="Primary navigation"
-            className="hidden md:flex items-center gap-0.5 lg:gap-1 xl:gap-1.5"
+      <header className="sticky top-0 z-50 h-[70px] w-full whitespace-nowrap bg-[#FAF6EF]/86 backdrop-blur-md border-b border-[#14110F]/[0.07] px-4 lg:px-7 grid grid-cols-[auto_1fr] min-[1020px]:grid-cols-[1fr_auto_1fr] items-center gap-4">
+        {/* Left Column: Brand Logo Mark + Wordmark + Role Badge */}
+        <div className="justify-self-start flex min-w-0 items-center gap-2.5">
+          <Link
+            href={homeHref}
+            className="flex shrink-0 items-center gap-2.5 transition hover:opacity-90"
           >
-            {navLinks.map((item) => {
-              const Icon = item.icon;
-              const active = isNavItemActive(pathname, item);
+            <div className="cc-logo-mark" aria-hidden="true">
+              <span className="cc-logo-eye" />
+              <span className="cc-logo-eye" />
+            </div>
+            <span className="text-[16.5px] font-black tracking-[-0.03em] text-[#14110F]">
+              CreatorPeep
+            </span>
+          </Link>
 
-              if (item.variant === 'pill') {
-                return (
-                  <Link
-                    key={item.id}
-                    href={item.href}
-                    aria-current={active ? 'page' : undefined}
-                    className={`inline-flex items-center gap-1.5 rounded-full border border-[#E5B82E] bg-[#F7CE46] px-3.5 py-1.5 text-xs font-semibold text-[#1C1A16] shadow-sm transition hover:bg-[#F3C42D] ${
-                      active ? 'ring-2 ring-[#1C1A16]/15' : ''
-                    }`}
-                  >
-                    <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>{item.label}</span>
-                  </Link>
-                );
-              }
+          <span
+            className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-[#EFE7D3] px-2.5 py-1 text-[11px] font-extrabold text-[#5C4E2E]"
+            aria-label={`Active role: ${isBrand ? 'Brand' : 'Creator'}`}
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-[#B88A14]" aria-hidden="true" />
+            <span>{isBrand ? 'Brand' : 'Creator'}</span>
+          </span>
+        </div>
 
+        {/* Center Column: True Centered 5-Item Floating Pill Navigation */}
+        <nav
+          aria-label="Primary navigation"
+          className="justify-self-center hidden min-[1020px]:inline-flex items-center gap-1 p-[5px] rounded-full bg-white/72 border border-[#E7E0D5] shadow-[0_4px_18px_rgba(20,17,15,0.04)]"
+        >
+          {navLinks.map((item) => {
+            const Icon = item.icon;
+            const active = isNavItemActive(pathname, item);
+
+            if (item.variant === 'pill') {
               return (
                 <Link
                   key={item.id}
                   href={item.href}
                   aria-current={active ? 'page' : undefined}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-2 xl:px-2.5 py-1.5 text-xs transition ${
-                    active
-                      ? 'font-bold text-[#1C1A16]'
-                      : 'font-medium text-[#5D5446] hover:bg-[#F2ECE1]/70 hover:text-[#1C1A16]'
+                  className={`cc-collab-pill inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-extrabold ${
+                    active ? 'border-[1.5px] border-[#14110F]' : ''
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <Icon className="h-[15px] w-[15px] shrink-0" aria-hidden="true" />
                   <span>{item.label}</span>
+                  <span className="cc-collab-dot shrink-0" aria-hidden="true" />
                 </Link>
               );
-            })}
-          </nav>
+            }
 
-          {/* Center-Right: Quick Search + Utility Actions */}
-          <div className="hidden md:flex shrink-0 items-center gap-1.5 lg:gap-2">
-            <NavbarSearchInput />
+            return (
+              <Link
+                key={item.id}
+                href={item.href}
+                aria-current={active ? 'page' : undefined}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-bold transition ${
+                  active
+                    ? 'bg-white text-[#14110F] border-[1.5px] border-[#14110F] shadow-[0_4px_12px_rgba(20,17,15,0.08)]'
+                    : 'text-[#5E554B] hover:bg-[#14110F]/[0.05] hover:text-[#14110F]'
+                }`}
+              >
+                <Icon className="h-[15px] w-[15px] shrink-0" aria-hidden="true" />
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
 
-            <Link
-              href="/messages"
-              onMouseEnter={() => refreshUnreadMessagesCount(false)}
-              onFocus={() => refreshUnreadMessagesCount(false)}
-              aria-label={
-                unreadMessagesCount > 0 ? `Messages (${unreadMessagesCount} unread)` : 'Messages'
-              }
-              className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition ${
-                isMessagesActive
-                  ? 'border-[#1C1A16] bg-[#1C1A16] text-white'
-                  : 'border-[#E6DEC8] bg-[#FAF6EE] text-[#1C1A16] hover:bg-[#F2ECE1]'
-              }`}
-            >
-              <MessageCircle className="h-4 w-4" aria-hidden="true" />
-              {unreadMessagesCount > 0 && (
-                <span className="absolute -right-1 -top-1 inline-flex min-w-[18px] h-[18px] items-center justify-center rounded-full bg-[#F7CE46] px-1 text-[10px] font-bold text-[#1C1A16] ring-2 ring-[#FAF6EE]">
-                  {unreadMessagesCount > 99 ? '99+' : unreadMessagesCount}
-                </span>
-              )}
-            </Link>
+        {/* Right Column: Compact Search, Messages, Single Notification Bell & Profile Pill */}
+        <div className="justify-self-end relative inline-flex items-center gap-2">
+          <NavbarSearchInput />
 
-            <NotificationBellDropdown />
+          <Link
+            href="/messages"
+            onMouseEnter={() => refreshUnreadMessagesCount(false)}
+            onFocus={() => refreshUnreadMessagesCount(false)}
+            aria-label={
+              unreadMessagesCount > 0 ? `Messages (${unreadMessagesCount} unread)` : 'Messages'
+            }
+            className={`relative grid h-[38px] w-[38px] shrink-0 place-items-center rounded-full border transition hover:-translate-y-px hover:border-[#14110F] ${
+              isMessagesActive
+                ? 'border-[#14110F] bg-[#14110F] text-white'
+                : 'border-[#E7E0D5] bg-white/88 text-[#14110F] hover:bg-white'
+            }`}
+          >
+            <MessageCircle className="h-4 w-4" aria-hidden="true" />
+            {unreadMessagesCount > 0 ? (
+              <span className="absolute -right-[3px] -top-[3px] grid min-w-[17px] h-[17px] place-items-center rounded-full border-2 border-[#FAF6EF] bg-[#FFD64A] px-1 text-[10px] font-black text-[#14110F]">
+                {unreadMessagesCount > 99 ? '99+' : unreadMessagesCount}
+              </span>
+            ) : null}
+          </Link>
 
-            <Link
-              href="/settings"
-              aria-label="Settings"
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition ${
-                isSettingsActive
-                  ? 'border-[#1C1A16] bg-[#1C1A16] text-white'
-                  : 'border-[#E6DEC8] bg-[#FAF6EE] text-[#1C1A16] hover:bg-[#F2ECE1]'
-              }`}
-            >
-              <Settings className="h-4 w-4" aria-hidden="true" />
-            </Link>
+          <NotificationBellDropdown />
 
+          <div className="hidden min-[1020px]:block">
             <NavbarUserMenu
               pathname={pathname}
+              onLogout={() => void handleLogout()}
               userSummary={{
                 displayName,
                 initial,
@@ -378,62 +355,28 @@ export function CreatorUserNavbar() {
                 avatarUrl: user?.avatarUrl ?? null,
               }}
             />
-
-            <button
-              type="button"
-              onClick={handleLogout}
-              aria-label="Log Out"
-              className="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full border border-[#E6DEC8] bg-white/80 px-3 py-1.5 text-xs font-semibold text-[#1C1A16] transition hover:border-[#D5C9AE] hover:bg-white cursor-pointer"
-            >
-              <LogOut className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span className="hidden lg:inline">Log Out</span>
-            </button>
           </div>
 
-          {/* Mobile Action Bar (< 768px) */}
-          <div className="flex md:hidden shrink-0 items-center gap-1.5">
-            <NotificationBellDropdown />
-
-            <Link
-              href="/messages"
-              onMouseEnter={() => refreshUnreadMessagesCount(false)}
-              onFocus={() => refreshUnreadMessagesCount(false)}
-              aria-label="Messages"
-              className={`relative flex h-9 w-9 items-center justify-center rounded-full border transition ${
-                isMessagesActive
-                  ? 'border-[#1C1A16] bg-[#1C1A16] text-white'
-                  : 'border-[#E6DEC8] bg-white/80 text-[#1C1A16] hover:bg-[#F2ECE1]'
-              }`}
-            >
-              <MessageCircle className="h-4 w-4" aria-hidden="true" />
-              {unreadMessagesCount > 0 && (
-                <span className="absolute -right-1 -top-1 inline-flex min-w-[16px] h-[16px] items-center justify-center rounded-full bg-[#F7CE46] px-1 text-[9px] font-bold text-[#1C1A16]">
-                  {unreadMessagesCount > 99 ? '99+' : unreadMessagesCount}
-                </span>
-              )}
-            </Link>
-
-            <button
-              ref={menuButtonRef}
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              aria-label="Open navigation menu"
-              aria-expanded={mobileMenuOpen}
-              aria-controls="cc-mobile-nav-drawer"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#E6DEC8] bg-white/80 text-[#1C1A16] hover:bg-[#F2ECE1]"
-            >
-              <Menu className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
+          <button
+            ref={menuButtonRef}
+            type="button"
+            onClick={() => setMobileMenuOpen(true)}
+            aria-label="Open navigation menu"
+            aria-expanded={mobileMenuOpen}
+            aria-controls="cc-mobile-nav-drawer"
+            className="grid min-[1020px]:hidden h-[38px] w-[38px] shrink-0 place-items-center rounded-full border border-[#E7E0D5] bg-white/88 text-[#14110F] hover:border-[#14110F] hover:bg-white"
+          >
+            <Menu className="h-4 w-4" aria-hidden="true" />
+          </button>
         </div>
       </header>
 
-      {/* Mobile Drawer (< 768px) */}
+      {/* Mobile / Tablet Drawer (< 1020px) */}
       <dialog
         ref={drawerRef}
         id="cc-mobile-nav-drawer"
         aria-label="Navigation menu"
-        className="cc-drawer ml-auto h-full max-h-screen w-full max-w-xs border-l border-[#E8DFCE] bg-[#FAF6EE] p-0 text-[#1C1A16] shadow-2xl"
+        className="cc-drawer ml-auto h-full max-h-screen w-full max-w-xs border-l border-[#E8DFCE] bg-[#FAF6EE] p-0 text-[#14110F] shadow-2xl"
       >
         <div className="flex h-full flex-col justify-between p-5">
           <div className="space-y-5 overflow-y-auto">
@@ -447,12 +390,17 @@ export function CreatorUserNavbar() {
                     className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-[#E6DEC8]"
                   />
                 ) : (
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F7CE46] text-xs font-bold text-[#1C1A16]">
+                  <span
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-black text-[#14110F]"
+                    style={{
+                      background: 'linear-gradient(135deg, #F8C952 0%, #E79C2B 100%)',
+                    }}
+                  >
                     {initial}
                   </span>
                 )}
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-bold text-[#1C1A16]">{displayName}</p>
+                  <p className="truncate text-sm font-bold text-[#14110F]">{displayName}</p>
                   <p className="text-[11px] font-medium text-[#8A6D1D]">
                     • {isBrand ? 'Brand' : 'Creator'}
                   </p>
@@ -465,7 +413,7 @@ export function CreatorUserNavbar() {
                   menuButtonRef.current?.focus();
                 }}
                 aria-label="Close navigation menu"
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-[#E6DEC8] bg-white text-[#1C1A16] hover:bg-[#F2ECE1]"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-[#E6DEC8] bg-white text-[#14110F] hover:bg-[#F2ECE1]"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -483,7 +431,7 @@ export function CreatorUserNavbar() {
                 onChange={(e) => setMobileSearchQuery(e.target.value)}
                 placeholder="Search creators, briefs..."
                 aria-label="Search creators, briefs"
-                className="ml-2 w-full min-w-0 bg-transparent text-xs text-[#1C1A16] placeholder:text-[#7C7263] focus:outline-none"
+                className="ml-2 w-full min-w-0 bg-transparent text-xs text-[#14110F] placeholder:text-[#7C7263] focus:outline-none"
               />
             </form>
 
@@ -498,10 +446,10 @@ export function CreatorUserNavbar() {
                     onClick={() => setMobileMenuOpen(false)}
                     className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
                       item.variant === 'pill'
-                        ? 'border border-[#E5B82E] bg-[#F7CE46] font-semibold text-[#1C1A16]'
+                        ? 'border border-[#E5B91C] bg-[#FFD64A] font-extrabold text-[#14110F]'
                         : active
-                          ? 'bg-[#1C1A16] font-semibold text-white'
-                          : 'text-[#4C4539] hover:bg-[#F2ECE1] hover:text-[#1C1A16]'
+                          ? 'bg-[#14110F] font-semibold text-white'
+                          : 'text-[#4C4539] hover:bg-[#F2ECE1] hover:text-[#14110F]'
                     }`}
                   >
                     <span className="flex items-center gap-2.5">
@@ -517,19 +465,19 @@ export function CreatorUserNavbar() {
                 onClick={() => setMobileMenuOpen(false)}
                 className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition ${
                   isMessagesActive
-                    ? 'bg-[#1C1A16] font-semibold text-white'
-                    : 'text-[#4C4539] hover:bg-[#F2ECE1] hover:text-[#1C1A16]'
+                    ? 'bg-[#14110F] font-semibold text-white'
+                    : 'text-[#4C4539] hover:bg-[#F2ECE1] hover:text-[#14110F]'
                 }`}
               >
                 <span className="flex items-center gap-2.5">
                   <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>Messages</span>
                 </span>
-                {unreadMessagesCount > 0 && (
-                  <span className="rounded-full bg-[#F7CE46] px-2 py-0.5 text-xs font-bold text-[#1C1A16]">
+                {unreadMessagesCount > 0 ? (
+                  <span className="rounded-full bg-[#FFD64A] px-2 py-0.5 text-xs font-bold text-[#14110F]">
                     {unreadMessagesCount > 99 ? '99+' : unreadMessagesCount}
                   </span>
-                )}
+                ) : null}
               </Link>
 
               <div className="my-2 border-t border-[#E8DFCE] pt-2">
@@ -540,7 +488,7 @@ export function CreatorUserNavbar() {
                       key={item.href}
                       href={item.href}
                       onClick={() => setMobileMenuOpen(false)}
-                      className="flex items-center gap-2.5 rounded-xl px-3.5 py-2 text-xs font-medium text-[#5D5446] hover:bg-[#F2ECE1] hover:text-[#1C1A16]"
+                      className="flex items-center gap-2.5 rounded-xl px-3.5 py-2 text-xs font-medium text-[#5D5446] hover:bg-[#F2ECE1] hover:text-[#14110F]"
                     >
                       <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span>{item.label}</span>
@@ -555,7 +503,7 @@ export function CreatorUserNavbar() {
             <button
               type="button"
               onClick={handleLogout}
-              className="flex w-full items-center justify-center gap-2 rounded-full border border-[#E6DEC8] bg-white px-4 py-2.5 text-sm font-semibold text-[#1C1A16] hover:bg-[#F2ECE1]"
+              className="flex w-full items-center justify-center gap-2 rounded-full border border-[#E6DEC8] bg-white px-4 py-2.5 text-sm font-bold text-[#B42318] hover:bg-[#F2ECE1]"
             >
               <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Log Out</span>

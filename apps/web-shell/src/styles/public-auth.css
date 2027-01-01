@@ -169,6 +169,130 @@ video {
   }
 }
 
+@keyframes ccEyeBlink {
+  0%,
+  45%,
+  49%,
+  94%,
+  98%,
+  100% {
+    transform: scaleY(1);
+  }
+  47%,
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes ccCollabPulse {
+  0%,
+  100% {
+    box-shadow: 0 5px 16px rgba(255, 214, 74, 0.36);
+    transform: translateY(0);
+  }
+  50% {
+    box-shadow: 0 9px 26px rgba(255, 214, 74, 0.68);
+    transform: translateY(-1.5px);
+  }
+}
+
+@keyframes ccCollabShimmer {
+  0% {
+    transform: translateX(-180%) rotate(20deg);
+  }
+  42%,
+  100% {
+    transform: translateX(360%) rotate(20deg);
+  }
+}
+
+@keyframes ccCollabWiggle {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(-14deg);
+  }
+  65% {
+    transform: rotate(12deg);
+  }
+}
+
+@keyframes ccDotBeat {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.45);
+    opacity: 0.55;
+  }
+}
+
+@keyframes ccNavPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.cc-logo-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 2px solid #e7e0d5;
+  box-shadow: 0 3px 10px rgba(20, 17, 15, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+
+.cc-logo-eye {
+  width: 7px;
+  height: 9px;
+  border-radius: 9999px;
+  background: #c9b6f7;
+  display: grid;
+  place-items: center;
+}
+
+.cc-logo-eye::after {
+  content: '';
+  width: 4px;
+  height: 5px;
+  border-radius: 9999px;
+  background: #14110f;
+}
+
+.cc-collab-pill {
+  position: relative;
+  overflow: hidden;
+  background: #ffd64a;
+  color: #14110f;
+  border: 1px solid #e5b91c;
+  box-shadow: 0 6px 18px rgba(255, 214, 74, 0.42);
+}
+
+.cc-collab-pill:hover {
+  background: #f3c524;
+  box-shadow: 0 10px 26px rgba(255, 214, 74, 0.62);
+}
+
+.cc-collab-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: #14110f;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .cc-anim-float {
     animation: ccFloatSlow 5.4s ease-in-out infinite;
@@ -206,6 +330,58 @@ video {
   .cc-radar-pulse {
     transform-origin: 120px 120px;
     animation: ccPulseRing 2.8s ease-out infinite;
+  }
+
+  .cc-logo-eye {
+    animation: ccEyeBlink 4.6s ease-in-out infinite;
+  }
+
+  .cc-collab-pill {
+    animation: ccCollabPulse 2.8s ease-in-out infinite;
+    transition:
+      color 0.2s ease,
+      background-color 0.2s ease,
+      transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 0.2s ease;
+  }
+
+  .cc-collab-pill::after {
+    content: '';
+    position: absolute;
+    top: -40%;
+    left: 0;
+    width: 60%;
+    height: 180%;
+    background: linear-gradient(105deg, transparent, rgba(255, 255, 255, 0.72), transparent);
+    animation: ccCollabShimmer 3.2s ease-in-out infinite;
+    pointer-events: none;
+  }
+
+  .cc-collab-pill:hover {
+    transform: translateY(-2px) scale(1.04);
+  }
+
+  .cc-collab-pill:hover svg {
+    animation: ccCollabWiggle 0.48s ease-in-out;
+  }
+
+  .cc-collab-dot {
+    animation: ccDotBeat 1.8s ease-in-out infinite;
+  }
+
+  .cc-nav-pop {
+    animation: ccNavPopIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-logo-eye,
+  .cc-collab-pill,
+  .cc-collab-pill::after,
+  .cc-collab-pill:hover svg,
+  .cc-collab-dot,
+  .cc-nav-pop {
+    animation: none !important;
   }
 }
 

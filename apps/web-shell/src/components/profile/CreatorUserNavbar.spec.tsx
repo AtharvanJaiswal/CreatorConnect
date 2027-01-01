@@ -45,13 +45,15 @@ vi.mock('../notifications/NotificationBellDropdown', () => ({
 
 import {
   CreatorUserNavbar,
+  NAV_ITEMS_CONFIG,
   buildNavItemsForRole,
   isNavItemActive,
   shouldAutoFetchInboxBadge,
 } from './CreatorUserNavbar';
-import { buildDiscoverSearchHref } from './NavbarSearchInput';
+import { NavbarSearchInput, buildDiscoverSearchHref } from './NavbarSearchInput';
+import { NavbarUserMenu } from './NavbarUserMenu';
 
-describe('CreatorUserNavbar redesigned single-line navigation', () => {
+describe('CreatorUserNavbar 3-column centered CreatorPeep navigation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     navMock.pathname = '/profile/basic-info';
@@ -69,56 +71,96 @@ describe('CreatorUserNavbar redesigned single-line navigation', () => {
     expect(shouldAutoFetchInboxBadge('/messages/requests')).toBe(true);
   });
 
-  it('renders single-line Creator navbar without duplicate CTA or active yellow dots', () => {
+  it('renders 5-item center nav without Plans and keeps Settings/Log Out out of top-level <header>', () => {
     navMock.pathname = '/home';
     const html = renderToStaticMarkup(<CreatorUserNavbar />);
+    const headerHtml = html.slice(0, html.indexOf('</header>') + '</header>'.length);
 
-    expect(html).toContain('CreatorPeep');
-    expect(html).toContain('max-w-none');
-    expect(html).toContain('Creator');
-    expect(html).toContain('Home');
-    expect(html).toContain('Discover');
-    expect(html).toContain('Collab');
-    expect(html).toContain('Community');
-    expect(html).toContain('Profile');
-    expect(html).toContain('Plans');
-    expect(html).toContain('href="/membership"');
-    expect(html).not.toContain('Post Collab');
-    expect(html).not.toContain('Post Brief');
-    expect(html).not.toContain('-bottom-1 left-1/2 h-1.5 w-1.5');
-    expect(html).toContain('Search creators, briefs...');
-    expect(html).toContain('Messages');
-    expect(html).toContain('href="/messages"');
-    expect(html).toContain('aria-label="Open navigation menu"');
-    expect(html).toContain('cc-drawer');
-    expect(html).toContain('aria-label="Close navigation menu"');
-    expect(html).toContain('Log Out');
+    expect(NAV_ITEMS_CONFIG.map((item) => item.label)).toEqual([
+      'Home',
+      'Discover',
+      'Collab',
+      'Community',
+      'Profile',
+    ]);
+    expect(headerHtml).toContain('CreatorPeep');
+    expect(headerHtml).toContain('cc-logo-mark');
+    expect(headerHtml).toContain('cc-logo-eye');
+    expect(headerHtml).toContain('Creator');
+    expect(headerHtml).toContain('Home');
+    expect(headerHtml).toContain('Discover');
+    expect(headerHtml).toContain('Collab');
+    expect(headerHtml).toContain('cc-collab-pill');
+    expect(headerHtml).toContain('cc-collab-dot');
+    expect(headerHtml).toContain('Community');
+    expect(headerHtml).toContain('Profile');
+    expect(headerHtml).not.toContain('Plans');
+    expect(headerHtml).not.toContain('Post Collab');
+    expect(headerHtml).not.toContain('Post Brief');
+    expect(headerHtml).not.toContain('aria-label="Settings"');
+    expect(headerHtml).not.toContain('Log Out');
+    expect(headerHtml).toContain('aria-label="Search creators and briefs"');
+    expect(headerHtml).toContain('href="/messages"');
+    expect(headerHtml).toContain('aria-label="Open profile menu"');
     expect(navMock.listConversations).not.toHaveBeenCalled();
   });
 
-  it('renders Brand navigation (Matchmaking) cleanly when user holds BRAND role', () => {
+  it('moves Plans & Billing, Settings, and Log Out into the profile dropdown menu', () => {
+    const html = renderToStaticMarkup(
+      <NavbarUserMenu
+        pathname="/home"
+        onLogout={vi.fn()}
+        initialOpen={true}
+        userSummary={{
+          displayName: 'Nikhil kumar',
+          initial: 'N',
+          handle: '@nikhilabc860',
+          avatarUrl: null,
+        }}
+      />,
+    );
+
+    expect(html).toContain('role="menu"');
+    expect(html).toContain('View Profile');
+    expect(html).toContain('href="/profile/setup"');
+    expect(html).toContain('Plans &amp; Billing');
+    expect(html).toContain('href="/membership"');
+    expect(html).toContain('Settings');
+    expect(html).toContain('href="/settings"');
+    expect(html).toContain('Log Out');
+    expect(html).toContain('text-[#B42318]');
+  });
+
+  it('renders Brand Home href and role badge cleanly when user holds BRAND role', () => {
     navMock.roles = ['BRAND'];
     navMock.pathname = '/brand/home';
 
     const html = renderToStaticMarkup(<CreatorUserNavbar />);
 
     expect(html).toContain('Brand');
-    expect(html).toContain('Matchmaking');
-    expect(html).toContain('href="/matchmaking"');
+    expect(html).toContain('href="/brand/home"');
     expect(html).not.toContain('Post Brief');
   });
 
-  it('builds encoded /discover search URLs and computes active / role helpers cleanly', () => {
+  it('renders expanding Search Popover with hint chips and submits encoded /discover?q=... URLs', () => {
     expect(buildDiscoverSearchHref('tech creators')).toBe('/discover?q=tech%20creators');
     expect(buildDiscoverSearchHref('  ')).toBe('/discover');
 
+    const popoverHtml = renderToStaticMarkup(<NavbarSearchInput initialOpen={true} />);
+    expect(popoverHtml).toContain('id="cc-navbar-search-popover"');
+    expect(popoverHtml).toContain('Search creators, briefs, brands...');
+    expect(popoverHtml).toContain('Skincare Reels');
+    expect(popoverHtml).toContain('Delhi NCR');
+    expect(popoverHtml).toContain('VelvetBloom');
+    expect(popoverHtml).toContain('Editors');
+
     const creatorNav = buildNavItemsForRole(false);
+    expect(creatorNav).toHaveLength(5);
     expect(creatorNav.find((item) => item.id === 'home')?.href).toBe('/home');
-    expect(creatorNav.find((item) => item.id === 'plans')?.href).toBe('/membership');
 
     const brandNav = buildNavItemsForRole(true);
+    expect(brandNav).toHaveLength(5);
     expect(brandNav.find((item) => item.id === 'home')?.href).toBe('/brand/home');
-    expect(brandNav.find((item) => item.id === 'plans')?.href).toBe('/matchmaking');
 
     expect(
       isNavItemActive('/discover/collabs', {
