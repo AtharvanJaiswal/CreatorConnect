@@ -27,6 +27,47 @@ import {
   type DiscoveryUrlFilters,
 } from './discovery-utils';
 
+export function resolveProfileRecipientId(
+  profile: Pick<PublicProfileResponse, 'userId'> | null | undefined,
+): string | null {
+  if (!profile || typeof profile.userId !== 'string') {
+    return null;
+  }
+  const trimmed = profile.userId.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+export async function initiateProfileDirectMessage(params: {
+  profile: Pick<PublicProfileResponse, 'userId'> | null | undefined;
+  token?: string | null;
+  onNavigate?: ((href: string) => void) | undefined;
+}): Promise<
+  | { ok: true; conversation: DirectConversationResponse; notice: string }
+  | { ok: false; error: string }
+> {
+  const recipientId = resolveProfileRecipientId(params.profile);
+  if (!recipientId) {
+    return {
+      ok: false,
+      error: 'Cannot start conversation: target user ID is unavailable for this profile.',
+    };
+  }
+  try {
+    const conversation = await discoveryService.startDirectConversation(recipientId, params.token);
+    params.onNavigate?.(`/messages/${encodeURIComponent(conversation.id)}`);
+    return {
+      ok: true,
+      conversation,
+      notice: `Direct thread ready (${conversation.requestStatus || 'ACTIVE'}) — ID: ${conversation.id.slice(0, 8)}`,
+    };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Unable to initiate conversation.',
+    };
+  }
+}
+
 export interface DiscoverSearchResult {
   items: ModuleDProfileCard[];
   totalCount: number;
@@ -285,12 +326,16 @@ export const discoveryService = {
   },
 
   async startDirectConversation(
-    participantId: string,
+    recipientId: string,
     token?: string | null,
   ): Promise<DirectConversationResponse> {
+    const trimmedRecipientId = typeof recipientId === 'string' ? recipientId.trim() : '';
+    if (!trimmedRecipientId) {
+      throw new Error('Cannot start conversation: target user ID is missing.');
+    }
     return apiClient.post<DirectConversationResponse>(
       '/api/v1/conversations',
-      { participantId },
+      { recipientId: trimmedRecipientId },
       { token },
     );
   },

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { Check, ExternalLink, Loader2, MessageSquare, Share2, ShieldAlert } from 'lucide-react';
 import type {
   PublicProfileResponse,
@@ -10,7 +10,11 @@ import type {
   ReviewResponse,
 } from '@creatorconnect/contracts';
 import { useAuth } from '../../../../providers/auth-provider';
-import { discoveryService } from '../../../../lib/discovery-service';
+import {
+  discoveryService,
+  initiateProfileDirectMessage,
+  resolveProfileRecipientId,
+} from '../../../../lib/discovery-service';
 import { PublicProfileBanner } from '../../../../components/discovery/PublicProfileBanner';
 import { BlockReportModal } from '../../../../components/discovery/BlockReportModal';
 import { ConnectionRequestModal } from '../../../../components/discovery/ConnectionRequestModal';
@@ -24,6 +28,7 @@ import { FollowStateMachine } from '@creatorconnect/utils';
 
 export default function PublicCreatorProfilePage() {
   const params = useParams<{ slug: string }>();
+  const router = useRouter();
   const slug = params?.slug || '';
   const { user, accessToken } = useAuth();
 
@@ -35,6 +40,8 @@ export default function PublicCreatorProfilePage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [chatNotice, setChatNotice] = useState<string | null>(null);
+  const [chatError, setChatError] = useState(false);
+  const [messageBusy, setMessageBusy] = useState(false);
   const [safetyModalOpen, setSafetyModalOpen] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
 
@@ -114,18 +121,24 @@ export default function PublicCreatorProfilePage() {
   };
 
   const handleMessage = async () => {
-    if (!profile) return;
+    if (!profile || messageBusy) return;
     setChatNotice(null);
+    setChatError(false);
+    setMessageBusy(true);
     try {
-      const conv = await discoveryService.startDirectConversation(
-        profile.userId || profile.id,
-        accessToken,
-      );
-      setChatNotice(
-        `Direct thread ready (${conv.requestStatus || 'ACTIVE'}) — ID: ${conv.id.slice(0, 8)}`,
-      );
-    } catch (err: unknown) {
-      setChatNotice(err instanceof Error ? err.message : 'Unable to initiate conversation.');
+      const outcome = await initiateProfileDirectMessage({
+        profile,
+        token: accessToken,
+        onNavigate: (href) => router.push(href),
+      });
+      if (outcome.ok) {
+        setChatNotice(outcome.notice);
+      } else {
+        setChatError(true);
+        setChatNotice(outcome.error);
+      }
+    } finally {
+      setMessageBusy(false);
     }
   };
 
@@ -155,7 +168,7 @@ export default function PublicCreatorProfilePage() {
     );
   }
 
-  const targetUserId = profile.userId || profile.id;
+  const targetUserId = resolveProfileRecipientId(profile) || profile.id;
   const isSelf = Boolean(user?.id && targetUserId === user.id);
   const followDescriptor = FollowStateMachine.describeAction(
     profile.relationshipState ?? (profile.isFollowing ? 'FOLLOWING' : 'NONE'),
@@ -189,12 +202,12 @@ export default function PublicCreatorProfilePage() {
                 <AuthButton
                   variant="outline"
                   size="sm"
-                  disabled={isBlocked}
+                  disabled={isBlocked || messageBusy}
                   onClick={handleMessage}
                 >
                   <span className="inline-flex items-center gap-1.5">
                     <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Message</span>
+                    <span>{messageBusy ? 'Opening…' : 'Message'}</span>
                   </span>
                 </AuthButton>
 
@@ -234,8 +247,12 @@ export default function PublicCreatorProfilePage() {
       <div className="px-6 sm:px-8 pb-8 space-y-5">
         {chatNotice ? (
           <div
-            role="status"
-            className="rounded-[14px] border border-[#E7E0D5] bg-white px-4 py-2.5 text-[12.5px] font-semibold text-[#14110F]"
+            role={chatError ? 'alert' : 'status'}
+            className={`rounded-[14px] border px-4 py-2.5 text-[12.5px] font-semibold ${
+              chatError
+                ? 'border-[#F6C4C0] bg-[#FDF0EE] text-[#D8483C]'
+                : 'border-[#E7E0D5] bg-white text-[#14110F]'
+            }`}
           >
             {chatNotice}
           </div>
