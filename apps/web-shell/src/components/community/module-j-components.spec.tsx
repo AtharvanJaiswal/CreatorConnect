@@ -167,20 +167,24 @@ describe('Module J React Components', () => {
     expect(html).toContain('Owner');
   });
 
-  it('renders HubQuotaCard empty state without fake static hubs', () => {
+  it('renders HubQuotaCard empty state without fake static hubs or header counter', () => {
     const html = renderToStaticMarkup(<HubQuotaCard hubs={[]} followedCities={[]} />);
-    expect(html).toContain('0 / 5');
+    expect(html).toContain('My City Hubs');
+    expect(html).not.toContain('0 / 5');
+    expect(html).not.toContain('hub-quota-counter');
     expect(html).toContain('No active communities yet');
     expect(html).not.toContain('2,140');
     expect(html).not.toContain('4,890');
   });
 
-  it('renders HubQuotaCard with 5-city quota meter and locked PRIMARY badge', () => {
+  it('renders HubQuotaCard with progress meter and locked PRIMARY badge without header counter', () => {
     const hubs = buildCityHubs(['Noida', 'Mumbai'], 'Noida', sampleManagedHubs);
     const html = renderToStaticMarkup(
       <HubQuotaCard hubs={hubs} followedCities={['Noida', 'Mumbai']} />,
     );
-    expect(html).toContain('2 / 5');
+    expect(html).toContain('My City Hubs');
+    expect(html).not.toContain('2 / 5');
+    expect(html).toContain('aria-valuenow="2"');
     expect(html).toContain('PRIMARY');
     expect(html).toContain('Noida Hub');
     expect(html).toContain('Mumbai Hub');

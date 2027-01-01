@@ -32,12 +32,6 @@ export function HubQuotaCard({
     >
       <div className="flex items-center justify-between gap-2 mb-2">
         <h2 className="text-[15px] font-black text-[#14110F]">My City Hubs</h2>
-        <span
-          data-testid="hub-quota-counter"
-          className="font-mono text-[12px] font-extrabold text-[#C98A16]"
-        >
-          {quota.used} / {quota.max}
-        </span>
       </div>
 
       <div
