@@ -106,7 +106,7 @@ describe('NotificationEventHandler Unit Tests', () => {
   });
 
   it('creates in-app notification for the message recipient', async () => {
-    const event = createEvent();
+    const event = createEvent({ lastMessagePreview: 'Top secret private text' });
     const result = await handler.dispatch(event);
 
     expect(result.success).toBe(true);
@@ -118,6 +118,9 @@ describe('NotificationEventHandler Unit Tests', () => {
     expect(notification.type).toBe('MESSAGE_RECEIVED');
     expect(notification.title).toBe('New Message');
     // Privacy safe: does not store sensitive raw message body
+    expect(notification.body).toBe('You have a new message. Tap to view.');
+    expect(notification.body).not.toContain('Top secret');
+    expect(notification.deepLink).toBe(`/messages/${conversationId}?messageId=${messageId}`);
     expect(notification.data.conversationId).toBe(conversationId);
     expect(notification.data.messageId).toBe(messageId);
     expect(notification.data.senderId).toBe(senderId);

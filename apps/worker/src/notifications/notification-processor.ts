@@ -3,6 +3,7 @@ import type { NotificationIntentPayload } from '@creatorconnect/contracts';
 import { notificationRepository, type INotificationRepository } from '@creatorconnect/database';
 import {
   computeNotificationIdempotencyKey,
+  formatNotificationPayload,
   renderPolicyTemplate,
   resolveNotificationPolicy,
 } from '@creatorconnect/utils';
@@ -198,36 +199,32 @@ export class NotificationProcessor {
     let pushedTokens = 0;
     if (delivery.allowPush) {
       const policy = persistedNotification?.policy ?? resolveNotificationPolicy(intent.type);
-      const title =
-        persistedNotification?.result.notification.title ||
-        intent.title ||
-        policy.defaultTitle ||
-        'CreatorPeep Notification';
-      const body =
-        persistedNotification?.result.notification.body ||
-        intent.body ||
-        intent.preview ||
-        'You have a new update on CreatorPeep.';
-      const conversationId = intent.conversationId ?? intent.entityId ?? null;
-      const deepLink =
-        persistedNotification?.deepLink ||
-        intent.deepLink ||
-        renderPolicyTemplate(
-          policy.deepLinkTemplate,
-          {
-            actorId: intent.actorId ?? null,
-            entityId: intent.entityId ?? conversationId,
-            assignmentId:
-              (intent.data && typeof intent.data.assignmentId === 'string'
-                ? intent.data.assignmentId
-                : null) ||
-              intent.entityId ||
-              conversationId,
-            conversationId,
-          },
-          '/notifications',
-        ) ||
-        '/notifications';
+      const conversationId =
+        intent.conversationId ??
+        (intent.data && typeof intent.data.conversationId === 'string'
+          ? intent.data.conversationId
+          : null) ??
+        intent.entityId ??
+        null;
+      const messageId =
+        intent.data && typeof intent.data.messageId === 'string' ? intent.data.messageId : null;
+      const formatted = formatNotificationPayload({
+        type: intent.type,
+        actorName: intent.actorName,
+        actorId: intent.actorId,
+        entityId: intent.entityId ?? conversationId,
+        entityTitle: intent.entityTitle,
+        conversationId,
+        messageId,
+        title: persistedNotification?.result.notification.title || intent.title,
+        body: persistedNotification?.result.notification.body || intent.body,
+        preview: intent.preview,
+        deepLink: persistedNotification?.deepLink || intent.deepLink,
+        data: intent.data,
+      });
+      const title = formatted.title || policy.defaultTitle || 'CreatorPeep Notification';
+      const body = formatted.body || 'You have a new update on CreatorPeep.';
+      const deepLink = formatted.deepLink;
       const collapseKey =
         persistedNotification?.collapseKey ||
         renderPolicyTemplate(
@@ -260,6 +257,7 @@ export class NotificationProcessor {
           type: intent.type,
           deepLink,
           conversationId: conversationId ?? undefined,
+          messageId: messageId ?? undefined,
           entityType: intent.entityType ?? undefined,
           entityId: intent.entityId ?? intent.conversationId ?? undefined,
         },

@@ -18,7 +18,13 @@ import type {
   NotificationRealtimeEmitter,
   NotificationRedisClient,
 } from './notification-processor.js';
-import { renderPolicyTemplate, resolveNotificationPolicy } from '@creatorconnect/utils';
+import {
+  buildChatMessageDeepLink,
+  CHAT_PRIVACY_SAFE_BODY,
+  isPrivacyMaskedChatType,
+  renderPolicyTemplate,
+  resolveNotificationPolicy,
+} from '@creatorconnect/utils';
 
 export interface NotificationEventHandlerOptions {
   prisma?: PrismaClient;
@@ -112,8 +118,16 @@ export class NotificationEventHandler implements IEventDispatcher {
             ? data.assignmentId
             : conversationId;
 
+    const messageId =
+      typeof data.messageId === 'string' && data.messageId.trim() ? data.messageId.trim() : null;
+
     const policy = resolveNotificationPolicy(params.type);
+    const resolvedChatDeepLink =
+      isPrivacyMaskedChatType(params.type) && conversationId
+        ? buildChatMessageDeepLink(conversationId, messageId)
+        : null;
     const deepLink =
+      resolvedChatDeepLink ||
       created.deepLink ||
       renderPolicyTemplate(
         policy.deepLinkTemplate,
@@ -158,7 +172,11 @@ export class NotificationEventHandler implements IEventDispatcher {
       const emitter = this.getRealtimeEmitter?.();
       if (emitter) {
         try {
-          emitter.to(`user:${params.userId}`).emit('notification:new', { ...created, deepLink });
+          emitter.to(`user:${params.userId}`).emit('notification:new', {
+            ...created,
+            body: isPrivacyMaskedChatType(params.type) ? CHAT_PRIVACY_SAFE_BODY : created.body,
+            deepLink,
+          });
         } catch {
           // Non-critical Socket.IO emit
         }
@@ -178,7 +196,7 @@ export class NotificationEventHandler implements IEventDispatcher {
           await this.pushDispatcher.dispatchToUser({
             recipientId: params.userId,
             title: created.title,
-            body: created.body,
+            body: isPrivacyMaskedChatType(params.type) ? CHAT_PRIVACY_SAFE_BODY : created.body,
             deepLink,
             collapseKey: collapseKey || undefined,
             tag: collapseKey || undefined,
@@ -188,6 +206,7 @@ export class NotificationEventHandler implements IEventDispatcher {
               type: params.type,
               deepLink,
               conversationId,
+              messageId,
               entityId,
             },
           });
@@ -380,7 +399,10 @@ export class NotificationEventHandler implements IEventDispatcher {
     const notifTitle = isPendingRequest ? 'New Message Request' : 'New Message';
     const notifBody = isPendingRequest
       ? 'Someone sent you a chat request.'
-      : payload.lastMessagePreview || 'You received a new message.';
+      : CHAT_PRIVACY_SAFE_BODY;
+    const deepLink = isPendingRequest
+      ? '/messages/requests'
+      : buildChatMessageDeepLink(payload.conversationId, payload.messageId);
 
     for (const recipientId of recipientIds) {
       const eligible = await this.isRecipientEligible(recipientId, payload.senderId);
@@ -399,10 +421,14 @@ export class NotificationEventHandler implements IEventDispatcher {
         type: notifType,
         title: notifTitle,
         body: notifBody,
+        entityType: 'Conversation',
+        entityId: payload.conversationId,
+        deepLink,
         data: {
           conversationId: payload.conversationId,
           messageId: payload.messageId,
           senderId: payload.senderId,
+          deepLink,
         },
       });
     }

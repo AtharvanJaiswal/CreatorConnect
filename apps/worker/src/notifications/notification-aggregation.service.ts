@@ -10,6 +10,7 @@ import type { NotificationIntentPayload } from '@creatorconnect/contracts';
 import {
   buildNotificationGroupKey,
   formatNotificationCopy,
+  formatNotificationPayload,
   renderPolicyTemplate,
   resolveNotificationPolicy,
   type NotificationPolicyEntry,
@@ -66,6 +67,15 @@ export class NotificationAggregationService {
     const actorName = await this.resolveActorName(intent);
     const targetEntityId = intent.entityId || intent.conversationId || null;
 
+    const conversationId =
+      intent.conversationId ||
+      (intent.data && typeof intent.data.conversationId === 'string'
+        ? intent.data.conversationId
+        : null) ||
+      null;
+    const messageId =
+      intent.data && typeof intent.data.messageId === 'string' ? intent.data.messageId : null;
+
     const templateVars = {
       recipientId: intent.recipientId,
       actorId: intent.actorId,
@@ -74,14 +84,27 @@ export class NotificationAggregationService {
         (intent.data && typeof intent.data.assignmentId === 'string'
           ? intent.data.assignmentId
           : null) || targetEntityId,
-      conversationId: intent.conversationId || intent.entityId,
+      conversationId: conversationId || intent.entityId,
       communityId: intent.entityId,
     };
 
-    const deepLink =
-      intent.deepLink ||
-      renderPolicyTemplate(policy.deepLinkTemplate, templateVars, '/notifications') ||
-      '/notifications';
+    const formatted = formatNotificationPayload({
+      type: intent.type,
+      actorName,
+      actorCount: 1,
+      actorId: intent.actorId,
+      entityId: targetEntityId,
+      entityTitle: intent.entityTitle,
+      conversationId: conversationId || (intent.type.startsWith('CHAT_') ? targetEntityId : null),
+      messageId,
+      title: intent.title,
+      body: intent.body,
+      preview: intent.preview,
+      deepLink: intent.deepLink,
+      data: intent.data,
+    });
+
+    const deepLink = formatted.deepLink;
 
     const collapseKey = renderPolicyTemplate(policy.collapseKeyTemplate, templateVars, '');
     const resolvedCollapseKey = collapseKey && collapseKey.length > 0 ? collapseKey : null;
@@ -95,21 +118,12 @@ export class NotificationAggregationService {
           })
         : null;
 
-    const initialCopy = formatNotificationCopy({
-      type: intent.type,
-      actorName,
-      actorCount: 1,
-      title: intent.title,
-      body: intent.body,
-      entityTitle: intent.entityTitle,
-      preview: intent.preview,
-    });
-
     const dataPayload: Record<string, unknown> = {
-      ...(intent.data ?? {}),
+      ...formatted.data,
       ...(intent.actorId ? { actorId: intent.actorId } : {}),
       ...(actorName ? { actorName } : {}),
-      ...(intent.conversationId ? { conversationId: intent.conversationId } : {}),
+      ...(conversationId ? { conversationId } : {}),
+      ...(messageId ? { messageId } : {}),
       ...(targetEntityId ? { entityId: targetEntityId } : {}),
       deepLink,
     };
@@ -117,8 +131,8 @@ export class NotificationAggregationService {
     const baseParams = {
       userId: intent.recipientId,
       type: intent.type as NotificationType,
-      title: initialCopy.title,
-      body: initialCopy.body,
+      title: formatted.title,
+      body: formatted.body,
       entityType: intent.entityType ?? policy.category.toUpperCase(),
       entityId: targetEntityId,
       deepLink,

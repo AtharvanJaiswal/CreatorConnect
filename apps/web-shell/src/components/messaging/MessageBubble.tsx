@@ -16,6 +16,7 @@ import { ExternalLinkCards } from '../media/ExternalLinkCards';
 export interface MessageBubbleProps {
   message: ChatMessageItem;
   isOwn: boolean;
+  highlighted?: boolean | undefined;
   maskCircumvention?: boolean | undefined;
   onRetryFailed?: ((message: ChatMessageItem) => void) | undefined;
   onDeleteFailed?: ((message: ChatMessageItem) => void) | undefined;
@@ -27,6 +28,7 @@ export interface MessageBubbleProps {
 export const MessageBubble = memo(function MessageBubble({
   message,
   isOwn,
+  highlighted = false,
   maskCircumvention = false,
   onRetryFailed,
   onDeleteFailed,
@@ -93,9 +95,10 @@ export const MessageBubble = memo(function MessageBubble({
 
   return (
     <div
-      className={`group flex flex-col max-w-[82%] sm:max-w-[72%] ${
-        isOwn ? 'self-end items-end' : 'self-start items-start'
-      }`}
+      data-message-id={message.id}
+      className={`group flex flex-col max-w-[82%] sm:max-w-[72%] rounded-[18px] transition-colors duration-700 ${
+        highlighted ? 'ring-2 ring-[#F7CE46] bg-[#F7CE46]/15 p-1' : ''
+      } ${isOwn ? 'self-end items-end' : 'self-start items-start'}`}
     >
       <div className="flex items-end gap-1.5">
         {isOwn && canDelete && onDeleteRequest ? (

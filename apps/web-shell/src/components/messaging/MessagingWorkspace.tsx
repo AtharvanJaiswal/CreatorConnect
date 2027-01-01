@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
   Briefcase,
@@ -19,6 +19,7 @@ import type {
   SendMessageInput,
 } from '@creatorconnect/contracts';
 import { useAuth } from '../../providers/auth-provider';
+import { useScrollToTargetMessage } from '../../hooks/useScrollToTargetMessage';
 import {
   useMessagingSessionOptional,
   useMessagingSessionState,
@@ -81,6 +82,11 @@ function MessagingWorkspaceBody({
   session,
 }: MessagingWorkspaceProps & { session: MessagingSessionContextValue }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const targetMessageId = searchParams?.get('messageId') || null;
+  const targetMessageIdRef = useRef<string | null>(targetMessageId);
+  targetMessageIdRef.current = targetMessageId;
   const { user, accessToken } = useAuth();
   const {
     primaryThreads,
@@ -149,6 +155,23 @@ function MessagingWorkspaceBody({
   const pendingConvRequestsRef = useRef(pendingConvRequests);
   pendingConvRequestsRef.current = pendingConvRequests;
 
+  const handleClearTargetMessageParam = useCallback(() => {
+    if (!pathname) return;
+    const nextParams = new URLSearchParams(searchParams?.toString() || '');
+    if (!nextParams.has('messageId')) return;
+    nextParams.delete('messageId');
+    const query = nextParams.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  }, [pathname, router, searchParams]);
+
+  const highlightedMessageId = useScrollToTargetMessage({
+    targetMessageId,
+    messages,
+    loadingThread,
+    containerRef: messagesScrollRef,
+    onClearTargetParam: handleClearTargetMessageParam,
+  });
+
   const activeThreadId = conversationId || null;
 
   // Auto-select first conversation on /messages when mode === 'inbox' and threads exist
@@ -215,11 +238,13 @@ function MessagingWorkspaceBody({
             });
         }
 
-        // Scroll to bottom on open
-        requestAnimationFrame(() => {
-          const el = messagesScrollRef.current;
-          if (el) el.scrollTop = el.scrollHeight;
-        });
+        // Scroll to bottom on open unless jumping to a specific notification target messageId
+        if (!targetMessageIdRef.current) {
+          requestAnimationFrame(() => {
+            const el = messagesScrollRef.current;
+            if (el) el.scrollTop = el.scrollHeight;
+          });
+        }
 
         // Mark read ONLY when accepted (never leak read receipt on PENDING request)
         const latest = chronological[chronological.length - 1];
@@ -1050,6 +1075,7 @@ function MessagingWorkspaceBody({
                             key={msg.id}
                             message={msg}
                             isOwn={msg.senderId === user?.id}
+                            highlighted={highlightedMessageId === msg.id}
                             maskCircumvention={isPendingRequestThread}
                             onDeleteRequest={(m) => {
                               setDeleteTarget(m);

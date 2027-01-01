@@ -64,17 +64,57 @@ export const NOTIFICATION_FALLBACK_ROUTE_MAP: Partial<Record<NotificationType, s
   SYSTEM_ALERT: '/notifications',
 };
 
+const CHAT_PRIVACY_TYPES = new Set<string>(['CHAT_MESSAGE', 'MESSAGE_RECEIVED', 'CHAT_MENTION']);
+
+export function isSafeInternalPath(path: unknown): path is string {
+  if (typeof path !== 'string') return false;
+  const trimmed = path.trim();
+  return /^\/(?!\/)/.test(trimmed) && !trimmed.includes('\\');
+}
+
+export function getPrivacySafeNotificationCopy(
+  notification: Pick<NotificationItem, 'type' | 'title' | 'body'>,
+): { title: string; body: string } {
+  if (CHAT_PRIVACY_TYPES.has(notification.type)) {
+    return {
+      title: notification.title || 'New message',
+      body:
+        notification.type === 'CHAT_MENTION'
+          ? 'You were mentioned in a message. Tap to view.'
+          : 'You have a new message. Tap to view.',
+    };
+  }
+  return {
+    title: notification.title,
+    body: notification.body,
+  };
+}
+
 export function resolveNotificationDeepLink(notification: NotificationItem): string {
   const withLink = notification as NotificationItem & { deepLink?: string | null };
-  if (withLink.deepLink && withLink.deepLink.startsWith('/')) {
-    return withLink.deepLink;
-  }
   const data = (notification.data || {}) as Record<string, unknown>;
-  if (typeof data.deepLink === 'string' && data.deepLink.startsWith('/')) {
-    return data.deepLink;
+  const conversationId =
+    typeof data.conversationId === 'string' && data.conversationId.trim()
+      ? data.conversationId.trim()
+      : null;
+  const messageId =
+    typeof data.messageId === 'string' && data.messageId.trim() ? data.messageId.trim() : null;
+
+  const isChatType = CHAT_PRIVACY_TYPES.has(notification.type);
+  if (isChatType && conversationId) {
+    const base = `/messages/${encodeURIComponent(conversationId)}`;
+    return messageId ? `${base}?messageId=${encodeURIComponent(messageId)}` : base;
   }
-  if (typeof data.conversationId === 'string' && data.conversationId) {
-    return `/messages/${encodeURIComponent(data.conversationId)}`;
+
+  if (isSafeInternalPath(withLink.deepLink)) {
+    return withLink.deepLink.trim();
+  }
+  if (isSafeInternalPath(data.deepLink)) {
+    return data.deepLink.trim();
+  }
+  if (conversationId) {
+    const base = `/messages/${encodeURIComponent(conversationId)}`;
+    return messageId ? `${base}?messageId=${encodeURIComponent(messageId)}` : base;
   }
   if (typeof data.projectId === 'string' && data.projectId) {
     return `/projects/${encodeURIComponent(data.projectId)}`;
@@ -82,11 +122,21 @@ export function resolveNotificationDeepLink(notification: NotificationItem): str
   if (typeof data.assignmentId === 'string' && data.assignmentId) {
     return `/assignments/${encodeURIComponent(data.assignmentId)}`;
   }
+  if (typeof data.collabId === 'string' && data.collabId) {
+    return `/discover/collabs/${encodeURIComponent(data.collabId)}`;
+  }
+  if (typeof data.collaborationRequestId === 'string' && data.collaborationRequestId) {
+    return `/discover/collabs/${encodeURIComponent(data.collaborationRequestId)}`;
+  }
   if (notification.entityType === 'Project' && notification.entityId) {
     return `/projects/${encodeURIComponent(notification.entityId)}`;
   }
   if (notification.entityType === 'Assignment' && notification.entityId) {
     return `/assignments/${encodeURIComponent(notification.entityId)}`;
+  }
+  if (notification.entityType === 'Conversation' && notification.entityId) {
+    const base = `/messages/${encodeURIComponent(notification.entityId)}`;
+    return messageId ? `${base}?messageId=${encodeURIComponent(messageId)}` : base;
   }
   return NOTIFICATION_FALLBACK_ROUTE_MAP[notification.type] ?? '/notifications';
 }
@@ -110,6 +160,13 @@ export function NotificationRow({
     notification.type.includes('SUCCEEDED');
 
   const safeDeepLink = resolveNotificationDeepLink(notification);
+  const safeCopy = getPrivacySafeNotificationCopy(notification);
+
+  const handleOpenNotification = () => {
+    if (isUnread && !marking) {
+      onMarkRead(notification.id);
+    }
+  };
 
   return (
     <div
@@ -136,12 +193,20 @@ export function NotificationRow({
           </span>
         </div>
 
-        <div
-          className={`text-[13.5px] ${isUnread ? 'font-extrabold' : 'font-bold'} text-[#14110F]`}
+        <Link
+          href={safeDeepLink}
+          onClick={handleOpenNotification}
+          className="block group focus:outline-none"
         >
-          {notification.title}
-        </div>
-        <p className="text-[12.5px] text-[#6F675E] mt-0.5">{notification.body}</p>
+          <div
+            className={`text-[13.5px] group-hover:underline ${
+              isUnread ? 'font-extrabold' : 'font-bold'
+            } text-[#14110F]`}
+          >
+            {safeCopy.title}
+          </div>
+          <p className="text-[12.5px] text-[#6F675E] mt-0.5">{safeCopy.body}</p>
+        </Link>
       </div>
 
       <div className="flex items-center gap-2 shrink-0">

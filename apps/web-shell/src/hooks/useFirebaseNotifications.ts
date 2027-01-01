@@ -9,6 +9,11 @@ import {
   notificationsClient,
   setStoredPushToken,
 } from '../lib/notifications-client';
+import {
+  getPrivacySafeNotificationCopy,
+  isSafeInternalPath,
+  resolveNotificationDeepLink,
+} from '../components/discovery/NotificationRow';
 
 export interface ForegroundToast {
   id: string;
@@ -204,13 +209,28 @@ export function useFirebaseNotifications(options: UseFirebaseNotificationsOption
         const app = getApps().length > 0 ? getApp() : initializeApp(config.firebaseConfig);
         const messaging = getMessaging(app);
         unsubscribe = onMessage(messaging, (payload) => {
-          const title = payload.notification?.title || payload.data?.title || 'CreatorPeep';
-          const body = payload.notification?.body || payload.data?.body || 'New notification';
-          const deepLink = payload.data?.deepLink || '/notifications';
-          setForegroundToast({
+          const dataObj = (payload.data || {}) as Record<string, unknown>;
+          const type = (typeof dataObj.type === 'string' && dataObj.type) || 'SYSTEM_ANNOUNCEMENT';
+          const syntheticItem = {
             id: payload.messageId || String(Date.now()),
-            title,
-            body,
+            userId: userId,
+            type: type as NotificationItem['type'],
+            title:
+              payload.notification?.title ||
+              (typeof dataObj.title === 'string' ? dataObj.title : 'CreatorPeep'),
+            body:
+              payload.notification?.body ||
+              (typeof dataObj.body === 'string' ? dataObj.body : 'New notification'),
+            data: dataObj,
+            readAt: null,
+            createdAt: new Date().toISOString(),
+          } satisfies NotificationItem;
+          const safeCopy = getPrivacySafeNotificationCopy(syntheticItem);
+          const deepLink = resolveNotificationDeepLink(syntheticItem);
+          setForegroundToast({
+            id: syntheticItem.id,
+            title: safeCopy.title,
+            body: safeCopy.body,
             deepLink,
           });
         });
@@ -240,13 +260,18 @@ export function useFirebaseNotifications(options: UseFirebaseNotificationsOption
     });
 
     socket.on('notification:new', (item: NotificationItem) => {
-      onNewRef.current?.(item);
+      const safeCopy = getPrivacySafeNotificationCopy(item);
+      const safeItem: NotificationItem = {
+        ...item,
+        title: safeCopy.title,
+        body: safeCopy.body,
+      };
+      onNewRef.current?.(safeItem);
       setForegroundToast({
-        id: item.id,
-        title: item.title,
-        body: item.body,
-        deepLink:
-          (item as NotificationItem & { deepLink?: string | null }).deepLink || '/notifications',
+        id: safeItem.id,
+        title: safeItem.title,
+        body: safeItem.body,
+        deepLink: resolveNotificationDeepLink(safeItem),
       });
     });
 
@@ -258,6 +283,23 @@ export function useFirebaseNotifications(options: UseFirebaseNotificationsOption
       socket.disconnect();
     };
   }, [accessToken, userId]);
+
+  // Fallback service-worker postMessage listener for notification clicks when client.navigate is unavailable
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
+    const handleSwMessage = (event: MessageEvent) => {
+      const payload = event.data as { type?: unknown; url?: unknown } | null;
+      if (payload?.type === 'NOTIFICATION_CLICK' && isSafeInternalPath(payload.url)) {
+        if (window.location.pathname + window.location.search !== payload.url) {
+          window.location.assign(payload.url);
+        }
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    return () => {
+      navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+    };
+  }, []);
 
   return {
     isConfigured: isFirebaseWebPushConfigured(),

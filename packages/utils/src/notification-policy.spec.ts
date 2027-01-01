@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildChatMessageDeepLink,
   buildNotificationGroupKey,
+  CHAT_PRIVACY_SAFE_BODY,
   chunkTokensForFcm,
   computeNotificationIdempotencyKey,
   computeNotificationRetryDelayMs,
   formatNotificationCopy,
+  formatNotificationPayload,
+  isSafeInternalPath,
   isWithinQuietHours,
   renderPolicyTemplate,
   resolveNotificationPolicy,
+  sanitizeNotificationDataForPrivacy,
 } from './index.js';
 
 describe('notification-policy & idempotency utilities', () => {
@@ -146,5 +151,51 @@ describe('notification-policy & idempotency utilities', () => {
     expect(computeNotificationRetryDelayMs(1)).toBe(2000);
     expect(computeNotificationRetryDelayMs(2)).toBe(4000);
     expect(computeNotificationRetryDelayMs(6)).toBe(60000);
+  });
+
+  it('masks chat message content and builds canonical /messages/:conversationId?messageId= deep links', () => {
+    expect(isSafeInternalPath('/messages/abc?messageId=123')).toBe(true);
+    expect(isSafeInternalPath('//evil.com/phish')).toBe(false);
+    expect(isSafeInternalPath('https://evil.com')).toBe(false);
+
+    expect(buildChatMessageDeepLink('conv-1', 'msg-9')).toBe('/messages/conv-1?messageId=msg-9');
+    expect(buildChatMessageDeepLink('conv-1', null)).toBe('/messages/conv-1');
+
+    const chatPayload = formatNotificationPayload({
+      type: 'CHAT_MESSAGE',
+      actorName: 'Rhea',
+      conversationId: 'conv-1',
+      messageId: 'msg-9',
+      preview: 'Secret salary figure 99999',
+      body: 'Secret salary figure 99999',
+      data: {
+        conversationId: 'conv-1',
+        messageId: 'msg-9',
+        lastMessagePreview: 'Secret salary figure 99999',
+      },
+    });
+    expect(chatPayload.title).toBe('New message from Rhea');
+    expect(chatPayload.body).toBe(CHAT_PRIVACY_SAFE_BODY);
+    expect(chatPayload.body).not.toContain('Secret salary');
+    expect(chatPayload.deepLink).toBe('/messages/conv-1?messageId=msg-9');
+    expect(chatPayload.data).not.toHaveProperty('lastMessagePreview');
+
+    const mentionPayload = formatNotificationPayload({
+      type: 'CHAT_MENTION',
+      actorName: 'Rhea',
+      conversationId: 'conv-1',
+      messageId: 'msg-10',
+      preview: '@athi check this secret contract',
+    });
+    expect(mentionPayload.body).toBe('Rhea mentioned you in a message. Tap to view.');
+    expect(mentionPayload.body).not.toContain('secret contract');
+    expect(mentionPayload.deepLink).toBe('/messages/conv-1?messageId=msg-10');
+
+    const sanitized = sanitizeNotificationDataForPrivacy('CHAT_MESSAGE', {
+      conversationId: 'conv-1',
+      preview: 'leaked',
+      content: 'leaked',
+    });
+    expect(sanitized).toEqual({ conversationId: 'conv-1' });
   });
 });

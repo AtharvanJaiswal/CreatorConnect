@@ -438,9 +438,11 @@ describe('NotificationProcessor & PushDispatcher SOLID stack', () => {
       type: 'CHAT_MESSAGE',
       conversationId,
       entityId: conversationId,
-      title: 'Aarav',
-      body: 'Hey, sent the brief!',
+      title: 'New message from Aarav',
+      body: 'Hey, sent the secret OTP!',
+      preview: 'Hey, sent the secret OTP!',
       bucketTimestamp: 'msg-1',
+      data: { conversationId, messageId: 'msg-uuid-1' },
     });
 
     expect(offlineChatRes.pushedTokens).toBe(1);
@@ -448,7 +450,11 @@ describe('NotificationProcessor & PushDispatcher SOLID stack', () => {
     expect(notifications).toHaveLength(0);
     expect(emitted).toHaveLength(0);
     expect(fakeRedis.store.get(`unread_notifications:${recipientId}`)).toBe('4');
-    expect(provider.sentBatches[0]!.deepLink).toBe(`/messages/${conversationId}`);
+    expect(provider.sentBatches[0]!.deepLink).toBe(
+      `/messages/${conversationId}?messageId=msg-uuid-1`,
+    );
+    expect(provider.sentBatches[0]!.body).toBe('You have a new message. Tap to view.');
+    expect(provider.sentBatches[0]!.body).not.toContain('secret OTP');
 
     // 2. Actively viewing conversation -> push suppressed via presence:conv key too
     fakeRedis.store.set(`presence:conv:${recipientId}:${conversationId}`, '1');

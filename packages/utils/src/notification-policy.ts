@@ -728,19 +728,28 @@ export function formatNotificationCopy(params: {
               : `${actor} replied to your comment.`,
       };
     case 'CHAT_MESSAGE':
-    case 'MESSAGE_RECEIVED':
+    case 'MESSAGE_RECEIVED': {
+      const hasNamedActor = Boolean(params.actorName && params.actorName.trim().length > 0);
       return {
-        title: params.title || (others > 0 ? `${actor} (${count} messages)` : actor),
-        body:
-          others > 0
-            ? `${count} new messages${params.preview ? `: ${params.preview}` : '.'}`
-            : params.preview || params.body || 'Sent you a message.',
+        title:
+          params.title ||
+          (hasNamedActor
+            ? others > 0
+              ? `New messages from ${actor}`
+              : `New message from ${actor}`
+            : CHAT_PRIVACY_SAFE_TITLE),
+        body: others > 0 ? `${count} new messages. Tap to view.` : CHAT_PRIVACY_SAFE_BODY,
       };
-    case 'CHAT_MENTION':
+    }
+    case 'CHAT_MENTION': {
+      const hasNamedActor = Boolean(params.actorName && params.actorName.trim().length > 0);
       return {
-        title: params.title || `${actor} mentioned you`,
-        body: params.preview || params.body || `${actor} mentioned you in a conversation.`,
+        title: params.title || (hasNamedActor ? `${actor} mentioned you` : CHAT_PRIVACY_SAFE_TITLE),
+        body: hasNamedActor
+          ? `${actor} mentioned you in a message. Tap to view.`
+          : CHAT_PRIVACY_SAFE_BODY,
       };
+    }
     default:
       return {
         title: params.title || policy.defaultTitle,
@@ -818,4 +827,157 @@ export function computeNotificationRetryDelayMs(attempt: number): number {
 export function computeBroadcastRetryDelayMs(attempt: number): number {
   const safeAttempt = Math.max(0, Math.floor(attempt));
   return Math.min(1000 * Math.pow(2, safeAttempt), 30_000);
+}
+
+export const CHAT_PRIVACY_SAFE_TITLE = 'New message';
+export const CHAT_PRIVACY_SAFE_BODY = 'You have a new message. Tap to view.';
+
+const CHAT_PRIVACY_MASKED_TYPES = new Set(['CHAT_MESSAGE', 'MESSAGE_RECEIVED', 'CHAT_MENTION']);
+
+const SENSITIVE_CHAT_DATA_KEYS = new Set([
+  'preview',
+  'lastMessagePreview',
+  'messageContent',
+  'content',
+  'body',
+  'text',
+  'snippet',
+  'initialMessage',
+]);
+
+export function isPrivacyMaskedChatType(type: string | null | undefined): boolean {
+  return typeof type === 'string' && CHAT_PRIVACY_MASKED_TYPES.has(type);
+}
+
+export function isSafeInternalPath(path: unknown): path is string {
+  if (typeof path !== 'string') return false;
+  const trimmed = path.trim();
+  return /^\/(?!\/)/.test(trimmed) && !trimmed.includes('\\');
+}
+
+export function buildChatMessageDeepLink(
+  conversationId?: string | null,
+  messageId?: string | null,
+): string {
+  if (!conversationId || typeof conversationId !== 'string' || !conversationId.trim()) {
+    return '/messages';
+  }
+  const base = `/messages/${encodeURIComponent(conversationId.trim())}`;
+  if (messageId && typeof messageId === 'string' && messageId.trim()) {
+    return `${base}?messageId=${encodeURIComponent(messageId.trim())}`;
+  }
+  return base;
+}
+
+export function sanitizeNotificationDataForPrivacy(
+  type: string,
+  data?: Record<string, unknown> | null,
+): Record<string, unknown> {
+  if (!data || typeof data !== 'object') return {};
+  if (!isPrivacyMaskedChatType(type)) {
+    return { ...data };
+  }
+  const sanitized: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(data)) {
+    if (!SENSITIVE_CHAT_DATA_KEYS.has(key)) {
+      sanitized[key] = value;
+    }
+  }
+  return sanitized;
+}
+
+export interface FormatNotificationPayloadInput {
+  type: string;
+  actorName?: string | null | undefined;
+  actorCount?: number | undefined;
+  actorId?: string | null | undefined;
+  entityId?: string | null | undefined;
+  entityTitle?: string | null | undefined;
+  conversationId?: string | null | undefined;
+  messageId?: string | null | undefined;
+  title?: string | null | undefined;
+  body?: string | null | undefined;
+  preview?: string | null | undefined;
+  deepLink?: string | null | undefined;
+  data?: Record<string, unknown> | null | undefined;
+}
+
+export interface FormattedNotificationPayload {
+  title: string;
+  body: string;
+  deepLink: string;
+  data: Record<string, unknown>;
+}
+
+/**
+ * Single source of truth for building privacy-safe notification title/body,
+ * canonical internal deepLink, and sanitized metadata across API & workers.
+ */
+export function formatNotificationPayload(
+  input: FormatNotificationPayloadInput,
+): FormattedNotificationPayload {
+  const policy = resolveNotificationPolicy(input.type);
+  const copy = formatNotificationCopy({
+    type: input.type,
+    actorName: input.actorName,
+    actorCount: input.actorCount,
+    title: input.title,
+    body: input.body,
+    entityTitle: input.entityTitle,
+    preview: input.preview,
+  });
+
+  const conversationId =
+    (typeof input.conversationId === 'string' && input.conversationId.trim()
+      ? input.conversationId.trim()
+      : null) ||
+    (input.data && typeof input.data.conversationId === 'string' && input.data.conversationId.trim()
+      ? input.data.conversationId.trim()
+      : null);
+
+  const messageId =
+    (typeof input.messageId === 'string' && input.messageId.trim()
+      ? input.messageId.trim()
+      : null) ||
+    (input.data && typeof input.data.messageId === 'string' && input.data.messageId.trim()
+      ? input.data.messageId.trim()
+      : null);
+
+  const safeData = sanitizeNotificationDataForPrivacy(input.type, input.data);
+
+  let deepLink = '/notifications';
+  if (isPrivacyMaskedChatType(input.type) && conversationId) {
+    deepLink = buildChatMessageDeepLink(conversationId, messageId);
+  } else if (isSafeInternalPath(input.deepLink)) {
+    deepLink = input.deepLink.trim();
+  } else {
+    const assignmentId =
+      (typeof safeData.assignmentId === 'string' ? safeData.assignmentId : null) ||
+      input.entityId ||
+      conversationId;
+    deepLink =
+      renderPolicyTemplate(
+        policy.deepLinkTemplate,
+        {
+          actorId: input.actorId ?? null,
+          entityId: input.entityId ?? conversationId ?? null,
+          assignmentId,
+          conversationId,
+          communityId: input.entityId ?? null,
+        },
+        '/notifications',
+      ) || '/notifications';
+  }
+
+  return {
+    title: copy.title,
+    body: copy.body,
+    deepLink: isSafeInternalPath(deepLink) ? deepLink : '/notifications',
+    data: {
+      ...safeData,
+      ...(conversationId ? { conversationId } : {}),
+      ...(messageId ? { messageId } : {}),
+      deepLink: isSafeInternalPath(deepLink) ? deepLink : '/notifications',
+    },
+  };
 }

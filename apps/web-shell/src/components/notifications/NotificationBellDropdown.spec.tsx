@@ -23,7 +23,11 @@ vi.mock('../../hooks/useFirebaseNotifications', () => ({
   }),
 }));
 
-import { resolveNotificationDeepLink } from '../discovery/NotificationRow';
+import {
+  getPrivacySafeNotificationCopy,
+  isSafeInternalPath,
+  resolveNotificationDeepLink,
+} from '../discovery/NotificationRow';
 import {
   applyIncomingNotificationToBellState,
   filterBellNotifications,
@@ -90,6 +94,47 @@ describe('NotificationBellDropdown filtering, deduplication, and deep link fallb
         makeNotification({ type: 'PROJECT_CREATED', data: { projectId: 'proj-42' } }),
       ),
     ).toBe('/projects/proj-42');
+
+    expect(
+      resolveNotificationDeepLink(
+        makeNotification({
+          type: 'CHAT_MESSAGE',
+          data: { conversationId: 'conv-7', messageId: 'msg-99' },
+        }),
+      ),
+    ).toBe('/messages/conv-7?messageId=msg-99');
+
+    // Reject open redirects (external origin and protocol-relative //evil.com)
+    expect(isSafeInternalPath('https://evil.com/phish')).toBe(false);
+    expect(isSafeInternalPath('//evil.com/phish')).toBe(false);
+    expect(isSafeInternalPath('/messages/conv-7?messageId=msg-99')).toBe(true);
+    expect(
+      resolveNotificationDeepLink(
+        makeNotification({
+          type: 'SYSTEM_ANNOUNCEMENT',
+          data: { deepLink: '//evil.com/phish' },
+        }),
+      ),
+    ).toBe('/notifications');
+    expect(
+      resolveNotificationDeepLink(
+        makeNotification({
+          type: 'FOLLOW',
+          data: { deepLink: 'https://evil.com/phish' },
+        }),
+      ),
+    ).toBe('/discover');
+  });
+
+  it('masks chat notification body in UI display helpers', () => {
+    const safe = getPrivacySafeNotificationCopy({
+      type: 'CHAT_MESSAGE',
+      title: 'New message from Rhea',
+      body: 'Private OTP 998877',
+    });
+    expect(safe.title).toBe('New message from Rhea');
+    expect(safe.body).toBe('You have a new message. Tap to view.');
+    expect(safe.body).not.toContain('998877');
   });
 
   it('renders bell trigger cleanly', () => {

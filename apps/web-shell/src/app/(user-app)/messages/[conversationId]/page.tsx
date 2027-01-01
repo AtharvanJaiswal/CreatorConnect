@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { Suspense } from 'react';
 import { useParams } from 'next/navigation';
 import { MessagingWorkspace } from '../../../../components/messaging/MessagingWorkspace';
 
@@ -10,5 +10,9 @@ export default function ConversationThreadPage() {
     ? decodeURIComponent(params.conversationId)
     : undefined;
 
-  return <MessagingWorkspace mode="conversation" conversationId={conversationId} />;
+  return (
+    <Suspense fallback={<div className="p-6 text-sm text-[#6F675E]">Loading conversation...</div>}>
+      <MessagingWorkspace mode="conversation" conversationId={conversationId} />
+    </Suspense>
+  );
 }

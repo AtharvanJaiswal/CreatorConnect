@@ -490,7 +490,6 @@ export class MessagingService {
           entityType: 'Conversation',
           entityId: conversationId,
           conversationId,
-          preview: content.slice(0, 120),
           bucketTimestamp: messageId,
           data: { conversationId, messageId },
         });

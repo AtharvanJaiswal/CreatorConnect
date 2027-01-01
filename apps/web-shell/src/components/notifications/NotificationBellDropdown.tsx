@@ -13,7 +13,10 @@ import {
   type ForegroundToast,
   type PushPermissionState,
 } from '../../hooks/useFirebaseNotifications';
-import { resolveNotificationDeepLink } from '../discovery/NotificationRow';
+import {
+  getPrivacySafeNotificationCopy,
+  resolveNotificationDeepLink,
+} from '../discovery/NotificationRow';
 
 export function shouldIncludeInNotificationBell(item: Pick<NotificationItem, 'type'>): boolean {
   return item.type !== 'CHAT_MESSAGE';
@@ -226,34 +229,39 @@ function NotificationBellView({
                 You are all caught up.
               </div>
             ) : (
-              items.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="menuitem"
-                  onClick={() => void handleItemClick(item)}
-                  className={`w-full text-left px-4 py-3 flex items-start gap-2.5 hover:bg-[#FAF6EF] transition-colors ${
-                    !item.readAt ? 'bg-[#FFFDF5]' : 'bg-white'
-                  }`}
-                >
-                  <span
-                    className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
-                      !item.readAt ? 'bg-[#FFD64A] border border-[#14110F]' : 'bg-transparent'
+              items.map((item) => {
+                const safeCopy = getPrivacySafeNotificationCopy(item);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => void handleItemClick(item)}
+                    className={`w-full text-left px-4 py-3 flex items-start gap-2.5 hover:bg-[#FAF6EF] transition-colors ${
+                      !item.readAt ? 'bg-[#FFFDF5]' : 'bg-white'
                     }`}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[12.5px] font-bold text-[#14110F] truncate">
-                        {item.title}
-                      </span>
-                      <span className="text-[10.5px] font-mono text-[#8E8479] shrink-0">
-                        {formatRelativeTime(item.createdAt)}
-                      </span>
+                  >
+                    <span
+                      className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
+                        !item.readAt ? 'bg-[#FFD64A] border border-[#14110F]' : 'bg-transparent'
+                      }`}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[12.5px] font-bold text-[#14110F] truncate">
+                          {safeCopy.title}
+                        </span>
+                        <span className="text-[10.5px] font-mono text-[#8E8479] shrink-0">
+                          {formatRelativeTime(item.createdAt)}
+                        </span>
+                      </div>
+                      <p className="text-[12px] text-[#6F675E] line-clamp-2 mt-0.5">
+                        {safeCopy.body}
+                      </p>
                     </div>
-                    <p className="text-[12px] text-[#6F675E] line-clamp-2 mt-0.5">{item.body}</p>
-                  </div>
-                </button>
-              ))
+                  </button>
+                );
+              })
             )}
           </div>
 
