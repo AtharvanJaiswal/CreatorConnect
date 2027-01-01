@@ -160,7 +160,7 @@ export function CreatorUserNavbar() {
 
           {isBrand ? (
             <Link
-              href="/discover/recommendations"
+              href="/matchmaking"
               className="inline-flex items-center px-3 py-1 rounded-full bg-[#14110F] text-[#FFD64A] text-[12px] font-extrabold shadow-xs hover:bg-[#2A2521] transition-colors"
             >
               ✦ Matchmaking
@@ -326,9 +326,9 @@ export function CreatorUserNavbar() {
               { href: '/discover', label: 'Discover', active: isDiscoverActive },
               isBrand
                 ? {
-                    href: '/discover/recommendations',
+                    href: '/matchmaking',
                     label: '✦ Matchmaking',
-                    active: pathname === '/discover/recommendations',
+                    active: pathname?.startsWith('/matchmaking'),
                   }
                 : {
                     href: '/discover/collabs',

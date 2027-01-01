@@ -2,10 +2,11 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Loader2, Sparkles } from 'lucide-react';
+import { Loader2, Plus, Sparkles } from 'lucide-react';
 import type { ModuleDProfileCard } from '@creatorconnect/contracts';
 import { useAuth } from '../../../../providers/auth-provider';
 import { dashboardService, type BrandDashboardBundle } from '../../../../lib/dashboard-service';
+import { fetchPendingReviews } from '../../../../lib/reviews-workflow-service';
 import { formatInrRangeFromPaise } from '../../../../lib/monetization/money-math';
 import { PersonDiscoveryCard } from '../../../../components/discovery/PersonDiscoveryCard';
 import { ConnectionRequestModal } from '../../../../components/discovery/ConnectionRequestModal';
@@ -18,6 +19,7 @@ import { getResponsiveGridCols } from '../../../../lib/responsive-utils';
 export default function BrandHomePage() {
   const { user, accessToken } = useAuth();
   const [bundle, setBundle] = useState<BrandDashboardBundle | null>(null);
+  const [pendingReviewsCount, setPendingReviewsCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -33,11 +35,14 @@ export default function BrandHomePage() {
     }
 
     setLoading(true);
-    dashboardService
-      .getBrandHomeBundle(accessToken)
-      .then((data) => {
+    Promise.all([
+      dashboardService.getBrandHomeBundle(accessToken),
+      fetchPendingReviews(accessToken).catch(() => []),
+    ])
+      .then(([data, pendingRevs]) => {
         if (active) {
           setBundle(data);
+          setPendingReviewsCount(Array.isArray(pendingRevs) ? pendingRevs.length : 0);
           setErrorMsg(null);
         }
       })
@@ -76,9 +81,12 @@ export default function BrandHomePage() {
   }
 
   const stats = bundle?.dashboard?.stats || {};
-  const totalApplicants = Number(stats.totalApplicants ?? 0);
-  const activeBriefs = Number(stats.activeBriefs ?? 0);
-  const hiredCount = Number(stats.hiredCount ?? 0);
+  const openBriefsCount =
+    bundle?.myAssignments?.filter((a) => a.status === 'PUBLISHED').length ??
+    Number(stats.activeBriefs ?? 0);
+  const activeProjectsCount =
+    bundle?.clientProjects?.filter((p) => p.status !== 'COMPLETED' && p.status !== 'CANCELLED')
+      .length ?? Number(stats.hiredCount ?? 0);
   const pipeline = Array.isArray(bundle?.dashboard?.campaignPipeline)
     ? (bundle!.dashboard!.campaignPipeline as Array<Record<string, unknown>>)
     : [];
@@ -95,6 +103,13 @@ export default function BrandHomePage() {
         }
         actions={
           <>
+            <Link
+              href="/brand/briefs/new"
+              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-5 rounded-full bg-[#FFD64A] hover:bg-[#F0C52F] border border-[#14110F] text-[13px] font-extrabold text-[#14110F]"
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              <span>Post Paid Brief</span>
+            </Link>
             <button
               type="button"
               onClick={() => setL2GateOpen(true)}
@@ -102,12 +117,6 @@ export default function BrandHomePage() {
             >
               Verification Status
             </button>
-            <Link
-              href="/profile/company-details"
-              className="inline-flex items-center justify-center min-h-[40px] px-5 rounded-full bg-[#FFD64A] hover:bg-[#F0C52F] text-[13px] font-extrabold text-[#14110F]"
-            >
-              Brand Profile &amp; Briefs
-            </Link>
           </>
         }
       />
@@ -141,39 +150,77 @@ export default function BrandHomePage() {
                   <Sparkles className="w-3 h-3" aria-hidden="true" />
                   <span>Smart Creator Finder</span>
                 </div>
-                <h2 className="text-[19px] font-black text-[#14110F]">Rule-Based Matchmaking</h2>
+                <h2 className="text-[19px] font-black text-[#14110F]">AI &amp; Rule Matchmaking</h2>
                 <p className="text-[13px] text-[#6F675E] mt-1">
-                  Find verified creators ranked transparently by niche overlap, city proximity, and
-                  published reviews.
+                  Search creators in plain English, compare side-by-side, and add matches straight
+                  to your shortlists.
                 </p>
               </div>
 
               <Link
-                href="/discover/recommendations"
+                href="/matchmaking"
                 className="inline-flex items-center justify-center min-h-[40px] px-5 rounded-full bg-[#14110F] hover:bg-[#2A2521] text-white text-[13px] font-extrabold shrink-0"
               >
-                Find Creators →
+                Open Matchmaking →
               </Link>
             </div>
 
             <div className={`grid ${getResponsiveGridCols('stats-3')} gap-2.5`}>
-              <div className="bg-white border border-[#E7E0D5] rounded-[20px] p-4 flex flex-col items-center justify-center text-center">
-                <div className="text-[22px] font-black text-[#14110F]">{totalApplicants}</div>
-                <div className="text-[10.5px] font-bold text-[#A39A8F] mt-0.5 uppercase">
-                  Applicants
+              <Link
+                href="/brand/briefs"
+                className="bg-white border border-[#E7E0D5] hover:border-[#14110F] rounded-[20px] p-4 flex flex-col items-center justify-center text-center transition-colors"
+              >
+                <div className="text-[22px] font-black text-[#14110F] tabular-nums">
+                  {openBriefsCount}
                 </div>
-              </div>
-              <div className="bg-white border border-[#E7E0D5] rounded-[20px] p-4 flex flex-col items-center justify-center text-center">
-                <div className="text-[22px] font-black text-[#14110F]">{activeBriefs}</div>
                 <div className="text-[10.5px] font-bold text-[#A39A8F] mt-0.5 uppercase">
-                  Active Briefs
+                  Open Briefs
                 </div>
-              </div>
-              <div className="bg-white border border-[#E7E0D5] rounded-[20px] p-4 flex flex-col items-center justify-center text-center">
-                <div className="text-[22px] font-black text-[#14110F]">{hiredCount}</div>
-                <div className="text-[10.5px] font-bold text-[#A39A8F] mt-0.5 uppercase">Hired</div>
-              </div>
+              </Link>
+              <Link
+                href="/projects"
+                className="bg-white border border-[#E7E0D5] hover:border-[#14110F] rounded-[20px] p-4 flex flex-col items-center justify-center text-center transition-colors"
+              >
+                <div className="text-[22px] font-black text-[#14110F] tabular-nums">
+                  {activeProjectsCount}
+                </div>
+                <div className="text-[10.5px] font-bold text-[#A39A8F] mt-0.5 uppercase">
+                  Active Projects
+                </div>
+              </Link>
+              <Link
+                href="/reviews"
+                className="bg-white border border-[#E7E0D5] hover:border-[#14110F] rounded-[20px] p-4 flex flex-col items-center justify-center text-center transition-colors"
+              >
+                <div className="text-[22px] font-black text-[#14110F] tabular-nums">
+                  {pendingReviewsCount}
+                </div>
+                <div className="text-[10.5px] font-bold text-[#A39A8F] mt-0.5 uppercase">
+                  Pending Reviews
+                </div>
+              </Link>
             </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link
+              href="/matchmaking"
+              className="inline-flex items-center justify-center min-h-[36px] px-4 rounded-full bg-white border border-[#E7E0D5] hover:border-[#14110F] text-[12px] font-extrabold text-[#14110F]"
+            >
+              Matchmaking
+            </Link>
+            <Link
+              href="/projects"
+              className="inline-flex items-center justify-center min-h-[36px] px-4 rounded-full bg-white border border-[#E7E0D5] hover:border-[#14110F] text-[12px] font-extrabold text-[#14110F]"
+            >
+              Projects ({activeProjectsCount})
+            </Link>
+            <Link
+              href="/discover/saved"
+              className="inline-flex items-center justify-center min-h-[36px] px-4 rounded-full bg-white border border-[#E7E0D5] hover:border-[#14110F] text-[12px] font-extrabold text-[#14110F]"
+            >
+              Saved Shortlists
+            </Link>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">

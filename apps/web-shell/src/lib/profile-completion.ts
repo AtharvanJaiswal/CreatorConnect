@@ -3,10 +3,12 @@ import type {
   CreatorProfileResponse,
   PodcasterProfileResponse,
   ProfessionalProfileResponse,
+  ProfileCompletionBreakdown,
   SocialVerificationListResponse,
   UserResponse,
   UserSkillResponse,
 } from '@creatorconnect/contracts';
+import { apiClient } from './api-client';
 
 export interface AggregatedProfilesResponse {
   creator: CreatorProfileResponse | null;
@@ -37,6 +39,8 @@ export interface ProfileCompletionResult {
   completedCount: number;
   totalSections: 5;
   sections: ProfileCompletionSections;
+  source?: 'server' | 'client' | undefined;
+  validationTips?: string[] | undefined;
 }
 
 /**
@@ -106,5 +110,56 @@ export function computeProfileCompletion(input: ProfileCompletionInput): Profile
       social: sSocial,
       verified: sVerified,
     },
+    source: 'client',
+  };
+}
+
+export function fetchServerCreatorCompletion(
+  token?: string | null,
+): Promise<ProfileCompletionBreakdown | null> {
+  if (!token) return Promise.resolve(null);
+  return apiClient
+    .get<ProfileCompletionBreakdown>('/api/v1/profiles/creator/completion', { token })
+    .catch(() => null);
+}
+
+/**
+ * Fetches authoritative completion from GET /api/v1/profiles/creator/completion when available,
+ * gracefully falling back to deterministic client calculation.
+ */
+export async function resolveProfileCompletion(params: {
+  token?: string | null | undefined;
+  fallbackInput: ProfileCompletionInput;
+  preferServer?: boolean | undefined;
+}): Promise<ProfileCompletionResult> {
+  const clientFallback = computeProfileCompletion(params.fallbackInput);
+  if (params.preferServer === false || !params.token) {
+    return clientFallback;
+  }
+
+  const server = await fetchServerCreatorCompletion(params.token);
+  if (!server || typeof server.completionScore !== 'number') {
+    return clientFallback;
+  }
+
+  const doneSet = new Set(server.completedSections || []);
+  const sections: ProfileCompletionSections = {
+    basic: doneSet.has('bio') && doneSet.has('location') ? 1 : clientFallback.sections.basic,
+    taxonomy:
+      doneSet.has('categories') && doneSet.has('skills') ? 1 : clientFallback.sections.taxonomy,
+    role: doneSet.has('tagline') && doneSet.has('rates') ? 1 : clientFallback.sections.role,
+    social: doneSet.has('socialLinks') ? 1 : clientFallback.sections.social,
+    verified: clientFallback.sections.verified,
+  };
+  const completedCount =
+    sections.basic + sections.taxonomy + sections.role + sections.social + sections.verified;
+
+  return {
+    percentage: Math.max(0, Math.min(100, Math.round(server.completionScore))),
+    completedCount,
+    totalSections: 5,
+    sections,
+    source: 'server',
+    validationTips: server.validationTips,
   };
 }

@@ -8,7 +8,9 @@ import { useAuth } from '../../../../providers/auth-provider';
 import { profileService, type VerificationStatusResponse } from '../../../../lib/profile-service';
 import {
   computeProfileCompletion,
+  resolveProfileCompletion,
   type AggregatedProfilesResponse,
+  type ProfileCompletionResult,
 } from '../../../../lib/profile-completion';
 import { formatInrCurrency } from '../../../../lib/profile-validation';
 import { AuthButton } from '../../../../components/auth/AuthButton';
@@ -23,6 +25,7 @@ export default function ProfileSetupOverviewPage() {
   const [profiles, setProfiles] = useState<AggregatedProfilesResponse | null>(null);
   const [socials, setSocials] = useState<SocialVerificationListResponse | null>(null);
   const [verifStatus, setVerifStatus] = useState<VerificationStatusResponse | null>(null);
+  const [serverCompletion, setServerCompletion] = useState<ProfileCompletionResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -36,12 +39,31 @@ export default function ProfileSetupOverviewPage() {
       profileService.listSocialVerifications(accessToken).catch(() => null),
       profileService.getVerificationStatus(accessToken).catch(() => null),
     ])
-      .then(([meProfiles, socialList, verification]) => {
+      .then(async ([meProfiles, socialList, verification]) => {
         if (!active) return;
         setProfiles(meProfiles);
         setSocials(socialList);
         setVerifStatus(verification);
-        setErrorMsg(null);
+        const resolved = await resolveProfileCompletion({
+          token: accessToken,
+          preferServer: !user?.roles?.includes('BRAND'),
+          fallbackInput: {
+            user,
+            profiles: meProfiles,
+            socialVerifications: socialList,
+            isLevel2Verified: Boolean(
+              verification?.state === 'APPROVED' ||
+              verification?.isVerified ||
+              socialList?.isCreatorVerified ||
+              meProfiles?.creator?.isVerified ||
+              meProfiles?.brand?.isVerified,
+            ),
+          },
+        });
+        if (active) {
+          setServerCompletion(resolved);
+          setErrorMsg(null);
+        }
       })
       .catch((err: unknown) => {
         if (active) {
@@ -86,12 +108,14 @@ export default function ProfileSetupOverviewPage() {
     profiles?.brand?.isVerified,
   );
 
-  const completion = computeProfileCompletion({
-    user,
-    profiles,
-    socialVerifications: socials,
-    isLevel2Verified,
-  });
+  const completion =
+    serverCompletion ??
+    computeProfileCompletion({
+      user,
+      profiles,
+      socialVerifications: socials,
+      isLevel2Verified,
+    });
 
   const displayName =
     [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim() ||
