@@ -4,7 +4,6 @@ import React, { useState } from 'react';
 import { Loader2, RefreshCw, ShieldCheck } from 'lucide-react';
 import type { CouponDto, SubscriptionPaymentDto } from '@creatorconnect/contracts';
 import { ProfileModal } from '../profile/ProfileModal';
-import { StatusPill } from './StatusPill';
 import { formatInrFromPaise } from '../../lib/monetization/money-math';
 
 export type ModuleLDialogId =
@@ -117,11 +116,8 @@ export function MembershipDialogs({
       onClose={isNonDismissible ? () => {} : onClose}
       title={meta.title}
     >
-      <div className="space-y-4">
+      <div className="space-y-4" data-dialog-id={activeDialog}>
         {meta.subtitle ? <p className="text-[12.5px] text-[#6B635A] m-0">{meta.subtitle}</p> : null}
-        <div>
-          <StatusPill tone="gold">{activeDialog}</StatusPill>
-        </div>
 
         {activeDialog === 'DLG-79' ? (
           <div className="rounded-[14px] border border-[#1D4ED8]/20 bg-[#EEF4FE] p-3.5 text-[12.5px] text-[#1E3A8A] flex items-start gap-2.5">
@@ -417,8 +413,7 @@ export function MembershipDialogs({
             ) : (
               <div className="rounded-[14px] border border-[#E8E1D6] bg-[#FAF7F2] p-3.5 text-[12.5px] text-[#6B635A]">
                 Public promo offer browsing is currently coupon-code entered at checkout. Enter any
-                valid Admin-issued promo code directly on the Checkout tab (`DLG-88` contract
-                honesty — no hardcoded fake codes).
+                valid promo code directly on the Checkout tab.
               </div>
             )}
             <div className="flex justify-end pt-1">

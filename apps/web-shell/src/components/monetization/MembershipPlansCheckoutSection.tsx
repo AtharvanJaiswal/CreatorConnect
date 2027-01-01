@@ -335,7 +335,7 @@ export function MembershipPlansCheckoutSection({
               onClick={() => onOpenDialog('DLG-88')}
               className="rounded-full border border-[#E8E1D6] bg-[#F2EDE4] hover:border-[#161311] px-3 py-1 text-[11.5px] font-bold text-[#161311]"
             >
-              View Offers (DLG-88)
+              View Offers
             </button>
           </div>
 
@@ -413,8 +413,8 @@ export function MembershipPlansCheckoutSection({
           <ShieldCheck className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
           <span>
             <strong>Razorpay Secure Handoff:</strong> UPI, Credit/Debit Cards, Net Banking, and
-            Wallets are handled securely inside Razorpay Checkout (DLG-79). Your subscription
-            activates only after server-side webhook verification.
+            Wallets are handled securely inside Razorpay Checkout. Your subscription activates only
+            after server-side webhook verification.
           </span>
         </div>
       </div>

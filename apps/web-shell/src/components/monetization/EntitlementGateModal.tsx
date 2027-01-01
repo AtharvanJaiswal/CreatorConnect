@@ -47,8 +47,8 @@ export function EntitlementGateModal({
         <p className="text-[12.5px] text-[#6B635A] m-0">
           Upgrade your CreatorPeep plan to unlock higher quotas and pro tools.
         </p>
-        <div className="flex items-center gap-2">
-          <StatusPill tone="gold">DLG-87 · {activePayload.code}</StatusPill>
+        <div className="flex items-center gap-2" data-dialog-id="DLG-87">
+          <StatusPill tone="gold">{activePayload.code}</StatusPill>
           {activePayload.featureKey ? (
             <span className="text-[11px] font-mono text-[#6B635A] truncate">
               {activePayload.featureKey}

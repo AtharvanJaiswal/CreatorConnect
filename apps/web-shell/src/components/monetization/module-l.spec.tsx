@@ -40,6 +40,7 @@ import { OrderSummaryCard } from './OrderSummaryCard';
 import { MoneyInput } from './MoneyInput';
 import { PayoutAccountCard } from './PayoutAccountCard';
 import { MembershipDialogs, type ModuleLDialogId } from './MembershipDialogs';
+import { ALL_TABS } from './MembershipWorkspace';
 import { MembershipPlansCheckoutSection } from './MembershipPlansCheckoutSection';
 import { MembershipStatusInvoicesSection } from './MembershipStatusInvoicesSection';
 import { CreatorPayoutsSection } from './CreatorPayoutsSection';
@@ -234,6 +235,19 @@ describe('Module L components, dialogs, webhook polling, and 403 gate', () => {
       />,
     );
     expect(checkoutHtml).toContain('Order Summary');
+    expect(checkoutHtml).toContain('View Offers');
+    expect(checkoutHtml).not.toContain('(DLG-88)');
+    expect(checkoutHtml).not.toContain('(DLG-79)');
+    expect(ALL_TABS.map((t) => t.label)).toEqual([
+      'Plans',
+      'Checkout',
+      'Subscription',
+      'History & Refunds',
+      'Profile Boost',
+      'Earnings Wallet',
+      'Bank & UPI',
+      'Withdraw',
+    ]);
 
     const statusHtml = renderToStaticMarkup(
       <MembershipStatusInvoicesSection

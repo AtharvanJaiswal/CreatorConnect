@@ -21,15 +21,15 @@ import { StatusPill } from './StatusPill';
 export type MembershipTabKey =
   'plans' | 'checkout' | 'subscription' | 'invoices' | 'boost' | 'wallet' | 'accounts' | 'withdraw';
 
-const ALL_TABS: Array<{ key: MembershipTabKey; label: string; creatorOnly?: boolean }> = [
-  { key: 'plans', label: 'L01 · Plans' },
-  { key: 'checkout', label: 'L02 · Checkout' },
-  { key: 'subscription', label: 'L04 · Subscription' },
-  { key: 'invoices', label: 'L05 · History & Refunds' },
-  { key: 'boost', label: 'L06 · Profile Boost', creatorOnly: true },
-  { key: 'wallet', label: 'L08 · Earnings Wallet', creatorOnly: true },
-  { key: 'accounts', label: 'L09 · Bank & UPI', creatorOnly: true },
-  { key: 'withdraw', label: 'L10 · Withdraw', creatorOnly: true },
+export const ALL_TABS: Array<{ key: MembershipTabKey; label: string; creatorOnly?: boolean }> = [
+  { key: 'plans', label: 'Plans' },
+  { key: 'checkout', label: 'Checkout' },
+  { key: 'subscription', label: 'Subscription' },
+  { key: 'invoices', label: 'History & Refunds' },
+  { key: 'boost', label: 'Profile Boost', creatorOnly: true },
+  { key: 'wallet', label: 'Earnings Wallet', creatorOnly: true },
+  { key: 'accounts', label: 'Bank & UPI', creatorOnly: true },
+  { key: 'withdraw', label: 'Withdraw', creatorOnly: true },
 ];
 
 export interface MembershipWorkspaceProps {
